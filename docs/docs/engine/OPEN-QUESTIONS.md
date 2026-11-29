@@ -412,6 +412,14 @@ ceiling for this fixture, not a claim of boundedness. **Revisit** by giving a
 `PendingEventResponse` some expiry (an `expiresAtWeek`, mirroring `Opportunity`'s own
 field) or an explicit "declined by default" resolution once its `presentWeek` has passed
 by some stated margin — a real content/contract decision, not a slice-sized fix.
+**Resolved by W94 ([PR #400](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/400)),
+closed as done 2026-11-29.** W94 took neither option above. It made the response
+unavoidable: `end_week`, and any `plan.add` other than `respond_to_event`, is refused with
+`event_response_pending` while a `PendingEventResponse` is unaddressed (`20-contract.md`,
+simulation §10). Both long-horizon fixtures were re-captured through that gate and end with
+no pending responses, which `W94.5 — no pending response is ever bypassed` asserts. No
+response has an expiry, so a response the player never answers blocks the week rather than
+lapsing; that is the contract, not a remaining gap.
 
 ### Found by the 2026-10-03 repository review
 
