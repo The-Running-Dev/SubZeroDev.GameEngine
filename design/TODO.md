@@ -48,4 +48,6 @@
 
 ## S141 — A Campaign Publishes Its Attachments
 
+## S142 — Malformed Content Is Refused, Not a Crash
+
 ## Landed

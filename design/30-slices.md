@@ -25,6 +25,8 @@ issued, the last such precondition, and S139 builds capture. S140 puts what a ca
 host compiles against at the package root
 ([issue 628](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/issues/628)). S141 publishes
 attachments and includes in the portable format, so a host composes a published extension.
+S142 makes story-graph and simulation refuse malformed content with a validation error instead
+of a crash, the way world-graph already does.
 
 > **Where a retired unit's full text is.** Every W unit's body — what it delivers, its numbered
 > acceptance criteria, its scope, and the programme prose that grouped units together — is in this
@@ -731,6 +733,69 @@ Out of scope: The closed portable schema in SubZeroDev.ServiceContract; republis
               getting-started's extension as a module in SubZeroDev.Adventures.Content; retiring
               Adventures' extension merge and `+ext` versions; the version bump (`0.15.0`); more
               than one choice from one attachment.
+
+## S142 — Malformed Content Is Refused, Not a Crash
+
+Status: todo
+Delivers: A host that loads a broken or corrupted story-graph or simulation campaign gets a
+          validation error naming the campaign and where its content is wrong, the way a broken
+          world-graph campaign already does. Today the same campaign crashes the registry build,
+          and a host fetching published content has nothing to show its author.
+Touches: `src/engine/src/kinds/story-graph/campaign.ts`, `validate.ts`, `compose.ts`, `reasons.ts`
+         and its strings, and every story-graph module that reads `campaign.content`;
+         `src/engine/src/kinds/simulation/campaign.ts`, `validate.ts`, `reasons.ts` and its
+         strings, and every simulation module that reads `campaign.content`;
+         `src/engine/src/portable/format.ts`; tests alongside; `20-contract.md` 03 §8.3, §11 and
+         10 §10, §14; `90-decisions.md` §3
+Depends on: none
+Acceptance:
+  - S142.1 Each of `null`, `{}`, `"x"` and `[]` as the `content` of one story-graph campaign makes
+    `buildValidatedContentRegistry` return Tier 1 `invalid_story_graph_content` at path `content`,
+    not throw. The same four inputs on a simulation campaign return `invalid_simulation_content`.
+    All eight throw `TypeError` before this slice.
+  - S142.2 Each top-level story-graph field missing or of the wrong container type returns
+    `invalid_story_graph_content` at `content.<field>`, one case per field: `variables` or `nodes`
+    not a plain object, `achievements` not an array, `startNodeId` not a string. Each of
+    `SimulationCampaign`'s 19 required definition arrays (`jobs` through `businesses`), missing
+    or not an array, returns `invalid_simulation_content` at `content.<field>`. That is 23 cases,
+    and no other validator runs once one of them fails.
+  - S142.3 Content whose containers pass but whose entries would make a validator throw returns
+    the kind's root code at `content` and does not throw. The tested inputs are a story-graph
+    `nodes: { a: null }` and a simulation `jobs: [null]`.
+  - S142.4 `storyGraphKind.validateCampaign` called directly on a campaign whose `kindId` is
+    `"simulation"` returns `invalid_kind` at `kindId`, and `simulationKind.validateCampaign` does
+    the same for `"story-graph"`.
+  - S142.5 Story-graph `composeContent` does not throw on a malformed host or module. A host with
+    includes whose content is `null` returns `invalid_story_graph_content` at `content`. An
+    included module whose content is `null` returns it at a path naming that include's alias.
+  - S142.6 `storyGraphContent(value: unknown): StoryGraphCampaign` is in
+    `kinds/story-graph/campaign.ts`, and `simulationContent(value: unknown): SimulationCampaign`
+    is in `kinds/simulation/campaign.ts`. Each carries the same documented boundary comment as
+    world-graph's `worldGraphContent`. Outside `*.test.ts`, `content as StoryGraphCampaign` and
+    `content as SimulationCampaign` have 0 matches under `src/engine/src/`. There are 24 before
+    this slice. Every other read of `campaign.content` in either kind goes through its accessor.
+    Neither accessor is exported, and the committed value lists of the package root and
+    `/authoring` are unchanged.
+  - S142.7 `fromPortable` does not throw on a story-graph portable campaign whose `content` is
+    `null` or `{}`, or whose `nodes` is `"x"`. Passing its result to
+    `buildValidatedContentRegistry` returns `invalid_story_graph_content`. Well-formed content
+    still comes back with null-prototype `nodes` and `variables`, and the existing hardening
+    tests pass unchanged. The signatures of `fromPortable` and `toPortable` are unchanged.
+  - S142.8 `invalid_story_graph_content` and `invalid_kind` are in `STORY_GRAPH_REASON_CODES`, and
+    `invalid_simulation_content` and `invalid_kind` are in `SIMULATION_REASON_CODES`, each with
+    a strings-catalog message. The reason-completeness guard passes. 03 §8.3 and 10 §10 list
+    the new codes at Tier 1, and 03 §11 and 10 §14 state the shape rule.
+  - S142.9 With the shape check reverted, so that the cast is `validateCampaign`'s first line
+    again, the S142.1 tests fail. The pull request states this.
+  - S142.10 Every committed campaign set builds a registry deep-equal to the one before this
+    slice, with the same warnings. Every fixture in `src/engine/fixtures/replay/` replays to its
+    recorded outcome unchanged. Simulation `kindVersion` stays `1.1.0`, and story-graph's kind
+    version stays `1.0.0`.
+  - S142.11 The register entry in `90-decisions.md` §3 for the unguarded
+    `campaign.content as <KindCampaign>` casts reads resolved by S142.
+Out of scope: World-graph, which W45 already guards; author-facing codes for nested shapes below
+              the top-level containers; `validateState` and save-envelope shape; casts in test
+              files; the version bump.
 
 ## Landed
 
