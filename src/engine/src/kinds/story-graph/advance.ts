@@ -20,7 +20,7 @@ import { requireNode } from "./nodes.js";
 import { enterAndEmit, settle } from "./settle.js";
 import { evaluateStoryGraphCondition, toConditionContext, type ConditionContext } from "./conditions.js";
 import { evaluateAchievements } from "./achievements.js";
-import type { StoryGraphCampaign } from "./campaign.js";
+import { storyGraphContent } from "./campaign.js";
 import type { StoryGraphKindState } from "./state.js";
 
 function rejected(
@@ -108,7 +108,7 @@ export function advance(
   params: ActionParams | undefined,
   ctx: KindContext,
 ): AdvanceResult<StoryGraphKindState> {
-  const content = ctx.campaign.content as StoryGraphCampaign;
+  const content = storyGraphContent(ctx.campaign.content);
 
   if (params !== undefined && Object.keys(params).length > 0) {
     return rejected(state, "unexpected_params", "story-graph.reason.unexpected_params");

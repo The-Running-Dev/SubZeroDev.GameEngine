@@ -14,7 +14,7 @@
 
 import type { ProjectionContext, SceneBody } from "../../core/kernel/types.js";
 import { resolveLocKey } from "../../core/localization/resolve.js";
-import type { SimulationCampaign } from "./campaign.js";
+import { simulationContent } from "./campaign.js";
 import type { SimulationKindState } from "./state.js";
 import { resolveEffectiveNeeds } from "./derived.js";
 
@@ -27,7 +27,7 @@ function interpolate(template: string, values: Readonly<Record<string, string | 
 }
 
 export function scene(state: SimulationKindState, ctx: ProjectionContext): SceneBody {
-  const content = ctx.campaign.content as SimulationCampaign;
+  const content = simulationContent(ctx.campaign.content);
 
   const template = resolveLocKey(ctx.registry.strings, content.sceneTemplateKey);
   if (template === undefined) {

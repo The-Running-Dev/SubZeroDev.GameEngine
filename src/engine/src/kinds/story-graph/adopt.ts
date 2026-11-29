@@ -12,7 +12,7 @@
 
 import type { AdoptDecision } from "../../core/kernel/types.js";
 import type { Campaign } from "../../core/registry/types.js";
-import type { StoryGraphCampaign } from "./campaign.js";
+import { storyGraphContent } from "./campaign.js";
 import { offeredChoices } from "./scene.js";
 import type { StoryGraphKindState } from "./state.js";
 import type { VariableDecl, VarValue } from "./variables.js";
@@ -39,8 +39,8 @@ export function adoptContent(
   from: Campaign,
   to: Campaign,
 ): AdoptDecision<StoryGraphKindState> {
-  const source = from.content as StoryGraphCampaign;
-  const target = to.content as StoryGraphCampaign;
+  const source = storyGraphContent(from.content);
+  const target = storyGraphContent(to.content);
 
   // Nothing the state carries may be dropped: its history, its achievements, and any
   // variable the source declared. A variable the source never declared is tolerated here as

@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 836eb281d1b001194a42da3182a5888e86c15e99b22eeb7ff15efd698f7fd4a0 -->
+<!-- design-digest: 351caac6d0a9db00957d34b74fe8c5a17e36e6169871e028fdeec076a94eccfc -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -198,7 +198,9 @@ failure boundary: a Tier 1 error means there is no registry and therefore no pla
 
 - **Tier 1, hard failure** — duplicate or invalid ids, dangling references, undeclared variables,
   mistyped effects, missing strings, invalid weights, forbidden namespace writes, and other
-  static contract violations.
+  static contract violations. Every kind checks its content's top-level shape before any other
+  rule, so content that is not shaped like that kind's content at all — corrupted, hand-edited,
+  or fetched from somewhere untrusted — is a Tier 1 error with a path, never a crash.
 - **Tier 2, warning** — unreachable content, suspicious cycles, non-interactive campaigns that
   settle straight to an ending, and similar structures that may be deliberate (a vignette, a
   test fixture).

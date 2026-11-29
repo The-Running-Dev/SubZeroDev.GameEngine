@@ -2937,6 +2937,8 @@ Reused from the base set: `unknown_action`, `requirement_unmet`, `session_ended`
 
 | Code | Tier | When |
 |---|---|---|
+| `invalid_simulation_content` | 1 | `Campaign.content` is not shaped like simulation content (§14, the shape rule) — at `content`, or at `content.<field>` for one definition array — S142 |
+| `invalid_kind` | 1 | `validateCampaign` was handed a campaign whose `kindId` is not `simulation`, at `kindId` — S142 |
 | `duplicate_id` | 1 | Two definitions of the same content type share an `id` |
 | `dangling_reference` | 1 | A definition references an `id` that resolves to nothing |
 | `numeric_natural_key` | 1 | An addressing path segment is all digits where a natural key is required (§7.1) |
@@ -3160,6 +3162,15 @@ total, run once at registry construction, before the registry is frozen. Tiered 
 
 **Tier 1 — load-time, hard fail:**
 
+- **The shape rule, checked before every other rule here.** `Campaign.content` is a plain
+  object, and each of the nineteen definition arrays named in the next rule, `jobs` through
+  `businesses`, is an array. A content root that is not a plain object, or one carrying none of
+  the nineteen, is one `invalid_simulation_content` at `content`; a missing or non-array field
+  is one at `content.<field>`. No other check runs on content that fails it, and a check that
+  would throw on a malformed entry inside an array reports the same code at `content` instead.
+  `validateCampaign` refuses a campaign of another kind with `invalid_kind` at `kindId`. This is
+  the boundary `campaign.content` crosses as `unknown`; past it, the kind reads content through
+  one accessor rather than a cast at each site (S142).
 - No two definitions of the same content type share an `id` (`JobDefinition`, `CourseDefinition`,
   `HousingDefinition`, `ItemDefinition`, `EventDefinition`, `NPCDefinition`, `GoalDefinition`,
   `ScenarioDefinition`, `DifficultyDefinition`, `OpportunityDefinition`,

@@ -35,7 +35,7 @@ import { RESOLVER_TABLE, businessInstanceId, inventoryInstanceId, projectInstanc
 import { runStartOfWeek } from "./startOfWeek.js";
 import { runEndOfWeek } from "./endOfWeek.js";
 import { outcome as computeOutcome } from "./outcome.js";
-import type { SimulationCampaign } from "./campaign.js";
+import { simulationContent, type SimulationCampaign } from "./campaign.js";
 import type { SimulationKindState } from "./state.js";
 import { unaddressedPendingResponses } from "./state.js";
 import { AGENT_STRATEGIES } from "./agentStrategies.js";
@@ -238,7 +238,7 @@ export function advance(
       if (action.type !== "respond_to_event" && unaddressedPendingResponses(state).length > 0) {
         return rejected(state, "event_response_pending", "simulation.reason.event_response_pending");
       }
-      if (!namesOnlyIssued(actionType, params, state, ctx.campaign.content as SimulationCampaign)) {
+      if (!namesOnlyIssued(actionType, params, state, simulationContent(ctx.campaign.content))) {
         return rejected(state, "unknown_target", "simulation.reason.unknown_target");
       }
       const plan = addAction(requirePlan(state), action);
@@ -268,7 +268,7 @@ export function advance(
         return rejected(state, "event_response_pending", "simulation.reason.event_response_pending");
       }
       const plan = requirePlan(state);
-      const content = ctx.campaign.content as SimulationCampaign;
+      const content = simulationContent(ctx.campaign.content);
       if (plan.actions.length === 0 && content.emptyPlanPolicy === "forbid") {
         return rejected(state, "plan_empty", "simulation.reason.plan_empty");
       }

@@ -17,7 +17,7 @@ import type { StateChange } from "../../core/kernel/reasons.js";
 import { applyConsequences, buildInitialVariables, type VariableSchema } from "./variables.js";
 import { STORY_GRAPH_EVENTS } from "./events.js";
 import { requireNode, type Node } from "./nodes.js";
-import type { StoryGraphCampaign } from "./campaign.js";
+import { storyGraphContent } from "./campaign.js";
 import { enter, type StoryGraphKindState } from "./state.js";
 
 /** Default per 03 §8.2 — no unit before this one exposes a way to configure it. */
@@ -114,7 +114,7 @@ export function settle(
 
 /** `Kind<StoryGraphKindState>.initialState` — enters `startNodeId`, then settles once. */
 export function initialState(campaign: Campaign, ctx: KindContext): InitialStateResult<StoryGraphKindState> {
-  const content = campaign.content as StoryGraphCampaign;
+  const content = storyGraphContent(campaign.content);
 
   const seeded: StoryGraphKindState = {
     currentNodeId: content.startNodeId,

@@ -14,7 +14,7 @@ import { requireNode, type ChoiceNode } from "./nodes.js";
 import { visibleVariables } from "./variables.js";
 import { interpolateText, interpolationScope } from "./text.js";
 import { evaluateStoryGraphCondition, toConditionContext } from "./conditions.js";
-import type { StoryGraphCampaign } from "./campaign.js";
+import { storyGraphContent } from "./campaign.js";
 import type { StoryGraphKindState } from "./state.js";
 
 /**
@@ -27,7 +27,7 @@ import type { StoryGraphKindState } from "./state.js";
  * choose from an `ending`.
  */
 export function availableActions(state: StoryGraphKindState, ctx: ProjectionContext): AvailableAction[] {
-  const content = ctx.campaign.content as StoryGraphCampaign;
+  const content = storyGraphContent(ctx.campaign.content);
   const node = requireNode(content.nodes, state.currentNodeId);
   if (node.kind !== "choice") return [];
   return offeredChoices(node, state, ctx.engineRef);
@@ -64,7 +64,7 @@ export function offeredChoices(node: ChoiceNode, state: StoryGraphKindState, eng
  * (`text.ts`).
  */
 export function scene(state: StoryGraphKindState, ctx: ProjectionContext): SceneBody {
-  const content = ctx.campaign.content as StoryGraphCampaign;
+  const content = storyGraphContent(ctx.campaign.content);
   const node = requireNode(content.nodes, state.currentNodeId);
 
   const template = resolveLocKey(ctx.registry.strings, node.textKey);

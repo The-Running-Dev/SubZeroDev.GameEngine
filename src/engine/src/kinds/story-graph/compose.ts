@@ -16,7 +16,13 @@ import type { Condition } from "../../core/condition/types.js";
 import type { CommandResult } from "../../core/kernel/reasons.js";
 import type { Campaign, CampaignInclude, ComposedAttachment, ComposedModule } from "../../core/registry/types.js";
 import type { ValidationError } from "../../core/validation/types.js";
-import type { StoryGraphAttachment, StoryGraphCampaign, StoryGraphIncludeBinding } from "./campaign.js";
+import {
+  storyGraphContent,
+  storyGraphShapeErrors,
+  type StoryGraphAttachment,
+  type StoryGraphCampaign,
+  type StoryGraphIncludeBinding,
+} from "./campaign.js";
 import type { AutoNode, Choice, Node } from "./nodes.js";
 import { isAssignable, type Consequence, type VariableSchema } from "./variables.js";
 import type { AchievementDefinition } from "./achievements.js";
@@ -234,12 +240,34 @@ export function composeContent(
   modules: readonly ComposedModule[],
   attachments: readonly ComposedAttachment[],
 ): CommandResult<StoryGraphCampaign> {
-  const hostContent = host.content as StoryGraphCampaign;
+  // Composition runs before validation, so it checks the same top-level shape itself (S142):
+  // the host's errors are rooted at `content`, a module's under the include that names it.
   const included = [...modules, ...attachments.map((attachment) => attachment.module)];
+  const shape = [
+    ...storyGraphShapeErrors(host.content),
+    ...included.flatMap(({ include, campaign }) =>
+      storyGraphShapeErrors(campaign.content).map((e) => ({ ...e, path: `${host.id}.${include.alias}.${e.path}` })),
+    ),
+  ];
+  if (shape.length > 0) return { ok: false, errors: shape, warnings: [] };
+
+  try {
+    return compose(host, included, attachments);
+  } catch {
+    return { ok: false, errors: [error("invalid_story_graph_content", "content")], warnings: [] };
+  }
+}
+
+function compose(
+  host: Campaign,
+  included: readonly ComposedModule[],
+  attachments: readonly ComposedAttachment[],
+): CommandResult<StoryGraphCampaign> {
+  const hostContent = storyGraphContent(host.content);
 
   const errors: ValidationError[] = [...hostIdentifierErrors(hostContent)];
   for (const { include, campaign } of included) {
-    errors.push(...includeErrors(host, hostContent, include, campaign.content as StoryGraphCampaign));
+    errors.push(...includeErrors(host, hostContent, include, storyGraphContent(campaign.content)));
   }
   if (errors.length > 0) return { ok: false, errors, warnings: [] };
 
@@ -248,7 +276,7 @@ export function composeContent(
   const achievements = [...hostContent.achievements];
 
   for (const { include, campaign } of included) {
-    mergeInclude(nodes, variables, achievements, include, campaign.content as StoryGraphCampaign, errors);
+    mergeInclude(nodes, variables, achievements, include, storyGraphContent(campaign.content), errors);
   }
 
   // Each attachment appends one choice after the node's authored ones, in the order

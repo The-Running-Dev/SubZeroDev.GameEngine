@@ -812,21 +812,19 @@ so they are not forgotten.
   `PlayerView` do not (turn, visible stats, achievements, ending); scene text and the
   choice list are the core's. Revisit if a client proves it needs a self-contained
   kind payload. See [`03-story-graph-kind.md`](03-story-graph-kind.md) §9.
-- **Story-graph and simulation — `campaign.content as <KindCampaign>` remains unguarded.**
-  `Campaign.content` is `unknown` by design (04 §2), and both older kinds read it via a bare
-  `as` cast with no runtime shape check — `story-graph`'s `validate.ts`/`advance.ts`/
-  `scene.ts`/`settle.ts`/`view.ts` and `simulation`'s `advance.ts`/`initial.ts`/
-  `validate.ts` all do this identically. Malformed content (cross-version data, a hand-
-  edited fixture) can throw during registry construction rather than surface as a
-  structured `ValidationResult`, which is arguably not "total" per `validation/types.ts`'s
-  own header comment. Flagged during W40's review (PR #102) against one file
-  (`kinds/simulation/validate.ts`); declined there specifically because fixing one cast
-  in isolation would have been inconsistent before a programme-owned revisit point existed.
-  W45 establishes the convention for `world-graph`: its validator narrows the unknown root
-  and malformed nested values into structured findings, then gameplay centralizes the
-  validated-campaign assumption in one internal accessor. **Revisit when** story-graph or
-  simulation next changes its content boundary; migrate that kind deliberately rather than
-  turning W45 into an unrelated repo-wide rewrite.
+- **Story-graph and simulation — `campaign.content as <KindCampaign>` was unguarded — resolved
+  by S142.** `Campaign.content` is `unknown` by design (04 §2), and both older kinds read it via
+  a bare `as` cast with no runtime shape check, so malformed content (cross-version data, a
+  hand-edited fixture, a fetched portable file) threw during registry construction rather than
+  surfacing as a structured `ValidationResult`. Flagged during W40's review (PR #102) and
+  declined there as a one-file fix; W45 set the convention for `world-graph`. S142 applies it
+  to both kinds: a Tier 1 shape rule run before every other check (03 §11, 10 §14) returns
+  `invalid_story_graph_content` / `invalid_simulation_content` with a path, a validator that
+  would still throw reports the root code instead, `composeContent` guards the host and each
+  module, and every remaining read goes through one internal accessor
+  (`storyGraphContent` / `simulationContent`). Nested shapes below the top-level containers
+  have no author-facing code of their own yet; that is S142's stated out-of-scope, not an open
+  defect.
 
 - **W63 (Absurd Game Interface) — harnessed by W65; W63.7/W63.8 narrowed, not closed.** W63 was
   marked done on manual review at 320/390/768/1280 px because `site/` had no visual-regression

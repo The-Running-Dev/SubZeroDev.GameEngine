@@ -38,6 +38,8 @@ describe("STORY_GRAPH_REASON_MESSAGES", () => {
       "no_reachable_choice",
       "no_reachable_ending",
       "consequence_applied",
+      "invalid_story_graph_content",
+      "invalid_kind",
     ]);
   });
 

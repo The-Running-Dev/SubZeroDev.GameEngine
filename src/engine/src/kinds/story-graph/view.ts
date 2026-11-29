@@ -14,7 +14,7 @@ import type { ProjectionAudience } from "../../core/projection/types.js";
 import type { LocKey } from "../../core/localization/types.js";
 import { requireNode } from "./nodes.js";
 import { visibleVariables, type VarValue } from "./variables.js";
-import type { StoryGraphCampaign } from "./campaign.js";
+import { storyGraphContent } from "./campaign.js";
 import type { StoryGraphKindState } from "./state.js";
 
 export interface VisibleStat {
@@ -57,7 +57,7 @@ export function project(
   _audience: ProjectionAudience,
   ctx: ProjectionContext,
 ): StoryGraphView {
-  const content = ctx.campaign.content as StoryGraphCampaign;
+  const content = storyGraphContent(ctx.campaign.content);
 
   const visible = visibleVariables(content.variables, state.variables);
   const stats: VisibleStat[] = Object.keys(visible)

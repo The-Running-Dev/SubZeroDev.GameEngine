@@ -118,7 +118,7 @@ import type {
   NPCDefinition,
   Requirement,
 } from "./content.js";
-import type { SimulationCampaign, SimulationFixedTimeAction, SimulationNeedDeltas } from "./campaign.js";
+import { simulationContent, type SimulationCampaign, type SimulationFixedTimeAction, type SimulationNeedDeltas } from "./campaign.js";
 import { evaluateSimulationCondition } from "./conditions.js";
 import { INVESTMENT_ACCOUNT_LABEL_KEY } from "./reasons.js";
 import type {
@@ -345,7 +345,7 @@ const APPLICATION_RESOLVE_WEEKS = 1;
 const NEGOTIATE_RAISE_BPS = 500;
 
 function simulationCampaign(ctx: KindContext): SimulationCampaign {
-  return ctx.campaign.content as SimulationCampaign;
+  return simulationContent(ctx.campaign.content);
 }
 
 function availableTimeUnits(state: SimulationKindState): number {
