@@ -1323,17 +1323,23 @@ that.
 
 > **This is a deliberate simplification of an earlier A\* prescription, not an oversight.**
 > This section previously fixed a heuristic — Manhattan distance to the nearest goal times
-> the campaign's minimum traversable step cost — and noted that a zero minimum degenerates to
-> Dijkstra. Running with a zero heuristic *always* is that degenerate case, and it is
-> behaviourally identical on every property this contract actually constrains: an admissible
-> heuristic never changes which paths are optimal, and the tie-break here is the same
-> row-major comparator either way, so the committed path is the same path. The difference is
-> confined to how many nodes get expanded reaching it — a performance question, not a
-> determinism one, and determinism is the only axis §9 exists to fix. Reintroducing the
-> heuristic is therefore a pure optimization, available whenever expansion count is measured
-> to matter, and it requires no change to anything below. What it must never do is *change
-> the answer*: an inadmissible heuristic would, which is why the admissibility rule is
-> restated here rather than dropped with the algorithm.
+> the campaign's minimum traversable step cost. Reintroducing one is not a free optimization,
+> for two reasons:
+>
+> - **Admissibility depends on the topology.** Manhattan distance bounds the remaining cost
+>   only when every edge joins orthogonal neighbours, as the implicit grid's do. An explicit
+>   `PathCell` need only have a positive `edgeCost` (`invalid_edge_cost`), not join adjacent
+>   cells, so on an explicit topology that heuristic overestimates. With A(0,0)→T(9,9) and
+>   T→G(1,0) at cost 1 each, and A→G at cost 5, A\* commits the cost-5 path and this search
+>   the cost-2 one.
+> - **Even an admissible, consistent heuristic orders by `f`, not `g`.** The goal can then be
+>   popped while an equal-`f` node that would have been its row-major-smaller predecessor, or a
+>   row-major-smaller goal, is still open, so the committed path could change while its cost
+>   does not. This is not reproduced — 400,000 random grids found no case — and not ruled out.
+>
+> Before any heuristic lands, it must be shown admissible on every topology validation accepts
+> and proven to give the same committed path as this search, not only the same cost.
+> Determinism is the only axis §9 exists to fix, and equal cost does not fix it.
 
 Open nodes and equal-cost parents use §4.2. A closed node reopens only for smaller `g`;
 equal `g` replaces its parent only for a row-major-smaller predecessor. Multiple entrances
