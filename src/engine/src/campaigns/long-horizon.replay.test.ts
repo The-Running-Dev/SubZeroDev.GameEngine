@@ -3,7 +3,7 @@
  * three-week fixture could ever make (`design/30-slices.md`'s own W89.1-W89.8).
  *
  * Contract: `07-replay.md` §4, §6, §7 (the corpus); `04-core.md` §14 (a build against
- * itself); `10-simulation-kind.md` §3 (the fifteen end-of-week systems), §13
+ * itself); `10-simulation-kind.md` §3 (the sixteen end-of-week systems), §13
  * (determinism), §12 (terminal identity).
  *
  * Mirrors `stable-life.replay.test.ts`'s own corpus-match loop (W89.1, W89.2 in part,
@@ -11,7 +11,7 @@
  * below that loop is specific to this unit: W89.3 (action-type coverage), W89.4 (system
  * coverage), W89.5 (byte-identical replay, and a save/restore split matching a continuous
  * session), W89.6 (serialized size and unbounded-collection counts, week one against
- * final), and W89's own week_limit side-test (the fifteenth system, isolated per the
+ * final), and W89's own week_limit side-test (that system isolated, per the
  * decision recorded in `long-horizon.ts`'s own header and in this unit's PR — neither
  * `long-horizon-win` nor `long-horizon-loss` can reach it without contradicting W89.2's
  * own two terminal paths).
@@ -39,6 +39,7 @@ import type { KindRegistry, Engine } from "../core/kernel/types.js";
 import type { IdSource } from "../core/composition/types.js";
 import { simulationKind } from "../kinds/simulation/kind.js";
 import { RESOLVER_TABLE, stubResolver } from "../kinds/simulation/resolvers.js";
+import { END_OF_WEEK_SYSTEM_IDS } from "../kinds/simulation/endOfWeek.js";
 import type { SimulationKindState } from "../kinds/simulation/state.js";
 import { unaddressedPendingResponses } from "../kinds/simulation/state.js";
 import { buildLongHorizonWinCampaign, buildLongHorizonLossCampaign } from "./long-horizon.js";
@@ -209,13 +210,13 @@ describe.skipIf(!HAS_BOTH_RUNS)("W89.3 — every dispatched ActionType resolves 
 });
 
 // ---------------------------------------------------------------------------
-// W89.4 — thirteen of the fifteen end-of-week systems are observed doing something at
-// least once over the two runs, combined. The two this block does not cover, counted off
-// the list below rather than restated: `relationships`, excluded per the decision recorded
-// in `design/90-decisions.md`'s open register (the long-horizon campaign configures no
-// `relationshipDrift`, so here it emits nothing beyond `system.ran`), and `week_limit`, which
-// neither long run can reach without contradicting W89.2 and so gets the isolated side test
-// at the bottom of this file. Fourteen of fifteen across the file; thirteen here.
+// W89.4 — thirteen of the sixteen end-of-week systems are observed doing something at
+// least once over the two runs, combined. The three this block does not cover are named in
+// `EXCLUDED_SYSTEMS` below, each with its reason, and the test checks that the two lists
+// together are exactly `END_OF_WEEK_SYSTEM_IDS`, so a system added later fails here until it
+// is counted one way or the other. W101 added `business` and this comment went on saying
+// fifteen (`design/90-decisions.md`, *Found by the 2026-10-17 repository review*).
+// Fourteen of sixteen across the file, counting the `week_limit` side test; thirteen here.
 // A `system.ran` event alone does not count (10-simulation-kind.md's own
 // W89.4 wording), so this reads the actual `StateChange.reason` vocabulary each system
 // produces (`endOfWeek.ts`'s own header), not the trace event every system emits
@@ -237,9 +238,19 @@ const REASON_TO_SYSTEM: Readonly<Record<string, string>> = {
   event_fired: "events", world_strangeness_shifted: "events",
   headline_shown: "headline",
   achievement_unlocked: "achievements",
+  // Mapped although `business` is excluded, so that if either run ever operates a business
+  // the coverage assertion below fails rather than staying silent.
+  business_revenue: "business", business_expense: "business", business_insolvent: "business",
 };
 
-const NON_RELATIONSHIP_NON_WEEK_LIMIT_SYSTEMS = [
+/** End-of-week systems neither long run can exercise, and why. */
+const EXCLUDED_SYSTEMS: Readonly<Record<string, string>> = {
+  relationships: "the long-horizon campaign configures no `relationshipDrift`, so the system emits nothing beyond `system.ran` (`design/90-decisions.md`'s open register)",
+  business: "the campaign declares no `BusinessDefinition`, so no business is ever started (the same reason W89.3 excludes the four W101 ActionTypes)",
+  week_limit: "neither run can reach it without contradicting W89.2's two terminal paths; the isolated side test at the bottom of this file covers it",
+};
+
+const EXERCISED_SYSTEMS = [
   "employment", "education", "finance_income", "inventory", "housing", "finance_reconcile",
   "needs", "opportunities", "events", "headline", "goals", "failure", "achievements",
 ].sort();
@@ -272,12 +283,21 @@ async function observedSystems(name: string): Promise<Set<string>> {
   return seen;
 }
 
-describe.skipIf(!HAS_BOTH_RUNS)("W89.4 — each non-relationship end-of-week system is observed doing something", () => {
-  it("the win and loss runs, combined, exercise all thirteen non-relationship, non-week_limit systems", async () => {
+describe("W89.4 — every end-of-week system is either exercised or excluded by name", () => {
+  it("the exercised and excluded systems are disjoint and together are exactly END_OF_WEEK_SYSTEM_IDS", () => {
+    const excluded = Object.keys(EXCLUDED_SYSTEMS);
+    expect(EXERCISED_SYSTEMS.filter((system) => excluded.includes(system))).toEqual([]);
+    expect([...EXERCISED_SYSTEMS, ...excluded].sort()).toEqual([...END_OF_WEEK_SYSTEM_IDS].sort());
+    expect(END_OF_WEEK_SYSTEM_IDS).toHaveLength(16);
+  });
+});
+
+describe.skipIf(!HAS_BOTH_RUNS)("W89.4 — each exercised end-of-week system is observed doing something", () => {
+  it("the win and loss runs, combined, exercise all thirteen systems not excluded by name", async () => {
     const winSystems = await observedSystems("long-horizon-win");
     const lossSystems = await observedSystems("long-horizon-loss");
     const combined = new Set([...winSystems, ...lossSystems]);
-    expect([...combined].sort()).toEqual(NON_RELATIONSHIP_NON_WEEK_LIMIT_SYSTEMS);
+    expect([...combined].sort()).toEqual(EXERCISED_SYSTEMS);
   });
 });
 
@@ -470,7 +490,7 @@ describe.skipIf(!HAS_BOTH_RUNS)("W94.5 — no pending response is ever bypassed"
 });
 
 // ---------------------------------------------------------------------------
-// The fifteenth system, isolated — `week_limit` cannot fire within either 150-week run
+// The `week_limit` system, isolated — it cannot fire within either 150-week run
 // without contradicting W89.2's own two terminal paths (goals_met, and failed via the
 // eviction ladder), so it gets its own short, non-corpus fixture here, the same
 // direct-`submitAction` technique `stable-life.replay.test.ts`'s own W55.6 describe block
@@ -537,7 +557,7 @@ function buildWeekLimitCampaign(): BuiltCampaign {
   return built.value;
 }
 
-describe("the fifteenth system, isolated — week_limit_reached", () => {
+describe("the week_limit system, isolated — week_limit_reached", () => {
   it("a scenario with no goals and a weekLimit of 3 resolves week_limit_reached at week 3", () => {
     const registryResult = buildValidatedContentRegistry([buildWeekLimitCampaign()], kinds);
     if (!registryResult.ok || !registryResult.value) throw new Error("expected the week_limit side-test campaign to validate");
