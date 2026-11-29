@@ -1673,7 +1673,7 @@ export interface EndOfWeekWorld {
   eventChains?: readonly EventChainDefinition[];
 }
 /**
- * The frame the fifteen end-of-week systems are threaded through (04 §20).
+ * The frame the end-of-week systems are threaded through (04 §20).
  *
  * Everything above the emitter is what a system may change; everything from `emit` down is
  * this week's fixed input, carried on the frame because §20's substrate threads one value and
@@ -1733,8 +1733,8 @@ function traced(id: string, run: (frame: EndOfWeekFrame) => EndOfWeekFrame): Sys
 }
 
 /**
- * The normative order (§3, upstream §12.2), as one declared list rather than fifteen
- * hand-sequenced statements. The ids are the contract's own and are unchanged: the stream a
+ * The normative order (§3, upstream §12.2), as one declared list rather than a sequence of
+ * hand-written statements. The ids are the contract's own and are unchanged: the stream a
  * `system.ran` reader sees is identical to the one the statement sequence produced.
  */
 const END_OF_WEEK_SYSTEMS: readonly SystemEntry<EndOfWeekFrame>[] = [

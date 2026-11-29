@@ -750,8 +750,10 @@ generator and design work, so it is not a status fix.
 `business` between `finance_income` and `inventory`. `long-horizon.replay.test.ts` neither
 covers it nor excludes it by name. Its "thirteen of the fifteen" arithmetic predates W101, and
 its list asserts exactly thirteen systems, so `business` can only be silent in both long runs.
-**Revisit** with the next change to that file: name `business` as excluded, with its reason,
-and recount.
+**Corrected 2026-11-29:** `business` is excluded by name with its reason, beside
+`relationships` and `week_limit`, and the comments count sixteen. A new assertion checks the
+exercised and excluded systems together against `END_OF_WEEK_SYSTEM_IDS`, so the next system
+added fails the test until it is counted. Test-only; no engine behaviour changed.
 
 ### Found by plan 54
 
