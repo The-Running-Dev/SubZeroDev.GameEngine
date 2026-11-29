@@ -21,6 +21,8 @@ host compiles against at the package root
 attachments and includes in the portable format, so a host composes a published extension.
 S142 makes story-graph and simulation refuse malformed content with a validation error instead
 of a crash, the way world-graph already does.
+S143 gates publication on the cross-version replay comparison, and S144 refuses a migration
+exported for the wrong kind; both come from the 2026-11-09 engine audit.
 
 > **Where a retired unit's full text is.** Every W unit's body — what it delivers, its numbered
 > acceptance criteria, its scope, and the programme prose that grouped units together — is in this
@@ -790,6 +792,111 @@ Acceptance:
 Out of scope: World-graph, which W45 already guards; author-facing codes for nested shapes below
               the top-level containers; `validateState` and save-envelope shape; casts in test
               files; the version bump.
+
+## S143 — A Release Publishes Only What Replays Like the Last One
+
+Status: todo
+Delivers: A maintainer who pushes a release tag gets a published package only if every replay
+          fixture the previous release committed still plays to its recorded outcome on the
+          candidate, or the candidate names each one whose change it intends. Today the
+          cross-version comparison runs beside publication, not before it, so a divergent
+          candidate still publishes. The comparison also passes without comparing anything when
+          its baseline is missing. A validation run shows the same comparison, against the
+          baseline the prospective tag would use, before any tag exists.
+Touches: `build/Invoke-EngineRelease.ps1`, `build/Test-ReplayOracle.ps1`,
+         `src/engine/scripts/verify-release.mjs` and `verify-release.test.ts`,
+         `.github/workflows/release-engine-package.yml`, `.github/workflows/ci.yml`,
+         `src/engine/fixtures/replay-acknowledgements.json` (new),
+         `docs/docs/guide/engine-package.md`, `10-design.md` 07 §7 and §8, `90-decisions.md`
+Depends on: none
+Acceptance:
+  - S143.1 The release workflow runs a `Replay` stage of `build/Invoke-EngineRelease.ps1` in both
+    publish and validate mode, after "Verify engine" and before "Pack clean package". The
+    Publish step keeps its implicit `success()` condition, so a failed Replay stage leaves it
+    unrun. The release job's checkout fetches full history and every tag.
+  - S143.2 The baseline is the newest `v*` tag strictly below the candidate tag in version order.
+    The candidate tag is the Mode stage's `tag` output: the pushed tag in publish mode, the
+    prospective tag in validate mode. With tags through `v0.15.0`, candidate `v0.16.0` resolves
+    `v0.15.0` and candidate `v0.15.0` resolves `v0.14.0`. The stage prints the baseline and
+    writes it to the job summary.
+  - S143.3 Each of these fails the Replay stage with a non-zero exit and a message naming the
+    case: no `v*` tag below the candidate; a baseline with no `src/engine/fixtures/replay/`; a
+    baseline that yields zero fixture/outcome pairs; a `git show` of a baseline file failing.
+    The first three exit 0 before this slice. No parameter or variable bypasses any of them.
+  - S143.4 The oracle runs every `*.replay.test.ts` under `src/engine/src/campaigns/`, found by
+    discovery, not listed by hand. Against `v0.15.0` it compares 26 pairs across five suites.
+    Before this slice it compares 22 across three, omitting `bulgaria-stable-life` and
+    `long-horizon`.
+  - S143.5 A baseline pair fails the stage if the candidate's fixture or outcome bytes differ from
+    it, or the candidate lacks it, unless `src/engine/fixtures/replay-acknowledgements.json`
+    names it. That file is `{ "baseline": "<tag>", "fixtures": { "<fixture name>": "<reason>" } }`.
+    Its entries count only when `baseline` equals the resolved baseline. An acknowledged pair the
+    candidate still holds is compared against the candidate's own outcome, and the job summary
+    lists it with its reason. An entry for a pair that has not changed fails the stage, so the
+    file holds no stale approvals. As committed by this slice, the file names `v0.15.0` and no
+    fixtures.
+  - S143.6 The job summary gives the number of pairs compared in each suite, and lists each
+    candidate fixture absent from the baseline as "not in baseline". Against `v0.10.0` that list
+    is `bureaucracy-epoch-crossing` alone.
+  - S143.7 Baseline resolution and the pair classification of S143.5 live in
+    `scripts/verify-release.mjs` and are unit-tested there. One case each: unchanged, changed,
+    missing and new pairs; an acknowledgement that counts; one ignored for naming another
+    baseline; one rejected as stale; and every S143.3 case.
+  - S143.8 Validate mode's Negatives stage proves the Replay stage rejects each of these with
+    exit 1 and a "Rejected as expected" summary line: a baseline copy with one `.outcome.json`
+    altered; a baseline with no pairs; a candidate with one outcome rewritten and no
+    acknowledgement; and the same rewrite acknowledged against a different baseline.
+  - S143.9 With S143.3's checks reverted to exit 0, the empty-baseline negative fails the
+    Negatives stage. The pull request states this.
+  - S143.10 The `replay` job in `.github/workflows/ci.yml` is deleted, and
+    `build/Test-ReplayOracle.ps1` has one caller, the Replay stage. The release workflow's
+    `pull_request` paths gain `build/Test-ReplayOracle.ps1`, `src/engine/fixtures/replay/**`
+    and `src/engine/fixtures/replay-acknowledgements.json`.
+  - S143.11 A validate-mode run of this branch passes, and every existing guard and negative
+    still fires: tag, clean tree, registry, archive digest, packed consumer. The archive the
+    consumer used is still re-checked against its recorded digest before Publish.
+  - S143.12 The release instructions in `docs/docs/guide/engine-package.md` state the
+    prerequisite, how the baseline is chosen, how to acknowledge an intended change, and how to
+    recover a tag whose Replay stage failed. 07 §8 states that the release-tag comparison gates
+    publication, and 07 §7 names the acknowledgement file as the release-time half of its
+    workflow. `90-decisions.md` records why there is no bypass.
+Out of scope: A new replay or outcome format; regenerating fixtures; the downstream candidate
+              matrix (audit D08); the path-filtered core/kinds trigger of 07 §8; gameplay changes;
+              the version bump.
+
+## S144 — A Migration for the Wrong Kind Is Refused When It Is Exported
+
+Status: todo
+Delivers: An author who exports a campaign with a migration written for a different kind gets an
+          error at export, naming the campaign and the shape it expected. Today a story-graph
+          migration on a simulation campaign exports cleanly. It fails only when a player's save
+          loads, as `migration.steps is not iterable`, long after the document was published.
+Touches: `src/engine/src/portable/format.ts`, `format.test.ts`; `20-contract.md` 04 §19
+Depends on: none
+Acceptance:
+  - S144.1 `toPortable` of the stable-life campaign with `{ fromVersion: "1", nodeMap: { old: "new" } }`
+    throws before returning. The message starts `toPortable:`, names the campaign id, and says a
+    simulation migration needs a `steps` array. Before this slice the export succeeds, and the
+    hydrated migration throws `TypeError` on load.
+  - S144.2 `toPortable` throws, naming the campaign id, for a story-graph campaign given a
+    migration with a `steps` member, and for a simulation campaign given a migration whose
+    `steps` is not an array or that also carries `nodeMap` or `endingMap`. One test per case.
+  - S144.3 A world-graph campaign given any migration still throws its existing message.
+  - S144.4 A story-graph `{ fromVersion }` with both maps omitted, and a simulation
+    `{ fromVersion, steps: [] }`, each export, pass through `fromPortable`, and the reattached
+    `migrateState` runs on a save from `fromVersion`. The existing migration tests pass
+    unchanged.
+  - S144.5 An export without a migration is unchanged, and every portable campaign the existing
+    tests build has the same `digestPortableCampaign` value as before. `toPortable`'s signature
+    and the `PortableMigration` and `SimulationMigration` types are unchanged, and no wire member
+    is added.
+  - S144.6 With the shape check removed, the S144.1 and S144.2 tests fail. The pull request
+    states this.
+  - S144.7 04 §19 states which migration shape each kind's arm accepts and that `toPortable`
+    throws on any other. The `toPortable` doc comment says the same.
+Out of scope: Validating a migration inside fetched JSON in `fromPortable`; checking step contents
+              beyond `steps` being an array; redesigning migrations; save semantics; a
+              format-version bump; the version bump.
 
 ## Landed
 
