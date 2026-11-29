@@ -23,7 +23,8 @@ every kind refuse undeclared action params, the precondition for session capture
 ([`08-session-capture.md`](08-session-capture.md)). S138 makes simulation refuse an id it never
 issued, the last such precondition, and S139 builds capture. S140 puts what a capturing
 host compiles against at the package root
-([issue 628](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/issues/628)).
+([issue 628](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/issues/628)). S141 publishes
+attachments and includes in the portable format, so a host composes a published extension.
 
 > **Where a retired unit's full text is.** Every W unit's body — what it delivers, its numbered
 > acceptance criteria, its scope, and the programme prose that grouped units together — is in this
@@ -692,10 +693,9 @@ Delivers: Someone who writes a side quest for a campaign they do not own can pub
           content, and a host plays it with no source checkout, no merge code of its own, and no
           build step. Every host derives the same version for the result, so a publication means
           the same game wherever it runs.
-Touches: `src/engine/src/core/validation/tiered.ts`, `src/engine/src/core/registry/compose.ts`,
-         `src/engine/src/core/kernel/reasons.ts`, `src/engine/src/portable/format.ts`,
-         `src/engine/src/portable/digest.ts`, `src/engine/src/index.ts`,
-         `src/engine/src/authoring.ts`, tests alongside
+Touches: `src/engine/src/core/validation/tiered.ts`, `src/engine/src/core/kernel/reasons.ts`,
+         `src/engine/src/portable/format.ts`, `src/engine/src/portable/digest.ts`,
+         `src/engine/src/index.ts`, `src/engine/src/authoring.ts`, tests alongside
 Depends on: S140
 Acceptance:
   - S141.1 `buildValidatedContentRegistry(built, kinds)` and the same call with `[]` as the third

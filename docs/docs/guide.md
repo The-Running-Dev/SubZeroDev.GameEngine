@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 6e1b0da9c7ae603828b1cfcaa18fa34dc310925ae914a7e62c400af937bd75bb -->
+<!-- design-digest: 79192cdaeff9c9b34ecc94466dba3a4663531bb03440760c3c5853c9bfa86a72 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -153,9 +153,9 @@ never import authored campaign source merely to play already-published portable 
 exported from both, because both a runtime host verifying fetched content and a publishing
 pipeline digesting source before it ships need them. The manifest-resolution digest covers each
 entry's id, version and file digest, so it names a set of files a host has verified, and from
-`0.12.0` it changes when any file's bytes change. S141 extends it to cover the manifest's
-attachments, and leaves it unchanged when there are none. Portable campaign documents stay at
-format version 2.
+`0.12.0` it changes when any file's bytes change. Since S141 it also covers the manifest's
+attachments, and is unchanged when there are none; either way it is `sha-256:`-prefixed, unlike a
+pack `ResolutionId`, which is bare hex. Portable campaign documents stay at format version 2.
 
 A kind's export split follows one rule regardless of which kind it is: the builder and its
 source types are author-time and belong on `/authoring`; the campaign, state, view, and outcome
@@ -337,7 +337,7 @@ This is also the delivery half of a story extension. Authoring an extension is a
 does not own. A published extension reaches live sessions as a new epoch. See
 [Content Epochs](/docs/engine/content-epochs) for the full design.
 
-**Published attachments** (*designed as S141, not yet built*). An extension needs no packs and
+**Published attachments** (*built by S141, released in `0.15.0`*). An extension needs no packs and
 no host code:
 
 - The module publishes as an ordinary campaign file, usually marked `catalog.hidden`.
@@ -349,6 +349,10 @@ no host code:
 - An authored version that already uses `att` as a build-metadata identifier is refused with
   `reserved_version_identifier`.
 - A manifest without attachments keeps its exact `resolution`.
+
+An attachment adds one choice into a prefixed module. Extensions a host accepts from its own
+players or admins, which edit base nodes, add base achievements or override strings, stay on the
+host's own merge path outside the engine contract.
 
 **Durable epochs** (*built by plan 54, after the `0.12.0` release*) let a host keep its archive across
 restarts. Three changes matter to a host author:
