@@ -803,8 +803,8 @@ Out of scope: World-graph, which W45 already guards; author-facing codes for nes
 
 Status: done
 Delivers: A maintainer who pushes a release tag gets a published package only if every replay
-          fixture the previous release committed still plays to its recorded outcome on the
-          candidate, or the candidate names each one whose change it intends. Today the
+          fixture the newest published release committed still plays to its recorded outcome on
+          the candidate, or the candidate names each one whose change it intends. Today the
           cross-version comparison runs beside publication, not before it, so a divergent
           candidate still publishes. The comparison also passes without comparing anything when
           its baseline is missing. A validation run shows the same comparison, against the
@@ -820,13 +820,18 @@ Acceptance:
     publish and validate mode, after "Verify engine" and before "Pack clean package". The
     Publish step keeps its implicit `success()` condition, so a failed Replay stage leaves it
     unrun. The release job's checkout fetches full history and every tag.
-  - S143.2 The baseline is the newest `v*` tag strictly below the candidate tag in version order.
-    The candidate tag is the Mode stage's `tag` output: the pushed tag in publish mode, the
-    prospective tag in validate mode. With tags through `v0.15.0`, candidate `v0.16.0` resolves
-    `v0.15.0` and candidate `v0.15.0` resolves `v0.14.0`. The stage prints the baseline and
-    writes it to the job summary.
+  - S143.2 The baseline is the newest `v*` tag at or below the candidate tag in version order
+    whose version the package registry reports as published. A tag that was never published is
+    passed over, and the stage lists each one it passed over. The candidate tag is the Mode
+    stage's `tag` output: the pushed tag in publish mode; the dispatched tag, or `v` and the
+    manifest's version, in validate mode. With `v0.15.0` the newest published version, candidate
+    `v0.16.0` resolves `v0.15.0`, and so does a validation run naming `v0.15.0` itself: it
+    previews the comparison the next release will make. Candidate `v0.11.0` resolves `v0.8.0`,
+    passing over the unpublished `v0.10.0`. When the registry cannot be asked, the stage exits 2
+    and resolves nothing; it never falls back to the newest tag. The stage prints the baseline
+    and writes it to the job summary.
   - S143.3 Each of these fails the Replay stage with a non-zero exit and a message naming the
-    case: no `v*` tag below the candidate; a baseline with no `src/engine/fixtures/replay/`; a
+    case: no published `v*` tag at or below the candidate; a baseline with no `src/engine/fixtures/replay/`; a
     baseline that yields zero fixture/outcome pairs; a `git show` of a baseline file failing.
     The first three exit 0 before this slice. No parameter or variable bypasses any of them.
   - S143.4 The oracle runs every `*.replay.test.ts` under `src/engine/src/campaigns/`, found by
@@ -849,9 +854,11 @@ Acceptance:
     missing and new pairs; an acknowledgement that counts; one ignored for naming another
     baseline; one rejected as stale; and every S143.3 case.
   - S143.8 Validate mode's Negatives stage proves the Replay stage rejects each of these with
-    exit 1 and a "Rejected as expected" summary line: a baseline copy with one `.outcome.json`
-    altered; a baseline with no pairs; a candidate with one outcome rewritten and no
-    acknowledgement; and the same rewrite acknowledged against a different baseline.
+    exit 1 and a "Rejected as expected" summary line: a baseline whose recorded outcome for one
+    pair the candidate does not replay; a baseline with no pairs; a candidate with one outcome
+    rewritten and no acknowledgement; and the same rewrite acknowledged against a different
+    baseline. Each baseline is a temporary copy of the candidate's own commit, so a case fails
+    only for the change it makes, whatever the real acknowledgements approve.
   - S143.9 With S143.3's checks reverted to exit 0, the empty-baseline negative fails the
     Negatives stage. The pull request states this.
   - S143.10 The `replay` job in `.github/workflows/ci.yml` is deleted, and

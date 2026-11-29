@@ -14,7 +14,7 @@ Values move between steps as workflow step outputs, passed here as environment v
   RegistryOutcome  REGISTRY_OUTCOME, MODE               -> job summary line
   Pack             (none)                               -> writes tarball to GITHUB_OUTPUT
   Archive          TARBALL [, DIGEST]                   -> writes digest to GITHUB_OUTPUT, or re-checks DIGEST
-  Replay           TAG                                  -> fails unless the candidate replays the previous release's corpus
+  Replay           TAG, NODE_AUTH_TOKEN                 -> fails unless the candidate replays the newest published release's corpus
   Consumer         TARBALL                              -> consumer smoke against that archive
   Negatives        TARBALL, DIGEST, TAG                 -> each guard must reject its case
   Publish          TARBALL, DIGEST, NODE_AUTH_TOKEN     -> npm publish of the inspected archive
@@ -111,7 +111,7 @@ switch ($Stage) {
     }
 
     # The cross-version comparison (07-replay.md §8), run before Pack so a candidate that no
-    # longer replays the previous release's corpus never reaches Publish. It has no bypass: a
+    # longer replays the newest published release's corpus never reaches Publish. It has no bypass: a
     # missing baseline fails here rather than skipping (90-decisions.md, S143).
     'Replay' {
         & pwsh -NoProfile -File $oracle -Tag (Get-Required 'TAG')
@@ -214,12 +214,13 @@ switch ($Stage) {
         function Assert-ReplayRejected {
             param (
                 [Parameter(Mandatory)] [string] $Label,
-                [Parameter(Mandatory)] [string] $Expect
+                [Parameter(Mandatory)] [string] $Expect,
+                [Parameter(Mandatory)] [string] $Baseline
             )
             $summary = $env:GITHUB_STEP_SUMMARY
             Remove-Item Env:\GITHUB_STEP_SUMMARY -ErrorAction SilentlyContinue
             try {
-                $lines = @(& pwsh -NoProfile -File $oracle -Tag $tag 2>&1 | ForEach-Object { "$_" })
+                $lines = @(& pwsh -NoProfile -File $oracle -Tag $tag -Published $Baseline.Substring(1) 2>&1 | ForEach-Object { "$_" })
                 $code = $LASTEXITCODE
             } finally {
                 if ($summary) { $env:GITHUB_STEP_SUMMARY = $summary }
@@ -243,13 +244,17 @@ switch ($Stage) {
             return $altered
         }
 
-        # A local tag that sorts strictly between the real baseline and the candidate, so the
-        # Replay stage resolves it as the baseline without any parameter naming it. Its tree is
-        # the real baseline's with the given paths replaced or removed. Built with plumbing in a
-        # private index, so neither the working tree nor HEAD moves; deleted by the caller.
+        # A local tag just below the candidate, which the Replay stage resolves as its baseline
+        # when told it is the only published version -- the oracle's `-Published`, which the
+        # workflow's Replay step never passes. Its tree is the candidate's own commit with the
+        # given paths replaced or removed, so the only differences from the candidate's corpus
+        # are the ones each case makes: built from the real baseline, a case would inherit every
+        # change and acknowledgement since that release and could fail for another reason.
+        # Built with plumbing in a private index, so neither the working tree nor HEAD moves;
+        # deleted by the caller.
         function New-NegativeBaseline {
             param (
-                [Parameter(Mandatory)] [string] $From,
+                [string] $From = 'HEAD',
                 [hashtable] $Replace = @{},
                 [string[]] $Remove = @()
             )
@@ -291,7 +296,7 @@ switch ($Stage) {
                 foreach ($key in $saved.Keys) { [Environment]::SetEnvironmentVariable($key, $saved[$key]) }
                 Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
             }
-            $resolved = (Invoke-Guard @('replay-baseline', '--tag', $tag, '--root', $repoRoot)).Lines -match "^baseline=$([regex]::Escape($name))$"
+            $resolved = (Invoke-Guard @('replay-baseline', '--tag', $tag, '--published', $name.Substring(1), '--root', $repoRoot)).Lines -match "^baseline=$([regex]::Escape($name))$"
             if (-not $resolved) {
                 git -C $repoRoot tag -d $name | Out-Null
                 throw "The replay negative baseline $name is not the one $tag resolves, so the negative would test the wrong baseline."
@@ -299,41 +304,52 @@ switch ($Stage) {
             return $name
         }
 
-        $baseline = @((Assert-Guard @('replay-baseline', '--tag', $tag, '--root', $repoRoot)).Lines -match '^baseline=')[0].Substring('baseline='.Length)
-        $baselineOutcome = (git -C $repoRoot show "${baseline}:$target") -join "`n"
-        if ($LASTEXITCODE -ne 0) { throw "git show ${baseline}:$target failed." }
         $targetBytes = [System.IO.File]::ReadAllBytes($targetPath)
         $acknowledgementBytes = [System.IO.File]::ReadAllBytes($acknowledgementsPath)
 
+        # Each case runs with no acknowledgement in force: the file names the negative baseline
+        # and approves nothing, whatever the real file approves against the real baseline.
+        function Set-NoAcknowledgement {
+            param ([Parameter(Mandatory)] [string] $Baseline)
+            [System.IO.File]::WriteAllText($acknowledgementsPath, "{ `"baseline`": `"$Baseline`", `"fixtures`": {} }`n")
+        }
+
         # The baseline's outcome and the candidate's copy agree with each other, so the corpus
         # check passes and only the replay can find the divergence.
-        $altered = (Get-AlteredOutcome $baselineOutcome) + "`n"
-        $negative = New-NegativeBaseline -From $baseline -Replace @{ $target = $altered }
+        $altered = (Get-AlteredOutcome ([System.IO.File]::ReadAllText($targetPath))) + "`n"
+        $negative = New-NegativeBaseline -Replace @{ $target = $altered }
         try {
             [System.IO.File]::WriteAllText($targetPath, $altered)
-            Assert-ReplayRejected 'a baseline whose recorded outcome the candidate does not replay' 'The replay oracle failed against'
+            Set-NoAcknowledgement $negative
+            Assert-ReplayRejected 'a baseline whose recorded outcome the candidate does not replay' 'The replay oracle failed against' $negative
         } finally {
             [System.IO.File]::WriteAllBytes($targetPath, $targetBytes)
+            [System.IO.File]::WriteAllBytes($acknowledgementsPath, $acknowledgementBytes)
             git -C $repoRoot tag -d $negative | Out-Null
         }
 
-        $outcomes = @(git -C $repoRoot ls-tree -r --name-only $baseline -- "$corpus/" | Where-Object { $_ -like '*.outcome.json' })
-        $negative = New-NegativeBaseline -From $baseline -Remove $outcomes
+        $outcomes = @(git -C $repoRoot ls-tree -r --name-only HEAD -- "$corpus/" | Where-Object { $_ -like '*.outcome.json' })
+        $negative = New-NegativeBaseline -Remove $outcomes
         try {
-            Assert-ReplayRejected 'a baseline with no fixture/outcome pair' 'no fixture/outcome pair'
+            Set-NoAcknowledgement $negative
+            Assert-ReplayRejected 'a baseline with no fixture/outcome pair' 'no fixture/outcome pair' $negative
         } finally {
+            [System.IO.File]::WriteAllBytes($acknowledgementsPath, $acknowledgementBytes)
             git -C $repoRoot tag -d $negative | Out-Null
         }
 
         $rewritten = Get-AlteredOutcome ([System.IO.File]::ReadAllText($targetPath))
+        $negative = New-NegativeBaseline
         try {
             [System.IO.File]::WriteAllText($targetPath, $rewritten)
-            Assert-ReplayRejected 'a candidate outcome rewritten without acknowledgement' 'without acknowledgement'
+            Set-NoAcknowledgement $negative
+            Assert-ReplayRejected 'a candidate outcome rewritten without acknowledgement' 'without acknowledgement' $negative
             [System.IO.File]::WriteAllText($acknowledgementsPath, "{ `"baseline`": `"v0.0.0`", `"fixtures`": { `"bureaucracy-full-arc`": `"Replay negative.`" } }`n")
-            Assert-ReplayRejected 'the same rewrite acknowledged against another baseline' 'so none of them count'
+            Assert-ReplayRejected 'the same rewrite acknowledged against another baseline' 'so none of them count' $negative
         } finally {
             [System.IO.File]::WriteAllBytes($targetPath, $targetBytes)
             [System.IO.File]::WriteAllBytes($acknowledgementsPath, $acknowledgementBytes)
+            git -C $repoRoot tag -d $negative | Out-Null
         }
     }
 

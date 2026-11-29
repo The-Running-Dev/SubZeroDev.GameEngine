@@ -24,7 +24,7 @@
  *   node scripts/verify-release.mjs clean    [--root <path>] [--path <pathspec>]...
  *   node scripts/verify-release.mjs archive  --archive <path> [--expect <sha256>]
  *   node scripts/verify-release.mjs registry --package <name> --version <x.y.z> [--registry <url>]
- *   node scripts/verify-release.mjs replay-baseline --tag <vX.Y.Z> [--root <path>]
+ *   node scripts/verify-release.mjs replay-baseline --tag <vX.Y.Z> (--package <name> [--registry <url>] | --published <x.y.z,...>) [--root <path>]
  *   node scripts/verify-release.mjs replay-corpus   --baseline <vX.Y.Z> --out <dir> [--root <path>]
  *
  * Exit codes: 0 the guard holds, 1 the guard rejects the candidate, 2 the guard could not
@@ -274,9 +274,42 @@ function commandArchive(options) {
 async function commandRegistry(options) {
   const name = required(options, "package");
   const version = required(options, "version");
-  const registry = (typeof options.registry === "string" ? options.registry : DEFAULT_REGISTRY).replace(/\/+$/, "");
+  const registry = registryUrl(options);
   const spec = `${name}@${version}`;
 
+  const published = await fetchPublishedVersions(name, registry, spec, "publishability");
+  if (published === undefined) {
+    return {
+      spec,
+      registry,
+      state: "publishable",
+      detail: "The registry answered 404: no such package yet, so this version is not taken.",
+    };
+  }
+  if (published.includes(version)) {
+    throw new Rejected(
+      `${spec} is already published to ${registry}. A published version is never overwritten or reused.`,
+    );
+  }
+
+  return {
+    spec,
+    registry,
+    state: "publishable",
+    detail: `The registry answered with ${published.length} published version(s); ${version} is not among them.`,
+  };
+}
+
+function registryUrl(options) {
+  return (typeof options.registry === "string" ? options.registry : DEFAULT_REGISTRY).replace(/\/+$/, "");
+}
+
+/**
+ * Every version `registry` reports as published for `name`, or `undefined` when it answers
+ * 404 (no such package yet). Any answer that is not one of those is unevaluated: `what` names
+ * the property that is therefore unknown, so each caller's refusal reads in its own terms.
+ */
+async function fetchPublishedVersions(name, registry, spec, what) {
   if (!/^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/.test(name)) {
     throw new Unevaluated(`Not a package name this guard will look up: ${JSON.stringify(name)}`);
   }
@@ -289,7 +322,7 @@ async function commandRegistry(options) {
   const token = process.env.NODE_AUTH_TOKEN ?? process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN ?? "";
   if (token.length === 0) {
     throw new Unevaluated(
-      `No registry credential is available (NODE_AUTH_TOKEN/GITHUB_TOKEN/GH_TOKEN), so ${registry} was never asked about ${spec}. Publishability is unknown, not proven.`,
+      `No registry credential is available (NODE_AUTH_TOKEN/GITHUB_TOKEN/GH_TOKEN), so ${registry} was never asked about ${spec}. The ${what} is unknown, not proven.`,
     );
   }
 
@@ -303,32 +336,23 @@ async function commandRegistry(options) {
   } catch (error) {
     const reason = error.name === "TimeoutError" ? `no answer within ${REGISTRY_TIMEOUT_MS}ms` : error.message;
     throw new Unevaluated(
-      `${registry} was unreachable while checking ${spec}, so publishability is unknown, not proven: ${reason}`,
+      `${registry} was unreachable while checking ${spec}, so the ${what} is unknown, not proven: ${reason}`,
     );
   }
 
   if (response.status === 401) {
     throw new Unevaluated(
-      `${registry} rejected the credential (401) while checking ${spec}, so publishability is unknown, not proven.`,
+      `${registry} rejected the credential (401) while checking ${spec}, so the ${what} is unknown, not proven.`,
     );
   }
   if (response.status === 403) {
     throw new Unevaluated(
-      `${registry} refused the request (403) while checking ${spec}, so publishability is unknown, not proven.`,
+      `${registry} refused the request (403) while checking ${spec}, so the ${what} is unknown, not proven.`,
     );
   }
-  if (response.status === 404) {
-    return {
-      spec,
-      registry,
-      state: "publishable",
-      detail: "The registry answered 404: no such package yet, so this version is not taken.",
-    };
-  }
+  if (response.status === 404) return undefined;
   if (!response.ok) {
-    throw new Unevaluated(
-      `${registry} answered ${response.status} while checking ${spec}; treat publishability as unknown.`,
-    );
+    throw new Unevaluated(`${registry} answered ${response.status} while checking ${spec}; treat the ${what} as unknown.`);
   }
 
   let packument;
@@ -338,19 +362,7 @@ async function commandRegistry(options) {
     throw new Unevaluated(`${registry} answered 200 with a body this guard could not read: ${error.message}`);
   }
 
-  const published = Object.keys(packument?.versions ?? {});
-  if (published.includes(version)) {
-    throw new Rejected(
-      `${spec} is already published to ${registry}. A published version is never overwritten or reused.`,
-    );
-  }
-
-  return {
-    spec,
-    registry,
-    state: "publishable",
-    detail: `The registry answered with ${published.length} published version(s); ${version} is not among them.`,
-  };
+  return Object.keys(packument?.versions ?? {});
 }
 
 const VERSION_TAG = /^v(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/;
@@ -396,17 +408,46 @@ function repositoryRoot(options) {
 }
 
 /**
- * The release the candidate is compared against: the newest `v*` tag strictly below it in
- * version order (S143.2). Having none is a rejection, not a skip. Before S143 the oracle
- * printed "nothing to compare yet" and exited 0, so a gate that compared nothing passed.
+ * The release the candidate is compared against: the newest `v*` tag at or below it in
+ * version order whose version the registry reports as published (S143.2). Having none is a
+ * rejection, not a skip. Before S143 the oracle printed "nothing to compare yet" and exited
+ * 0, so a gate that compared nothing passed.
+ *
+ * Published, not merely tagged: a tag whose release failed — this gate refusing it, say —
+ * stays in the repository, and the next candidate would otherwise replay against outcomes
+ * that were never released and so never checked. `v0.10.0` is such a tag today. At or
+ * below, not strictly below: a validation run names the version already released, and the
+ * comparison it should preview is the next release's, against that same release.
+ *
+ * `--package` asks the registry, and an unanswered registry is unevaluated (exit 2), never
+ * a fallback to the newest tag. `--published` states the set instead, for the Negatives
+ * stage's temporary baselines and for tests.
  */
-function commandReplayBaseline(options) {
+async function commandReplayBaseline(options) {
   const tag = required(options, "tag");
   const candidate = parseVersionTag(tag);
   if (candidate === undefined) {
     throw new Rejected(`Not a release tag: '${tag}'. Expected vMAJOR.MINOR.PATCH.`);
   }
   const root = repositoryRoot(options);
+
+  let published;
+  let source;
+  if (typeof options.published === "string") {
+    if (options.package !== undefined) {
+      throw new Unevaluated("Pass --package or --published, not both.");
+    }
+    published = options.published.split(",").map((version) => version.trim()).filter((version) => version.length > 0);
+    source = "--published";
+  } else if (options.published !== undefined) {
+    throw new Unevaluated("--published needs a comma-separated list of versions.");
+  } else {
+    const name = required(options, "package");
+    const registry = registryUrl(options);
+    published = (await fetchPublishedVersions(name, registry, `${name} below ${tag}`, "replay baseline")) ?? [];
+    source = registry;
+  }
+  const isPublished = new Set(published);
 
   let output;
   try {
@@ -419,19 +460,26 @@ function commandReplayBaseline(options) {
     throw new Unevaluated(`Could not list the tags of ${root}: ${error.message}`);
   }
 
-  const below = output
+  const atOrBelow = output
     .split("\n")
     .map((line) => parseVersionTag(line.trim()))
-    .filter((version) => version !== undefined && compareVersions(version, candidate) < 0)
+    .filter((version) => version !== undefined && compareVersions(version, candidate) <= 0)
     .sort((a, b) => compareVersions(b, a));
+  const baseline = atOrBelow.find((version) => isPublished.has(version.tag.slice(1)));
 
-  if (below.length === 0) {
+  if (baseline === undefined) {
     throw new Rejected(
-      `No v* tag below ${tag}: there is no earlier release to replay against, so the replay gate cannot run. Fetch every tag (fetch-depth: 0, fetch-tags: true) before this stage.`,
+      `No published v* tag at or below ${tag} (${atOrBelow.length} tag(s) at or below it, ${published.length} published version(s) from ${source}): there is no earlier release to replay against, so the replay gate cannot run. Fetch every tag (fetch-depth: 0, fetch-tags: true) before this stage.`,
     );
   }
 
-  return { candidate: tag, baseline: below[0].tag };
+  // Tags passed over between the baseline and the candidate, reported so a skipped release
+  // is visible in the job summary rather than silent. The candidate's own tag is not one.
+  const skipped = atOrBelow
+    .filter((version) => compareVersions(version, baseline) > 0 && version.tag !== tag)
+    .map((version) => version.tag);
+
+  return { candidate: tag, baseline: baseline.tag, unpublished_skipped: skipped.length === 0 ? "none" : skipped.join(",") };
 }
 
 const CORPUS_PATH = "src/engine/fixtures/replay";

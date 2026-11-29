@@ -49,8 +49,8 @@ jobs:
       contents: read
       packages: write
     steps:
-      # Full history and every tag: the Replay stage compares against the newest `v*` tag below
-      # the candidate, and reads that tag's corpus with `git show`. actions/checkout defaults
+      # Full history and every tag: the Replay stage compares against the newest published `v*`
+      # tag at or below the candidate, and reads that tag's corpus with `git show`. actions/checkout defaults
       # fetch-tags to false, and fetch-depth: 0 alone did not bring sibling tags on a
       # tag-triggered run (pushing v0.2.0 found no v0.1.0 while it was on origin).
       - name: Check out repository
@@ -104,11 +104,13 @@ jobs:
           path: src/engine
           scripts: typecheck lint test
 
-      # Before Pack, so a candidate that no longer replays the previous release's corpus never
-      # reaches Publish, whose implicit success() leaves it unrun (07-replay.md §8, S143).
-      - name: Guard - the candidate replays the previous release's corpus
+      # Before Pack, so a candidate that no longer replays the newest published release's corpus
+      # never reaches Publish, whose implicit success() leaves it unrun (07-replay.md §8, S143).
+      # The token lets it ask the registry which tags were published; without one it is exit 2.
+      - name: Guard - the candidate replays the newest published release's corpus
         env:
           TAG: ${{ steps.mode.outputs.tag }}
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: pwsh -NoProfile -File ./build/Invoke-EngineRelease.ps1 -Stage Replay
 
       - name: Pack clean package

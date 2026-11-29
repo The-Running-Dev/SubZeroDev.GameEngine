@@ -54,8 +54,9 @@ first -- exactly the gap W104 exists to close before 0.11 is cut.
 .PARAMETER BaselineTag
 The prior release tag to compare replay fixtures against. Defaults to the
 most recent 'v*' tag reachable from HEAD. build/Test-ReplayOracle.ps1 no longer resolves
-this way: since S143 it takes the newest 'v*' tag strictly below its -Tag candidate in
-version order, so the two can pick different baselines.
+this way: since S143 it takes the newest 'v*' tag at or below its -Tag candidate in version
+order whose version the package registry reports as published, so the two can pick different
+baselines.
 
 .PARAMETER SkipConsumerSmoke
 Skip the packed-tarball consumer-smoke step. For a fast local re-run of the
