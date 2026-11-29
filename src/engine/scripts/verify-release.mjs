@@ -15,7 +15,8 @@
  *      not tell "not published yet" from "we cannot see the registry at all".
  *
  * Every subcommand here is non-publishing and side-effect-free apart from reading the
- * tree and the archive. `npm publish` is not reachable from this file.
+ * tree and the archive, except `replay-corpus`, which writes the corpus it builds into the
+ * empty directory it is given (S143). `npm publish` is not reachable from this file.
  *
  * Usage:
  *   node scripts/verify-release.mjs mode     --event <name> --ref <git-ref> [--input-tag <tag>]
@@ -23,6 +24,8 @@
  *   node scripts/verify-release.mjs clean    [--root <path>] [--path <pathspec>]...
  *   node scripts/verify-release.mjs archive  --archive <path> [--expect <sha256>]
  *   node scripts/verify-release.mjs registry --package <name> --version <x.y.z> [--registry <url>]
+ *   node scripts/verify-release.mjs replay-baseline --tag <vX.Y.Z> [--root <path>]
+ *   node scripts/verify-release.mjs replay-corpus   --baseline <vX.Y.Z> --out <dir> [--root <path>]
  *
  * Exit codes: 0 the guard holds, 1 the guard rejects the candidate, 2 the guard could not
  * be evaluated. 2 is deliberately distinct: an unevaluated guard is not a passed guard,
@@ -31,8 +34,8 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
 
 const DEFAULT_REGISTRY = "https://npm.pkg.github.com";
@@ -350,12 +353,294 @@ async function commandRegistry(options) {
   };
 }
 
+const VERSION_TAG = /^v(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/;
+
+function parseVersionTag(tag) {
+  const match = VERSION_TAG.exec(tag);
+  if (match === null) return undefined;
+  return {
+    tag,
+    core: [match[1], match[2], match[3]].map(Number),
+    pre: match[4] === undefined ? [] : match[4].split("."),
+  };
+}
+
+/** Semantic-version precedence: numeric cores, then a prerelease sorting below its release,
+ *  then prerelease identifiers field by field (numeric below alphanumeric). Sorting tags by
+ *  name would put v0.9.0 above v0.10.0. */
+function compareVersions(a, b) {
+  for (let index = 0; index < 3; index += 1) {
+    if (a.core[index] !== b.core[index]) return a.core[index] < b.core[index] ? -1 : 1;
+  }
+  if (a.pre.length === 0 && b.pre.length === 0) return 0;
+  if (a.pre.length === 0) return 1;
+  if (b.pre.length === 0) return -1;
+  for (let index = 0; index < Math.max(a.pre.length, b.pre.length); index += 1) {
+    const left = a.pre[index];
+    const right = b.pre[index];
+    if (left === undefined) return -1;
+    if (right === undefined) return 1;
+    if (left === right) continue;
+    const leftNumeric = /^\d+$/.test(left);
+    const rightNumeric = /^\d+$/.test(right);
+    if (leftNumeric && rightNumeric) return Number(left) < Number(right) ? -1 : 1;
+    if (leftNumeric) return -1;
+    if (rightNumeric) return 1;
+    return left < right ? -1 : 1;
+  }
+  return 0;
+}
+
+function repositoryRoot(options) {
+  return typeof options.root === "string" ? resolve(options.root) : resolve(engineRoot, "..", "..");
+}
+
+/**
+ * The release the candidate is compared against: the newest `v*` tag strictly below it in
+ * version order (S143.2). Having none is a rejection, not a skip. Before S143 the oracle
+ * printed "nothing to compare yet" and exited 0, so a gate that compared nothing passed.
+ */
+function commandReplayBaseline(options) {
+  const tag = required(options, "tag");
+  const candidate = parseVersionTag(tag);
+  if (candidate === undefined) {
+    throw new Rejected(`Not a release tag: '${tag}'. Expected vMAJOR.MINOR.PATCH.`);
+  }
+  const root = repositoryRoot(options);
+
+  let output;
+  try {
+    output = execFileSync("git", ["tag", "--list", "v*"], {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  } catch (error) {
+    throw new Unevaluated(`Could not list the tags of ${root}: ${error.message}`);
+  }
+
+  const below = output
+    .split("\n")
+    .map((line) => parseVersionTag(line.trim()))
+    .filter((version) => version !== undefined && compareVersions(version, candidate) < 0)
+    .sort((a, b) => compareVersions(b, a));
+
+  if (below.length === 0) {
+    throw new Rejected(
+      `No v* tag below ${tag}: there is no earlier release to replay against, so the replay gate cannot run. Fetch every tag (fetch-depth: 0, fetch-tags: true) before this stage.`,
+    );
+  }
+
+  return { candidate: tag, baseline: below[0].tag };
+}
+
+const CORPUS_PATH = "src/engine/fixtures/replay";
+const ACKNOWLEDGEMENTS_PATH = "src/engine/fixtures/replay-acknowledgements.json";
+const CORPUS_FILE = /^(.+)\.(fixture|outcome)\.json$/;
+
+function readAcknowledgements(path) {
+  let parsed;
+  try {
+    parsed = JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    throw new Rejected(
+      `Could not read the replay acknowledgements at ${path}: ${error.message}. The file is required; with nothing to acknowledge it is { "baseline": "<tag>", "fixtures": {} }.`,
+    );
+  }
+  const problems = [];
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    problems.push("it is not a JSON object");
+  } else {
+    if (typeof parsed.baseline !== "string" || parseVersionTag(parsed.baseline) === undefined) {
+      problems.push("'baseline' is not a v* release tag");
+    }
+    const fixtures = parsed.fixtures;
+    if (typeof fixtures !== "object" || fixtures === null || Array.isArray(fixtures)) {
+      problems.push("'fixtures' is not an object of fixture name to reason");
+    } else {
+      for (const [name, reason] of Object.entries(fixtures)) {
+        if (typeof reason !== "string" || reason.trim().length === 0 || /[\r\n]/.test(reason)) {
+          problems.push(`the reason for '${name}' is not a non-empty single-line string`);
+        }
+      }
+    }
+  }
+  if (problems.length > 0) {
+    throw new Rejected(`The replay acknowledgements at ${path} are malformed: ${problems.join("; ")}.`);
+  }
+  return { baseline: parsed.baseline, fixtures: parsed.fixtures };
+}
+
+function readCandidate(path) {
+  return existsSync(path) ? readFileSync(path) : undefined;
+}
+
+/**
+ * Builds the corpus the Replay stage runs: every fixture/outcome pair the baseline release
+ * committed, read byte for byte with `git show`, and checked against the candidate's own
+ * copy before anything is replayed (S143.3, S143.5).
+ *
+ * A pair whose bytes the candidate changed, or a pair the candidate dropped, rejects the
+ * candidate unless `replay-acknowledgements.json` names it against this exact baseline. An
+ * acknowledged pair the candidate still holds is replayed against the candidate's outcome;
+ * an acknowledged dropped pair is left out. An acknowledgement for a pair that did not change
+ * rejects too, so no approval outlives the change it approved.
+ *
+ * Writes the corpus into `--out`, which must be empty or absent. This is the one subcommand
+ * that writes anything, and it writes only there.
+ */
+function commandReplayCorpus(options) {
+  const baseline = required(options, "baseline");
+  const out = resolve(required(options, "out"));
+  const root = repositoryRoot(options);
+
+  let listing;
+  try {
+    listing = execFileSync("git", ["ls-tree", "-r", "--name-only", baseline, "--", `${CORPUS_PATH}/`], {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  } catch (error) {
+    throw new Unevaluated(`Could not list ${CORPUS_PATH}/ at ${baseline}: ${error.message}`);
+  }
+
+  const files = listing
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith(`${CORPUS_PATH}/`));
+  if (files.length === 0) {
+    throw new Rejected(
+      `${baseline} has no ${CORPUS_PATH}/: the baseline holds no replay corpus, so there is nothing to compare and the gate refuses rather than passing.`,
+    );
+  }
+
+  const kinds = new Map();
+  for (const file of files) {
+    const leaf = file.slice(CORPUS_PATH.length + 1);
+    const match = leaf.includes("/") ? null : CORPUS_FILE.exec(leaf);
+    if (match === null) continue;
+    const entry = kinds.get(match[1]) ?? new Set();
+    entry.add(match[2]);
+    kinds.set(match[1], entry);
+  }
+  const pairs = [...kinds.entries()]
+    .filter(([, members]) => members.has("fixture") && members.has("outcome"))
+    .map(([name]) => name)
+    .sort();
+  if (pairs.length === 0) {
+    throw new Rejected(
+      `${baseline}'s ${CORPUS_PATH}/ holds ${files.length} file(s) and no fixture/outcome pair: there is nothing to compare, and the gate refuses rather than passing.`,
+    );
+  }
+
+  const show = (path) => {
+    try {
+      return execFileSync("git", ["show", `${baseline}:${path}`], {
+        cwd: root,
+        encoding: "buffer",
+        maxBuffer: 512 * 1024 * 1024,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    } catch (error) {
+      throw new Unevaluated(`git show ${baseline}:${path} failed, so the baseline could not be read: ${error.message}`);
+    }
+  };
+
+  const candidateDir = join(root, CORPUS_PATH);
+  const acknowledgements = readAcknowledgements(join(root, ACKNOWLEDGEMENTS_PATH));
+  const counted = acknowledgements.baseline === baseline;
+  const acknowledged = counted ? acknowledgements.fixtures : {};
+
+  const classified = pairs.map((name) => {
+    const baselineFixture = show(`${CORPUS_PATH}/${name}.fixture.json`);
+    const baselineOutcome = show(`${CORPUS_PATH}/${name}.outcome.json`);
+    const candidateFixture = readCandidate(join(candidateDir, `${name}.fixture.json`));
+    const candidateOutcome = readCandidate(join(candidateDir, `${name}.outcome.json`));
+    const state =
+      candidateFixture === undefined || candidateOutcome === undefined
+        ? "missing"
+        : candidateFixture.equals(baselineFixture) && candidateOutcome.equals(baselineOutcome)
+          ? "unchanged"
+          : "changed";
+    return { name, state, baselineFixture, baselineOutcome, candidateFixture, candidateOutcome };
+  });
+
+  const failures = [];
+  for (const { name, state } of classified) {
+    if (state !== "unchanged" && !Object.hasOwn(acknowledged, name)) {
+      failures.push(
+        `${name}: ${state === "missing" ? "the candidate lacks this pair" : "the candidate's fixture or outcome bytes differ"} and no acknowledgement against ${baseline} names it`,
+      );
+    }
+  }
+  for (const name of Object.keys(acknowledged)) {
+    const pair = classified.find((entry) => entry.name === name);
+    if (pair === undefined) {
+      failures.push(`${name}: acknowledged, but ${baseline} holds no such pair (a stale acknowledgement)`);
+    } else if (pair.state === "unchanged") {
+      failures.push(`${name}: acknowledged, but unchanged since ${baseline} (a stale acknowledgement)`);
+    }
+  }
+  if (failures.length > 0) {
+    const ignored = counted
+      ? ""
+      : `\nThe acknowledgements name ${acknowledgements.baseline}, not ${baseline}, so none of them count.`;
+    throw new Rejected(
+      `The candidate's replay corpus departs from ${baseline} without acknowledgement:\n${failures.map((line) => `- ${line}`).join("\n")}${ignored}\nRestore each pair, or name it in ${ACKNOWLEDGEMENTS_PATH} against ${baseline} with a reason.`,
+    );
+  }
+
+  if (existsSync(out) && readdirSync(out).length > 0) {
+    throw new Unevaluated(`Refusing to write the replay corpus into ${out}: it is not empty.`);
+  }
+  mkdirSync(out, { recursive: true });
+  let written = 0;
+  for (const pair of classified) {
+    if (pair.state === "missing") continue;
+    const useCandidate = pair.state === "changed";
+    writeFileSync(join(out, `${pair.name}.fixture.json`), useCandidate ? pair.candidateFixture : pair.baselineFixture);
+    writeFileSync(join(out, `${pair.name}.outcome.json`), useCandidate ? pair.candidateOutcome : pair.baselineOutcome);
+    written += 1;
+  }
+
+  const baselineNames = new Set(pairs);
+  const notInBaseline = existsSync(candidateDir)
+    ? readdirSync(candidateDir)
+        .map((leaf) => /^(.+)\.fixture\.json$/.exec(leaf)?.[1])
+        .filter((name) => name !== undefined && !baselineNames.has(name))
+        .sort()
+    : [];
+
+  const names = (state) => classified.filter((pair) => pair.state === state).map((pair) => pair.name);
+  return {
+    baseline,
+    out,
+    pairs: pairs.length,
+    compared: written,
+    unchanged: names("unchanged").length,
+    acknowledged_changed: names("changed").join(","),
+    acknowledged_dropped: names("missing").join(","),
+    acknowledgements: counted
+      ? `counted (names ${baseline})`
+      : `ignored (names ${acknowledgements.baseline}, not ${baseline})`,
+    not_in_baseline: notInBaseline.join(","),
+    ...Object.fromEntries(
+      classified
+        .filter((pair) => pair.state !== "unchanged")
+        .map((pair) => [`reason.${pair.name}`, acknowledged[pair.name]]),
+    ),
+  };
+}
+
 const commands = {
   mode: commandMode,
   tag: commandTag,
   clean: commandClean,
   archive: commandArchive,
   registry: commandRegistry,
+  "replay-baseline": commandReplayBaseline,
+  "replay-corpus": commandReplayCorpus,
 };
 
 async function run(argv) {

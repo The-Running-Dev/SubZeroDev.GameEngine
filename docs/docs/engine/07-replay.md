@@ -403,6 +403,12 @@ The workflow makes the decision explicit and reviewable:
 3. That regeneration is never automatic. A command that silently rewrites every outcome
    file turns the oracle into a rubber stamp, which is the failure mode this whole document
    exists to avoid.
+4. At release time the same decision is made once more, against the previous release rather
+   than the previous commit. `src/engine/fixtures/replay-acknowledgements.json` is
+   `{ "baseline": "<tag>", "fixtures": { "<fixture name>": "<reason>" } }`: each entry names a
+   pair whose bytes the candidate changed or dropped since that baseline, with the reason. Its
+   entries count only against the baseline they name, and an entry for a pair that did not
+   change fails the release, so an approval never outlives its change (§8, S143).
 
 > **The diff is the deliverable.** An outcome file changing from `accepted: true` to
 > `accepted: false, reason: "requirement_unmet"` at `seq: 4` is a reviewable sentence: *the
@@ -418,16 +424,20 @@ Not on every commit. The corpus grows without bound and most changes cannot affe
 - **On changes to `src/engine/src/core/` or `src/engine/src/kinds/`** — the code that can
   alter a game ([Engine Package](/docs/guide/engine-package)).
 - **On every release tag**, against the previous tag's corpus, which is the comparison the
-  oracle is actually for. This needs a real versioning and tagging scheme first — W20, since
-  today `src/engine/package.json` is `0.0.0` and the repository has no git tags at all.
+  oracle is actually for. It **gates publication**: the `Replay` stage of
+  `build/Invoke-EngineRelease.ps1` runs before Pack in `release-engine-package.yml`, in publish
+  and validate mode alike, so a candidate that does not replay the newest `v*` tag strictly
+  below it never reaches Publish. A missing baseline, a baseline with no pairs, a pair no
+  suite compared, and an unacknowledged change each fail it; nothing skips it (S143).
 - **Never as a merge gate on documentation-only changes**, which is most of this
   repository's traffic today.
 
-**`.github/workflows/ci.yml` has no path filters yet** — it runs the full `engine` job (typecheck,
+**`.github/workflows/ci.yml` has no path filters** — it runs the full `engine` job (typecheck,
 lint, test) on every `pull_request` and every `push` to `main`, documentation-only changes
-included. Restricting it to `src/engine/src/core/` and `src/engine/src/kinds/` paths, and adding
-the release-tag comparison job, is W23's job — this document specifies the trigger, not the
-workflow YAML.
+included. Its tag-triggered `replay` job ran beside publication rather than before it, and was
+removed when the release workflow took the comparison over (S143). The path-filtered core/kinds
+trigger above is still unbuilt: the `engine` job compares each build against its own corpus,
+and only a release compares against the previous one.
 
 ---
 

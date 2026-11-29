@@ -795,7 +795,7 @@ Out of scope: World-graph, which W45 already guards; author-facing codes for nes
 
 ## S143 — A Release Publishes Only What Replays Like the Last One
 
-Status: todo
+Status: done
 Delivers: A maintainer who pushes a release tag gets a published package only if every replay
           fixture the previous release committed still plays to its recorded outcome on the
           candidate, or the candidate names each one whose change it intends. Today the
