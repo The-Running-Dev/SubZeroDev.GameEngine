@@ -209,7 +209,7 @@ function assertTypeSurface<T extends readonly unknown[]>(): void {
   assert.equal(resolve(), undefined);
 }
 
-function assertCampaignContentCastThrows(kinds: KindRegistry, authoredText: readonly { key: LocKey; text: string }[]): void {
+function assertMalformedContentRefused(kinds: KindRegistry, authoredText: readonly { key: LocKey; text: string }[]): void {
   const malformedCampaign: Campaign = {
     id: "smoke-malformed",
     kindId: "story-graph",
@@ -219,21 +219,15 @@ function assertCampaignContentCastThrows(kinds: KindRegistry, authoredText: read
   };
 
   const malformedBuilt = expectOk(buildCampaign(malformedCampaign, authoredText), "buildCampaign should accept malformed smoke fixture");
-  let threw = false;
 
-  try {
-    buildValidatedContentRegistry([malformedBuilt], kinds);
-  } catch (error) {
-    threw = true;
-    const message = error instanceof Error ? error.message : String(error);
-    assert.match(
-      message,
-      /Object\.keys|cannot convert .*? object|campaign\.content/i,
-      "Known malformed campaign cast failure should still surface (see OPEN-QUESTIONS §3)",
-    );
-  }
-
-  assert.equal(threw, true, "Malformed content should throw through the shared validation boundary");
+  // S142: malformed content is a Tier 1 error with a path, never a throw.
+  const result = buildValidatedContentRegistry([malformedBuilt], kinds);
+  assert.equal(result.ok, false, "Malformed content should be refused by the shared validation boundary");
+  assert.deepEqual(
+    result.ok ? [] : result.errors.map(({ code, path }) => ({ code, path })),
+    [{ code: "invalid_story_graph_content", path: "content" }],
+    "Malformed content should be one invalid_story_graph_content error at content",
+  );
 }
 
 /**
@@ -522,7 +516,7 @@ function runEngineSmoke(): KindRegistry {
   assert.equal(runWorldGraphReplay(), runWorldGraphReplay(), "packed world-graph replays should be byte-identical");
   assertTypeSurface<WorldGraphPublicTypes>();
   assertTypeSurface<SessionPersistencePublicTypes>();
-  assertCampaignContentCastThrows(kinds, authoredText);
+  assertMalformedContentRefused(kinds, authoredText);
   return kinds;
 }
 

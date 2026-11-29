@@ -51,7 +51,7 @@
 
 import type { Campaign } from "../../core/registry/types.js";
 import type { InitialStateResult, KindContext } from "../../core/kernel/types.js";
-import type { SimulationCampaign } from "./campaign.js";
+import { simulationContent, type SimulationCampaign } from "./campaign.js";
 import type {
   AgentState,
   CalendarState,
@@ -403,7 +403,7 @@ function startingGoals(campaign: SimulationCampaign, scenario: ScenarioDefinitio
  * absent for an anonymous session or a campaign declaring no `"profile"`-scoped chains.
  */
 export function initialState(campaign: Campaign, _ctx?: KindContext, profileData?: unknown): InitialStateResult<SimulationKindState> {
-  const content = campaign.content as SimulationCampaign;
+  const content = simulationContent(campaign.content);
   const scenario = findScenario(content);
   const calendar = buildCalendar(content);
 

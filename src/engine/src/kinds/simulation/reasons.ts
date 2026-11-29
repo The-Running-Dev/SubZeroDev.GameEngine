@@ -192,6 +192,9 @@ export const SIMULATION_REASON_CODES = [
   // S138 — `plan.add` names only what the game issued (§4). `advance.ts` rejects a `targetId`
   // outside its type's domain, or a `choiceId` the named pending response does not offer.
   "unknown_target",
+  // S142 — the Tier 1 shape check (§14), run before every other validator
+  "invalid_simulation_content",
+  "invalid_kind",
 ] as const;
 
 export type SimulationReasonCode = (typeof SIMULATION_REASON_CODES)[number];
@@ -275,6 +278,8 @@ const SIMULATION_REASON_TEXT: Readonly<Record<SimulationReasonCode, string>> = {
   item_cost_charged: "You paid to keep your things running.",
   unexpected_params: "This action doesn't take that detail.",
   unknown_target: "That isn't one of the options on offer.",
+  invalid_simulation_content: "This campaign's content isn't shaped like simulation content.",
+  invalid_kind: "This campaign's kind doesn't match simulation.",
 };
 
 /** `simulation.reason.<code>` → its shipped default-English message, for every code. */

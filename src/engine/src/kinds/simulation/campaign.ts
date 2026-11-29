@@ -209,3 +209,8 @@ export interface AttendanceTrackingConfig {
    *  (§14) rejects zero or negative. */
   windowWeeks: number;
 }
+
+/** The core registry validates this opaque boundary before gameplay reaches a kind. */
+export function simulationContent(value: unknown): SimulationCampaign {
+  return value as SimulationCampaign;
+}

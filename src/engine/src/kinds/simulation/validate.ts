@@ -30,7 +30,7 @@ import type { Campaign } from "../../core/registry/types.js";
 import type { LocKey } from "../../core/localization/types.js";
 import type { ValidationError, ValidationResult, ValidationWarning } from "../../core/validation/types.js";
 import type { Condition } from "../../core/condition/types.js";
-import type { SimulationCampaign, SimulationFixedTimeAction } from "./campaign.js";
+import { simulationContent, type SimulationCampaign, type SimulationFixedTimeAction } from "./campaign.js";
 import type { EvictionStage, NeedKey } from "./actor.js";
 import type { Modifier } from "./state.js";
 import type { Reward, Requirement } from "./content.js";
@@ -742,8 +742,38 @@ function validateUnsatisfiableAchievements(content: SimulationCampaign): Validat
 
 /** `Kind<SimulationKindState>.validateCampaign`. */
 export function validateCampaign(campaign: Campaign, strings: ReadonlyMap<LocKey, string>): ValidationResult {
-  const content = campaign.content as SimulationCampaign;
+  // Shape first (§14): nothing below runs on content that is not a simulation campaign, and a
+  // validator that would throw on a malformed entry reports the root code instead (S142).
+  if (campaign.kindId !== "simulation") return { ok: false, errors: [error("invalid_kind", "kindId")], warnings: [] };
+  const shape = simulationShapeErrors(campaign.content);
+  if (shape.length > 0) return { ok: false, errors: shape, warnings: [] };
+  try {
+    return validateContent(simulationContent(campaign.content), strings);
+  } catch {
+    return { ok: false, errors: [error("invalid_simulation_content", "content")], warnings: [] };
+  }
+}
 
+/** `SimulationCampaign`'s required definition arrays, in declaration order — the top-level
+ *  containers every validator below iterates. */
+const DEFINITION_ARRAYS = [
+  "jobs", "courses", "housing", "items", "events", "npcs", "goals", "scenarios", "difficulties",
+  "opportunities", "achievements", "headlines", "employers", "locations", "backgrounds", "traits",
+  "skills", "projects", "businesses",
+] as const satisfies readonly (keyof SimulationCampaign)[];
+
+/** The top-level shape (§14, Tier 1): a plain object whose every required definition array is
+ *  an array. Nested shapes are the validators' own, caught as one root error (S142). An object
+ *  carrying none of the arrays is not simulation content at all: one root error, not 19. */
+function simulationShapeErrors(value: unknown): ValidationError[] {
+  if (!isPlainObject(value)) return [error("invalid_simulation_content", "content")];
+  if (DEFINITION_ARRAYS.every((field) => value[field] === undefined)) return [error("invalid_simulation_content", "content")];
+  return DEFINITION_ARRAYS.filter((field) => !Array.isArray(value[field])).map((field) =>
+    error("invalid_simulation_content", `content.${field}`),
+  );
+}
+
+function validateContent(content: SimulationCampaign, strings: ReadonlyMap<LocKey, string>): ValidationResult {
   const errors: ValidationError[] = [
     ...validateDuplicateIds(content),
     ...validateReferences(content),

@@ -20,12 +20,12 @@
  */
 
 import type { AvailableAction, ProjectionContext } from "../../core/kernel/types.js";
-import type { SimulationCampaign } from "./campaign.js";
+import { simulationContent } from "./campaign.js";
 import type { SimulationKindState } from "./state.js";
 import { unaddressedPendingResponses } from "./state.js";
 
 export function availableActions(state: SimulationKindState, ctx: ProjectionContext): AvailableAction[] {
-  const content = ctx.campaign.content as SimulationCampaign;
+  const content = simulationContent(ctx.campaign.content);
   const labels = content.actionLabelKeys;
   const blocked = unaddressedPendingResponses(state).length > 0;
   const emptyPlanForbidden = content.emptyPlanPolicy === "forbid" && (state.plan?.actions.length ?? 0) === 0;

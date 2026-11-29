@@ -21,7 +21,7 @@ import type {
 import type { Campaign } from "../../core/registry/types.js";
 import { adoptContent } from "./adopt.js";
 import { advance } from "./advance.js";
-import type { StoryGraphCampaign } from "./campaign.js";
+import { storyGraphContent } from "./campaign.js";
 import { composeContent } from "./compose.js";
 import { STORY_GRAPH_EVENT_NAMES } from "./events.js";
 import { STORY_GRAPH_REASON_CODES, STORY_GRAPH_REASON_MESSAGES } from "./reasons.js";
@@ -35,7 +35,7 @@ import { project } from "./view.js";
 /** Distinct `endingId`s across the campaign's `EndingNode`s (03 §8.5) — two nodes may
  *  publish the same ending, so this counts ids, never nodes. */
 function terminalCount(campaign: Campaign): number {
-  const content = campaign.content as StoryGraphCampaign;
+  const content = storyGraphContent(campaign.content);
   const endingIds = new Set<string>();
   for (const node of Object.values(content.nodes)) {
     if (node.kind === "ending") endingIds.add(node.endingId);

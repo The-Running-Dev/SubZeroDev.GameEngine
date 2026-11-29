@@ -51,6 +51,9 @@ export const STORY_GRAPH_REASON_CODES = [
   "no_reachable_choice",
   "no_reachable_ending",
   "consequence_applied",
+  // S142 — the Tier 1 shape check (03 §11), run before every other validator
+  "invalid_story_graph_content",
+  "invalid_kind",
 ] as const;
 
 export type StoryGraphReasonCode = (typeof STORY_GRAPH_REASON_CODES)[number];
@@ -78,6 +81,8 @@ const STORY_GRAPH_REASON_TEXT: Readonly<Record<StoryGraphReasonCode, string>> = 
   no_reachable_choice: "This campaign never lets the player make a choice.",
   no_reachable_ending: "This campaign has no reachable ending.",
   consequence_applied: "A choice changed something.",
+  invalid_story_graph_content: "This campaign's content isn't shaped like story-graph content.",
+  invalid_kind: "This campaign's kind doesn't match story-graph.",
 };
 
 /** `story-graph.reason.<code>` → its shipped default-English message, for every code. */

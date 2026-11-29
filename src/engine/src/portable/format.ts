@@ -25,10 +25,15 @@ import type { BuiltCampaign, Campaign, CampaignRef } from "../core/registry/type
 import type { CommandResult } from "../core/kernel/reasons.js";
 import type { KindId } from "../core/kernel/types.js";
 import type { LocKey } from "../core/localization/types.js";
-import type { SimulationCampaign } from "../kinds/simulation/campaign.js";
+import { simulationContent, type SimulationCampaign } from "../kinds/simulation/campaign.js";
 import type { SimulationMigration } from "../kinds/simulation/migration.js";
 import { applySimulationMigration } from "../kinds/simulation/migration.js";
-import type { StoryGraphAttachment, StoryGraphCampaign, StoryGraphIncludeBinding } from "../kinds/story-graph/campaign.js";
+import {
+  storyGraphContent,
+  type StoryGraphAttachment,
+  type StoryGraphCampaign,
+  type StoryGraphIncludeBinding,
+} from "../kinds/story-graph/campaign.js";
 import type { StoryGraphKindState } from "../kinds/story-graph/state.js";
 import type { VarValue } from "../kinds/story-graph/variables.js";
 import type { WorldGraphCampaign } from "../kinds/world-graph/content.js";
@@ -223,7 +228,7 @@ function toPortableBody(campaign: Campaign, migration: PortableMigration | Simul
       return {
         ...envelope,
         kindId: "story-graph",
-        content: campaign.content as StoryGraphCampaign,
+        content: storyGraphContent(campaign.content),
         ...(migration !== undefined ? { migration: migration as PortableMigration } : {}),
         ...(campaign.includes !== undefined
           ? {
@@ -246,7 +251,7 @@ function toPortableBody(campaign: Campaign, migration: PortableMigration | Simul
       return {
         ...envelope,
         kindId: "simulation",
-        content: campaign.content as SimulationCampaign,
+        content: simulationContent(campaign.content),
         ...(migration !== undefined ? { migration: migration as SimulationMigration } : {}),
       };
   }
@@ -336,15 +341,15 @@ export function fromPortable(portable: PortableCampaign): {
   }
 
   if (campaign.kindId === "story-graph" && campaign.migration !== undefined) {
-    const storyContent = content as StoryGraphCampaign;
+    const storyContent = storyGraphContent(content);
     const migration = campaign.migration;
     built.migrateState = (state, fromVersion) => migrateFromContent(state, fromVersion, storyContent, migration);
   }
 
   if (campaign.kindId === "simulation" && campaign.migration !== undefined) {
-    const simulationContent = content as SimulationCampaign;
+    const simulationCampaign = simulationContent(content);
     const migration = campaign.migration;
-    built.migrateState = (state, fromVersion) => applySimulationMigration(state, fromVersion, simulationContent, migration);
+    built.migrateState = (state, fromVersion) => applySimulationMigration(state, fromVersion, simulationCampaign, migration);
   }
 
   return {
@@ -353,8 +358,25 @@ export function fromPortable(portable: PortableCampaign): {
   };
 }
 
+/**
+ * Reattaches the null prototypes to a story-graph campaign's `variables` and `nodes`. Fetched
+ * JSON is not trusted to be well formed (S142): a `content` or a map that is not a plain object
+ * is passed through untouched, never reshaped, so `validateCampaign`'s shape check names it
+ * rather than this function throwing on it or spreading a string into an object.
+ */
 function hardenContent(campaign: PortableCampaignBody): unknown {
   if (campaign.kindId !== "story-graph") return campaign.content;
-  const content = campaign.content;
-  return { ...content, variables: nullProto(content.variables), nodes: nullProto(content.nodes) };
+  const content: unknown = campaign.content;
+  if (!isPlainObject(content)) return content;
+  return {
+    ...content,
+    ...(isPlainObject(content.variables) ? { variables: nullProto(content.variables) } : {}),
+    ...(isPlainObject(content.nodes) ? { nodes: nullProto(content.nodes) } : {}),
+  };
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value) as unknown;
+  return proto === Object.prototype || proto === null;
 }

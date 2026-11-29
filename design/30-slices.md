@@ -738,7 +738,7 @@ Out of scope: The closed portable schema in SubZeroDev.ServiceContract; republis
 
 ## S142 — Malformed Content Is Refused, Not a Crash
 
-Status: todo
+Status: done
 Delivers: A host that loads a broken or corrupted story-graph or simulation campaign gets a
           validation error naming the campaign and where its content is wrong, the way a broken
           world-graph campaign already does. Today the same campaign crashes the registry build,

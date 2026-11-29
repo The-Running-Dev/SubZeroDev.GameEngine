@@ -822,21 +822,19 @@ so they are not forgotten.
   `PlayerView` do not (turn, visible stats, achievements, ending); scene text and the
   choice list are the core's. Revisit if a client proves it needs a self-contained
   kind payload. See [`03-story-graph-kind.md`](03-story-graph-kind.md) §9.
-- **Story-graph and simulation — `campaign.content as <KindCampaign>` remains unguarded.**
-  `Campaign.content` is `unknown` by design (04 §2), and both older kinds read it via a bare
-  `as` cast with no runtime shape check — `story-graph`'s `validate.ts`/`advance.ts`/
-  `scene.ts`/`settle.ts`/`view.ts` and `simulation`'s `advance.ts`/`initial.ts`/
-  `validate.ts` all do this identically. Malformed content (cross-version data, a hand-
-  edited fixture) can throw during registry construction rather than surface as a
-  structured `ValidationResult`, which is arguably not "total" per `validation/types.ts`'s
-  own header comment. Flagged during W40's review (PR #102) against one file
-  (`kinds/simulation/validate.ts`); declined there specifically because fixing one cast
-  in isolation would have been inconsistent before a programme-owned revisit point existed.
-  W45 establishes the convention for `world-graph`: its validator narrows the unknown root
-  and malformed nested values into structured findings, then gameplay centralizes the
-  validated-campaign assumption in one internal accessor. **Revisit when** story-graph or
-  simulation next changes its content boundary; migrate that kind deliberately rather than
-  turning W45 into an unrelated repo-wide rewrite.
+- **Story-graph and simulation — `campaign.content as <KindCampaign>` was unguarded — resolved
+  by S142.** `Campaign.content` is `unknown` by design (04 §2), and both older kinds read it via
+  a bare `as` cast with no runtime shape check, so malformed content (cross-version data, a
+  hand-edited fixture, a fetched portable file) threw during registry construction rather than
+  surfacing as a structured `ValidationResult`. Flagged during W40's review (PR #102) and
+  declined there as a one-file fix; W45 set the convention for `world-graph`. S142 applies it
+  to both kinds: a Tier 1 shape rule run before every other check (03 §11, 10 §14) returns
+  `invalid_story_graph_content` / `invalid_simulation_content` with a path, a validator that
+  would still throw reports the root code instead, `composeContent` guards the host and each
+  module, and every remaining read goes through one internal accessor
+  (`storyGraphContent` / `simulationContent`). Nested shapes below the top-level containers
+  have no author-facing code of their own yet; that is S142's stated out-of-scope, not an open
+  defect.
 
 - **W63 (Absurd Game Interface) — harnessed by W65; W63.7/W63.8 narrowed, not closed.** W63 was
   marked done on manual review at 320/390/768/1280 px because `site/` had no visual-regression
@@ -3160,6 +3158,12 @@ Context: `/agentkit:align` against `c84d6b2..e04538d`. 04 §19 said an attachmen
 Chosen: the document matches the code. §19 states once that both portable digest helpers return `sha-256:` + `sha256Hex(canonicalize(value))`, and the attachment bullet says "the same recipe". No code changed.
 Rejected: **Dropping the prefix for attachment-bearing manifests.** Two shapes in one field, and 0.15.0 already publishes the prefixed form.
 Reversibility: cheap for the document; changing the value would change every published manifest's `resolution`.
+
+### 2026-11-29 — S142: content carrying none of a kind's fields is one root error
+Context: S142.1 requires `{}` as `content` to return the kind's code at `content`, and S142.2 requires each missing top-level field to return it at `content.<field>`. `{}` is missing every field, so read literally the two criteria ask for different results on the same input.
+Chosen: a plain object carrying none of the kind's top-level fields (all four for story-graph, all nineteen definition arrays for simulation) is one error at `content`, the same as a non-object root. An object carrying at least one is checked field by field. Both criteria then hold as written. A module's error in story-graph composition is prefixed `<host id>.<alias>.`, so its path names the include (S142.5).
+Rejected: **Field errors for `{}`.** Four or nineteen errors for content that is not that kind's content at all, which contradicts S142.1. **A root error alongside field errors whenever any field is missing.** Two errors for one fault, and S142.2's single-field cases would no longer return one error.
+Reversibility: cheap. The rule is one line in each shape check, and no committed content is near it.
 
 ### 2026-11-29 — Align after S141: host-accepted extensions keep Adventures' merge
 Context: 16 §10 and the attachment-gap register said S141 retires Adventures' extension merge and its `+ext` stamp. On 2026-11-29 Adventures recorded that player-submitted and admin-source extensions keep both. An extension adds unprefixed nodes that `goto` base nodes, choices on many base nodes, base-campaign achievements and string overrides, and an attachment can do none of these.

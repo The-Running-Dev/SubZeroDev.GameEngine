@@ -11,7 +11,7 @@
  */
 
 import type { Campaign } from "../../core/registry/types.js";
-import type { StoryGraphCampaign } from "./campaign.js";
+import { storyGraphContent } from "./campaign.js";
 import type { VarType } from "./variables.js";
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
@@ -35,7 +35,7 @@ function hasType(value: unknown, type: VarType): boolean {
 
 export function validateStoryGraphState(kindState: unknown, campaign: Campaign): boolean {
   if (!isPlainObject(kindState)) return false;
-  const content = campaign.content as StoryGraphCampaign;
+  const content = storyGraphContent(campaign.content);
 
   const { currentNodeId, variables, turn, visitedCounts, unlockedAchievements, endingId } = kindState;
   if (typeof currentNodeId !== "string" || !Object.hasOwn(content.nodes, currentNodeId)) return false;

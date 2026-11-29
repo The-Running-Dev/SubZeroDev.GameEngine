@@ -18,7 +18,7 @@
 import type { Campaign } from "../../core/registry/types.js";
 import type { LocKey } from "../../core/localization/types.js";
 import type { ValidationError, ValidationResult, ValidationWarning } from "../../core/validation/types.js";
-import type { StoryGraphCampaign } from "./campaign.js";
+import { storyGraphContent, storyGraphShapeErrors, type StoryGraphCampaign } from "./campaign.js";
 import type { Node } from "./nodes.js";
 import type { VariableSchema, Consequence } from "./variables.js";
 import { isAssignable } from "./variables.js";
@@ -381,7 +381,19 @@ function validateReachability(content: StoryGraphCampaign): ValidationWarning[] 
 
 /** `Kind<StoryGraphKindState>.validateCampaign`. */
 export function validateCampaign(campaign: Campaign, strings: ReadonlyMap<LocKey, string>): ValidationResult {
-  const content = campaign.content as StoryGraphCampaign;
+  // Shape first (03 §11): nothing below runs on content that is not a story graph, and a
+  // validator that would throw on a malformed entry reports the root code instead (S142).
+  if (campaign.kindId !== "story-graph") return { ok: false, errors: [error("invalid_kind", "kindId")], warnings: [] };
+  const shape = storyGraphShapeErrors(campaign.content);
+  if (shape.length > 0) return { ok: false, errors: shape, warnings: [] };
+  try {
+    return validateContent(storyGraphContent(campaign.content), strings);
+  } catch {
+    return { ok: false, errors: [error("invalid_story_graph_content", "content")], warnings: [] };
+  }
+}
+
+function validateContent(content: StoryGraphCampaign, strings: ReadonlyMap<LocKey, string>): ValidationResult {
   const nodeIds = new Set(Object.keys(content.nodes));
 
   const errors: ValidationError[] = [
