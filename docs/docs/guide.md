@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: aa60d039e1a4cb7fdcab03aebad5a09e606f1f6f9aec920a30faf7e857ee86f7 -->
+<!-- design-digest: ec30b03ecb8e1e2e5914b50cc2060facbb793628b72f6c0cc55fd4874ef1b386 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -1213,6 +1213,11 @@ travels as data and the walk over it is engine code, reattached when the documen
   order is the author's.
 - **World-graph** has no such document today — nothing in its content requires a migration table
   yet, so `toPortable` refuses one for it.
+
+`toPortable` also refuses a migration of the wrong shape for the kind: a `steps` member on a
+story-graph campaign, or a simulation migration without a `steps` array or carrying a `nodeMap` or
+`endingMap`. The error names the campaign. Without the check, such an export succeeded and failed
+only when a player's save loaded.
 
 A step names a *domain* — a content collection whose ids the kind's state references — never a
 path into state. There is no host callback anywhere on this path and there cannot be: a
