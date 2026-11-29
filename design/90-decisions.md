@@ -525,7 +525,8 @@ attachment (11 §3a, `20-contract.md` §10.4), which is already the stable, engi
 shape. No separate story-extension contract is designed. What the merge does that attachments do
 not is registered below as attachment gaps. **Resolved by design, 2026-11-26 (S141):** attachments
 and includes are published in the portable format, and the unpacked registry composes them, so
-the merge can retire (decision log, 2026-11-26).
+published content leaves the merge (decision log, 2026-11-26). Host-accepted extensions keep it,
+outside the engine contract (decision log, 2026-11-29).
 
 **No supported operating envelope.** Nothing says how large a world, how long a session or how
 many ticks per request the engine supports. PR #606 added a seeded world-graph benchmark
@@ -650,14 +651,23 @@ story-graph's settle guard, instead of crashing. Neither exists (08 §9). **Revi
 entry for 07's `Outcome` is proposed, or when a fault proves impossible to reproduce from the
 history plus the host's fault event.
 
-**An attachment adds one choice.** The Adventures extension merge could add more than one choice
-to a host node. An attachment adds exactly one choice and one include, so several entries into
-one module mean several attachments, each with its own alias and so its own copy of the module.
-This is a gap in attachments, not a reason for a second extension contract (story extension,
-above). Achievements, registered here as a second gap until 2026-11-26, were never one: a
-module's achievements belong to its host (03 §1.1). getting-started's extension needs one choice,
-so it moves onto attachments unaffected (S141). **Revisit** when published content needs two
-entries into one shared module state.
+**An attachment adds one choice, into a prefixed module.** The Adventures extension merge does
+four things an attachment does not:
+- It adds choices to any number of base nodes. An attachment adds exactly one choice and one
+  include, so several entries into one module mean several attachments, each with its own alias
+  and so its own copy of the module.
+- It adds unprefixed nodes that `goto` base nodes directly. A module's ids are all `alias::`
+  prefixed, and it returns only through its endings, each bound to a host node.
+- It adds achievements to the base campaign itself. A module's achievements belong to its host
+  (03 §1.1), but under alias-prefixed ids. Registered as not a gap on 2026-11-26; Adventures
+  found on 2026-11-29 that unprefixed base achievements are the case its player content uses.
+- It overrides base strings.
+
+Each is a gap in attachments, not a reason for a second extension contract (story extension,
+above). getting-started's extension needs one choice, so it moved onto attachments unaffected
+(S141). Adventures keeps its merge for player-submitted and admin-source extensions because of
+these gaps (decision log, 2026-11-29). **Revisit** when published content needs two entries into
+one shared module state, or when Adventures' player submissions see real use.
 
 ### Found by the content-epochs red-team revision
 
@@ -3099,3 +3109,15 @@ Context: getting-started's extension (`side_quest_landing`, `side_quest_end`, ac
 Chosen: no migration. Such a session fails 16 §5.5's adoption rule and stays on its archived `+ext` epoch until it ends. Sessions that never entered the extension adopt normally.
 Rejected: **A `migrateState` that re-addresses the old ids to the alias-qualified ones.** It is migration code for optional content, written in a campaign every future epoch carries. The cost it avoids is that a profile which unlocked the hidden achievement under its old id, and unlocks it again under the composed one, shows it twice.
 Reversibility: cheap. A migration can still be added to a later epoch, since a pinned session adopts whenever a target accepts it.
+
+### 2026-11-29 — Align after S141: a manifest `resolution` is `sha-256:`-prefixed in both recipes
+Context: `/agentkit:align` against `c84d6b2..e04538d`. 04 §19 said an attachment-bearing `resolution` is `canonicalDigest` of `{ campaigns, attachments }`, which is bare hex. S141's `digestManifestResolution` returns `sha-256:` + that hex, as the no-attachments recipe always has (PR #635). §19 never named the prefix, while a pack resolution id is bare hex.
+Chosen: the document matches the code. §19 states once that both portable digest helpers return `sha-256:` + `sha256Hex(canonicalize(value))`, and the attachment bullet says "the same recipe". No code changed.
+Rejected: **Dropping the prefix for attachment-bearing manifests.** Two shapes in one field, and 0.15.0 already publishes the prefixed form.
+Reversibility: cheap for the document; changing the value would change every published manifest's `resolution`.
+
+### 2026-11-29 — Align after S141: host-accepted extensions keep Adventures' merge
+Context: 16 §10 and the attachment-gap register said S141 retires Adventures' extension merge and its `+ext` stamp. On 2026-11-29 Adventures recorded that player-submitted and admin-source extensions keep both. An extension adds unprefixed nodes that `goto` base nodes, choices on many base nodes, base-campaign achievements and string overrides, and an attachment can do none of these.
+Chosen: record it. 16 §10 says published content composes through the engine under `+att`, and host-accepted extensions keep a host-owned, uncontracted merge under `+ext`. The gap register lists all four gaps. The 2026-11-26 entries stand as history.
+Rejected: **Leaving 16 §10's retirement wording.** The design would claim a retirement that did not happen. **Contracting a wider composition now.** No engine consumer needs it, and Adventures has no real users of player submissions yet.
+Reversibility: cheap. Documentation only.

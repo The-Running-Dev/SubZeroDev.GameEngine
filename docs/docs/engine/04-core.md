@@ -3190,11 +3190,13 @@ sentence; a second reference campaign for one kind does not, and wants its own d
 Portable campaign documents remain format version 2. `toPortable` is public only through
 `/authoring`; `fromPortable` remains a runtime-root export. Both digest helpers are exported from
 both surfaces: the root, for hosts verifying fetched content, and `/authoring`, for authoring
-pipelines digesting campaign source before publication. `digestPortableCampaign` digests one
-campaign file. `digestManifestResolution(entries: readonly PortableManifestEntry[])` digests the
-ordered list of `{ id, version, digest }` taken from the manifest's entries, so it identifies a
-content set whose files a host has each verified against their entry digest. File paths are
-excluded as transport details. The recipe includes `digest` from `0.12.0`; until then it was the
+pipelines digesting campaign source before publication. Both return
+`"sha-256:" + sha256Hex(canonicalize(value))` — `canonicalDigest` (§4) with a `sha-256:` prefix,
+unlike a pack resolution id (11 §6), which is bare hex. `digestPortableCampaign` digests one
+campaign file. `digestManifestResolution(entries, attachments?)` digests the ordered list of
+`{ id, version, digest }` taken from the manifest's entries, so it identifies a content set whose
+files a host has each verified against their entry digest; with attachments it covers them too
+(below). File paths are excluded as transport details. The recipe includes `digest` from `0.12.0`; until then it was the
 ordered `{ id, version }` list over `PackRef[]`, so a manifest's `resolution` changes for
 unchanged content ([`OPEN-QUESTIONS.md`](OPEN-QUESTIONS.md), 2026-10-27).
 
@@ -3247,8 +3249,9 @@ function digestManifestResolution(
   binding's maps before reading them, so no hydration step is added.
 - **`resolution` covers the attachments.** With `attachments` absent or empty the recipe is the
   one above, byte for byte, so every existing manifest keeps its `resolution`. Otherwise it is
-  `canonicalDigest` of `{ campaigns, attachments }`, where `campaigns` is that same ordered
-  `{ id, version, digest }` list. Reordering attachments changes it, as it changes the content.
+  the same recipe — `sha-256:`-prefixed, so every `resolution` has one shape — over
+  `{ campaigns, attachments }`, where `campaigns` is that same ordered `{ id, version, digest }`
+  list. Reordering attachments changes it, as it changes the content.
 - Both types are exported from the root and from `/authoring`, beside the other `Portable*`
   types.
 
