@@ -713,8 +713,9 @@ to anyone who reintroduces the heuristic as the note invites:
 
 The correction is to state admissibility per topology and to require that any heuristic be
 proven to give the same committed path, not only the same cost, before it lands. No code
-changes: the search carries no heuristic. **Revisit** at the next edit of §9.3, or before any
-heuristic is proposed.
+changes: the search carries no heuristic. **Corrected 2026-11-29:** §9.3's note now states
+both points and requires the same-path proof before any heuristic lands (`20-contract.md`,
+world-graph §9.3). No code changed.
 
 The review found status statements that the code had overtaken. The guide's epochs status, the
 roadmap's W109–W113 chapter, the `plan_empty` and `relationships` entries above, and the source
