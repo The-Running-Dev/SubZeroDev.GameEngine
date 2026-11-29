@@ -50,4 +50,8 @@
 
 ## S142 — Malformed Content Is Refused, Not a Crash
 
+## S143 — A Release Publishes Only What Replays Like the Last One
+
+## S144 — A Migration for the Wrong Kind Is Refused When It Is Exported
+
 ## Landed
