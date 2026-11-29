@@ -98,6 +98,15 @@ Settled as out of MVP scope. Listed so they resurface deliberately, not by accid
   campaign can reach ([TODO.md](TODO.md) P3). Tracked as
   [issue #524](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/issues/524), which
   supersedes [issue #267](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/issues/267).
+  **Levers resolved by W117–W119
+  ([PR #542](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/542),
+  [#544](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/544),
+  [#548](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/548)), recorded
+  2026-11-29.** Every number named above is now an optional campaign field
+  (`20-contract.md`, simulation §7.14, *Remaining Campaign Physics*), and #524 closed as
+  completed. What stays open is the balancing itself, which is the game's, and one engine
+  gap the levers did not cover: `economy.sectorDemand` is initialised empty and no system
+  writes it, so the projection's demand bands never move.
   Two of the four have no running input at all: the housing-quality formula is contracted
   and never computed, and `sectorDemand` never moves (`design/90-decisions.md`, the 2026-09-27
   `/align` entry on #267).
@@ -163,6 +172,13 @@ Settled as out of MVP scope. Listed so they resurface deliberately, not by accid
   the three between ticks. That is the condition that would make it state; until one exists,
   a field no system writes, no reason code reads and no projection carries is not state, and
   adding it to `serialize()` output is how the `rng` and `totalTimeCost` defects happened.
+  **Resolved by W43/W44 ([PR #119](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/119),
+  [#120](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/120)), closed as done
+  2026-11-29.** The fixed seven-opinion premise is gone: guest opinions are a content-declared
+  record (`20-contract.md`, world-graph decision 3, *Guest meters are content-declared
+  records*), and the same decision now holds this entry's rule as contract — staff behaviour,
+  accessibility and noise stay decision-time inputs, and only a meter a system carries across
+  ticks earns a key.
   The same test retires the condition vocabulary (drunkenness, sunburn, confusion and the
   rest) to content: each is an evaluation input or a within-batch transient.
 - **`ticksPerDay`'s value is Sun Trap's, and only its value.** The "today" accumulator
@@ -304,11 +320,11 @@ issue is the authority for those seven, not this section:
 
 | Issue | Finding |
 |---|---|
-| [#276](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/issues/276) | `SaveRecordStore.delete` has no caller anywhere |
-| [#277](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/issues/277) | No per-player save query, and two hosts have now invented one |
+| [#276](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/issues/276) | `SaveRecordStore.delete` has no caller anywhere — resolved by W99 (#416): `SessionStore.deleteSave` |
+| [#277](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/issues/277) | No per-player save query, and two hosts have now invented one — resolved by W99 (#416): `SessionStore.listSaves` |
 | [#278](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/issues/278) | `VisibleStat` omits the declared range, so clients read `Campaign.content` to get it — resolved by W98 (#414): gates 2 and 3 below |
 | [#279](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/issues/279) | `listCampaigns()` is synchronous, so no remote store can implement it — resolved by W98 (#414): gate 1 below |
-| [#280](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/issues/280) | Reproducing a stored session's blob requires pinning `IdSource.newGameId` |
+| [#280](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/issues/280) | Reproducing a stored session's blob requires pinning `IdSource.newGameId` — resolved by W99 (#416): `20-contract.md` §7.4, *Reproducing a stored session from its log* |
 | [#281](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/issues/281) | `SessionStore` has no concept of a caller, so authorization lives outside it — resolved by W99 (#415): `20-contract.md` §7.4, *Authorization is host-owned, and `SessionStore` stays caller-agnostic*, with its reopening trigger |
 | [#282](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/issues/282) | `Kind.outcome` has no shape a host can read generically — resolved by W98 (#414): gate 4 below, `20-contract.md` §3.2, *`KindOutcome` — Terminal Identity a Host Can Read*; win/loss disposition deliberately left off the base |
 
@@ -322,6 +338,10 @@ implementation:
   [issue #266](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/issues/266) with a
   working reference implementation — and a caution, since writing through the persistence port
   rather than the store leaves the store's in-memory session cache unaware of the new session.
+  **Resolved by W99 ([PR #416](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/416)),
+  closed as done 2026-11-29.** `SessionStore.branchSession` (`20-contract.md` §7.4) is the store
+  operation that was missing, so a fork goes through the store and its cache; #266 closed as
+  completed.
 
 One further item **was** a standing cross-repository hazard rather than an engine defect, and is
 now resolved: **Adventures depended on `fromPortable` and the `Portable*` types** while
@@ -332,7 +352,7 @@ line now reads *"A real contract export"*, no `SPIKE` marker survives anywhere u
 so the hazard is gone — kept rather than deleted because the fact that it was once unsanctioned
 and was deliberately regularised is the reasoning a later reader of
 [issue #285](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/issues/285) will want. That
-issue's premise no longer holds and it is `/track`'s to close.
+issue's premise no longer holds, and it was closed as not planned on 2026-08-14.
 
 **`incidents[].onStart`'s building-meter rule — closed by W84, not W47.** After W83, every
 other effect list was accounted for: `products[].effects` and a building's `operation.effects`
@@ -365,6 +385,12 @@ review rather than by any gate. The fix is a test that fails when a reason recor
 as its own unit, because parsing a markdown table from a test is a new kind of coupling and wants
 deciding on its own. Until it exists, the tables are kept correct by hand and this is the note
 saying that is a manual control, not an enforced one.
+**Partly resolved by W96.4 ([PR #408](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/408)),
+recorded 2026-11-29.** `src/engine/src/campaigns/reasonCompletenessGuard.test.ts` replays every
+kind's committed corpus and fails when a produced reason — indirect `EffectContext` ones
+included — is missing from `kind.reasonCodes ∪ BASE_REASON_CODES`. So *emitted → registered in
+code* is now enforced, as far as the corpus reaches. *Registered → the contract's audit table* is
+still the manual control this entry describes: no test reads `20-contract.md`.
 
 **A deferred building-meter effect was marked `applied` before system 14 composed/clamped
 it — closed by W95, not left as accepted.** `effects.ts`'s deferred branch still sets
@@ -542,9 +568,12 @@ many ticks per request the engine supports. PR #606 added a seeded world-graph b
 records `limitsEstablished: false`, and it measures neither session length nor save cost. The
 review names three costs it can see in the source:
 
-- the world-graph pathfinder (`canonicalPathWithCost` in
+- ~~the world-graph pathfinder (`canonicalPathWithCost` in
   `src/engine/src/kinds/world-graph/spatial.ts`) re-sorts its open set on every expansion and
-  scans every edge to find a position's neighbours;
+  scans every edge to find a position's neighbours~~ — **resolved by PR #603, recorded
+  2026-11-29:** the search now keeps a binary-heap open list and a neighbour index (decision
+  log, 2026-10-17); what remains of it is *Path-search indexes are rebuilt on every call*,
+  below;
 - the world materializes its spatial data into state;
 - `submitAction` copies the whole `actionLog` on every accepted action, so cumulative copying is
   quadratic in the number of actions.
@@ -685,7 +714,7 @@ campaign versions before it ever adopted, or migrated in kind shape only, carrie
 capture would have turned it into a fixture whose actions were taken on content the fixture does
 not name. 08 §2 now refuses on the session record's `replayCompatible: false`, as `branchSession`
 does (04 §7.4); the migration-entry refusal is the case of it readable from the log. Capture
-itself is still unbuilt (`30-slices.md`, *Carried Forward*).
+itself was built later by S139 ([PR #624](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/624)).
 
 ### Found by the 2026-10-17 repository review
 
@@ -830,6 +859,11 @@ so they are not forgotten.
   all. **Revisit when** a future slice drives those assertions and scenarios against the actual
   rendered UI; this entry stays open, narrowed to that remaining gap, rather than closed beside
   a harness that does not yet resolve it.
+  **Closed as moot by W74b ([PR #335](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/335)),
+  2026-11-29.** W74b retired the engine's own play surface: `site/src/play/`, `PlayApp` and its
+  `browser/` specs are gone, so the trigger can no longer fire in this repository. The UI's
+  successor, SubZeroDev.Adventures, has a deliberately different identity and owns its own
+  accessibility proof. The generic harness (`site/src/test/browser/`) remains.
 
 *Add to this register whenever a decision is deferred or an assumption is made — rather than
 leaving it in a commit message or a chat, where the next person will not find it.*
