@@ -5,7 +5,7 @@ name: release-engine-package
 #
 #   * `push` of a `v*` tag  -> mode `publish`. The only path that reaches `npm publish`.
 #   * `workflow_dispatch` / `pull_request` -> mode `validate`. Same guards, same pack, same
-#     archive inspection, same consumer smoke, plus the guard negatives — and the publish
+#     archive inspection, same replay comparison, same consumer smoke, plus the guard negatives — and the publish
 #     step is unreachable, because `mode` only ever returns `publish` for a real tag push.
 #
 # Before this split the guards could only run by pushing a tag, which is why the
@@ -32,6 +32,9 @@ on:
       - "src/engine/scripts/verify-release.test.ts"
       - "src/engine/scripts/stage-license.mjs"
       - "build/Invoke-EngineRelease.ps1"
+      - "build/Test-ReplayOracle.ps1"
+      - "src/engine/fixtures/replay/**"
+      - "src/engine/fixtures/replay-acknowledgements.json"
       - "LICENSE"
       - ".github/workflows/release-engine-package.yml"
 
@@ -46,9 +49,15 @@ jobs:
       contents: read
       packages: write
     steps:
+      # Full history and every tag: the Replay stage compares against the newest published `v*`
+      # tag at or below the candidate, and reads that tag's corpus with `git show`. actions/checkout defaults
+      # fetch-tags to false, and fetch-depth: 0 alone did not bring sibling tags on a
+      # tag-triggered run (pushing v0.2.0 found no v0.1.0 while it was on origin).
       - name: Check out repository
         uses: actions/checkout@v7
         with:
+          fetch-depth: 0
+          fetch-tags: true
           persist-credentials: false
 
       - name: Set up Node
@@ -95,6 +104,15 @@ jobs:
           path: src/engine
           scripts: typecheck lint test
 
+      # Before Pack, so a candidate that no longer replays the newest published release's corpus
+      # never reaches Publish, whose implicit success() leaves it unrun (07-replay.md §8, S143).
+      # The token lets it ask the registry which tags were published; without one it is exit 2.
+      - name: Guard - the candidate replays the newest published release's corpus
+        env:
+          TAG: ${{ steps.mode.outputs.tag }}
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: pwsh -NoProfile -File ./build/Invoke-EngineRelease.ps1 -Stage Replay
+
       - name: Pack clean package
         id: pack
         run: pwsh -NoProfile -File ./build/Invoke-EngineRelease.ps1 -Stage Pack
@@ -116,11 +134,12 @@ jobs:
           DIGEST: ${{ steps.archive.outputs.digest }}
         run: pwsh -NoProfile -File ./build/Invoke-EngineRelease.ps1 -Stage Archive
 
-      - name: Guard negatives - mismatched tag, dirty tree, substituted archive
+      - name: Guard negatives - mismatched tag, dirty tree, substituted archive, replay divergence
         if: steps.mode.outputs.mode != 'publish'
         env:
           TARBALL: ${{ steps.pack.outputs.tarball }}
           DIGEST: ${{ steps.archive.outputs.digest }}
+          TAG: ${{ steps.mode.outputs.tag }}
         run: pwsh -NoProfile -File ./build/Invoke-EngineRelease.ps1 -Stage Negatives
 
       - name: Publish package

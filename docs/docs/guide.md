@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 351caac6d0a9db00957d34b74fe8c5a17e36e6169871e028fdeec076a94eccfc -->
+<!-- design-digest: aa60d039e1a4cb7fdcab03aebad5a09e606f1f6f9aec920a30faf7e857ee86f7 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -1263,6 +1263,17 @@ Do not add prose, timestamps, balance values, or serialization bytes to a cross-
 those legitimately change without changing what happened to the player, and including them would
 make the oracle cry wolf on every content edit. A kind's own terminal-identity function is held to
 the identical rule: published ids only, never values a balance pass would legitimately move.
+
+**A release publishes only what replays like the last one.** The release workflow's Replay stage
+runs before the package is packed, in validation runs as well as on a tag push. It compares the
+candidate against the corpus of the newest `v*` tag at or below it whose version the package
+registry reports as published, so a tag whose release failed is never a baseline. It fails when
+the registry cannot be asked, when that baseline is missing or holds no pairs, when a suite compares fewer pairs than the baseline holds,
+or when the candidate changed or dropped a baseline pair. An intended change passes only when it
+is named, with a reason, in `src/engine/fixtures/replay-acknowledgements.json` against that same
+baseline. An entry for a pair that did not change fails the stage, and nothing skips the stage.
+The workflow and the recovery steps for a failed tag are in the
+[Engine Package](/docs/guide/engine-package) guide.
 
 A production incident should become a minimal replay fixture when privacy permits. The specified
 capture flow excludes identity, timing, and raw state. It copies logged params verbatim: an

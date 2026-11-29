@@ -63,6 +63,39 @@ This is what the replay regression oracle's `capturedUnder` reads
 `ENGINE_VERSION` that was current when its outcome was recorded, and the oracle's release-tag
 comparison (07 §8) runs the corpus against the previous tag.
 
+### The Replay Gate
+
+A release publishes only if the candidate replays the newest published release's corpus. The `Replay`
+stage of `build/Invoke-EngineRelease.ps1` runs before Pack in `release-engine-package.yml`, in
+both modes, and the publish step never runs after it fails.
+
+- **Prerequisite.** Full history and every tag, the engine's dependencies installed, and a
+  registry credential. The workflow supplies all three. Locally: `git fetch --tags` and `npm ci`
+  in `src/engine`, set `GH_TOKEN` (`$env:GH_TOKEN = gh auth token`), then
+  `pwsh -NoProfile -File ./build/Test-ReplayOracle.ps1 -Tag v<next>`. Without a credential the
+  stage exits 2 and compares nothing.
+- **The baseline** is the newest `v*` tag at or below the candidate in version order whose
+  version the registry reports as published — not the newest tag reachable from `HEAD`, and
+  never a tag whose release failed, such as `v0.10.0`. Candidate `v0.16.0` compares against
+  `v0.15.0`, and so does a validation of `v0.15.0` itself. The summary lists every tag passed
+  over. Every
+  `*.replay.test.ts` under `src/engine/src/campaigns/` runs, and the stage fails if they compared
+  fewer pairs than the baseline holds.
+- **An intended change** to a pair the baseline committed — a regenerated outcome, a changed or
+  removed fixture — is acknowledged in `src/engine/fixtures/replay-acknowledgements.json`:
+  `{ "baseline": "v0.15.0", "fixtures": { "bureaucracy-full-arc": "Why it changed." } }`.
+  Entries count only when `baseline` is the baseline the release resolves, so set it to the
+  newest published tag when acknowledging. An entry for a pair that did not change fails the stage, so
+  clear the entries after the release that needed them. An acknowledged pair is compared
+  against the candidate's own outcome and listed with its reason in the job summary.
+- **There is no bypass.** No parameter or variable skips the stage.
+- **Recovering a tag whose Replay stage failed.** Nothing was published. Delete the tag
+  (`git push origin :refs/tags/vX.Y.Z` and `git tag -d vX.Y.Z`), then fix the engine or
+  acknowledge the change, merge, and tag again. The failed tag stays unpublished, so it never
+  becomes a baseline even if it is not deleted. A validation run — `workflow_dispatch` with the
+  prospective tag, or a pull request touching the corpus or the release scripts, which validates
+  the manifest's version — shows the same comparison first.
+
 ## Companion Consumption
 
 The package is `@the-running-dev/game-engine`, published publicly to GitHub Packages. The
@@ -79,8 +112,9 @@ verifies that relationship before publication.
 It also runs in a **non-publishing validation mode** — on `workflow_dispatch` with a
 prospective tag, and on any pull request that touches the package manifest, the lockfile, the
 guards or the workflow. Validation runs the same guards, the same clean pack, the same archive
-inspection and the same packed-consumer smoke, then proves each guard rejects: a mismatched
-tag, a dirty candidate tree, and an archive modified after its digest was recorded. The publish
+inspection, the same replay comparison and the same packed-consumer smoke, then proves each
+guard rejects: a mismatched tag, a dirty candidate tree, an archive modified after its digest
+was recorded, and four replay divergences. The publish
 step is unreachable there, because the mode is derived from the trigger rather than from an
 input — only a real `refs/tags/v*` push returns `publish`.
 

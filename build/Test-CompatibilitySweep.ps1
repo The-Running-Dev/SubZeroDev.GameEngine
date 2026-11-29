@@ -35,8 +35,8 @@ release tag (W104.7):
   2. The replay regression oracle (07-replay.md), run locally against the
      baseline tag's own committed fixtures and outcomes -- the same
      REPLAY_BASELINE_DIR mechanism build/Test-ReplayOracle.ps1 (the
-     `replay` job of .github/workflows/ci.yml) runs automatically on every
-     release tag push.
+     Replay stage of .github/workflows/release-engine-package.yml, S143) runs
+     before Pack on every release tag push and validation run.
      Running it here proves W104.4 (byte-identical replay) without waiting
      for a tag.
   3. npm pack, with the same tarball-content assertions build/Test-EnginePackage.ps1
@@ -46,14 +46,17 @@ release tag (W104.7):
      workspace resolution back into src/engine -- W104.6's install/compile/run
      half, exercising the public and ./authoring entry points together.
 
-This script does not replace ci.yml's engine and replay jobs; it reproduces their combined
+This script does not replace ci.yml's engine job or the release workflow's Replay stage; it
+reproduces their combined
 result on demand, from any machine, without needing a release tag pushed
 first -- exactly the gap W104 exists to close before 0.11 is cut.
 
 .PARAMETER BaselineTag
 The prior release tag to compare replay fixtures against. Defaults to the
-most recent 'v*' tag reachable from HEAD, matching build/Test-ReplayOracle.ps1's
-"previous tag" resolution.
+most recent 'v*' tag reachable from HEAD. build/Test-ReplayOracle.ps1 no longer resolves
+this way: since S143 it takes the newest 'v*' tag at or below its -Tag candidate in version
+order whose version the package registry reports as published, so the two can pick different
+baselines.
 
 .PARAMETER SkipConsumerSmoke
 Skip the packed-tarball consumer-smoke step. For a fast local re-run of the
