@@ -873,7 +873,7 @@ Out of scope: A new replay or outcome format; regenerating fixtures; the downstr
 
 ## S144 — A Migration for the Wrong Kind Is Refused When It Is Exported
 
-Status: todo
+Status: done
 Delivers: An author who exports a campaign with a migration written for a different kind gets an
           error at export, naming the campaign and the shape it expected. Today a story-graph
           migration on a simulation campaign exports cleanly. It fails only when a player's save

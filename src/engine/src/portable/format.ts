@@ -191,13 +191,19 @@ function nullProto<T>(source: Readonly<Record<string, T>>): Record<string, T> {
 /**
  * Author-time: a built campaign plus its catalog card, ready to write as one JSON file.
  *
- * `migration` is only meaningful for a story-graph or a simulation campaign —
- * `PortableCampaignBody`'s world-graph arm carries no `migration` member at all. Passing one
- * for a world-graph campaign, or a `SimulationMigration` for a story-graph one (or vice
- * versa), is an authoring mistake, not a malformed wire document (this function's input is
- * trusted, first-party `BuiltCampaign` data, not fetched JSON), so it throws rather than
- * silently dropping the migration. The same holds for `Campaign.includes` on a campaign whose
- * kind is not story-graph: only that arm carries them, so it throws rather than drop them.
+ * `migration` must be the shape the campaign's kind takes, and anything else throws (S144):
+ * - story-graph: a `PortableMigration` — `fromVersion` and optional `nodeMap` / `endingMap`,
+ *   no `steps` member;
+ * - simulation: a `SimulationMigration` — `fromVersion` and a `steps` array, with no `nodeMap`
+ *   or `endingMap` member;
+ * - world-graph: none — its arm carries no `migration` member at all.
+ *
+ * A migration of the wrong shape is an authoring mistake, not a malformed wire document (this
+ * function's input is trusted, first-party `BuiltCampaign` data, not fetched JSON). Exported
+ * anyway, it fails only when a player's save loads, so it throws here, naming the campaign,
+ * rather than publish it or silently drop it. The check is structural and stops there: it does
+ * not look inside `steps` or the maps. The same holds for `Campaign.includes` on a campaign
+ * whose kind is not story-graph: only that arm carries them, so it throws rather than drop them.
  */
 export function toPortable(
   built: BuiltCampaign,
@@ -229,7 +235,7 @@ function toPortableBody(campaign: Campaign, migration: PortableMigration | Simul
         ...envelope,
         kindId: "story-graph",
         content: storyGraphContent(campaign.content),
-        ...(migration !== undefined ? { migration: migration as PortableMigration } : {}),
+        ...(migration !== undefined ? { migration: storyGraphMigration(campaign.id, migration) } : {}),
         ...(campaign.includes !== undefined
           ? {
               includes: campaign.includes.map(({ alias, ref, binding }) => ({
@@ -252,9 +258,31 @@ function toPortableBody(campaign: Campaign, migration: PortableMigration | Simul
         ...envelope,
         kindId: "simulation",
         content: simulationContent(campaign.content),
-        ...(migration !== undefined ? { migration: migration as SimulationMigration } : {}),
+        ...(migration !== undefined ? { migration: simulationMigration(campaign.id, migration) } : {}),
       };
   }
+}
+
+/** A story-graph arm takes node and ending maps; a `steps` member means a simulation migration. */
+function storyGraphMigration(id: string, migration: PortableMigration | SimulationMigration): PortableMigration {
+  if (Object.hasOwn(migration, "steps")) {
+    throw new Error(
+      `toPortable: a story-graph migration takes nodeMap and endingMap, not steps, got steps for "${id}"`,
+    );
+  }
+  return migration as PortableMigration;
+}
+
+/** A simulation arm takes a `steps` array and neither story-graph map. */
+function simulationMigration(id: string, migration: PortableMigration | SimulationMigration): SimulationMigration {
+  const stray = (["nodeMap", "endingMap"] as const).filter((key) => Object.hasOwn(migration, key));
+  if (!Array.isArray((migration as Partial<SimulationMigration>).steps) || stray.length > 0) {
+    const found = stray.length > 0 ? `got ${stray.join(" and ")}` : "got no steps array";
+    throw new Error(
+      `toPortable: a simulation migration needs a steps array and no nodeMap or endingMap, ${found} for "${id}"`,
+    );
+  }
+  return migration as SimulationMigration;
 }
 
 /**

@@ -3479,6 +3479,23 @@ written, and the simulation kind now has one
 ([`10-simulation-kind.md`](10-simulation-kind.md) §16). `toPortable`'s throw narrows
 accordingly: it still refuses a migration for `world-graph`, which has none.
 
+**`toPortable` refuses a migration of the wrong shape for the campaign's kind** (S144). Each arm
+accepts one shape:
+
+| Arm | Accepts | Refuses |
+|---|---|---|
+| `story-graph` | `PortableMigration`: `fromVersion`, optional `nodeMap` and `endingMap` | any migration with a `steps` member |
+| `simulation` | `SimulationMigration`: `fromVersion` and a `steps` array | `steps` absent or not an array; a `nodeMap` or `endingMap` member |
+| `world-graph` | no migration | any migration |
+
+On any other shape `toPortable` throws an `Error` whose message starts `toPortable:` and names
+the campaign id and the shape the arm expected. Its parameter type is the union of both shapes,
+so the compiler cannot catch a story-graph migration handed to a simulation campaign. Before this
+check that export succeeded, and the hydrated walk failed with `TypeError` the first time a
+player's save loaded. The check is structural only: it does not inspect `steps`' contents or the
+maps' entries, and `fromPortable` does not validate a fetched document's migration. The types,
+the signature, the wire format and the digest of every valid export are unchanged.
+
 The version stays at `2` because the change is additive **and its silent-loss case cannot
 happen**. A `2` reader handed a document carrying a simulation `migration` ignores the member
 and attaches no `migrateState` — which matters only when `campaignVersion` actually moved, and
