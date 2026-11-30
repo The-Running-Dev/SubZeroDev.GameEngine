@@ -252,6 +252,9 @@ interface Kind<KState> {
    * state — so `deserialize` asks here after its own checks (§4), and the save boundary asks
    * again after any migration (§10.2). Pure and total over `unknown`: same input, same
    * answer, and a throw is read as `false`. Never consulted on a state the engine produced.
+   * A kind checks the records under its state, not only the top level: each record's fields
+   * by type, each literal union by membership, and a number's bounds where the kind's code
+   * relies on them. A field typed `unknown` is not checked.
    */
   validateState(kindState: unknown, campaign: Campaign): boolean;
 

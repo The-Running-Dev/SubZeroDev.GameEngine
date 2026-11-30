@@ -528,6 +528,8 @@ engine audit (D03) takes it up. The drift objection is met without a generator: 
 check is a table typed against its interface, so a field added to the type and not to the
 check fails the build. Numbers are bounded only where kind code relies on the bound. Whether an
 id in state resolves against the campaign stays unchecked, and S146 records it here.
+**World-graph landed in S145, 2026-11-30:** every record under `WorldGraphKindState` is checked
+(`20-contract.md` 12 §3). Simulation still checks the top level until S146.
 
 **The session store reports nothing about its own memory.** S127 bounded the store's lock and
 session maps, and a host with persistence can now cap the session cache with
