@@ -62,6 +62,16 @@ export function optional<T>(check: Check<T>): Check<T | undefined> {
   return (value): value is T | undefined => value === undefined || check(value);
 }
 
+/**
+ * A field the type marks required that a supported older save may still lack — the absence a
+ * kind names in its contract, with the save version that lacks it. Narrows as if present, so
+ * the kind's own read of the field must already default it (`?? null`, for example). Use it
+ * only for a named absence, never to make a field optional.
+ */
+export function absentInOlderSaves<T>(check: Check<T>): Check<T> {
+  return (value): value is T => value === undefined || check(value);
+}
+
 export function array<T>(check: Check<T>): Check<readonly T[]> {
   return (value): value is readonly T[] => Array.isArray(value) && value.every((entry) => check(entry));
 }

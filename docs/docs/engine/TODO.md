@@ -962,7 +962,7 @@ Out of scope: Simulation, which is S146; story-graph, which already checks its s
 
 ## S146 — A Corrupted Simulation Save Is Refused When It Loads
 
-Status: todo
+Status: done
 Delivers: A host that loads a simulation save whose player, economy, world or pending events are
           damaged gets `invalid_state` before play begins, and the session it already holds is
           untouched. Today a save with an empty `player` or a `null` opportunity passes the
