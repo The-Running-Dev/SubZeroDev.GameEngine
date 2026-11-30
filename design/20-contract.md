@@ -939,9 +939,14 @@ version is asked for — not the only content. An `EngineHost.archive` that does
 campaign of `registry` at its registered version is a construction error, the treatment a
 missing kind gets. With no archive supplied, every behaviour below is unchanged.
 
-`createEngine` reads `registry`'s campaign map once: the default archive and the version
-`createGame` starts on both come from that copy, so a later mutation of the registry changes
-neither. An archive answer that holds the campaign at a version other than the one asked for
+`createEngine` copies and freezes the default epoch's content once, by the path
+`ContentArchive.publish` stores an epoch (16 §4.3): each campaign's data is structurally cloned
+and deep-frozen, `migrateState` is kept by reference, and the campaign, strings and provenance
+maps refuse mutation. The default archive and the version `createGame` starts on both come from
+that copy, so a later write to the host's registry, its campaigns, their nested content or its
+strings changes neither which content a key names nor how a running session plays, and a write
+through `Engine.content` throws. The host's own objects are not frozen or otherwise changed
+(S147). An archive answer that holds the campaign at a version other than the one asked for
 counts as unresolved — `unknown_campaign` wherever a version is resolved, and a construction
 error for the default epoch (`90-decisions.md`, 2026-10-09, S129).
 
@@ -2494,6 +2499,10 @@ interface Campaign {
 
 The registry is frozen and pre-validated (§11) before the engine sees it. The engine
 performs no I/O; a loader package builds the registry from files (architecture §1).
+"Frozen" here means its maps: the registry a builder returns still holds the host's own
+`Campaign` objects and their `content`, unfrozen and by reference. The engine owns its content
+by copying, not by the builder — `createEngine` copies and freezes the default epoch (§4), and
+`ContentArchive.publish` every other (16 §4.3).
 
 #### The Authoring → Registry Boundary
 

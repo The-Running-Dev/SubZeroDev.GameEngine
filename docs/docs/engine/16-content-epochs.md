@@ -284,8 +284,9 @@ neither `latest()` nor the channel; and `authoredKeys()` answers the alias scope
 
 **Copying at publish answers the by-reference hazard for archived content.** The registry a
 host builds still holds its campaigns by reference (`90-decisions.md`), but nothing the archive
-serves can be mutated after it validated it. A host that wants the same guarantee for its
-default epoch publishes the registry through the archive rather than relying on construction.
+serves can be mutated after it validated it. The default epoch has the same guarantee without
+publishing: `createEngine` copies and freezes the registry it is given by this same path
+(04 §4, S147).
 
 The in-memory archive is append-only and never evicts. A host that needs eviction or
 durability supplies its own (§6).

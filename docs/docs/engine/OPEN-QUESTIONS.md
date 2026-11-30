@@ -495,12 +495,13 @@ changes the registry's cost and its contract (`20-contract.md` §10.1). It also 
 content epochs (above), whose whole purpose is to change a running campaign's content
 deliberately, through a validated path. **Resolved for archived content, 2026-10-08:** the
 in-memory archive's `publish` stores deep-frozen copies (functions by reference), so nothing it
-serves can change after it validated it (`16-content-epochs.md` §4.3). **Retained for the
-default epoch:** a registry handed straight to `createEngine` is still held by reference. A host
-that wants the guarantee there publishes its registry through the archive. **Revisit** if a host
-is found mutating construction-time content. **Planned as S147, 2026-11-30:** the 2026-11-09
-engine audit (D04) takes it up. `createEngine` copies and freezes its default epoch by the path
-`publish` already uses, and the builders still return the host's objects.
+serves can change after it validated it (`16-content-epochs.md` §4.3). **Resolved for the
+default epoch by S147, 2026-11-30:** the 2026-11-09 engine audit (D04) took it up. `createEngine`
+copies and freezes the registry it is given by the path `publish` already uses, so a later write
+to the host's campaigns, their content or its strings cannot reach a running session, and a
+write through `Engine.content` throws (`20-contract.md` §4). The builders still return the host's
+objects, unfrozen (§10.1); freezing them in place was out of scope. The copy costs about 1.4 to
+2.4 ms per `createEngine` for every shipped campaign together, recorded in the pull request.
 
 **Simulation and world-graph checked their `kindState` at the top level only — resolved by S145
 and S146.** S126 added
