@@ -498,7 +498,9 @@ in-memory archive's `publish` stores deep-frozen copies (functions by reference)
 serves can change after it validated it (`16-content-epochs.md` §4.3). **Retained for the
 default epoch:** a registry handed straight to `createEngine` is still held by reference. A host
 that wants the guarantee there publishes its registry through the archive. **Revisit** if a host
-is found mutating construction-time content.
+is found mutating construction-time content. **Planned as S147, 2026-11-30:** the 2026-11-09
+engine audit (D04) takes it up. `createEngine` copies and freezes its default epoch by the path
+`publish` already uses, and the builders still return the host's objects.
 
 **Simulation and world-graph check their `kindState` at the top level only.** S126 added
 `Kind.validateState` (`20-contract.md` §3), and story-graph checks its state against its
@@ -511,7 +513,11 @@ validator for each of those types, which would duplicate the type definitions in
 drift from them unless it is generated. Nothing in either kind reads a raw state that the
 engine did not write itself, except a hand-edited or corrupted save. **Revisit** when a host
 accepts saves from a source it does not control, or when a schema generator for kind state
-exists to produce the validators.
+exists to produce the validators. **Planned as S145 and S146, 2026-11-30:** the 2026-11-09
+engine audit (D03) takes it up. The drift objection is met without a generator: each record's
+check is a table typed against its interface, so a field added to the type and not to the
+check fails the build. Numbers are bounded only where kind code relies on the bound. Whether an
+id in state resolves against the campaign stays unchecked, and S146 records it here.
 
 **The session store reports nothing about its own memory.** S127 bounded the store's lock and
 session maps, and a host with persistence can now cap the session cache with

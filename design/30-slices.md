@@ -28,7 +28,9 @@ attachments and includes in the portable format, so a host composes a published 
 S142 makes story-graph and simulation refuse malformed content with a validation error instead
 of a crash, the way world-graph already does.
 S143 gates publication on the cross-version replay comparison, and S144 refuses a migration
-exported for the wrong kind; both come from the 2026-11-09 engine audit.
+exported for the wrong kind; both come from the 2026-11-09 engine audit. From the same audit,
+S145 and S146 refuse a world-graph or simulation save whose records are malformed, not only its
+top-level fields, and S147 makes the engine own the content it was built with.
 
 > **Where a retired unit's full text is.** Every W unit's body — what it delivers, its numbered
 > acceptance criteria, its scope, and the programme prose that grouped units together — is in this
@@ -910,6 +912,159 @@ Acceptance:
 Out of scope: Validating a migration inside fetched JSON in `fromPortable`; checking step contents
               beyond `steps` being an array; redesigning migrations; save semantics; a
               format-version bump; the version bump.
+
+## S145 — A Corrupted World-Graph Save Is Refused When It Loads
+
+Status: todo
+Delivers: A host that loads a world-graph save whose guests, buildings, map or finances are
+          damaged gets `invalid_state` before play begins, and the session it already holds is
+          untouched. Today such a save passes because only the top-level fields are checked, and
+          it fails later inside a tick as a crash or a `NaN`. The check is built so that a field
+          added to the state cannot go unchecked without the build failing.
+Touches: `src/engine/src/kinds/shape.ts` (new, internal); `src/engine/src/kinds/world-graph/
+         validateState.ts` and its test; `src/engine/src/core/kernel/types.ts` (the
+         `validateState` doc comment); `20-contract.md` 04 §3 and 12 §3; `90-decisions.md` §3
+Depends on: none
+Acceptance:
+  - S145.1 `kinds/shape.ts` holds the shape-table checker both kinds use. A record's table is typed
+    `{ readonly [K in keyof T]-?: Check<T[K]> }`, so omitting a field of the interface, or naming
+    one it does not have, is a compile error. The pull request shows the `tsc` error from a table
+    with one field deleted. The module adds no dependency, and the committed value lists of the
+    package root and `/authoring` are unchanged.
+  - S145.2 `validateWorldGraphState` checks every record type under `WorldGraphKindState` through
+    a table: `WorldMap` and its cells, zones and scenery, `Building`, `ConstructionSite`, `Queue`,
+    `Guest`, `Staff`, `StaffTask`, `Finances`, `Loan`, `Incident`, `ObjectiveProgress`,
+    `FailureProgress`, `Alert`, `WorldResolution`, `WorldCounters`, `Position` and the
+    `ContentReference` entries. Strings, numbers and booleans are checked by type, every
+    string-literal union by membership, and `Rotation` by its four values. A field the type marks
+    optional may be absent. A field typed `unknown` is not checked.
+  - S145.3 A number is bounded only where world-graph code depends on the bound: an id ordinal,
+    a count, an index or a tick is a non-negative integer. 12 §3 lists every bounded field and
+    the code that relies on it, and each has a negative test.
+  - S145.4 Each of these returns `invalid_state` at `kindState` from `deserialize`, one test each:
+    `guests: [null]`, a building with no `id`, a guest whose `lifecycle` is not a
+    `GuestLifecycle`, `map: {}`, a `finances` field that is a string, a `Loan` whose
+    `startedAtTick` is fractional, and a `Position` with `x: "1"`. All seven pass before this slice. The test file
+    states the positive and negative counts.
+  - S145.5 A refused save leaves the session store as it was: `loadGame` of one of S145.4's saves
+    under an id the store already holds returns the refusal, and that session's `serialize()`
+    is byte-identical before and after.
+  - S145.6 Every save the engine produces passes. Both committed world-graph saves in
+    `src/engine/fixtures/saves/` load, and so does every world-graph state the compatibility sweep
+    loads from `src/engine/fixtures/compat/v0.10.0/`. The final state of every world-graph replay fixture in
+    `src/engine/fixtures/replay/` round-trips through `serialize` and `deserialize`. Every
+    world-graph replay fixture replays to its recorded outcome unchanged.
+  - S145.7 With the nested checks removed, so the validator is the top-level check again, the
+    S145.4 tests fail. The pull request states this.
+  - S145.8 The `validateState` doc comment and 04 §3 say a kind checks the records under its
+    state, not only the top level. 12 §3 replaces "at the top level only" with what is checked,
+    what is not (fields typed `unknown`, and whether an id resolves against the campaign), and
+    that the trust boundary is the save a host did not produce. The developer guide is updated.
+Out of scope: Simulation, which is S146; story-graph, which already checks its state against its
+              campaign; checking that an id in state resolves against the campaign, which is
+              recorded in the open register; checksums or signing; schema generation; historical
+              world-graph state versions, since every field has existed since W46; changing any
+              valid state; the version bump.
+
+## S146 — A Corrupted Simulation Save Is Refused When It Loads
+
+Status: todo
+Delivers: A host that loads a simulation save whose player, economy, world or pending events are
+          damaged gets `invalid_state` before play begins, and the session it already holds is
+          untouched. Today a save with an empty `player` or a `null` opportunity passes the
+          top-level check and fails inside `end_week`. Every record is checked through the same
+          compiler-enforced tables as world-graph, and older saves still load.
+Touches: `src/engine/src/kinds/simulation/validateState.ts` and its test; `src/engine/src/kinds/
+         shape.ts`, if the simulation records need a check it lacks; `20-contract.md` 10 §2;
+         `90-decisions.md` §3
+Depends on: S145
+Acceptance:
+  - S146.1 `validateSimulationState` checks every record type under `SimulationKindState` through
+    an S145.1 table: the calendar, economy, world and its locations, job market, contests and
+    event chains, modifiers and status effects, opportunities, scheduled events, pending event
+    responses, goals and their notes, the resolution, NPCs and agents, the plan and its actions,
+    and every record under `ActorState`. That is each of the 43 interfaces in
+    `kinds/simulation/state.ts`, `actor.ts` and `plan.ts` that `SimulationKindState` reaches.
+    Types and string-literal unions are checked as S145.2 states. A field typed `unknown`, such
+    as `Opportunity.terms` or `ScheduledEvent.payload`, is not checked.
+  - S146.2 A number is bounded only where simulation code depends on the bound: a week, a count,
+    an index or an id ordinal is a non-negative integer, and money and rates are integers, as 10
+    §2 states. 10 §2 lists every bounded field and the code that relies on it, and each has a
+    negative test.
+  - S146.3 A field may be absent only if the type marks it optional, or if 10 §2 names it as an
+    absence a supported save may carry. `resolution` is one such absence, from before W57. Each
+    named absence cites the save version that lacks it and has a test that loads a state without
+    it.
+  - S146.4 Each of these returns `invalid_state` at `kindState` from `deserialize`, one test each:
+    `player: {}`, `economy: {}`, `activeOpportunities: [null]`, a scheduled event with no `id`, a
+    `calendar.currentWeek` of `-1`, a fractional money amount in the player's finances, a plan action
+    whose `type` is not an `ActionType`, and a goal whose `status` is not one of its union. All
+    eight pass before this slice. The test file states the positive and negative counts.
+  - S146.5 A refused save leaves the session store as it was, tested as S145.5 states.
+  - S146.6 Every save the engine produces passes. Both committed simulation saves in
+    `src/engine/fixtures/saves/` load, and so does every simulation state the compatibility
+    sweep loads from `src/engine/fixtures/compat/v0.10.0/`. The final state of every simulation replay fixture round-trips
+    through `serialize` and `deserialize`, and every one replays to its recorded outcome
+    unchanged. Simulation `kindVersion` stays `1.1.0`.
+  - S146.7 With the nested checks removed, the S146.4 tests fail. The pull request states this.
+  - S146.8 10 §2 replaces "at the top level only" with what is checked, every named absence, and
+    what is not checked. The register entry in `90-decisions.md` §3, *Simulation and world-graph
+    check their `kindState` at the top level only*, reads resolved by S145 and S146, and a new
+    register entry records that ids in state are not checked against the campaign, with the
+    condition for revisiting it. The developer guide is updated.
+Out of scope: World-graph, which is S145; checking ids against the campaign; checking fields typed
+              `unknown`; checksums or signing; schema generation; a general schema framework;
+              migrating or repairing a malformed save; changing any valid state; the version bump.
+
+## S147 — The Engine Owns the Content It Was Built With
+
+Status: todo
+Delivers: A host that builds an engine and then changes one of its own campaign objects, its
+          nested content or its strings cannot change how a running session plays. Today the
+          engine keeps the host's objects by reference, so a stray write to a campaign after
+          construction reaches every live session with no validation. A write to the content the
+          engine exposes is refused rather than taking effect. Archived content already works
+          this way, and the default epoch now matches it.
+Touches: `src/engine/src/core/kernel/engine.ts`; `src/engine/src/core/registry/archive.ts`, to
+         share its copy-and-freeze helpers without exporting them from the package; tests
+         alongside; `20-contract.md` 04 §4 and §10.1; `10-design.md` 16 §4.3; `90-decisions.md` §3
+Depends on: none
+Acceptance:
+  - S147.1 `createEngine` builds its default-epoch registry from a copy of `host.registry`, made
+    by the same copy-and-freeze path `ContentArchive.publish` uses: each campaign's data is
+    structurally cloned and deep-frozen, `migrateState` is kept by reference, and the campaign,
+    strings and provenance maps refuse mutation. The default archive resolves to that copy. The
+    host's registry and its objects are neither frozen nor otherwise changed.
+  - S147.2 After `createEngine`, each of these leaves the next `scene`, `availableActions` and
+    `submitAction` result byte-identical to an engine whose host made no change, for a story-graph,
+    a simulation and a world-graph campaign: replacing a top-level field of a source campaign's
+    `content`, mutating an object nested inside it, deleting a campaign from the source map, and
+    setting a key in the source `strings` map. Each test fails before this slice.
+  - S147.3 A write through `engine.content` is refused or has no effect. `set`, `delete` and
+    `clear` on the resolved registry's maps throw, and assigning to a field of a resolved
+    campaign's `content` throws in strict mode. Each has a test.
+  - S147.4 Every shipped campaign of all three kinds survives the copy. Its `migrateState`, where
+    it has one, is the same function, and a migration test through the engine passes. Every kind
+    runs against frozen content: the full suite passes, and no kind writes to its campaign.
+  - S147.5 Nothing observable changes for a host that never mutates. Every campaign's
+    `campaignVersion` and epoch digest is the same as before, every fixture in
+    `src/engine/fixtures/replay/` replays to its recorded outcome, and archive `publish`,
+    `restore` and `adoptContent` tests pass unchanged. No signature, type or package export
+    changes.
+  - S147.6 The pull request records the construction cost of the copy for the largest shipped
+    campaign set: `createEngine` time with and without it, median of 20 runs, on the machine
+    named.
+  - S147.7 With the copy removed, so the default registry is the host's objects again, the
+    S147.2 tests fail. The pull request states this.
+  - S147.8 04 §4 says `createEngine` copies and freezes the default epoch's content, and 04 §10.1
+    says the registry a builder returns is still the host's, unfrozen. 16 §4.3 no longer tells a
+    host to publish through the archive to get the guarantee. The register entry in
+    `90-decisions.md` §3, *The content registry holds the host's campaign objects by reference*,
+    reads resolved for the default epoch by S147. The developer guide is updated.
+Out of scope: Freezing or copying the host's own objects in place; `buildContentRegistry` and the
+              other builders, which still return the host's objects; epoch identity; durable
+              storage; authoring redesign; a copy that drops functions other than `migrateState`;
+              the version bump.
 
 ## Landed
 

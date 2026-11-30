@@ -54,4 +54,10 @@
 
 ## S144 — A Migration for the Wrong Kind Is Refused When It Is Exported
 
+## S145 — A Corrupted World-Graph Save Is Refused When It Loads
+
+## S146 — A Corrupted Simulation Save Is Refused When It Loads
+
+## S147 — The Engine Owns the Content It Was Built With
+
 ## Landed
