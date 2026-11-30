@@ -1018,7 +1018,7 @@ Out of scope: World-graph, which is S145; checking ids against the campaign; che
 
 ## S147 — The Engine Owns the Content It Was Built With
 
-Status: todo
+Status: done
 Delivers: A host that builds an engine and then changes one of its own campaign objects, its
           nested content or its strings cannot change how a running session plays. Today the
           engine keeps the host's objects by reference, so a stray write to a campaign after

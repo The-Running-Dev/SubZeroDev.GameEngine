@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: ef31438dfbe9ffac9cc4a3767dbc1122c3bbb3e4ac8b1514a8dd4d04aeff4ed6 -->
+<!-- design-digest: 370250c81a177749d8b6325383408ffb3a264492118f63aa2c4ef9a7d575fba6 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -189,10 +189,16 @@ Authors write player-facing text inline, as keyed authored text. The pure conten
 4. converts source into runtime content carrying localization keys only;
 5. runs kind validation;
 6. merges protected core, kind, and campaign strings;
-7. freezes campaigns and strings.
+7. freezes the campaign and string maps.
 
-Never hand the engine partially validated or mutable content. Registry construction is the
-failure boundary: a Tier 1 error means there is no registry and therefore no playable engine.
+Never hand the engine partially validated content. Registry construction is the failure
+boundary: a Tier 1 error means there is no registry and therefore no playable engine.
+
+The registry a builder returns still holds your own campaign objects, unfrozen. `createEngine`
+copies and freezes what it is given — data cloned and deep-frozen, `migrateState` kept by
+reference — so changing your campaigns, their content or the strings after construction cannot
+change how a running session plays, and a write through `engine.content` throws. Your objects
+are left as they were. Archived epochs are copied the same way when they are published.
 
 ### Validation tiers
 

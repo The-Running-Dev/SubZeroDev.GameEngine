@@ -35,6 +35,7 @@ import { isEpochEntry } from "./log.js";
 import type { RngHandle, StreamId } from "../determinism/types.js";
 import { encodeStreamId, rngHandleFor } from "../determinism/rng.js";
 import type { Campaign, ContentRegistry } from "../registry/types.js";
+import { ownedRegistry } from "../registry/archive.js";
 import type { PlayerView, ProjectionAudience } from "../projection/types.js";
 import type { ValidationError } from "../validation/types.js";
 import type { EngineHost } from "../composition/types.js";
@@ -678,10 +679,11 @@ export function createEngine(host: EngineHost): Engine {
     }
   }
 
-  // The construction-time registry is the default epoch (20-contract.md §4), so it is read
-  // once, here: a caller mutating its campaign map afterwards must not change which content
-  // a key names (C23), nor which version `createGame` starts on.
-  const registry: ContentRegistry = { ...host.registry, campaigns: new Map(host.registry.campaigns) };
+  // The construction-time registry is the default epoch (20-contract.md §4), so it is copied
+  // and frozen once, here, the way `ContentArchive.publish` stores an epoch: a host writing to
+  // its own registry, campaigns or strings afterwards must not change which content a key
+  // names (C23), which version `createGame` starts on, or how a running session plays (S147).
+  const registry = ownedRegistry(host.registry);
   // An archive that cannot resolve the default epoch would leave `createGame` with nothing to
   // start on — a construction error, the treatment a missing kind gets.
   const archive = host.archive ?? registryArchive(registry);

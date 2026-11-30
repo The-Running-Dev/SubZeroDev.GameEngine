@@ -165,6 +165,17 @@ function frozenCampaign(campaign: Campaign): Campaign {
   return deepFreeze(copy);
 }
 
+function frozenProvenance(provenance: ReadonlyMap<string, CampaignProvenance>): ReadonlyMap<string, CampaignProvenance> {
+  const copy = new Map<string, CampaignProvenance>();
+  for (const [id, entry] of provenance) {
+    copy.set(id, deepFreeze({ strings: new Map(entry.strings), attachments: structuredClone(entry.attachments) }));
+  }
+  return lockMap(copy);
+}
+
+/** Registries this module copied and froze. `ownedRegistry` returns one of these as it is. */
+const owned = new WeakSet<ContentRegistry>();
+
 function frozenRegistry(
   campaigns: Iterable<Campaign>,
   strings: ReadonlyMap<LocKey, string>,
@@ -173,16 +184,39 @@ function frozenRegistry(
 ): ContentRegistry {
   const frozenCampaigns = new Map<string, Campaign>();
   for (const campaign of campaigns) frozenCampaigns.set(campaign.id, frozenCampaign(campaign));
-  const frozenProvenance = new Map<string, CampaignProvenance>();
-  for (const [id, entry] of provenance) {
-    frozenProvenance.set(id, deepFreeze({ strings: new Map(entry.strings), attachments: structuredClone(entry.attachments) }));
-  }
-  return Object.freeze({
+  const registry: ContentRegistry = Object.freeze({
     campaigns: lockMap(frozenCampaigns),
     strings: lockMap(new Map(strings)),
-    provenance: lockMap(frozenProvenance),
+    provenance: frozenProvenance(provenance),
     ...(resolution === undefined ? {} : { resolution }),
   });
+  owned.add(registry);
+  return registry;
+}
+
+/**
+ * The registry `createEngine` plays its default epoch from (20-contract.md 04 §4, S147): a copy
+ * of `registry` made the way `publish` makes one — each campaign's data structurally cloned and
+ * deep-frozen, `migrateState` kept by reference, and the campaign, strings and provenance maps
+ * refusing mutation. Unlike `publish` it adds no engine message and validates nothing; it copies
+ * what it is given, under the same keys. `registry` and its objects are left as they were. A
+ * registry this module already copied — `latest()`, a resolved epoch, or this function's own
+ * result — is returned as it is.
+ *
+ * Internal to the engine: not exported from the package root.
+ */
+export function ownedRegistry(registry: ContentRegistry): ContentRegistry {
+  if (owned.has(registry)) return registry;
+  const campaigns = new Map<string, Campaign>();
+  for (const [id, campaign] of registry.campaigns) campaigns.set(id, frozenCampaign(campaign));
+  const copy: ContentRegistry = Object.freeze({
+    campaigns: lockMap(campaigns),
+    strings: lockMap(new Map(registry.strings)),
+    ...(registry.provenance === undefined ? {} : { provenance: frozenProvenance(registry.provenance) }),
+    ...(registry.resolution === undefined ? {} : { resolution: registry.resolution }),
+  });
+  owned.add(copy);
+  return copy;
 }
 
 /** The campaign as hashed: 11 §6's fields, `includes` only when present and non-empty. */
