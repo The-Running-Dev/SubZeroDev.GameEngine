@@ -454,6 +454,9 @@ interface Kind<KState> {
    * state — so `deserialize` asks here after its own checks (§4), and the save boundary asks
    * again after any migration (§10.2). Pure and total over `unknown`: same input, same
    * answer, and a throw is read as `false`. Never consulted on a state the engine produced.
+   * A kind checks the records under its state, not only the top level: each record's fields
+   * by type, each literal union by membership, and a number's bounds where the kind's code
+   * relies on them. A field typed `unknown` is not checked.
    */
   validateState(kindState: unknown, campaign: Campaign): boolean;
 
@@ -8139,11 +8142,36 @@ interface WorldGraphKindState {
 }
 ```
 
-**`validateState` (04 §3) checks this interface at the top level only.** `tick` and
-`nextEntityOrdinal` are non-negative integers, each object field a plain object, each list an
-array, `resolution` an object or `null`. Every field has existed since the kind was built, so
-none may be absent. The records under them are trusted; checking them is recorded in
-`90-decisions.md`, *Found by the 2026-10-03 repository review*.
+**`validateState` (04 §3) checks every record under this interface, not only the top level.**
+Each record type has one check table in `src/engine/src/kinds/world-graph/validateState.ts`,
+typed against its interface here, so a field added to an interface and not to its table fails
+the build. Strings, numbers and booleans are checked by type. Every string-literal union is
+checked by membership, `Rotation` by its four values, and `GuestIntent` and `ContentReference`
+by their `kind`. Every field has existed since the kind was built (W46), so none may be absent.
+Every number must be finite. It is bounded further only where world-graph code relies on the
+bound:
+
+| Bound | Fields | Code that relies on it |
+|---|---|---|
+| Non-negative integer | `tick`; every `*Tick` and `*AtTick` field; `tickEntered`, `untilTick` | `tick/pipeline.ts` compares them with the processing tick and subtracts them from it, for service time, incident cooldowns and objective durations |
+| Non-negative integer | `Guest.stayDurationTicks`, `spentTicks`, `patienceCapacityTicks`, `patienceRemainingTicks`; `Staff.moveProgressTicks` | `tick/pipeline.ts` counts these by one and ends a stay, abandons a queue, or takes a step when one reaches its limit or `0` |
+| Non-negative integer | `Guest.pathIndex`, `Staff.pathIndex` | `tick/pipeline.ts` reads `path[pathIndex + 1]` without a guard |
+| Non-negative integer | `Guest.drawCount`, `Staff.drawCount` | `tick/random.ts` derives each agent's draw from it as a sequence number |
+| Non-negative integer | `nextEntityOrdinal` | Entity ids (`staff:<n>`, `task:<n>`) and their order; advanced through `safeAdd` in `tick/effects.ts` |
+| Non-negative integer | `Staff.tasksCompleted`, `WorldMap.revision`, every `WorldCounters` field | Counters advanced by one or through `safeAdd` |
+| Non-negative integer | `width` and `height` of `WorldMap`, `Scenery`, `Building`, `ConstructionSite` | `footprintCells` in `spatial.ts` iterates over them and `inBounds` tests against them |
+| Integer | Every `x` and `y`, in `Position` and every record that has one | `spatial.ts` looks cells up by a `"x,y"` key and tests them with `inBounds` |
+| Integer | `Finances.cashCents`, `revenueTodayCents`, `expensesTodayCents`, `revenueTotalCents`, `expensesTotalCents` | `spend` in `actions/common.ts` and `safeAdd` on `cashCents`, which refuse a non-integer |
+
+Every other number is checked as a finite number and no more: meters, needs, prices, wear,
+`workRemaining` and `effortRemaining` (the pipeline clamps them), `amount`, `priority`, the
+`Loan` cents fields and `Loan.durationTicks`, which no world-graph code reads.
+
+**Not checked:** whether an id in state resolves against the campaign — a `definitionId`, an
+`archetypeId`, a `buildingId` naming a building that exists — which `90-decisions.md` §3 keeps
+open. The trust boundary is a save the host did not produce: a state the engine wrote is never
+judged (04 §3), so these checks cost nothing on the play path and exist for a corrupted or
+hand-edited save, which is now refused with `invalid_state` at `kindState` before play begins.
 
 > **The draft's `ResortMap` is named `WorldMap` here.** §1 rejects the name
 > `management-simulation` on the grounds that *a colony sim, an ecosystem model or a

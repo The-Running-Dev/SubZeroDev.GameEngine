@@ -203,9 +203,11 @@ export interface Kind<KState> {
    * `campaign` (04 §4, §10.2). The core checks `kindState` for presence only — its shape is
    * the kind's to state — so `deserialize` asks here after its own checks, and the save
    * boundary asks again after any migration. Pure and total over `unknown`: same input, same
-   * answer, no throw (a throw is read as `false`). A structural check of the kind's own
-   * top-level fields, plus whatever references into `campaign` the kind's other methods
-   * index without a guard. Never consulted on a state the engine produced itself.
+   * answer, no throw (a throw is read as `false`). A structural check of every record under
+   * the kind's state, not only its top level — fields by type, literal unions by membership,
+   * a number's bounds where the kind's code relies on them, fields typed `unknown` unchecked
+   * — plus whatever references into `campaign` the kind's other methods index without a
+   * guard. Never consulted on a state the engine produced itself.
    */
   validateState(kindState: unknown, campaign: Campaign): boolean;
 

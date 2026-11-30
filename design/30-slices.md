@@ -915,7 +915,7 @@ Out of scope: Validating a migration inside fetched JSON in `fromPortable`; chec
 
 ## S145 — A Corrupted World-Graph Save Is Refused When It Loads
 
-Status: todo
+Status: done
 Delivers: A host that loads a world-graph save whose guests, buildings, map or finances are
           damaged gets `invalid_state` before play begins, and the session it already holds is
           untouched. Today such a save passes because only the top-level fields are checked, and
