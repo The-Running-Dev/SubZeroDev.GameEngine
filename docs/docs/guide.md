@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: f656a81e803ae415aafb8f45c892ab4fefba341f76523373ff2385d9e4bcca28 -->
+<!-- design-digest: ef31438dfbe9ffac9cc4a3767dbc1122c3bbb3e4ac8b1514a8dd4d04aeff4ed6 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -1183,10 +1183,12 @@ compared.
 On both paths the kind has the last word. Every kind implements `validateState`, and a game
 state whose data it cannot run is refused when it is loaded, not on the first move. A save is
 judged after migration, so a migration that produces a state its own kind refuses fails as
-`migration_failed`. Story-graph checks its state against the campaign. World-graph checks every
-record under its state: each field by type, each literal union by membership, and a number's
-bounds only where its code relies on them. It does not check that an id resolves against the
-campaign. Simulation checks only the top-level fields and trusts the records underneath.
+`migration_failed`. Story-graph checks its state against the campaign. World-graph and
+simulation check every record under their state: each field by type, each literal union by
+membership, and a number's bounds only where their code relies on them — in simulation, money
+and rates are integers and every week, count, step and index a non-negative integer. A
+simulation save from before W57 may lack `resolution` and still loads. Neither kind checks that
+an id resolves against the campaign.
 
 **Migrating twice is a no-op.** The first pass restamps the campaign version, so a save that is
 loaded, saved, and loaded again finds no mismatch and reaches a canonically identical state.

@@ -100,12 +100,44 @@ back. `12-world-graph-kind.md` §8 already carries the identical shape (`WorldGr
 identical reason. §12 below defines `SimulationResolution` and the `week_limit` system that
 writes it.
 
-**`validateState` (04 §3) checks this interface at the top level only.** Each object field is a
-plain object, each list an array, `plan` an object or `null`. `resolution` may also be absent:
-it is newer than every other field, and a session persisted before it existed comes back
-without it on the raw `deserialize` path, which has no migration step to add it. The records
-under these fields are trusted; checking them is recorded in `90-decisions.md`, *Found by the
-2026-10-03 repository review*.
+**`validateState` (04 §3) checks every record under this interface, not only the top level.**
+Each record type has one check table in `src/engine/src/kinds/simulation/validateState.ts`,
+typed against its interface wherever this document declares it (here, §4.1, §6, §7.1, §7.7
+and later), so a field added to an interface and not to its table fails the build. That reaches
+41 interfaces; `ContestClaim` (§2.2) and `NPCRelationship` (§7.7) are declared but held by no
+state field, so nothing reaches them.
+`AvailabilityRule.condition` is the core `Condition` tree (04 §8), checked by its own
+recursive check. Strings, numbers and booleans are checked by type, every string-literal union
+by membership, and `GameAction.type` against the action types §4.2 names. Every number must be
+finite. It is bounded further by class, where simulation code relies on the class:
+
+| Bound | Fields | Code that relies on it |
+|---|---|---|
+| Non-negative integer | `calendar.currentWeek`; every week stamp — each `*Week` field, `NPCMemory.week`, `WeeklyActionPlan.week` — and every `eventCooldowns` value | `endOfWeek.ts` and `resolvers.ts` compare week stamps with `currentWeek` and subtract them from it: tenure against `minimumWeeksInRole`, opportunity and effect expiry, scheduled events firing at `scheduledWeek`, event cooldowns, availability windows |
+| Non-negative integer | Week spans and counters: `weeksCompleted`, `weeksAtCurrentPay`, `totalWeeksEmployed`, `weeksOperated`, `weeksSinceMaintenance`, `consecutiveWeeksSatisfied`, `requiredDurationWeeks`, `Modifier.durationWeeks`, `attendedUnits`, `studyUnits`, `missedSessions`, `missedPayments`, `warnings`, `interactionCount`, `quantity`, `progressUnits`, `cyclesCompleted`, `planningDepth`, every `counters` value | `endOfWeek.ts` compares them with content limits (a course's `durationWeeks`, a goal's `requiredDurationWeeks`); `collectionFields.ts` exposes them to `count` and `exists` conditions (§8.2); `advance.ts` tallies `counters` by one per change |
+| Non-negative integer | `calendar.totalTimeUnits`, `committedTimeUnits`, `spentTimeUnits` | `resolvers.ts` computes the time left in the week as their difference |
+| Non-negative integer | `JobOpening.positionsAvailable` | `endOfWeek.ts` compares it with the eligible applicants and decrements it per hire |
+| Non-negative integer | `ChainState.currentStep`, `ScheduledEvent.chainStep`, `GoalProgressNote.conditionIndex`, `AgentState.rngSeq` | A chain advances by a monotonic maximum in `endOfWeek.ts`; an index into an ordered list; a draw sequence number |
+| Integer | Every `Cents` and `BasisPoints` field (§2 above) | §2's own rule; `wouldOverflow` in `resolvers.ts` refuses a balance outside the safe integer range |
+
+Every other number is checked as a finite number and no more: meters, attributes, skills and
+reputation, `performance`, `attendanceRatio`, `retainedProgress`, `finalPerformance`,
+`damage`, `condition`, relationship and memory magnitudes, `creditScore`, `age`,
+`currentYear`, `strangenessBase`, `sectorDemand`, and a modifier's `value` and `priority`.
+
+**`resolution` is the one field a supported save may lack.** It was added in W57, after every
+other field, and a session persisted before then comes back without it on the raw
+`deserialize` path, which has no migration step to add it. `endOfWeek.ts` and `outcome.ts`
+read it as `?? null`, so an absent `resolution` is accepted; a present one is checked.
+
+**Not checked:** whether an id in state resolves against the campaign — a `definitionId`, a
+`jobId`, an `eventId` naming an event that exists — which `90-decisions.md` §3 keeps open; and
+fields typed `unknown` (`Opportunity.terms`, `ScheduledEvent.payload`, a `GoalProgressNote`'s
+values, `GameAction.parameters` values, `AgentState.strategy` values, a `ComparisonCondition`'s
+`value`). The trust boundary is a save the host did not produce: a state the engine wrote is
+never judged (04 §3), so these checks cost nothing on the play path and exist for a corrupted
+or hand-edited save, which is now refused with `invalid_state` at `kindState` before play
+begins.
 
 The rest of this section restates every field type `SimulationKindState` names above.
 `PlayerState` is the one exception, and only because it is large enough to own a section:

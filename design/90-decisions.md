@@ -512,7 +512,8 @@ is found mutating construction-time content. **Planned as S147, 2026-11-30:** th
 engine audit (D04) takes it up. `createEngine` copies and freezes its default epoch by the path
 `publish` already uses, and the builders still return the host's objects.
 
-**Simulation and world-graph check their `kindState` at the top level only.** S126 added
+**Simulation and world-graph checked their `kindState` at the top level only — resolved by S145
+and S146.** S126 added
 `Kind.validateState` (`20-contract.md` §3), and story-graph checks its state against its
 campaign: the current node exists and every declared variable has its type. The other two
 kinds check that each top-level field is present with the right container type and trust the
@@ -529,7 +530,20 @@ check is a table typed against its interface, so a field added to the type and n
 check fails the build. Numbers are bounded only where kind code relies on the bound. Whether an
 id in state resolves against the campaign stays unchecked, and S146 records it here.
 **World-graph landed in S145, 2026-11-30:** every record under `WorldGraphKindState` is checked
-(`20-contract.md` 12 §3). Simulation still checks the top level until S146.
+(`20-contract.md` 12 §3). **Simulation landed in S146, 2026-11-30:** every record under
+`SimulationKindState` is checked, the core `Condition` tree included, and a supported pre-W57
+save without `resolution` still loads (`20-contract.md` 10 §2).
+
+**Ids in kind state are not checked against the campaign.** S145 and S146 check every record
+in world-graph and simulation state for shape and numeric bounds, but not whether an id it
+holds — a `definitionId`, a `jobId`, an `eventId`, a building or guest id — names something the
+campaign or the state actually has. A corrupted save with a well-formed but dangling id loads
+and fails, or silently skips the record, when kind code first looks it up. Checking it needs the
+campaign in hand (`validateState` sees only `kindState`) and a per-kind list of every id field
+and what it must resolve to, which is a second table to keep in step with the first. Nothing
+reads a raw state the engine did not write itself, except a hand-edited or corrupted save.
+**Revisit** when a host accepts saves from a source it does not control and must refuse a
+dangling id before play, or when content epochs make an id resolvable per state version.
 
 **The session store reports nothing about its own memory.** S127 bounded the store's lock and
 session maps, and a host with persistence can now cap the session cache with
