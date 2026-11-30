@@ -552,7 +552,10 @@ bytes in its own Postgres adapter, reported on its admin status response
 That answers miss rate and blob size from outside the engine, through the persistence port it
 already supplies. What only the engine can see — the cached-session count, hits, and active
 commands — is still unreported, and remains a contract decision for 05's channel rather than
-something a host can add.
+something a host can add. **Measured, not reported, in S149, planned 2026-11-30:** the session
+benchmark infers cache occupancy, eviction and pinned-session excess from the persistence
+adapter's reads, so a host gets measured costs to choose a limit by without a new store method.
+The runtime metrics remain this entry's open question.
 
 The review also made six recommendations that are not defects (plan 53 §3). Each is recorded
 here once, with what would make it worth acting on. None blocks the defect fixes, and several
@@ -598,7 +601,12 @@ likely remedies are an adjacency index, a deterministic priority queue, revision
 caches, and snapshot-plus-log storage. Any of them must keep canonical tie-breaking and
 world-graph batch invariance, and the per-action tick cap stays. **Revisit** when a consumer
 reports latency or memory pressure, or before any public claim about world size or session
-length.
+length. **Planned as S148–S151, 2026-11-30:** the 2026-11-09 engine audit (D05) takes up the
+measurement, not the remedies. A session benchmark runs history growth per kind, concurrency,
+cache churn and a host's own storage through the session store, and S151 commits a baseline
+taken on the development machine. Budgets and a supported configuration are not the engine's to
+set: the first consumer's owner sets them against that baseline, and this entry stays open
+until they are recorded or a bounded failed-target result is (decision log, 2026-11-30).
 
 **Large modules carry several responsibilities each.** Simulation's resolvers
 (`src/engine/src/kinds/simulation/resolvers.ts`) and end-of-week systems (`endOfWeek.ts`),
@@ -750,7 +758,9 @@ seeded workloads, with a committed baseline in `src/engine/benchmarks/results/no
 It is opt-in, not a CI gate, and the baseline records `limitsEstablished: false`: it does not yet
 establish per-tick capacity, a guest limit, or a supported map size. **Revisit** before a
 world-graph client scales its maps or its guest counts, which is when published limits are
-needed.
+needed. **Extended by S148–S151, planned 2026-11-30:** a session benchmark beside it covers what
+it leaves out — history length, the session store, persistence and concurrency. Neither sets a
+limit; see *No supported operating envelope*, above.
 
 **Documentation correction: [`12-world-graph-kind.md`](12-world-graph-kind.md) §9.3 overstates
 what a heuristic preserves.** Its note says the search's earlier A\* prescription, with a

@@ -30,7 +30,9 @@ of a crash, the way world-graph already does.
 S143 gates publication on the cross-version replay comparison, and S144 refuses a migration
 exported for the wrong kind; both come from the 2026-11-09 engine audit. From the same audit,
 S145 and S146 refuse a world-graph or simulation save whose records are malformed, not only its
-top-level fields, and S147 makes the engine own the content it was built with.
+top-level fields, and S147 makes the engine own the content it was built with. S148–S151, also
+from that audit, measure what history, concurrency, cache churn and storage cost through the
+session store, and record a baseline for the first consumer to set budgets against.
 
 > **Where a retired unit's full text is.** Every W unit's body — what it delivers, its numbered
 > acceptance criteria, its scope, and the programme prose that grouped units together — is in this
@@ -1065,6 +1067,157 @@ Out of scope: Freezing or copying the host's own objects in place; `buildContent
               other builders, which still return the host's objects; epoch identity; durable
               storage; authoring redesign; a copy that drops functions other than `migrateState`;
               the version bump.
+
+## S148 — A Session's History Has a Measured Cost
+
+Status: todo
+Delivers: The first measurement of what a session costs as its history grows, taken through the
+          session store a host actually calls rather than the kernel alone. Today the only
+          benchmark times one world-graph `advanceTicks` call: it never runs the session store
+          or persistence and never grows a history. The register lists growth paths that are
+          known and unmeasured: every accepted action copies the whole action log, every stored
+          session is a full serialized blob, and content epochs are retained. A run now reports,
+          per kind and per history length, command latency, blob growth, persistence I/O and
+          heap, with engine time reported apart from store and storage time.
+Touches: `src/engine/scripts/` (a new `bench-session.ts` CLI, its workload and instrumented
+         persistence modules, tests alongside); `src/engine/package.json` (a `bench:session`
+         script only); `src/engine/benchmarks/README.md`
+Depends on: none
+Acceptance:
+  - S148.1 `npm run bench:session` drives `createInMemorySessionStore` through `createSession`,
+    `submitAction` and `saveGame`, with an in-memory `SessionPersistence` that counts every call
+    to `sessions.get`, `sessions.put`, `saves.get`, `saves.put`, `saves.listByProfile` and
+    `saves.delete`, records the byte length of every blob it stores, and times each call. Nothing
+    under `src/engine/src/` changes, and no package export is added.
+  - S148.2 The workload matrix is versioned in a fixture module, and each row is validated before
+    anything is timed. It has a history-growth row per kind: the long-horizon simulation win
+    fixture played to its terminal; a world-graph campaign built from the existing benchmark
+    fixture's source, advanced one tick per action to at least 1,000 accepted actions; and the
+    Bulgaria bureaucracy story played to its terminal. It has a density row per world-graph map
+    size the existing benchmark covers. A row is selected with `--scenario <id>`.
+  - S148.3 Each accepted action is one sample, labelled with its history length. A row reports raw
+    samples and nearest-rank p50, p95 and p99 of command latency for each history bucket the
+    matrix names, so that growth with history is visible and not averaged away.
+  - S148.4 Engine time is reported apart from store and storage time. The same action sequence is
+    replayed through `engine.submitAction` alone, with no session store, and that latency is
+    reported beside the store's. The adapter's own time is reported separately from both.
+  - S148.5 A row reports the stored blob's size after each action, its growth per action, the
+    total bytes written, and the count of each adapter call. Heap used is sampled after a forced
+    collection at each history bucket, when the run is started with `--expose-gc`; without the
+    flag the result says heap was not measured, rather than reporting a number taken without it.
+  - S148.6 The result is versioned JSON with the provenance the world-graph benchmark records:
+    commit, dirty status, harness and lockfile digests, exact arguments, seed, Node and V8
+    versions and flags, OS, architecture, CPU, logical CPUs and memory. It states
+    `limitsEstablished: false`.
+  - S148.7 Determinism holds. Every row's final serialized state has the same SHA-256 across
+    warm-ups, measured runs and the engine-only replay, and the run fails rather than reporting
+    if any differs. A test asserts this for one short row of each kind, with no elapsed-time
+    threshold.
+  - S148.8 The CLI rejects unknown, duplicate, missing and invalid arguments before building any
+    fixture, as `bench-world-graph.ts` does. A test covers each.
+  - S148.9 `benchmarks/README.md` documents the session benchmark beside the world-graph one: what
+    it runs, what is and is not timed, how to read the JSON, and that no result is a supported
+    limit.
+Out of scope: Concurrency and cache churn, which is S149; a host's own persistence adapter, which
+              is S150; a recorded result, which is S151; any optimisation, including the action-log
+              copy; budgets or a CI performance gate.
+
+## S149 — Many Sessions and a Bounded Cache Have a Measured Cost
+
+Status: todo
+Delivers: What a host pays to keep many sessions live, and what `sessionCacheLimit` costs when it
+          is set below the number of active sessions. S127 bounded the cache and made eviction
+          correct, but nothing measures eviction, reload, or the time a command waits behind
+          another on the same session. A cache full of pinned sessions stays over its limit until
+          a command releases one; that excess has never been observed.
+Touches: `src/engine/scripts/` (the S148 session benchmark and its tests);
+         `src/engine/benchmarks/README.md`
+Depends on: S148
+Acceptance:
+  - S149.1 A concurrency row runs K sessions at once, for each K the matrix names, each submitting
+    its own action sequence, with `Promise.all` over the store's commands. It reports per-command
+    latency, p50, p95 and p99, and total throughput.
+  - S149.2 Queueing is reported apart from execution. Where two commands target the same session,
+    the time a command waits for that session's lock is reported separately from the time it
+    holds the lock.
+  - S149.3 A cache-churn row sets `sessionCacheLimit` below the number of active sessions, for
+    each ratio the matrix names, and reports evictions, adapter reloads, and the latency of a
+    command that reloads against one that hits the cache.
+  - S149.4 Transient pinned-session excess is exercised and reported. With N commands in flight on
+    N distinct sessions under a limit L below N, no session is reloaded while its command runs,
+    so the cache held all N; the run reports N − L as the excess and the heap sampled while they
+    were in flight. Once every command has settled, a probe of the N sessions, most recently used
+    first, reloads exactly N − L of them, which shows the cache returned to its limit. The README
+    describes the excess as the store's documented behaviour, not a defect.
+  - S149.5 Every evicted and reloaded session reaches the same final serialized state as an
+    unbounded run of the same sequence, compared by SHA-256, and the run fails if any differs.
+  - S149.6 Heap per cached session is reported at each cache size the matrix names, under the
+    `--expose-gc` rule of S148.5.
+  - S149.7 Cache occupancy is inferred from the persistence adapter's reads, as S149.4 does, not
+    read through a new store method. If a criterion cannot be met that way, the slice stops and
+    asks for a contract amendment rather than adding one.
+Out of scope: Multiple processes or hosts; network transport; a host's own adapter, which is S150;
+              changing the cache policy or the pinning rule.
+
+## S150 — A Host Runs the Same Matrix Against Its Own Storage
+
+Status: todo
+Delivers: A host measures its real storage with the engine's matrix, rather than inferring it from
+          an in-memory adapter. SubZeroDev.Adventures, the first host with durable storage, runs
+          sessions on Postgres; it can now point the session benchmark at its own adapter from its
+          submodule checkout and report the same JSON.
+Touches: `src/engine/scripts/` (the S148 session benchmark and its tests);
+         `src/engine/benchmarks/README.md`
+Depends on: S149
+Acceptance:
+  - S150.1 `--persistence <module>` loads a module whose default export is a factory returning a
+    `SessionPersistence`, or a promise of one. Without the flag, the instrumented in-memory
+    adapter of S148.1 is used.
+  - S150.2 A host's adapter is wrapped in the same instrumentation, so its call counts, bytes and
+    adapter time are reported exactly as the in-memory adapter's are.
+  - S150.3 The result names the adapter: the module path as given and a SHA-256 of the module
+    file. A run with a host adapter states that its storage time is the host's, not the
+    engine's.
+  - S150.4 A module that does not exist, has no default export, or whose factory does not return
+    an object with `sessions` and `saves`, is refused before any fixture is built. A test covers
+    each.
+  - S150.5 A test runs one short row of each kind through a test adapter loaded by the flag, and
+    its final state digests equal the in-memory adapter's.
+  - S150.6 The README shows how a host runs the matrix from its submodule checkout with its own
+    adapter. The script is not shipped in the package (`files` is `dist` only), so the flag adds
+    no package export.
+Out of scope: Shipping a Postgres adapter, or any adapter, in the engine; a new dependency;
+              connection setup, which is the host's factory's job.
+
+## S151 — A Recorded Baseline the Host Owner Can Set Budgets Against
+
+Status: todo
+Delivers: A recorded run of the full matrix, committed with its raw evidence, so the owner of the
+          first consumer can set budgets and a supported configuration against real numbers. The
+          engine records no budget itself: D05 stays open until that owner does.
+Touches: `src/engine/benchmarks/results/` (a result JSON and its README section);
+         `90-decisions.md` §2
+Depends on: S150
+Acceptance:
+  - S151.1 The full matrix of S148 and S149 runs from a clean commit on the named development
+    machine: Intel Core i7-11850H, Windows 11 Enterprise 10.0.26200, Node v26.12.1, run with
+    `--expose-gc`. The raw JSON is committed under `benchmarks/results/` with its provenance.
+  - S151.2 The results README states the command that produced the run, summarises each row's
+    p50, p95 and p99 by history bucket, blob growth per action, adapter I/O, heap per cached
+    session and the most pinned-session excess observed, and states that no limit is
+    established.
+  - S151.3 A second run from the same commit is compared with the first. Every final-state digest
+    matches; the README states how far the timings moved between the two, and nothing is
+    claimed beyond that spread.
+  - S151.4 Any growth path the run shows to be superlinear is named in the register in
+    `90-decisions.md` §2 with its measured cost, the action-log copy among them if it shows.
+    None is optimised in this slice.
+  - S151.5 The register entry *No supported operating envelope* records that budgets and a
+    supported configuration are the first consumer's owner's to set against this baseline, and
+    that D05 stays open until they are recorded or a bounded failed-target result is.
+Out of scope: Setting budgets; a CI regression gate, since this machine is not a controlled
+              environment; any optimisation, including the action-log copy and history
+              compaction; promising a frame rate; extrapolating the world-graph tick benchmark.
 
 ## Landed
 

@@ -60,4 +60,12 @@
 
 ## S147 — The Engine Owns the Content It Was Built With
 
+## S148 — A Session's History Has a Measured Cost
+
+## S149 — Many Sessions and a Bounded Cache Have a Measured Cost
+
+## S150 — A Host Runs the Same Matrix Against Its Own Storage
+
+## S151 — A Recorded Baseline the Host Owner Can Set Budgets Against
+
 ## Landed
