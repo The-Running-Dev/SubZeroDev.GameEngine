@@ -1272,7 +1272,7 @@ Out of scope: Running any companion consumer (S153, S154); changing what the exi
 
 ## S153 — A Consumer Runs Against the Exact Candidate Archive
 
-Status: todo
+Status: done
 Delivers: A runner that checks out a consumer at the revision the record names, proves the
           consumer is about to use the candidate archive and nothing else, runs the consumer's own
           commands, and writes a result bound to that archive's digest; and an aggregator that

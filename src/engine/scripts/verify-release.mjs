@@ -38,7 +38,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { gunzipSync } from "node:zlib";
+import { matrixProblems, tarEntryNames } from "./release-record.mjs";
 
 const DEFAULT_REGISTRY = "https://npm.pkg.github.com";
 
@@ -179,45 +179,6 @@ function commandClean(options) {
   }
 
   return { root, head };
-}
-
-/**
- * Tar entry names, without shelling out to `tar`. MSYS `tar` on Windows reads a `D:\…`
- * argument as an scp host and fails on content it never opened, which is how the W107
- * report ended up asserting the archive contents by hand. Parsing the 512-byte headers
- * here is both portable and exact.
- */
-function tarEntryNames(archiveBytes) {
-  const bytes = gunzipSync(archiveBytes);
-  const names = [];
-  let offset = 0;
-  let longName = null;
-
-  while (offset + 512 <= bytes.length) {
-    const header = bytes.subarray(offset, offset + 512);
-    if (header.every((byte) => byte === 0)) break;
-
-    const rawName = header.subarray(0, 100).toString("utf8").replace(/\0.*$/, "");
-    const prefix = header.subarray(345, 500).toString("utf8").replace(/\0.*$/, "");
-    const sizeField = header.subarray(124, 136).toString("utf8").replace(/\0.*$/, "").trim();
-    const size = Number.parseInt(sizeField, 8) || 0;
-    const typeFlag = String.fromCharCode(header[156]);
-    const dataStart = offset + 512;
-    const dataEnd = dataStart + size;
-
-    if (typeFlag === "L") {
-      // GNU long name: the real name is this entry's body, and it describes the next one.
-      longName = bytes.subarray(dataStart, dataEnd).toString("utf8").replace(/\0.*$/, "");
-    } else {
-      const name = longName ?? (prefix.length > 0 ? `${prefix}/${rawName}` : rawName);
-      longName = null;
-      if (name.length > 0) names.push(name);
-    }
-
-    offset = dataStart + Math.ceil(size / 512) * 512;
-  }
-
-  return names;
 }
 
 /**
@@ -681,148 +642,6 @@ function commandReplayCorpus(options) {
         .map((pair) => [`reason.${pair.name}`, acknowledged[pair.name]]),
     ),
   };
-}
-
-/** The consumer-matrix record format this guard reads (S152.1). A record naming any other
- *  version is refused rather than read by guesswork. */
-const MATRIX_SCHEMA_VERSION = 1;
-const MATRIX_FIELDS = ["schemaVersion", "package", "version", "candidate", "archiveSha256", "consumers"];
-const CONSUMER_FIELDS = ["id", "repository", "commit", "requirement", "reason", "commands", "mode"];
-const CONSUMER_REQUIREMENTS = ["required", "optional"];
-const CONSUMPTION_MODES = ["archive", "source-pin"];
-/** The engine's own packed consumer, which every record names first (S152.1). */
-const ENGINE_CONSUMER_ID = "consumer-smoke";
-
-const isCommitSha = (value) => typeof value === "string" && /^[0-9a-f]{40}$/.test(value);
-const isDigest = (value) => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
-const isLine = (value) => typeof value === "string" && value.trim().length > 0 && !/[\r\n]/.test(value);
-
-/**
- * Every structural problem in a consumer-matrix record, in the order a reader meets them.
- * Collected rather than thrown one at a time, so a malformed record is fixed in one pass —
- * the same choice `readAcknowledgements` makes.
- */
-function matrixProblems(record) {
-  if (record === null || typeof record !== "object" || Array.isArray(record)) {
-    return ["the record is not a JSON object"];
-  }
-  const problems = [];
-  const missing = (where, field) => problems.push(`${where}: missing field '${field}'`);
-
-  for (const field of Object.keys(record)) {
-    if (!MATRIX_FIELDS.includes(field)) problems.push(`record: unknown field '${field}'`);
-  }
-  for (const field of MATRIX_FIELDS) {
-    if (!Object.hasOwn(record, field)) missing("record", field);
-  }
-
-  if (Object.hasOwn(record, "schemaVersion") && record.schemaVersion !== MATRIX_SCHEMA_VERSION) {
-    problems.push(
-      `record: schemaVersion ${JSON.stringify(record.schemaVersion)} is not one this guard reads (expected ${MATRIX_SCHEMA_VERSION})`,
-    );
-  }
-  if (Object.hasOwn(record, "package") && !isLine(record.package)) {
-    problems.push("record: package must be a non-empty single-line string");
-  }
-  if (
-    Object.hasOwn(record, "version") &&
-    (typeof record.version !== "string" || !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(record.version))
-  ) {
-    problems.push(`record: version ${JSON.stringify(record.version)} is not a release version`);
-  }
-  if (Object.hasOwn(record, "candidate") && !isCommitSha(record.candidate)) {
-    problems.push(
-      `record: candidate ${JSON.stringify(record.candidate)} is not a full commit SHA (40 lowercase hexadecimal characters)`,
-    );
-  }
-  if (Object.hasOwn(record, "archiveSha256") && !isDigest(record.archiveSha256)) {
-    problems.push(
-      `record: archiveSha256 ${JSON.stringify(record.archiveSha256)} is not a SHA-256 digest (64 lowercase hexadecimal characters)`,
-    );
-  }
-
-  if (!Object.hasOwn(record, "consumers")) return problems;
-  if (!Array.isArray(record.consumers) || record.consumers.length === 0) {
-    problems.push("record: consumers must be a non-empty list");
-    return problems;
-  }
-
-  const seen = new Set();
-  record.consumers.forEach((consumer, index) => {
-    if (consumer === null || typeof consumer !== "object" || Array.isArray(consumer)) {
-      problems.push(`consumers[${index}]: not a JSON object`);
-      return;
-    }
-    const where = isLine(consumer.id) ? `consumers[${index}] '${consumer.id}'` : `consumers[${index}]`;
-
-    for (const field of Object.keys(consumer)) {
-      if (!CONSUMER_FIELDS.includes(field)) problems.push(`${where}: unknown field '${field}'`);
-    }
-    // An optional entry's missing reason is named for what it is, below, not as a bare field.
-    for (const field of CONSUMER_FIELDS) {
-      if (Object.hasOwn(consumer, field)) continue;
-      if (field === "reason" && consumer.requirement === "optional") continue;
-      missing(where, field);
-    }
-
-    if (Object.hasOwn(consumer, "id")) {
-      if (!isLine(consumer.id)) {
-        problems.push(`${where}: id must be a non-empty single-line string`);
-      } else if (seen.has(consumer.id)) {
-        problems.push(`${where}: duplicate id '${consumer.id}'`);
-      } else {
-        seen.add(consumer.id);
-      }
-    }
-    if (
-      Object.hasOwn(consumer, "repository") &&
-      (typeof consumer.repository !== "string" || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(consumer.repository))
-    ) {
-      problems.push(`${where}: repository ${JSON.stringify(consumer.repository)} is not an owner/name repository`);
-    }
-    if (Object.hasOwn(consumer, "commit") && !isCommitSha(consumer.commit)) {
-      problems.push(
-        `${where}: commit ${JSON.stringify(consumer.commit)} is not a full commit SHA (40 lowercase hexadecimal characters)`,
-      );
-    }
-    if (Object.hasOwn(consumer, "requirement") && !CONSUMER_REQUIREMENTS.includes(consumer.requirement)) {
-      problems.push(
-        `${where}: requirement ${JSON.stringify(consumer.requirement)} is not one of ${CONSUMER_REQUIREMENTS.join(", ")}`,
-      );
-    }
-    if (consumer.requirement === "optional" && !isLine(consumer.reason)) {
-      problems.push(`${where}: an optional entry has no reason; it must say why its failure does not block the release`);
-    } else if (Object.hasOwn(consumer, "reason") && !isLine(consumer.reason)) {
-      problems.push(`${where}: reason must be a non-empty single-line string`);
-    }
-    if (Object.hasOwn(consumer, "commands")) {
-      if (!Array.isArray(consumer.commands) || consumer.commands.length === 0) {
-        problems.push(`${where}: has no commands`);
-      } else {
-        consumer.commands.forEach((command, at) => {
-          if (!isLine(command)) problems.push(`${where}: commands[${at}] must be a non-empty single-line string`);
-        });
-      }
-    }
-    if (Object.hasOwn(consumer, "mode") && !CONSUMPTION_MODES.includes(consumer.mode)) {
-      problems.push(
-        `${where}: unknown consumption mode ${JSON.stringify(consumer.mode)} (expected one of ${CONSUMPTION_MODES.join(", ")})`,
-      );
-    }
-  });
-
-  const [first] = record.consumers;
-  if (
-    first !== null &&
-    typeof first === "object" &&
-    !(first.id === ENGINE_CONSUMER_ID && first.requirement === "required" && first.mode === "archive")
-  ) {
-    problems.push(
-      `consumers[0]: the first entry must be the engine's own packed consumer ('${ENGINE_CONSUMER_ID}', required, mode archive)`,
-    );
-  }
-
-  return problems;
 }
 
 /** The `src/engine` tree object at `commit` — the candidate's identity, independent of which
