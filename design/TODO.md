@@ -68,4 +68,12 @@
 
 ## S151 — A Recorded Baseline the Host Owner Can Set Budgets Against
 
+## S152 — A Release Names the Candidate and the Consumers It Was Proven Against
+
+## S153 — A Consumer Runs Against the Exact Candidate Archive
+
+## S154 — ServiceContract, Platform and Adventures Are in the Matrix
+
+## S155 — The Release Procedure States What the Matrix Proves
+
 ## Landed
