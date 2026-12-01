@@ -713,6 +713,147 @@ function Test-DocumentationTerminology {
     }
 }
 
+function Get-MovedAnchorMap {
+    <#
+    .SYNOPSIS
+        Read the anchors that a partitioned page's index keeps for headings that moved
+        to a topic page.
+
+    .DESCRIPTION
+        build/ConvertTo-HumanDocumentation.ps1 writes one line per heading on the index
+        page: an inline anchor carrying the heading's original id, then a link to the
+        heading on its topic page. That line is the whole record, so this reads it
+        back rather than recomputing the partition. Returns a hashtable keyed by the
+        index page's full path, then by original anchor, giving the new target relative
+        to the index page and the page's site route.
+    #>
+    param (
+        [Parameter(Mandatory)]
+        [string] $Root
+    )
+
+    $map = @{}
+    $engineRoot = Join-Path $Root 'docs' 'docs' 'engine'
+    if (-not (Test-Path -LiteralPath $engineRoot -PathType Container)) {
+        return $map
+    }
+
+    $entryPattern = '^\s*- <a id="(?<anchor>[^"]+)"></a>\[.*\]\((?<target>[^)\s]+#[^)\s]+)\)\s*$'
+    foreach ($file in Get-ChildItem -LiteralPath $engineRoot -File -Filter '*.md') {
+        $lines = [IO.File]::ReadAllLines($file.FullName)
+        $entries = @{}
+        foreach ($line in $lines) {
+            $match = [regex]::Match($line, $entryPattern)
+            if ($match.Success) {
+                $entries[$match.Groups['anchor'].Value] = $match.Groups['target'].Value
+            }
+        }
+
+        if ($entries.Count -eq 0) {
+            continue
+        }
+
+        $name = [regex]::Replace([IO.Path]::GetFileNameWithoutExtension($file.Name), '^\d+-', '')
+        $map[$file.FullName] = @{
+            Route = "/docs/engine/$name"
+            Entries = $entries
+        }
+    }
+
+    return $map
+}
+
+function Test-MovedAnchorLink {
+    <#
+    .SYNOPSIS
+        Warn about authored links that point at an anchor which moved to a topic page.
+
+    .DESCRIPTION
+        An authored page is one the generator does not write. Its link to a partitioned
+        page's old anchor still resolves, because the index page keeps the anchor, but it
+        lands on the index instead of the section, so it is reported with the topic page
+        that now holds the heading. Authored links are not rewritten: the generator owns
+        generated pages only. Covers the three forms a link takes: '#x' inside the index
+        page itself, a relative path to the index page, and the site route.
+    #>
+    param (
+        [Parameter(Mandatory)]
+        [System.IO.FileInfo] $File,
+
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [AllowEmptyString()]
+        [string[]] $MaskedLine,
+
+        [Parameter(Mandatory)]
+        [string] $Root,
+
+        [Parameter(Mandatory)]
+        [hashtable] $MovedAnchors
+    )
+
+    if ($MovedAnchors.Count -eq 0) {
+        return
+    }
+
+    $relativePath = Get-RelativeDocumentationPath -FullPath $File.FullName -Root $Root
+    $directory = $File.DirectoryName
+    $generatedNotice = '<!-- Generated from design/'
+
+    $head = [IO.File]::ReadLines($File.FullName) | Select-Object -First 12
+    if (@($head | Where-Object { $_.StartsWith($generatedNotice, [StringComparison]::Ordinal) }).Count -gt 0) {
+        return
+    }
+
+    for ($index = 0; $index -lt $MaskedLine.Count; $index++) {
+        foreach ($target in @(Read-MarkdownInlineLink -Line $MaskedLine[$index])) {
+            $value = $target.Value.Trim('<', '>')
+            $hashIndex = $value.IndexOf('#')
+            if ($hashIndex -lt 0) {
+                continue
+            }
+
+            $filePart = $value.Substring(0, $hashIndex)
+            $fragment = $value.Substring($hashIndex + 1)
+            $newTarget = $null
+
+            if ($filePart -eq '') {
+                if ($MovedAnchors.ContainsKey($File.FullName) -and $MovedAnchors[$File.FullName].Entries.ContainsKey($fragment)) {
+                    $newTarget = $MovedAnchors[$File.FullName].Entries[$fragment]
+                }
+            }
+            elseif ($filePart.StartsWith('/')) {
+                $route = $filePart.TrimEnd('/')
+                foreach ($key in $MovedAnchors.Keys) {
+                    if ($MovedAnchors[$key].Route -eq $route -and $MovedAnchors[$key].Entries.ContainsKey($fragment)) {
+                        $entry = $MovedAnchors[$key].Entries[$fragment]
+                        $topic = [IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $key) $entry.Split('#')[0]))
+                        $newTarget = '{0}#{1}' -f (Get-RelativeDocumentationPath -FullPath $topic -Root $Root), $entry.Split('#')[1]
+                    }
+                }
+            }
+            elseif ($filePart -notmatch '^[A-Za-z][A-Za-z0-9+.-]*:') {
+                $resolved = [IO.Path]::GetFullPath((Join-Path $directory ([uri]::UnescapeDataString($filePart))))
+                if ($MovedAnchors.ContainsKey($resolved) -and $MovedAnchors[$resolved].Entries.ContainsKey($fragment)) {
+                    $entry = $MovedAnchors[$resolved].Entries[$fragment]
+                    $topic = [IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $resolved) $entry.Split('#')[0]))
+                    $newTarget = '{0}#{1}' -f (Get-RelativeDocumentationPath -FullPath $topic -Root $Root), $entry.Split('#')[1]
+                }
+            }
+
+            if ($null -ne $newTarget) {
+                New-DocumentationFinding `
+                    -RelativePath $relativePath `
+                    -Line ($index + 1) `
+                    -Column $target.Column `
+                    -Severity 'Warning' `
+                    -Rule 'MovedAnchor' `
+                    -Message "Link '$value' lands on the index page of a partitioned contract; the heading is now on '$newTarget'."
+            }
+        }
+    }
+}
+
 function Test-GeneratedDocumentationFile {
     <#
     .SYNOPSIS
@@ -800,6 +941,8 @@ $documentationFiles = Get-DocumentationFile `
     -Root $repositoryRoot `
     -Settings $settings
 
+$movedAnchors = Get-MovedAnchorMap -Root $repositoryRoot
+
 $findings = @(
     if ($settings.Contains('GeneratedFiles')) {
         foreach ($generated in $settings.GeneratedFiles) {
@@ -816,6 +959,12 @@ $findings = @(
             -Root $repositoryRoot `
             -Cache $anchorCache `
             -PathCache $pathExistsCache
+
+        Test-MovedAnchorLink `
+            -File $file `
+            -MaskedLine (Get-MaskedDocumentationLine -Line $lines) `
+            -Root $repositoryRoot `
+            -MovedAnchors $movedAnchors
 
         Test-DocumentationTerminology `
             -File $file `

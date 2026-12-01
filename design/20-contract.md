@@ -201,7 +201,7 @@ entry removed here never returns.
 - **`adoptContent` for simulation and world-graph.** Neither kind declares the member, so their
   sessions always stay pinned. Each rule is its own design.
 
-<!-- human-doc:start path="engine/04-core.md" -->
+<!-- human-doc:start path="engine/04-core.md" partition="h2" -->
 ---
 sidebar_label: Core Specification
 ---

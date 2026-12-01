@@ -9,6 +9,12 @@ and any leading H1 (so Docusaurus still takes the page title from that heading),
 and stamps or verifies the generated developer guide against a digest of the canonical files
 that /agentkit:docs reads.
 
+A block whose start marker carries partition="h2" is written as a topic set instead of one
+page: an index page that keeps the preamble and every original heading anchor, one topic page
+per `##` section, and a topic that is over the 64 KB page budget is split again at its next
+heading level. The topic list is also written to docs/docs/engine/topics.md and
+docs/sidebar.topics.json. Design: design/10-design.md, "Partitioned blocks".
+
 .PARAMETER Check
 Compare generated output and the guide digest without writing files.
 
@@ -31,7 +37,12 @@ $repositoryRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $designRoot = Join-Path $repositoryRoot 'design'
 $humanRoot = Join-Path $repositoryRoot 'docs' 'docs'
 $guidePath = Join-Path $humanRoot 'guide.md'
+$sidebarTopicsPath = Join-Path $repositoryRoot 'docs' 'sidebar.topics.json'
 $utf8NoBom = [Text.UTF8Encoding]::new($false)
+
+# The page budget of design/10-design.md, "The budgets": 64 KB, 1024-based, measured on the
+# bytes written.
+$pageBudgetBytes = 64 * 1024
 
 $canonicalFiles = @(
     '00-brief.md'
@@ -88,26 +99,66 @@ function Get-HumanBlocks {
         [Parameter(Mandatory)][string] $SourceName
     )
 
-    $content = ConvertTo-Lf -Text ([IO.File]::ReadAllText($SourcePath))
-    $pattern = '<!-- human-doc:start path="(?<path>[^"]+)" -->\n(?<content>.*?)\n<!-- human-doc:end -->'
-    $matches = [regex]::Matches($content, $pattern, [Text.RegularExpressions.RegexOptions]::Singleline)
+    $lines = (ConvertTo-Lf -Text ([IO.File]::ReadAllText($SourcePath))).Split("`n")
+    $startPattern = '^<!-- human-doc:start path="(?<path>[^"]+)"(?: partition="(?<partition>[^"]*)")? -->$'
+    $endMarker = '<!-- human-doc:end -->'
+    $blocks = [Collections.Generic.List[object]]::new()
 
-    if ($matches.Count -eq 0) {
-        throw "No human-document blocks found in design/$SourceName."
-    }
+    # A block opens at a start marker that begins a line and closes at the next end marker
+    # line. Blocks do not nest, so a start marker inside one -- the fenced example in
+    # design/10-design.md -- is content, never a second block.
+    $open = -1
+    $openMatch = $null
+    for ($index = 0; $index -lt $lines.Count; $index++) {
+        if ($open -lt 0) {
+            $match = [regex]::Match($lines[$index], $startPattern)
+            if ($match.Success) {
+                $open = $index
+                $openMatch = $match
+            }
+            continue
+        }
 
-    foreach ($match in $matches) {
-        $relativePath = $match.Groups['path'].Value
+        if ($lines[$index] -ne $endMarker) {
+            continue
+        }
+
+        $relativePath = $openMatch.Groups['path'].Value
         if ($relativePath.StartsWith('/') -or $relativePath.Contains('..')) {
             throw "Unsafe generated path '$relativePath' in design/$SourceName."
         }
 
-        [pscustomobject]@{
+        $partition = ''
+        if ($openMatch.Groups['partition'].Success) {
+            $partition = $openMatch.Groups['partition'].Value
+            if ($partition -cne 'h2') {
+                throw "Unsupported partition '$partition' for '$relativePath' in design/$SourceName (only partition=`"h2`" is defined)."
+            }
+        }
+
+        $raw = if ($index - $open -gt 1) { $lines[($open + 1)..($index - 1)] -join "`n" } else { '' }
+        $blocks.Add([pscustomobject]@{
             SourceName = $SourceName
             RelativePath = $relativePath
-            Content = Add-GeneratedNotice -Content $match.Groups['content'].Value -SourceName $SourceName
-        }
+            Partition = $partition
+            # 1-based line in the canonical file of the block's first content line.
+            FirstLine = $open + 2
+            RawContent = $raw
+            # The whole block, unpartitioned: the compatibility pointers are built from it.
+            Content = Add-GeneratedNotice -Content $raw -SourceName $SourceName
+        })
+        $open = -1
     }
+
+    if ($open -ge 0) {
+        throw "Unterminated human-document block '$($openMatch.Groups['path'].Value)' in design/$SourceName."
+    }
+
+    if ($blocks.Count -eq 0) {
+        throw "No human-document blocks found in design/$SourceName."
+    }
+
+    return $blocks.ToArray()
 }
 
 function Get-DesignDigest {
@@ -181,21 +232,599 @@ function Get-CompatibilityPointer {
     return $builder.ToString().TrimEnd("`n") + "`n"
 }
 
-$generated = @()
-foreach ($name in $canonicalFiles) {
-    $path = Join-Path $designRoot $name
-    $blocks = @(Get-HumanBlocks -SourcePath $path -SourceName $name)
-    $generated += $blocks
+# --- Partitioned blocks -------------------------------------------------------------------
+
+function Get-FenceMask {
+    # True for every line inside a fenced code block, and for the fence lines themselves.
+    param ([Parameter(Mandatory)][AllowEmptyString()][string[]] $Lines)
+
+    $mask = [bool[]]::new($Lines.Count)
+    $fence = $null
+    for ($i = 0; $i -lt $Lines.Count; $i++) {
+        $line = $Lines[$i]
+        $match = [regex]::Match($line, '^\s{0,3}(?<f>`{3,}|~{3,})')
+        if ($null -ne $fence) {
+            $mask[$i] = $true
+            if ($match.Success -and
+                $match.Groups['f'].Value[0] -eq $fence[0] -and
+                $match.Groups['f'].Value.Length -ge $fence.Length -and
+                $line.Trim().Length -eq $match.Groups['f'].Value.Length) {
+                $fence = $null
+            }
+            continue
+        }
+
+        if ($match.Success) {
+            $fence = $match.Groups['f'].Value
+            $mask[$i] = $true
+        }
+    }
+
+    return $mask
 }
 
-$duplicate = $generated | Group-Object RelativePath | Where-Object Count -gt 1
+function New-HeadingSlugger {
+    return @{ Occurrences = [hashtable]::new([StringComparer]::Ordinal) }
+}
+
+function Get-HeadingSlug {
+    # github-slugger, which is what Docusaurus uses: lower-case, drop everything that is not a
+    # letter, digit, underscore, hyphen or space, then spaces become hyphens. A repeat takes -1, -2.
+    param (
+        [Parameter(Mandatory)][string] $Text,
+        [Parameter(Mandatory)] $Slugger
+    )
+
+    $clean = $Text -replace '[`*]', ''
+    $slug = [regex]::Replace($clean.ToLowerInvariant(), '[^\p{L}\p{N}_\- ]', '').Replace(' ', '-')
+    $occurrences = $Slugger.Occurrences
+    $result = $slug
+    while ($occurrences.ContainsKey($result)) {
+        $occurrences[$slug] = [int] $occurrences[$slug] + 1
+        $result = "$slug-$($occurrences[$slug])"
+    }
+    $occurrences[$result] = 0
+    return $result
+}
+
+function Get-BlockHeadings {
+    param ([Parameter(Mandatory)][AllowEmptyString()][string[]] $Lines)
+
+    $mask = Get-FenceMask -Lines $Lines
+    $headings = [Collections.Generic.List[object]]::new()
+    for ($i = 0; $i -lt $Lines.Count; $i++) {
+        if ($mask[$i]) {
+            continue
+        }
+
+        $match = [regex]::Match($Lines[$i], '^(?<h>#{1,6})[ \t]+(?<t>\S.*?)[ \t]*$')
+        if ($match.Success) {
+            $headings.Add([pscustomobject]@{
+                Index = $i
+                Level = $match.Groups['h'].Value.Length
+                Text = $match.Groups['t'].Value
+                OriginalAnchor = ''
+                PageAnchor = ''
+                Page = $null
+            })
+        }
+    }
+
+    return $headings.ToArray()
+}
+
+function Split-HeadingNumber {
+    param ([Parameter(Mandatory)][string] $Text)
+
+    $match = [regex]::Match($Text, '^(?<num>\d+(?:\.\d+)*)\.?\s+(?<title>\S.*)$')
+    if ($match.Success) {
+        return @{ Number = $match.Groups['num'].Value; Title = $match.Groups['title'].Value }
+    }
+
+    return @{ Number = ''; Title = $Text }
+}
+
+function Get-TopicSlug {
+    param ([Parameter(Mandatory)][string] $Text)
+
+    $lower = ($Text -replace '[`*]', '').ToLowerInvariant()
+    return [regex]::Replace($lower, '[^a-z0-9]+', '-').Trim('-')
+}
+
+function Get-PlainHeadingText {
+    param ([Parameter(Mandatory)][string] $Text)
+    return ($Text -replace '[`*]', '')
+}
+
+function Get-TopicPageText {
+    param (
+        [Parameter(Mandatory)] $Context,
+        [Parameter(Mandatory)] $Node,
+        [Parameter(Mandatory)][int] $End
+    )
+
+    $title = (Get-PlainHeadingText -Text $Node.Heading.Text).Replace("'", "''")
+    # hide_title: the page's own heading is its first line, at its original level, so
+    # Docusaurus must not add a synthetic H1 above it.
+    $frontMatter = "---`ntitle: '$title'`nsidebar_label: '$title'`nhide_title: true`n---`n"
+    $body = $Context.Lines[$Node.Start..$End] -join "`n"
+    return Add-GeneratedNotice -Content "$frontMatter`n$body" -SourceName $Context.Block.SourceName
+}
+
+function New-TopicNode {
+    param (
+        [Parameter(Mandatory)] $Context,
+        [Parameter(Mandatory)] $Heading,
+        [Parameter(Mandatory)][int] $Start,
+        [Parameter(Mandatory)][int] $End,
+        [Parameter(Mandatory)][string] $Directory,
+        [Parameter(Mandatory)][int] $Ordinal
+    )
+
+    $parts = Split-HeadingNumber -Text $Heading.Text
+    $slug = Get-TopicSlug -Text $parts.Title
+    $hashes = '#' * $Heading.Level
+    if ([string]::IsNullOrEmpty($slug)) {
+        throw "Partitioned page $($Context.Block.RelativePath): heading '$hashes $($Heading.Text)' has no characters a file name can use."
+    }
+
+    $number = if ($parts.Number) { [int] ($parts.Number -split '\.')[-1] } else { $Ordinal }
+    $node = [pscustomobject]@{
+        Heading = $Heading
+        Start = $Start
+        End = $End
+        LeadEnd = $End
+        Level = $Heading.Level
+        Number = $parts.Number
+        Title = $parts.Title
+        Slug = $slug
+        Directory = $Directory
+        FileName = ('{0:D2}-{1}.md' -f $number, $slug)
+        Path = ''
+        Id = "$Directory/$slug"
+        Children = [Collections.Generic.List[object]]::new()
+        Text = ''
+    }
+    $node.Path = "$Directory/$($node.FileName)"
+
+    $size = $utf8NoBom.GetByteCount((Get-TopicPageText -Context $Context -Node $node -End $End))
+    if ($size -le $pageBudgetBytes) {
+        return $node
+    }
+
+    $deeper = @($Context.Headings | Where-Object {
+        $_.Level -eq ($Heading.Level + 1) -and $_.Index -gt $Start -and $_.Index -le $End
+    })
+    if ($deeper.Count -eq 0) {
+        throw ("Partitioned page $($Context.Block.RelativePath): topic '$hashes $($Heading.Text)' is $size bytes, " +
+            "over the $pageBudgetBytes-byte page budget, and has no level-$($Heading.Level + 1) heading to split at.")
+    }
+
+    $node.LeadEnd = $deeper[0].Index - 1
+    $leadSize = $utf8NoBom.GetByteCount((Get-TopicPageText -Context $Context -Node $node -End $node.LeadEnd))
+    if ($leadSize -gt $pageBudgetBytes) {
+        throw ("Partitioned page $($Context.Block.RelativePath): the text of topic '$hashes $($Heading.Text)' before its first " +
+            "level-$($Heading.Level + 1) heading is $leadSize bytes, over the $pageBudgetBytes-byte page budget, and cannot be split further.")
+    }
+
+    for ($k = 0; $k -lt $deeper.Count; $k++) {
+        $childEnd = if ($k + 1 -lt $deeper.Count) { $deeper[$k + 1].Index - 1 } else { $End }
+        $child = New-TopicNode -Context $Context -Heading $deeper[$k] -Start $deeper[$k].Index -End $childEnd `
+            -Directory "$Directory/$slug" -Ordinal ($k + 1)
+        $node.Children.Add($child)
+    }
+
+    return $node
+}
+
+function Get-TopicNodes {
+    # Pre-order: a topic, then its subtopics. Every node is one page.
+    param ([Parameter(Mandatory)] $Nodes)
+
+    foreach ($node in $Nodes) {
+        $node
+        if ($node.Children.Count -gt 0) {
+            Get-TopicNodes -Nodes $node.Children
+        }
+    }
+}
+
+function New-BlockPartition {
+    param ([Parameter(Mandatory)] $Block)
+
+    $lines = $Block.RawContent.Split("`n")
+    $headings = Get-BlockHeadings -Lines $lines
+    $path = $Block.RelativePath
+
+    foreach ($heading in $headings) {
+        if ($heading.Text -match '[_~\[\]<>{}]') {
+            throw ("Partitioned page ${path}: heading '$('#' * $heading.Level) $($heading.Text)' has a character " +
+                "(one of _ ~ [ ] < > { }) that the anchor and link rewriting does not model.")
+        }
+    }
+
+    $slugger = New-HeadingSlugger
+    foreach ($heading in $headings) {
+        $heading.OriginalAnchor = Get-HeadingSlug -Text $heading.Text -Slugger $slugger
+    }
+
+    $sections = @($headings | Where-Object { $_.Level -eq 2 })
+    if ($sections.Count -eq 0) {
+        throw "Partitioned page ${path}: partition=`"h2`" but the block has no ## heading."
+    }
+
+    $directory = [IO.Path]::GetDirectoryName($path).Replace('\', '/')
+    $name = [regex]::Replace([IO.Path]::GetFileNameWithoutExtension($path), '^\d+-', '')
+    $topicDirectory = "$directory/$name"
+    $context = @{ Block = $Block; Lines = $lines; Headings = $headings }
+
+    $nodes = [Collections.Generic.List[object]]::new()
+    for ($k = 0; $k -lt $sections.Count; $k++) {
+        $end = if ($k + 1 -lt $sections.Count) { $sections[$k + 1].Index - 1 } else { $lines.Count - 1 }
+        $nodes.Add((New-TopicNode -Context $context -Heading $sections[$k] -Start $sections[$k].Index -End $end `
+            -Directory $topicDirectory -Ordinal ($k + 1)))
+    }
+
+    $pages = @(Get-TopicNodes -Nodes $nodes)
+
+    # Docusaurus drops the numeric prefix, so two topics that differ only in it would
+    # share an id and a URL.
+    $owners = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($page in $pages) {
+        $label = "$('#' * $page.Level) $($page.Heading.Text)"
+        if ($owners.ContainsKey($page.Id)) {
+            throw "Partitioned page ${path}: headings '$($owners[$page.Id])' and '$label' both slug to '$($page.Id)'."
+        }
+        $owners[$page.Id] = $label
+    }
+
+    # Anchors on a topic page come from a slugger that starts at that page, so a repeated
+    # heading can take a different suffix there than in the whole block.
+    foreach ($page in $pages) {
+        $pageSlugger = New-HeadingSlugger
+        foreach ($heading in $headings) {
+            if ($heading.Index -ge $page.Start -and $heading.Index -le $page.LeadEnd) {
+                $heading.PageAnchor = Get-HeadingSlug -Text $heading.Text -Slugger $pageSlugger
+                $heading.Page = $page
+            }
+        }
+    }
+
+    $firstSection = $sections[0].Index
+    return [pscustomobject]@{
+        Block = $Block
+        Lines = $lines
+        Headings = $headings
+        Nodes = $nodes.ToArray()
+        Pages = $pages
+        Directory = $directory
+        IndexId = "$directory/$name"
+        Route = "/docs/$directory/$name"
+        Header = ($lines[0..($firstSection - 1)] -join "`n")
+        Title = (@($headings | Where-Object { $_.Level -eq 1 }) + [pscustomobject]@{ Text = $name })[0].Text
+    }
+}
+
+function Get-RelativeDocPath {
+    param (
+        [Parameter(Mandatory)][string] $FromDirectory,
+        [Parameter(Mandatory)][string] $ToPath
+    )
+
+    $from = [IO.Path]::GetFullPath((Join-Path $humanRoot $FromDirectory))
+    $to = [IO.Path]::GetFullPath((Join-Path $humanRoot $ToPath))
+    return [IO.Path]::GetRelativePath($from, $to).Replace('\', '/')
+}
+
+function Get-RewrittenTarget {
+    # Returns the new link target, or $null when the link stays as written.
+    param (
+        [Parameter(Mandatory)][string] $Target,
+        [Parameter(Mandatory)][string] $PageDirectory,
+        [Parameter(Mandatory)][string] $SourceDirectory,
+        [Parameter(Mandatory)][bool] $Rebase,
+        [AllowEmptyString()][string] $OwnBlock,
+        [AllowEmptyString()][string] $OwnPage
+    )
+
+    if ($Target.StartsWith('#')) {
+        if ($OwnBlock -eq '' -or $OwnPage -eq '') {
+            return $null
+        }
+        $anchors = $script:MovedAnchors[$OwnBlock]
+        $anchor = $Target.Substring(1)
+        if (-not $anchors.ContainsKey($anchor)) {
+            return $null
+        }
+        $entry = $anchors[$anchor]
+        if ($entry.Path -eq $OwnPage) {
+            return $(if ($entry.Anchor -ceq $anchor) { $null } else { "#$($entry.Anchor)" })
+        }
+        return "$(Get-RelativeDocPath -FromDirectory $PageDirectory -ToPath $entry.Path)#$($entry.Anchor)"
+    }
+
+    if ($Target -match '^[A-Za-z][A-Za-z0-9+.-]*:' -or $Target.StartsWith('//')) {
+        return $null
+    }
+
+    if ($Target.StartsWith('/')) {
+        $absolute = [regex]::Match($Target, '^(?<route>/[^#?]*?)/?#(?<anchor>.+)$')
+        if (-not $absolute.Success -or -not $script:RouteBlocks.ContainsKey($absolute.Groups['route'].Value)) {
+            return $null
+        }
+        $anchors = $script:MovedAnchors[$script:RouteBlocks[$absolute.Groups['route'].Value]]
+        $anchor = $absolute.Groups['anchor'].Value
+        if (-not $anchors.ContainsKey($anchor)) {
+            return $null
+        }
+        return "$($anchors[$anchor].Route)#$($anchors[$anchor].Anchor)"
+    }
+
+    $hash = $Target.IndexOf('#')
+    $linkPath = if ($hash -lt 0) { $Target } else { $Target.Substring(0, $hash) }
+    $fragment = if ($hash -lt 0) { '' } else { $Target.Substring($hash + 1) }
+    if ($linkPath -eq '') {
+        return $null
+    }
+
+    $full = [IO.Path]::GetFullPath((Join-Path $humanRoot (Join-Path $SourceDirectory $linkPath)))
+    $key = [IO.Path]::GetRelativePath($humanRoot, $full).Replace('\', '/')
+    if ($fragment -ne '' -and $script:MovedAnchors.ContainsKey($key) -and $script:MovedAnchors[$key].ContainsKey($fragment)) {
+        $entry = $script:MovedAnchors[$key][$fragment]
+        return "$(Get-RelativeDocPath -FromDirectory $PageDirectory -ToPath $entry.Path)#$($entry.Anchor)"
+    }
+
+    if ($Rebase) {
+        $from = [IO.Path]::GetFullPath((Join-Path $humanRoot $PageDirectory))
+        $relative = [IO.Path]::GetRelativePath($from, $full).Replace('\', '/')
+        return $(if ($hash -lt 0) { $relative } else { "$relative#$fragment" })
+    }
+
+    return $null
+}
+
+function Update-PageLinks {
+    # Rewrites inline links in a generated page. Fenced code and inline code are left alone.
+    #   -Rebase     the page moved to a deeper directory, so every relative link is re-based.
+    #   -OwnBlock   the partitioned block the page's text came from; its `#x` links follow the
+    #               heading to the topic page that now holds it. Empty on the index and elsewhere.
+    param (
+        [Parameter(Mandatory)][string] $Text,
+        [Parameter(Mandatory)][string] $PageDirectory,
+        [Parameter(Mandatory)][string] $SourceDirectory,
+        [Parameter(Mandatory)][bool] $Rebase,
+        [string] $OwnBlock = '',
+        [string] $OwnPage = ''
+    )
+
+    $lines = $Text.Split("`n")
+    $mask = Get-FenceMask -Lines $lines
+    $codeSpan = [regex]'(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)'
+    $link = [regex]'\]\((?<target>[^)\s]*)(?<rest>[^)]*)\)'
+    $evaluator = [Text.RegularExpressions.MatchEvaluator] {
+        param ($match)
+        $rewritten = Get-RewrittenTarget -Target $match.Groups['target'].Value -PageDirectory $PageDirectory `
+            -SourceDirectory $SourceDirectory -Rebase $Rebase -OwnBlock $OwnBlock -OwnPage $OwnPage
+        if ($null -eq $rewritten) {
+            return $match.Value
+        }
+        return "]($rewritten$($match.Groups['rest'].Value))"
+    }
+
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        $line = $lines[$i]
+        if ($mask[$i] -or -not $line.Contains('](')) {
+            continue
+        }
+
+        $builder = [Text.StringBuilder]::new()
+        $position = 0
+        foreach ($span in $codeSpan.Matches($line)) {
+            [void] $builder.Append($link.Replace($line.Substring($position, $span.Index - $position), $evaluator))
+            [void] $builder.Append($span.Value)
+            $position = $span.Index + $span.Length
+        }
+        [void] $builder.Append($link.Replace($line.Substring($position), $evaluator))
+        $lines[$i] = $builder.ToString()
+    }
+
+    return $lines -join "`n"
+}
+
+function Get-StableJson {
+    # Hand-rolled so the bytes do not depend on a PowerShell version's ConvertTo-Json layout.
+    param (
+        [Parameter(Mandatory)][AllowNull()] $Value,
+        [int] $Depth = 0
+    )
+
+    $pad = '  ' * $Depth
+    $inner = '  ' * ($Depth + 1)
+    if ($Value -is [string]) {
+        $escaped = $Value.Replace('\', '\\').Replace('"', '\"')
+        return "`"$escaped`""
+    }
+    if ($Value -is [bool]) {
+        return $(if ($Value) { 'true' } else { 'false' })
+    }
+    if ($Value -is [Collections.IDictionary]) {
+        $members = @(foreach ($key in $Value.Keys) { "$inner$(Get-StableJson -Value $key): $(Get-StableJson -Value $Value[$key] -Depth ($Depth + 1))" })
+        return "{`n$($members -join ",`n")`n$pad}"
+    }
+    if ($Value -is [Collections.IEnumerable]) {
+        $members = @(foreach ($item in $Value) { "$inner$(Get-StableJson -Value $item -Depth ($Depth + 1))" })
+        if ($members.Count -eq 0) {
+            return '[]'
+        }
+        return "[`n$($members -join ",`n")`n$pad]"
+    }
+    throw "Get-StableJson cannot write a $($Value.GetType().Name)."
+}
+
+function Get-SidebarItem {
+    param ([Parameter(Mandatory)] $Node)
+
+    if ($Node.Children.Count -eq 0) {
+        return $Node.Id
+    }
+
+    return [ordered]@{
+        type = 'category'
+        label = (Get-PlainHeadingText -Text $Node.Heading.Text)
+        link = [ordered]@{ type = 'doc'; id = $Node.Id }
+        collapsed = $true
+        items = [object[]] @($Node.Children | ForEach-Object { Get-SidebarItem -Node $_ })
+    }
+}
+
+function Format-Kilobytes {
+    param ([Parameter(Mandatory)][int] $Bytes)
+    return ([math]::Round($Bytes / 1024, 1)).ToString('0.0', [Globalization.CultureInfo]::InvariantCulture)
+}
+
+# --- Main ---------------------------------------------------------------------------------
+
+$blocks = [Collections.Generic.List[object]]::new()
+foreach ($name in $canonicalFiles) {
+    $path = Join-Path $designRoot $name
+    foreach ($block in @(Get-HumanBlocks -SourcePath $path -SourceName $name)) {
+        $blocks.Add($block)
+    }
+}
+
+$duplicate = $blocks | Group-Object RelativePath | Where-Object Count -gt 1
 if ($duplicate) {
     throw "A human-document output path is owned by more than one canonical block: $($duplicate.Name -join ', ')"
 }
 
+# Anchors that moved off a partitioned page: block path -> original anchor -> where it is now.
+$script:MovedAnchors = [hashtable]::new([StringComparer]::Ordinal)
+$script:RouteBlocks = [hashtable]::new([StringComparer]::Ordinal)
+$partitions = [Collections.Generic.List[object]]::new()
+foreach ($block in $blocks) {
+    if ($block.Partition -eq '') {
+        continue
+    }
+
+    $partition = New-BlockPartition -Block $block
+    $partitions.Add($partition)
+    $script:RouteBlocks[$partition.Route] = $block.RelativePath
+    $anchors = [hashtable]::new([StringComparer]::Ordinal)
+    foreach ($heading in $partition.Headings) {
+        if ($null -ne $heading.Page) {
+            $anchors[$heading.OriginalAnchor] = @{
+                Path = $heading.Page.Path
+                Anchor = $heading.PageAnchor
+                Route = "/docs/$($heading.Page.Id)"
+            }
+        }
+    }
+    $script:MovedAnchors[$block.RelativePath] = $anchors
+}
+
+$partitionedPaths = @($partitions | ForEach-Object { $_.Block.RelativePath })
+$outputs = [Collections.Generic.List[object]]::new()
+
+foreach ($block in $blocks) {
+    if ($partitionedPaths -contains $block.RelativePath) {
+        continue
+    }
+
+    $directory = [IO.Path]::GetDirectoryName($block.RelativePath).Replace('\', '/')
+    $outputs.Add([pscustomobject]@{
+        RelativePath = $block.RelativePath
+        SourceName = $block.SourceName
+        Content = Update-PageLinks -Text $block.Content -PageDirectory $directory -SourceDirectory $directory -Rebase $false
+    })
+}
+
+foreach ($partition in $partitions) {
+    $block = $partition.Block
+    $header = Update-PageLinks `
+        -Text (Add-GeneratedNotice -Content $partition.Header -SourceName $block.SourceName) `
+        -PageDirectory $partition.Directory -SourceDirectory $partition.Directory -Rebase $false
+
+    foreach ($page in $partition.Pages) {
+        $text = Get-TopicPageText -Context @{ Block = $block; Lines = $partition.Lines } -Node $page -End $page.LeadEnd
+        $text = Update-PageLinks -Text $text -PageDirectory $page.Directory -SourceDirectory $partition.Directory `
+            -Rebase $true -OwnBlock $block.RelativePath -OwnPage $page.Path
+        $page.Text = (ConvertTo-Lf -Text $text).TrimEnd("`n") + "`n"
+
+        $bytes = $utf8NoBom.GetByteCount($page.Text)
+        if ($bytes -gt $pageBudgetBytes) {
+            throw "Partitioned page $($block.RelativePath): topic page $($page.Path) is $bytes bytes after link rewriting, over the $pageBudgetBytes-byte page budget."
+        }
+
+        $outputs.Add([pscustomobject]@{ RelativePath = $page.Path; SourceName = $block.SourceName; Content = $page.Text })
+    }
+
+    $index = [Text.StringBuilder]::new()
+    [void] $index.Append($header.TrimEnd("`n")).Append("`n`n")
+    [void] $index.Append("**Topics**`n`n| Section | Topic |`n|---|---|`n")
+    foreach ($node in $partition.Nodes) {
+        $link = Get-RelativeDocPath -FromDirectory $partition.Directory -ToPath $node.Path
+        $section = if ($node.Number) { $node.Number } else { '-' }
+        $title = (Get-PlainHeadingText -Text $node.Title).Replace('|', '\|')
+        [void] $index.Append("| $section | [$title]($link) |`n")
+    }
+    [void] $index.Append("`n**Headings**`n`n")
+    foreach ($heading in $partition.Headings) {
+        if ($null -eq $heading.Page) {
+            continue
+        }
+        $link = Get-RelativeDocPath -FromDirectory $partition.Directory -ToPath $heading.Page.Path
+        $indent = '  ' * ($heading.Level - 2)
+        # The inline anchor keeps the heading's original id on this page, so a link written
+        # before the split still resolves, at the index.
+        [void] $index.Append("$indent- <a id=`"$($heading.OriginalAnchor)`"></a>[$($heading.Text)]($link#$($heading.PageAnchor))`n")
+    }
+    $outputs.Add([pscustomobject]@{
+        RelativePath = $block.RelativePath
+        SourceName = $block.SourceName
+        Content = $index.ToString()
+    })
+}
+
+if ($partitions.Count -gt 0) {
+    $sizes = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($output in $outputs) {
+        $sizes[$output.RelativePath] = $utf8NoBom.GetByteCount((ConvertTo-Lf -Text $output.Content).TrimEnd("`n") + "`n")
+    }
+
+    $sources = @($partitions | ForEach-Object { $_.Block.SourceName } | Select-Object -Unique)
+    $topics = [Text.StringBuilder]::new()
+    [void] $topics.Append("---`nsidebar_label: Topics`n---`n`n# Contract Topics`n`n")
+    [void] $topics.Append("Every topic page of a contract that is split by section: its section number, size, and the lines it comes from in the canonical file. ")
+    [void] $topics.Append("Read a contract's index page first, then open only the topics a task needs.`n")
+    foreach ($partition in $partitions) {
+        $indexLink = Get-RelativeDocPath -FromDirectory ([IO.Path]::GetDirectoryName('engine/topics.md').Replace('\', '/')) -ToPath $partition.Block.RelativePath
+        [void] $topics.Append("`n## $($partition.Title)`n`n")
+        [void] $topics.Append("Index page: [$($partition.Title)]($indexLink).`n`n")
+        [void] $topics.Append("| Section | Topic | KB | Canonical lines |`n|---|---|---|---|`n")
+        foreach ($page in $partition.Pages) {
+            $link = Get-RelativeDocPath -FromDirectory 'engine' -ToPath $page.Path
+            $section = if ($page.Number) { $page.Number } else { '-' }
+            $title = (Get-PlainHeadingText -Text $page.Title).Replace('|', '\|')
+            $first = $partition.Block.FirstLine + $page.Start
+            $last = $partition.Block.FirstLine + $page.LeadEnd
+            [void] $topics.Append("| $section | [$title]($link) | $(Format-Kilobytes -Bytes $sizes[$page.Path]) | design/$($partition.Block.SourceName):$first-$last |`n")
+        }
+    }
+    $outputs.Add([pscustomobject]@{
+        RelativePath = 'engine/topics.md'
+        SourceName = ($sources -join ', design/')
+        Content = Add-GeneratedNotice -Content $topics.ToString() -SourceName ($sources -join ', design/')
+    })
+}
+
+$duplicate = $outputs | Group-Object { $_.RelativePath.ToLowerInvariant() } | Where-Object Count -gt 1
+if ($duplicate) {
+    throw "A generated page path is produced more than once: $($duplicate.Name -join ', ')"
+}
+
 $failures = [Collections.Generic.List[string]]::new()
 $expectedOutputPaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-foreach ($document in $generated) {
+foreach ($document in $outputs) {
     $outputPath = Join-Path $humanRoot $document.RelativePath
     [void] $expectedOutputPaths.Add([IO.Path]::GetFullPath($outputPath))
     $expected = (ConvertTo-Lf -Text $document.Content).TrimEnd("`n") + "`n"
@@ -219,8 +848,29 @@ foreach ($document in $generated) {
     Write-Host "[HUMAN-DOCS] Generated $($document.RelativePath) from design/$($document.SourceName)"
 }
 
+# The sidebar's topic list: an item list per partitioned page, keyed by that page's doc id.
+$sidebarTopics = [ordered]@{}
+foreach ($partition in $partitions) {
+    $sidebarTopics[$partition.IndexId] = [object[]] @($partition.Nodes | ForEach-Object { Get-SidebarItem -Node $_ })
+}
+$sidebarTopicsExpected = if ($partitions.Count -gt 0) { (Get-StableJson -Value $sidebarTopics) + "`n" } else { $null }
+if ($null -ne $sidebarTopicsExpected) {
+    if ($Check) {
+        if (-not (Test-Path -LiteralPath $sidebarTopicsPath -PathType Leaf)) {
+            $failures.Add('Missing generated sidebar topic list: docs/sidebar.topics.json')
+        }
+        elseif ((ConvertTo-Lf -Text ([IO.File]::ReadAllText($sidebarTopicsPath))) -cne $sidebarTopicsExpected) {
+            $failures.Add('Generated sidebar topic list is stale: docs/sidebar.topics.json')
+        }
+    }
+    else {
+        [IO.File]::WriteAllText($sidebarTopicsPath, $sidebarTopicsExpected, $utf8NoBom)
+        Write-Host '[HUMAN-DOCS] Generated docs/sidebar.topics.json'
+    }
+}
+
 $expectedPointerPaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-foreach ($document in $generated) {
+foreach ($document in $blocks) {
     $pointerName = [IO.Path]::GetFileName($document.RelativePath)
     $pointerPath = Join-Path $designRoot $pointerName
     [void] $expectedPointerPaths.Add([IO.Path]::GetFullPath($pointerPath))
@@ -254,6 +904,37 @@ foreach ($file in Get-ChildItem -LiteralPath $humanRoot -Recurse -File -Filter '
         else {
             Remove-Item -LiteralPath $file.FullName
             Write-Host "[HUMAN-DOCS] Removed obsolete generated document $relativePath"
+        }
+    }
+}
+
+# Topic pages are the only generated files whose notice is not on the first line (front matter
+# comes first), so the scan above never finds them. A topic that was renamed or removed is
+# found by directory instead: any page below a partitioned page's topic directory that is not
+# expected this run.
+foreach ($partition in $partitions) {
+    $topicRoot = Join-Path $humanRoot $partition.Directory ([IO.Path]::GetFileNameWithoutExtension($partition.IndexId))
+    if (-not (Test-Path -LiteralPath $topicRoot -PathType Container)) {
+        continue
+    }
+    foreach ($file in Get-ChildItem -LiteralPath $topicRoot -Recurse -File) {
+        if ($expectedOutputPaths.Contains([IO.Path]::GetFullPath($file.FullName))) {
+            continue
+        }
+        $relativePath = [IO.Path]::GetRelativePath($repositoryRoot, $file.FullName)
+        if ($Check) {
+            $failures.Add("Obsolete generated topic page: $relativePath")
+        }
+        else {
+            Remove-Item -LiteralPath $file.FullName
+            Write-Host "[HUMAN-DOCS] Removed obsolete generated topic page $relativePath"
+        }
+    }
+    if (-not $Check) {
+        foreach ($directory in Get-ChildItem -LiteralPath $topicRoot -Recurse -Directory | Sort-Object { $_.FullName.Length } -Descending) {
+            if (-not (Get-ChildItem -LiteralPath $directory.FullName -Force)) {
+                Remove-Item -LiteralPath $directory.FullName
+            }
         }
     }
 }
@@ -309,5 +990,5 @@ if ($failures.Count -gt 0) {
 }
 
 if ($Check) {
-    Write-Host "Human-documentation drift check passed across $($generated.Count) generated engine page(s), compatibility pointers, and the guide."
+    Write-Host "Human-documentation drift check passed across $($outputs.Count) generated engine page(s), compatibility pointers, and the guide."
 }
