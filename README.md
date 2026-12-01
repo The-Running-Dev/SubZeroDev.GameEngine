@@ -359,12 +359,13 @@ work is implementation. Not philosophy.
 
 ### Code — three implemented kinds and a public authoring surface (W0–W89)
 
-The deterministic core, story-graph kind, simulation kind, and world-graph kind are all built
-and tested, including the world graph's deterministic tick pipeline, playable guest journey,
-validation, and replay guard. `v0.15.0` is the latest published `@the-running-dev/game-engine`;
-it lets a campaign publish its attachments, so an extension can be authored and
-shipped as content without rebuilding its host. A clean
-consumer test installs the packed artifact rather than trusting this checkout. Story adventures
+The deterministic core and its kinds (<!-- fact:kinds -->simulation, story-graph, world-graph<!-- /fact -->)
+are all built and tested, including the world graph's deterministic tick pipeline, playable guest
+journey, validation, and replay guard. Version <!-- fact:package-version -->0.15.0<!-- /fact --> is the latest published
+`@the-running-dev/game-engine`; it lets a campaign publish its attachments, so an extension can be
+authored and shipped as content without rebuilding its host. A clean
+consumer test installs the packed artifact rather than trusting this checkout; its newest record
+shows these consumers passing: <!-- fact:consumers -->consumer-smoke, service-contract, platform-game-service, platform-game-service-isolation, adventures<!-- /fact -->. Story adventures
 now live at <a href="https://adventures.subzerodev.com/"><code>adventures.subzerodev.com</code></a>;
 this repository retains the deterministic engine, its fixtures, authoring tools, and contracts.
 

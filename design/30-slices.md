@@ -12,8 +12,8 @@ slug: todo
 
 # TODO
 
-**Status:** Delivery ledger. All 125 W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). Slices from S121 on are `## S<n>` sections above
+**Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->48<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -1597,7 +1597,7 @@ Out of scope: Partitioning `03-story-graph-kind`, `TODO` or `OPEN-QUESTIONS`; th
 
 ## S163 — Volatile Facts Are Computed, Not Copied
 
-Status: todo
+Status: done
 Delivers: D10's volatile-facts item. The package version, the kinds, the ledger counts and the
           consumers that passed are copied into prose by hand and drift when a release lands.
           Marked fact spans now hold them. The generator writes each one from the tree, and the
