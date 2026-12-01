@@ -31,7 +31,8 @@ also from that audit, prove a release candidate against the exact consumer revis
 committed record before publication. S156 catches the register up with what Adventures already
 proves for that audit's D06 and D07, and records its D11 review policy. S157 makes D06's merge
 requirement part of the `ProfileStore` contract. S158 pins the third-party actions every workflow
-runs to commit SHAs and has Dependabot keep them current, for that audit's D12.
+runs to commit SHAs and has Dependabot keep them current, for that audit's D12. S159 pins
+the `docs-template` base image to a digest, the D12 reference the owner chose to pin.
 
 > **Where a retired unit's full text is.** Every W unit's body — what it delivers, its numbered
 > acceptance criteria, its scope, and the programme prose that grouped units together — is in this
@@ -1459,6 +1460,30 @@ Acceptance:
 Out of scope: The owner's own `The-Running-Dev/GitHub-ActionTemplates` references and the
               `docs-template` base image, which stay on tags until the owner decides; the
               `node` and `dotnet` base images in `Dockerfile`; Dependabot for any other
+              ecosystem; `strict_required_status_checks_policy`.
+
+## S159 — The Docs Base Image Is Pinned to a Digest
+
+Status: done
+Delivers: The rest of D12 that the owner chose to take. The host image's docs stage and
+          `docs/Dockerfile` built on `docs-template:latest`, which moves with every template
+          release, so the image this repository publishes as immutable could not be rebuilt from
+          its own commit. Both now name one release and its digest.
+Touches: `Dockerfile`; `docs/Dockerfile`; `90-decisions.md`'s decision log
+Depends on: S158
+Acceptance:
+  - S159.1 `Dockerfile`'s docs stage and `docs/Dockerfile`'s `BASE_IMAGE` default name the same
+    `ghcr.io/the-running-dev/docs-template:<version>@sha256:<digest>` reference, and neither names
+    `:latest`.
+  - S159.2 The pinned digest is the one `:latest` named when it was pinned, so the pin changes no
+    behaviour.
+  - S159.3 A comment at each reference says a template release reaches the build only through a
+    pull request that bumps both.
+  - S159.4 A decision-log entry records the pin, the references left on tags, and why the bump
+    is manual.
+  - S159.5 `engine / Result`, `docs / Build` and the host-image smoke pass on the pull request.
+Out of scope: The owner's `The-Running-Dev/GitHub-ActionTemplates@v1` references, which stay on
+              their major tag; the `node` and `dotnet` base images; Dependabot's `docker`
               ecosystem; `strict_required_status_checks_policy`.
 
 ## Landed
