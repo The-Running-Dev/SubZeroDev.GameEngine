@@ -1511,7 +1511,7 @@ Out of scope: A merge queue; changing the kit's merge script; the required check
 
 ## S161 — The Core Contract Is Read One Topic at a Time
 
-Status: todo
+Status: done
 Delivers: The first half of D10's partition item. The core contract's generated page is 214 KB,
           so one answer costs reading most of it. Its block is now generated as one topic page
           per section, split again where a section is over budget, behind an index page at the

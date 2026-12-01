@@ -1,0 +1,38 @@
+{
+  "engine/core": [
+    "engine/core/the-two-layers-of-engine",
+    "engine/core/the-gamestate-envelope",
+    "engine/core/the-kind-interface-the-seam",
+    "engine/core/registration-and-the-pure-engine",
+    "engine/core/configuration",
+    "engine/core/scenes-and-actions-generic",
+    {
+      "type": "category",
+      "label": "7. The Session Store and the Platform API",
+      "link": {
+        "type": "doc",
+        "id": "engine/core/the-session-store-and-the-platform-api"
+      },
+      "collapsed": true,
+      "items": [
+        "engine/core/the-session-store-and-the-platform-api/the-profile-store",
+        "engine/core/the-session-store-and-the-platform-api/host-persistence-the-record-store-beneath-the-session-store",
+        "engine/core/the-session-store-and-the-platform-api/the-campaign-catalog",
+        "engine/core/the-session-store-and-the-platform-api/session-lifecycle-listing-branching-deleting"
+      ]
+    },
+    "engine/core/randomness",
+    "engine/core/projection",
+    "engine/core/content-saves-migration",
+    "engine/core/tiered-validation",
+    "engine/core/reason-codes-state-changes-messages",
+    "engine/core/the-mcp-surface",
+    "engine/core/determinism-harness",
+    "engine/core/how-the-story-graph-kind-plugs-in",
+    "engine/core/what-this-unblocks",
+    "engine/core/identifier-conventions",
+    "engine/core/frozen-primitives",
+    "engine/core/published-narrative-authoring",
+    "engine/core/the-ordered-system-pipeline"
+  ]
+}

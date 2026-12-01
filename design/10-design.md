@@ -5333,7 +5333,8 @@ and shares no state with the playtest's own sessions.
 - **Register partitioning.** `TODO` and `OPEN-QUESTIONS` by entry.
 - **JSON in `sidebar.ts`.** Docusaurus loads `sidebar.ts` through its own module loader; the
   first slice verifies a JSON import there in the production build, with a generated `.ts`
-  module as the fallback.
+  module as the fallback. **Settled by S161: the JSON import held.** The production build
+  loads `docs/sidebar.topics.json` from `docs/sidebar.ts`, so no `.ts` module is generated.
 - **Reachability coverage.** The checker judges choice requirements only for choices visible in
   some reached state, and covers only `story-graph`. Neither changes here.
 <!-- human-doc:end -->

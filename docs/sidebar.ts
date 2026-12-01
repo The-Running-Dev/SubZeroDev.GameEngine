@@ -1,4 +1,5 @@
 import type {SidebarsConfig} from '@docusaurus/plugin-content-docs';
+import topics from './sidebar.topics.json';
 
 /**
  * Local sidebar — overrides the base image's default.
@@ -19,6 +20,11 @@ import type {SidebarsConfig} from '@docusaurus/plugin-content-docs';
  * `core` precedes `story-graph-kind`: the core is the shorter way in, and the
  * specs say so.
  *
+ * The core's topic pages are the exception: they are generated, so their list is
+ * generated too. `build/ConvertTo-HumanDocumentation.ps1` writes `sidebar.topics.json`
+ * from the `04-core` partition, and the core entry below imports it, so a topic added
+ * to `design/20-contract.md` reaches the sidebar without a hand edit here.
+ *
  * Adding a page means adding it here. The trade for stable URLs is that a new
  * file is invisible until it is listed; an id that does not resolve fails the
  * build, so a typo cannot pass quietly.
@@ -37,7 +43,14 @@ const sidebars: SidebarsConfig = {
       label: 'Contracts',
       collapsed: false,
       items: [
-        'engine/core',
+        {
+          type: 'category',
+          label: 'Core Specification',
+          link: {type: 'doc', id: 'engine/core'},
+          collapsed: true,
+          items: topics['engine/core'],
+        },
+        'engine/topics',
         'engine/story-graph-kind',
         'engine/observability',
         'engine/extensibility',
