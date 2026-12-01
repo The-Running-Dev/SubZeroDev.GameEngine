@@ -80,4 +80,6 @@
 
 ## S157 — A Profile Store With More Than One Writer Merges
 
+## S158 — Every Third-Party Action Is Pinned to a Commit
+
 ## Landed

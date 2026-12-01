@@ -1,0 +1,12 @@
+# Keeps the commit-SHA pins on third-party actions current (S158, D12 of the 2026-11-09 engine
+# audit). Dependabot rewrites each SHA and its `# vX.Y.Z` comment together.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - '*'
