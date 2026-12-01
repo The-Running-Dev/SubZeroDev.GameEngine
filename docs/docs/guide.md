@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 774504b8bb803da37e5c7fc7553cad31f5552f1dcbd142ba7bbe9dfcd2710921 -->
+<!-- design-digest: 25d452b50de2e0779af8b52ed6ff0a3bea465e0ed1b28baf079e469757e46f4e -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -70,6 +70,10 @@ contracts it links to — this guide never repeats a signature that document alr
   privacy contract, not implemented. Its contract is settled. Every kind rejects an undeclared
   key, and `simulation` also rejects an id it never issued (`unknown_target`), so capture copies
   the log as it is. The operation is the host-only `SessionLayer.captureSession`.
+- The documentation front door is designed, not built: a generated capability map whose status
+  comes from cited evidence, per-audience entry pages, contract pages partitioned into bounded
+  topics, and a first-campaign journey for an author holding only the published package. See
+  [Documentation Front Door](/docs/engine/documentation-front-door).
 
 ## The mental model
 
@@ -169,6 +173,11 @@ fixture is a corpus pipeline's job. Build its context with `createReplayContext(
 registry)`, and pass the host's *current* registry, not one resolved at the fixture's version.
 A registry resolved at the fixture's version always holds the campaign, so the replay never
 reports `campaign_withdrawn`.
+
+Two further `/authoring` exports are contracted but not yet built: `checkCampaignReachability`,
+the Tier-3 search that today runs only as a repository script, and `createPlaytest`, an
+in-memory engine and session layer that records a played session as a fixture and replays it.
+Together they let an author check and play their own campaign from the package alone.
 
 One further category is sanctioned at the root and is neither a runtime export nor a frozen
 regression fixture: a kind's own **reference campaign** — engine-owned content that exists to

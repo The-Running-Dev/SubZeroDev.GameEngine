@@ -3128,8 +3128,8 @@ The package root is the runtime contract. `@the-running-dev/game-engine/authorin
 separate author-time contract for repositories that own campaign source. It exports the
 generic campaign builder, the story-graph source builder, the simulation source builder with
 its content-definition source types, the shared adventure builder with its source factory and
-its migration helper, portable serialization and manifest digests, and the replay runner with
-its types and its context helper. It is deliberately a subpath: a runtime host must not import authored
+its migration helper, portable serialization and manifest digests, the replay runner with its
+types and its context helper, and an author's reachability check and playtest (below). It is deliberately a subpath: a runtime host must not import authored
 campaign source merely to play published portable JSON.
 
 A kind's export split follows one rule regardless of which kind it is: the builder and its
@@ -3334,6 +3334,97 @@ that is precisely when `resolveSaveEnvelope` rejects the load with `save_require
 so bumping to `3` would buy a louder failure for documents that load correctly and nothing for
 the ones that do not. `formatVersion` is a literal type, so a bump also breaks every reader
 including the ones that would have been fine.
+
+**`/authoring` carries an author's check-and-play loop** (D10; design in
+[`17-documentation-front-door.md`](17-documentation-front-door.md) §3.6). An author holding only
+the published package could build a campaign but not check that its endings are reachable, nor
+play and replay it without composing the engine, session layer, capture and replay runner by
+hand. Two exports close that, both author-time and both on `/authoring` under this section's
+rule:
+
+```ts
+// @the-running-dev/game-engine/authoring
+export type ReachabilityStatus = "reachable" | "unreachable" | "unknown";
+
+export interface EndingCheck {
+  readonly endingId: string;
+  readonly nodeId: string;
+  readonly status: ReachabilityStatus;
+}
+
+export interface ChoiceRequirementCheck {
+  readonly nodeId: string;
+  readonly choiceId: string;
+  readonly status: "satisfiable" | "unsatisfiable" | "unknown";
+}
+
+export interface CampaignCheckReport {
+  readonly endings: readonly EndingCheck[];
+  readonly choiceRequirements: readonly ChoiceRequirementCheck[];
+  /** true when a search cap stopped the search; affected verdicts are "unknown". */
+  readonly bounded: boolean;
+  readonly exploredStates: number;
+}
+
+export function checkCampaignReachability(campaign: BuiltCampaign): CampaignCheckReport;
+export function reportHasFailures(report: CampaignCheckReport): boolean;
+
+export interface PlaytestRecord {
+  readonly fixture: ReplayFixture;
+  readonly outcome: Outcome;
+}
+
+export interface Playtest {
+  readonly client: TextClient;
+  readonly sessions: SessionLayer;
+  record(sessionId: string, name: string): Promise<PlaytestRecord>;
+  replay(record: PlaytestRecord): Promise<ReplayVerdict>;
+}
+
+export function createPlaytest(
+  campaigns: readonly BuiltCampaign[],
+  options?: { readonly profiles?: ProfileStore },
+): CommandResult<Playtest>;
+```
+
+Invariants:
+
+- **`checkCampaignReachability` is pure and deterministic.** The same campaign gives the same
+  report, field for field and in the same order. It is the Tier-3 search that
+  `src/engine/scripts/validate-campaign.ts` runs today, moved into the package unchanged: a
+  breadth-first search over every random branch and every visible, satisfiable choice, deduplicated
+  by node, variables, visits and achievements, never by turn. It explores at most 20,000 states to
+  at most 200 turns. Those caps are not exported and may rise in a minor version, which can turn an
+  `unknown` into a definite verdict but never one definite verdict into the other.
+- **Tier 3 stays out of registry load.** Neither `buildValidatedContentRegistry` nor
+  `createPlaytest` calls the checker. An author runs it, typically in their own tests.
+- **`reportHasFailures` is true exactly when some ending is `unreachable` or some choice
+  requirement is `unsatisfiable`.** `unknown` is not a failure: a bounded search proves nothing
+  either way, and the report's `bounded` flag says so.
+- **`createPlaytest` holds nothing but memory.** It registers all three engine kinds, builds the
+  registry through `buildValidatedContentRegistry`, and composes `createEngine` with
+  `createSessionLayer` over no persistence. `client` is a `TextClient` over `sessions`. Discarding
+  the `Playtest` discards everything it played.
+- **`record` captures, then proves the capture replays.** It calls `sessions.captureSession`,
+  then builds the fixture's `Outcome` with `buildReplayOutcome` against a fresh replay context
+  over the same engine and registry. The record pairs the fixture with that outcome.
+- **`replay` shares no state with the playtest's sessions.** Each call builds a fresh context
+  with `createReplayContext` and returns `runReplayFixture`'s verdict against the record's
+  outcome. A record replayed against an edited campaign is the author's regression test.
+
+Errors:
+
+| Call | Condition | Result |
+|---|---|---|
+| `checkCampaignReachability` | `campaign.campaign.kindId` is not `story-graph` | Throws an `Error` whose message starts `checkCampaignReachability:` and names the `kindId` |
+| `createPlaytest` | Any campaign fails registry validation | `ok: false` with the registry build's `errors`; nothing is constructed |
+| `record` | `captureSession` refuses | Rejects with that error unchanged |
+| `record` | The captured fixture is unrunnable against the playtest's own registry | Rejects with an `Error` whose message starts `createPlaytest.record:` and names the reason |
+| `replay` | The record's campaign is no longer in the registry | Resolves to the runner's verdict, as `runReplayFixture` would; it does not throw |
+
+Unresolved: reachability for `simulation` and `world-graph`, which have no Tier-3 search; and
+choice requirements on choices never visible in any reached state, which the search cannot judge.
+Both are register items, not part of this amendment.
 
 ---
 
