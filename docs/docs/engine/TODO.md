@@ -69,7 +69,7 @@ lost. Unless an entry says it is ready to plan, it needs a contract or design de
   W77's author-facing validator is their precondition.
 - **Simulation balance.** Drift rates, scenario economics, `demandBand` thresholds and the
   housing-quality formula are placeholder numbers. Balancing is game-side; the engine owes the
-  levers, which [§7.14](10-simulation-kind.md#714-remaining-campaign-physics-524) contracts and
+  levers, which [§7.14](simulation-kind/07-content-definition-types.md#714-remaining-campaign-physics-524) contracts and
   W117–W119 shipped.
 - **Three `docs-template` hardening findings, to raise upstream**, from the automated review of
   [PR #3](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/3): the docs workflows pin
@@ -1564,7 +1564,7 @@ Out of scope: Partitioning `10-simulation-kind` or `12-world-graph-kind`; the pa
 
 ## S162 — Every Contract Page Fits One Read
 
-Status: todo
+Status: done
 Delivers: The rest of D10's partition item. The simulation and world-graph contracts are
           partitioned the same way as the core. A page budget in the documentation gate keeps
           every generated engine page within one read, and the two registers are exempt by name,

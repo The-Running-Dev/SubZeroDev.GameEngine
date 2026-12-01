@@ -4653,7 +4653,7 @@ What this exercises, one-to-one against the MVP Definition of Done:
 | §1.1 | Attachments only append a choice; they cannot edit, remove or reorder host content | A pack needs to replace a host path, not add one |
 <!-- human-doc:end -->
 
-<!-- human-doc:start path="engine/10-simulation-kind.md" -->
+<!-- human-doc:start path="engine/10-simulation-kind.md" partition="h2" -->
 ---
 sidebar_label: Simulation Kind
 ---
@@ -8170,7 +8170,7 @@ produces a new `kindState` or it produces a rejection, and `SessionStore.loadGam
 session record on a rejection.
 <!-- human-doc:end -->
 
-<!-- human-doc:start path="engine/12-world-graph-kind.md" -->
+<!-- human-doc:start path="engine/12-world-graph-kind.md" partition="h2" -->
 ---
 sidebar_label: World-Graph Kind
 ---
