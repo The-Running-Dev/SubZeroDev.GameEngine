@@ -12,7 +12,8 @@
  * choice a human client would.
  *
  * No transport, no `@modelcontextprotocol/sdk` — see `plans/24-w17-mcp-server.md`,
- * "What This Unit Actually Builds." `src/engine/` has no runtime dependencies, and
+ * "What This Unit Actually Builds." The package's one runtime dependency is
+ * `subzerodev-data-json` (canonical JSON and SHA-256; `src/engine/package.json`), and
  * nothing in W17's own done-when needs a running stdio/HTTP process.
  *
  * `McpTools`' keys are the literal wire-level tool identifiers the contract assigns

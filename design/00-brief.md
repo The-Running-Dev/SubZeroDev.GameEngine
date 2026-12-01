@@ -373,8 +373,10 @@ platform. Jones is the next milestone, on a core this slice already proves.
 - [x] The full suite passes in Node with **no DOM and no network/AI adapter installed** —
       the platform has no hidden client or provider dependency.
        — Structural, not a runtime test: `src/engine/package.json` has one portable runtime
-       dependency, `@noble/hashes`, for synchronous SHA-256. It has no DOM, HTTP, or AI
-       client dependency. No `vitest.config.*` file exists either, so the test
+       dependency, `subzerodev-data-json`, for canonical JSON and synchronous SHA-256; it
+       replaced `@noble/hashes` in
+       [#528](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/528). It has no
+       DOM, HTTP, or AI client dependency. No `vitest.config.*` file exists either, so the test
       environment defaults to plain `node`, never `jsdom`.
 
 **Honest**
