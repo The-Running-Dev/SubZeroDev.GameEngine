@@ -82,4 +82,6 @@
 
 ## S158 — Every Third-Party Action Is Pinned to a Commit
 
+## S159 — The Docs Base Image Is Pinned to a Digest
+
 ## Landed

@@ -2,7 +2,8 @@
 # The base image already uses /template as its workdir.
 # Replace BASE_IMAGE if you want to target a specific tag or registry path.
 
-ARG BASE_IMAGE=ghcr.io/the-running-dev/docs-template:latest
+# Pinned by digest (S159), to the same image as the root Dockerfile's docs stage; bump both together.
+ARG BASE_IMAGE=ghcr.io/the-running-dev/docs-template:1.0.0-4b4732d@sha256:209598bc290210f523e7a625c32152137d72ed15d2dd27674927f1b1e1835dad
 FROM ${BASE_IMAGE}
 
 WORKDIR /template
