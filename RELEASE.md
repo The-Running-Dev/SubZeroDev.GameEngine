@@ -207,12 +207,16 @@ The steps as written, for the next release:
    git tag v<version> <commit carrying the record>
    git push origin v<version>
    ```
-4. `release-engine-package.yml` runs in `publish` mode, in two jobs. The `release` job, holding
+4. `release-engine-package.yml` runs in `publish` mode. The `release` job, holding
    `packages: read` only, re-runs every guard, refuses unless the record names this version, this
    archive's digest and a candidate with the tagged `src/engine` tree, and uploads the inspected
-   archive with its digest. The `publish` job, the only one holding `packages: write`, never
-   packs: it downloads that archive, re-verifies its digest, re-checks the record, and publishes
-   **that archive** (`npm publish <tarball>`).
+   archive with its digest. Each required entry of the record other than the engine's own then
+   runs in its own `consumers` job, with `contents: read` and no secret, at the revision the record
+   pins and only if that revision vendors this archive (S153). The `consumer-matrix` job turns the
+   results into one verdict — its summary table and the `consumer-matrix` artifact — and fails on
+   a failed or missing required entry. The `publish` job needs that verdict; it is the only one
+   holding `packages: write`, never packs, downloads the archive, re-verifies its digest,
+   re-checks the record, and publishes **that archive** (`npm publish <tarball>`).
 5. Create the GitHub release against the tag, with the §5 notes.
 6. Merge the Adventures pull request that pins the engine submodule to the tagged commit. It is
    held until the tag exists so that Adventures never pins an engine commit no tag names. `0.14.0`

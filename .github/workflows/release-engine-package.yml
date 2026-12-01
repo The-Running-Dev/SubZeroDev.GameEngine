@@ -14,6 +14,15 @@ name: release-engine-package
 # re-checks its digest and the consumer-matrix record (`release/consumer-matrix.json`), and
 # publishes those exact bytes.
 #
+# Between them sits the consumer matrix (S153). The `consumers` job runs each required
+# non-engine entry of the record in its own job, holding `contents: read` and no secret, against
+# the revision the record pins and the archive digest it names (`scripts/run-consumer.mjs`). The
+# `consumer-matrix` job runs whether or not those jobs passed, binds every result back to the
+# record and writes one verdict (`scripts/aggregate-consumers.mjs`); `publish` needs it. The
+# engine's own entry is proven by the release job's Consumer stage, so the aggregator reads that
+# job's result for it. While the record names only the engine's own entry, `consumers` is skipped
+# and the verdict rests on the release job alone.
+#
 # Before this split the guards could only run by pushing a tag, which is why the
 # escaped-quote bug that failed the `v0.10.0` run (run 33721497785) was fixed blind and
 # never executed. The guard logic itself now lives in `src/engine/scripts/verify-release.mjs`
@@ -40,6 +49,11 @@ on:
       - "build/Invoke-EngineRelease.ps1"
       - "build/Test-ReplayOracle.ps1"
       - "src/engine/scripts/verify-release-matrix.test.ts"
+      - "src/engine/scripts/release-record.mjs"
+      - "src/engine/scripts/run-consumer.mjs"
+      - "src/engine/scripts/run-consumer.test.ts"
+      - "src/engine/scripts/aggregate-consumers.mjs"
+      - "src/engine/scripts/aggregate-consumers.test.ts"
       - "release/consumer-matrix.json"
       - "src/engine/fixtures/replay/**"
       - "src/engine/fixtures/replay-acknowledgements.json"
@@ -61,6 +75,7 @@ jobs:
       tag: ${{ steps.mode.outputs.tag }}
       tarball: ${{ steps.pack.outputs.tarball }}
       digest: ${{ steps.archive.outputs.digest }}
+      consumers: ${{ steps.consumers.outputs.consumers }}
     steps:
       # Full history and every tag: the Replay stage compares against the newest published `v*`
       # tag at or below the candidate, and reads that tag's corpus with `git show`. actions/checkout defaults
@@ -145,6 +160,15 @@ jobs:
           DIGEST: ${{ steps.archive.outputs.digest }}
         run: pwsh -NoProfile -File ./build/Invoke-EngineRelease.ps1 -Stage Matrix
 
+      # The `consumers` job's matrix: the record's required entries other than the engine's own.
+      - name: List the consumer entries a runner owns
+        id: consumers
+        working-directory: src/engine
+        run: |
+          consumers="$(node scripts/run-consumer.mjs list --record ../../release/consumer-matrix.json)"
+          echo "consumers=$consumers" >> "$GITHUB_OUTPUT"
+          echo "Consumer entries a runner owns: $consumers"
+
       - name: Verify packed consumer against that archive
         env:
           TARBALL: ${{ steps.pack.outputs.tarball }}
@@ -190,10 +214,115 @@ jobs:
           DIGEST: ${{ steps.archive.outputs.digest }}
         run: pwsh -NoProfile -File ./build/Invoke-EngineRelease.ps1 -Stage Report
 
+  # One job per required non-engine entry (S153.1). It holds no secret and no write permission,
+  # and the runner clones the consumer without a credential: consumer code never runs where a
+  # token is reachable. The own-repository checkout keeps no credential either.
+  consumers:
+    name: consumer ${{ matrix.id }}
+    needs: release
+    if: needs.release.outputs.consumers != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        id: ${{ fromJSON(needs.release.outputs.consumers) }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # No registry-url: that would write an .npmrc expecting NODE_AUTH_TOKEN into the job.
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Run the entry against the candidate archive
+        working-directory: src/engine
+        env:
+          ENTRY: ${{ matrix.id }}
+        run: >-
+          node scripts/run-consumer.mjs run
+          --record ../../release/consumer-matrix.json
+          --id "$ENTRY"
+          --work "$RUNNER_TEMP/consumer"
+          --out "$RUNNER_TEMP/consumer-results/$ENTRY.json"
+
+      # A failed entry still has a result; an entry that could not be evaluated has none, and the
+      # aggregator reports it missing.
+      - name: Hand the result to the aggregator
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: consumer-result-${{ matrix.id }}
+          path: ${{ runner.temp }}/consumer-results/${{ matrix.id }}.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # One verdict from every result (S153.5). It runs whatever the consumer jobs did, because a
+  # runner that crashed or was cancelled leaves no result, and a missing result fails the entry.
+  consumer-matrix:
+    name: consumer matrix verdict
+    needs: [release, consumers]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Download the consumer results
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: consumer-result-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/consumer-results
+
+      - name: Aggregate the consumer matrix
+        working-directory: src/engine
+        env:
+          ENGINE_JOB: ${{ needs.release.result }}
+        run: >-
+          node scripts/aggregate-consumers.mjs
+          --record ../../release/consumer-matrix.json
+          --results "$RUNNER_TEMP/consumer-results"
+          --engine-job "$ENGINE_JOB"
+          --out "$RUNNER_TEMP/consumer-matrix/consumer-matrix.json"
+          --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the verdict
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: consumer-matrix
+          path: ${{ runner.temp }}/consumer-matrix/consumer-matrix.json
+          if-no-files-found: ignore
+          retention-days: 90
+
   publish:
     name: publish game-engine package
-    needs: release
-    if: needs.release.outputs.mode == 'publish'
+    needs: [release, consumer-matrix]
+    # Explicit rather than the implied success(): `consumers` is skipped while the record names
+    # only the engine's own entry, and an implied success() would skip publish behind it.
+    if: >-
+      ${{ !cancelled()
+      && needs.release.result == 'success'
+      && needs.consumer-matrix.result == 'success'
+      && needs.release.outputs.mode == 'publish' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
