@@ -1,12 +1,18 @@
 name: release-engine-package
 
-# Two paths through one job, so the guards that gate a publication are the guards a
+# Two paths through one `release` job, so the guards that gate a publication are the guards a
 # validation run exercises (W108.5):
 #
 #   * `push` of a `v*` tag  -> mode `publish`. The only path that reaches `npm publish`.
 #   * `workflow_dispatch` / `pull_request` -> mode `validate`. Same guards, same pack, same
 #     archive inspection, same replay comparison, same consumer smoke, plus the guard negatives — and the publish
-#     step is unreachable, because `mode` only ever returns `publish` for a real tag push.
+#     job is unreachable, because `mode` only ever returns `publish` for a real tag push.
+#
+# Publishing is a second job (S152.6). The `release` job builds and proves the archive holding
+# only `packages: read`, and hands the archive and its digest on as a workflow artifact. The
+# `publish` job, the only one holding `packages: write`, never packs: it downloads that archive,
+# re-checks its digest and the consumer-matrix record (`release/consumer-matrix.json`), and
+# publishes those exact bytes.
 #
 # Before this split the guards could only run by pushing a tag, which is why the
 # escaped-quote bug that failed the `v0.10.0` run (run 33721497785) was fixed blind and
@@ -33,6 +39,8 @@ on:
       - "src/engine/scripts/stage-license.mjs"
       - "build/Invoke-EngineRelease.ps1"
       - "build/Test-ReplayOracle.ps1"
+      - "src/engine/scripts/verify-release-matrix.test.ts"
+      - "release/consumer-matrix.json"
       - "src/engine/fixtures/replay/**"
       - "src/engine/fixtures/replay-acknowledgements.json"
       - "LICENSE"
@@ -47,7 +55,12 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      packages: write
+      packages: read
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
+      tag: ${{ steps.mode.outputs.tag }}
+      tarball: ${{ steps.pack.outputs.tarball }}
+      digest: ${{ steps.archive.outputs.digest }}
     steps:
       # Full history and every tag: the Replay stage compares against the newest published `v*`
       # tag at or below the candidate, and reads that tag's corpus with `git show`. actions/checkout defaults
@@ -123,6 +136,15 @@ jobs:
           TARBALL: ${{ steps.pack.outputs.tarball }}
         run: pwsh -NoProfile -File ./build/Invoke-EngineRelease.ps1 -Stage Archive
 
+      # Validation reports whether the record would let this candidate publish; a publish run
+      # refuses here, before the consumer smoke, and the publish job checks it again.
+      - name: Guard - the consumer-matrix record names this candidate
+        env:
+          MODE: ${{ steps.mode.outputs.mode }}
+          TAG: ${{ steps.mode.outputs.tag }}
+          DIGEST: ${{ steps.archive.outputs.digest }}
+        run: pwsh -NoProfile -File ./build/Invoke-EngineRelease.ps1 -Stage Matrix
+
       - name: Verify packed consumer against that archive
         env:
           TARBALL: ${{ steps.pack.outputs.tarball }}
@@ -134,7 +156,7 @@ jobs:
           DIGEST: ${{ steps.archive.outputs.digest }}
         run: pwsh -NoProfile -File ./build/Invoke-EngineRelease.ps1 -Stage Archive
 
-      - name: Guard negatives - mismatched tag, dirty tree, substituted archive, replay divergence
+      - name: Guard negatives - mismatched tag, dirty tree, substituted archive, consumer matrix, replay divergence
         if: steps.mode.outputs.mode != 'publish'
         env:
           TARBALL: ${{ steps.pack.outputs.tarball }}
@@ -142,13 +164,22 @@ jobs:
           TAG: ${{ steps.mode.outputs.tag }}
         run: pwsh -NoProfile -File ./build/Invoke-EngineRelease.ps1 -Stage Negatives
 
-      - name: Publish package
-        if: steps.mode.outputs.mode == 'publish'
+      - name: Record the archive digest beside the archive
+        working-directory: src/engine
         env:
           TARBALL: ${{ steps.pack.outputs.tarball }}
           DIGEST: ${{ steps.archive.outputs.digest }}
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: pwsh -NoProfile -File ./build/Invoke-EngineRelease.ps1 -Stage Publish
+        run: printf '%s  %s\n' "$DIGEST" "$TARBALL" > "$TARBALL.sha256"
+
+      - name: Hand the inspected archive to the publish job
+        uses: actions/upload-artifact@v7
+        with:
+          name: engine-package
+          path: |
+            src/engine/${{ steps.pack.outputs.tarball }}
+            src/engine/${{ steps.pack.outputs.tarball }}.sha256
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Report the candidate
         if: always()
@@ -158,3 +189,42 @@ jobs:
           TARBALL: ${{ steps.pack.outputs.tarball }}
           DIGEST: ${{ steps.archive.outputs.digest }}
         run: pwsh -NoProfile -File ./build/Invoke-EngineRelease.ps1 -Stage Report
+
+  publish:
+    name: publish game-engine package
+    needs: release
+    if: needs.release.outputs.mode == 'publish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      # Full history and every tag: the consumer-matrix guard compares the tagged commit's
+      # src/engine tree with the record's candidate, which may sit on another branch.
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://npm.pkg.github.com
+
+      - name: Download the inspected archive
+        uses: actions/download-artifact@v8
+        with:
+          name: engine-package
+          path: src/engine
+
+      - name: Publish package
+        env:
+          TARBALL: ${{ needs.release.outputs.tarball }}
+          DIGEST: ${{ needs.release.outputs.digest }}
+          TAG: ${{ needs.release.outputs.tag }}
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: pwsh -NoProfile -File ./build/Invoke-EngineRelease.ps1 -Stage Publish

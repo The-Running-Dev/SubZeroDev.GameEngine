@@ -1223,7 +1223,7 @@ Out of scope: Setting budgets; a CI regression gate, since this machine is not a
 
 ## S152 — A Release Names the Candidate and the Consumers It Was Proven Against
 
-Status: todo
+Status: done
 Delivers: A committed record, `release/consumer-matrix.json`, that binds one engine version to
           its candidate commit, its archive digest, and the exact consumer revisions it must be
           proven against, each marked required or optional with a reason. Publication refuses a
