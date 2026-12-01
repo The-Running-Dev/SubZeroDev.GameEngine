@@ -1118,7 +1118,7 @@ Out of scope: Concurrency and cache churn, which is S149; a host's own persisten
 
 ## S149 — Many Sessions and a Bounded Cache Have a Measured Cost
 
-Status: todo
+Status: done
 Delivers: What a host pays to keep many sessions live, and what `sessionCacheLimit` costs when it
           is set below the number of active sessions. S127 bounded the cache and made eviction
           correct, but nothing measures eviction, reload, or the time a command waits behind

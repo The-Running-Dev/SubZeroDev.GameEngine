@@ -138,7 +138,9 @@ describe("session benchmark correctness (no latency thresholds)", () => {
         cwd: fileURLToPath(new URL("../", import.meta.url)), stdio: "pipe",
       });
       const result = JSON.parse(readFileSync(output, "utf8"));
-      expect(result.schemaVersion).toBe(1);
+      expect(result.schemaVersion).toBe(2);
+      expect(result.matrixVersion).toBe(2);
+      expect(result.manySessionResults).toEqual([]);
       expect(result.benchmark).toBe("session-history");
       expect(result.source.commit).toMatch(/^[a-f0-9]{40}$/);
       expect(result.source.harnessDigest).toMatch(/^[a-f0-9]{64}$/);
