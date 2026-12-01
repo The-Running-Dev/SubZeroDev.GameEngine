@@ -11,7 +11,134 @@
       "commit": "b7517d8d8efb836422085fa1b5bb12057ffa4c04",
       "requirement": "required",
       "reason": "The engine's own packed consumer: installs the release archive, type-checks against its declarations and runs a session through the public API.",
-      "commands": ["npm ci", "npm run install:engine", "npm run build", "npm run smoke"],
+      "commands": [
+        "npm ci",
+        "npm run install:engine",
+        "npm run build",
+        "npm run smoke"
+      ],
+      "mode": "archive"
+    },
+    {
+      "id": "service-contract",
+      "repository": "The-Running-Dev/SubZeroDev.ServiceContract",
+      "commit": "4c8785ae2d08ec485fc6ef800e245bb01a925af6",
+      "requirement": "required",
+      "reason": "The wire contract every engine host speaks: its generator reads the engine's types and refuses an engine version other than the one it declares.",
+      "commands": [
+        "npm ci",
+        "npm run typecheck",
+        "npm run build",
+        "npm test"
+      ],
+      "mode": "archive"
+    },
+    {
+      "id": "platform-game-service",
+      "repository": "The-Running-Dev/SubZeroDev.Platform",
+      "commit": "9788dbe64f80a058676bb49ab69a89be49e55636",
+      "requirement": "required",
+      "reason": "The hosted game service: replays, golden transcripts, the durable Postgres store and contract conformance against the archive it vendors.",
+      "commands": [
+        "npm ci --prefix workloads/game-service",
+        "cd workloads/game-service && npm run typecheck",
+        "cd workloads/game-service && npx vitest run tests/replay.test.ts",
+        "cd workloads/game-service && npx vitest run tests/replay-edge.test.ts",
+        "cd workloads/game-service && GAME_SERVICE_DB_SCHEMA=ci_documented_migrate npm run migrate",
+        "cd workloads/game-service && npx vitest run tests/durable-replay.test.ts",
+        "cd workloads/game-service && npx vitest run tests/conformance.test.ts",
+        "cd workloads/game-service && npm test"
+      ],
+      "mode": "archive"
+    },
+    {
+      "id": "platform-game-service-isolation",
+      "repository": "The-Running-Dev/SubZeroDev.Platform",
+      "commit": "9788dbe64f80a058676bb49ab69a89be49e55636",
+      "requirement": "required",
+      "reason": "The game service's offline proof: the edge and credential suites run as a user whose every non-loopback packet is refused.",
+      "commands": [
+        "npm ci --prefix workloads/game-service",
+        "cd workloads/game-service && sudo -u platform-s3-offline env HOME=/tmp/platform-s3-offline TMPDIR=/tmp/platform-s3-offline PATH=\"$PATH\" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1 DOTNET_NOLOGO=1 HTTP_PROXY= HTTPS_PROXY= ALL_PROXY= http_proxy= https_proxy= all_proxy= GAME_EDGE_DLL=\"$GAME_EDGE_DLL\" OTEL_COLLECTOR_BIN=\"$OTEL_COLLECTOR_BIN\" ./node_modules/.bin/vitest run tests/s3-edge.test.ts tests/s5-credentials.test.ts --reporter=default --reporter=json --outputFile.json=/tmp/platform-s3-offline/vitest.json"
+      ],
+      "mode": "archive"
+    },
+    {
+      "id": "adventures",
+      "repository": "The-Running-Dev/SubZeroDev.Adventures",
+      "commit": "265350d09307583136f106614db08c220db47e92",
+      "requirement": "required",
+      "reason": "The browser client and its hosted server: built from the engine submodule pinned at the candidate, not from the archive.",
+      "commands": [
+        "npm run setup",
+        "npm ci",
+        "npm run typecheck",
+        "npm test",
+        "npm ci --prefix server",
+        "npm run verify:contract --prefix server",
+        "npm run typecheck --prefix server",
+        "npm run migrate --prefix server up",
+        "npm test --prefix server"
+      ],
+      "mode": "source-pin"
+    },
+    {
+      "id": "adventures-browser",
+      "repository": "The-Running-Dev/SubZeroDev.Adventures",
+      "commit": "265350d09307583136f106614db08c220db47e92",
+      "requirement": "optional",
+      "mode": "source-pin",
+      "reason": "Chromium screenshot and interaction tests, visual baselines included: they prove no engine claim and no browser support.",
+      "commands": [
+        "npm run setup",
+        "npm ci",
+        "npx playwright install --with-deps chromium",
+        "npm run test:browser"
+      ]
+    },
+    {
+      "id": "adventures-offline",
+      "repository": "The-Running-Dev/SubZeroDev.Adventures",
+      "commit": "265350d09307583136f106614db08c220db47e92",
+      "requirement": "optional",
+      "mode": "source-pin",
+      "reason": "Chromium offline-play tests against the hosted server: they prove no engine claim and no browser support.",
+      "commands": [
+        "npm run setup",
+        "npm ci",
+        "npm ci --prefix server",
+        "npx playwright install --with-deps chromium",
+        "npm run build --prefix server",
+        "npm run migrate --prefix server up",
+        "npm run test:offline"
+      ]
+    },
+    {
+      "id": "adventures-pwa",
+      "repository": "The-Running-Dev/SubZeroDev.Adventures",
+      "commit": "265350d09307583136f106614db08c220db47e92",
+      "requirement": "optional",
+      "mode": "source-pin",
+      "reason": "Chromium tests of the installed shell, offline launch and prompted updates: they prove no engine claim and no browser support.",
+      "commands": [
+        "npm run setup",
+        "npm ci",
+        "npx playwright install --with-deps chromium",
+        "npm run test:pwa"
+      ]
+    },
+    {
+      "id": "platform-adventures-proof",
+      "repository": "The-Running-Dev/SubZeroDev.Platform",
+      "commit": "9788dbe64f80a058676bb49ab69a89be49e55636",
+      "requirement": "optional",
+      "reason": "Platform's adventures-proof job runs Adventures without the candidate's engine, so its result says nothing about this release.",
+      "commands": [
+        "npm ci --prefix workloads/adventures-proof",
+        "cd workloads/adventures-proof && npm run typecheck",
+        "cd workloads/adventures-proof && npm run prepare-adventures",
+        "cd workloads/adventures-proof && npm test"
+      ],
       "mode": "archive"
     }
   ]

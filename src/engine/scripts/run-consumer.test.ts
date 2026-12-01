@@ -1,8 +1,11 @@
 /**
- * S153: the consumer runner (`run-consumer.mjs`), against a temporary git repository holding a
- * minimal consumer that vendors a packed `@example/engine`. One case passes; one vendors
+ * S153, S154: the consumer runner (`run-consumer.mjs`), against temporary git repositories
+ * holding minimal consumers of a packed `@example/engine`. One case passes; one vendors
  * another archive and is refused before anything is installed; one dirties the checkout in a
- * command; one installs files the archive does not hold; one command fails.
+ * command; one installs files the archive does not hold; one command fails. S154 adds a
+ * consumer installing a second package root, one pinning the engine source as a submodule, one
+ * vendoring a ServiceContract the pair check reads, the hooks, and the pair negative against a
+ * stand-in ServiceContract whose build refuses a declared engine version it was not built for.
  *
  * Invoked as a child process, as the release guard tests are: the contract is the exit code
  * and the result file. Exit 1 is a failed entry, exit 2 an entry that could not be evaluated.
@@ -12,7 +15,7 @@ import { execFileSync, execSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -20,6 +23,8 @@ const SCRIPT = fileURLToPath(new URL("./run-consumer.mjs", import.meta.url));
 const PACKAGE = "@example/engine";
 const TARBALL = "example-engine-1.0.0.tgz";
 const SLOW = 90_000;
+const CONTRACT = "@subzerodev/service-contract";
+
 
 const workspace = mkdtempSync(join(tmpdir(), "run-consumer-"));
 afterAll(() => rmSync(workspace, { recursive: true, force: true }));
@@ -33,8 +38,15 @@ type Result = {
   mode: string;
   package: string;
   archiveSha256: string | null;
+  engineSource: string;
+  engineCommit: string | null;
+  archiveInstalled: boolean;
+  detail: string | null;
   node: string;
   runner: string;
+  pairChecks: Record<string, unknown>[];
+  hooks: { hook: string; exitCode: number }[];
+  hookEnvironment: string[];
   commands: CommandOutcome[];
   status: string;
   failures: string[];
@@ -69,30 +81,43 @@ function packEngine(name: string, postinstall: boolean): string {
   return join(dir, TARBALL);
 }
 
+/** Packs `@subzerodev/service-contract` at `version`, declaring `engineVersion` in its artifact. */
+function packContract(name: string, version: string, engineVersion: string): string {
+  const dir = join(workspace, name);
+  mkdirSync(join(dir, "dist"), { recursive: true });
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ name: CONTRACT, version }, null, 2));
+  writeFileSync(join(dir, "dist", "contract.json"), JSON.stringify({ engineVersion }));
+  npm(dir, "pack --silent");
+  return join(dir, `subzerodev-service-contract-${version}.tgz`);
+}
+
+function commitAll(dir: string): string {
+  gitIn(dir, "init", "--quiet");
+  gitIn(dir, "add", ".");
+  gitIn(dir, "commit", "--quiet", "-m", "fixture");
+  return gitIn(dir, "rev-parse", "HEAD");
+}
+
 /** A committed consumer vendoring `tarball`, with a lockfile and `node_modules` ignored. */
-function makeConsumer(name: string, tarball: string): { path: string; commit: string } {
+function makeConsumer(name: string, tarball: string, contractTarball?: string): { path: string; commit: string } {
   const dir = join(workspace, name);
   mkdirSync(join(dir, "vendor"), { recursive: true });
   copyFileSync(tarball, join(dir, "vendor", TARBALL));
-  writeFileSync(
-    join(dir, "package.json"),
-    JSON.stringify(
-      { name: "example-consumer", private: true, dependencies: { [PACKAGE]: `file:vendor/${TARBALL}` } },
-      null,
-      2,
-    ),
-  );
+  const dependencies: Record<string, string> = { [PACKAGE]: `file:vendor/${TARBALL}` };
+  if (contractTarball !== undefined) {
+    copyFileSync(contractTarball, join(dir, "vendor", basename(contractTarball)));
+    dependencies[CONTRACT] = `file:vendor/${basename(contractTarball)}`;
+  }
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "example-consumer", private: true, dependencies }, null, 2));
   writeFileSync(join(dir, ".gitignore"), "node_modules/\n");
   writeFileSync(join(dir, "smoke.js"), "if (!require('@example/engine').engine) process.exit(1);\n");
   writeFileSync(join(dir, "dirty.js"), "require('fs').writeFileSync('golden.txt', 'regenerated');\n");
   writeFileSync(join(dir, "fail.js"), "process.exit(3);\n");
   writeFileSync(join(dir, "credentials.js"), "if (process.env.EXAMPLE_TOKEN || process.env.NODE_AUTH_TOKEN) process.exit(9);\n");
+  writeFileSync(join(dir, "hookenv.js"), "if (process.env.MARKER_PASSWORD !== 'from-setup') process.exit(7);\n");
   npm(dir, "install --ignore-scripts --no-audit --no-fund --silent");
   rmSync(join(dir, "node_modules"), { recursive: true, force: true });
-  gitIn(dir, "init", "--quiet");
-  gitIn(dir, "add", ".");
-  gitIn(dir, "commit", "--quiet", "-m", "consumer");
-  return { path: dir, commit: gitIn(dir, "rev-parse", "HEAD") };
+  return { path: dir, commit: commitAll(dir) };
 }
 
 let plain: { path: string; commit: string };
@@ -124,11 +149,17 @@ function entry(commit: string, overrides: Consumer = {}): Consumer {
 
 let records = 0;
 function writeRecord(digest: string, ...consumers: Consumer[]): string {
-  const candidate = "d".repeat(40);
+  return writeRecordWith({ digest }, ...consumers);
+}
+
+function writeRecordWith(
+  { digest, candidate = "d".repeat(40), version = "1.0.0" }: { digest: string; candidate?: string; version?: string },
+  ...consumers: Consumer[]
+): string {
   const record = {
     schemaVersion: 1,
     package: PACKAGE,
-    version: "1.0.0",
+    version,
     candidate,
     archiveSha256: digest,
     consumers: [
@@ -157,10 +188,10 @@ function runner(...args: string[]): { code: number; output: string } {
   return { code: result.status ?? -1, output: `${result.stdout ?? ""}${result.stderr ?? ""}` };
 }
 
-function run(name: string, record: string, source: string, id = "example") {
+function run(name: string, record: string, source: string, id = "example", ...extra: string[]) {
   const work = join(workspace, `work-${name}`);
   const out = join(workspace, "results", `${name}.json`);
-  const { code, output } = runner("run", "--record", record, "--id", id, "--work", work, "--out", out, "--source", source);
+  const { code, output } = runner("run", "--record", record, "--id", id, "--work", work, "--out", out, "--source", source, ...extra);
   const result = existsSync(out) ? (JSON.parse(readFileSync(out, "utf8")) as Result) : undefined;
   return { code, output, work, result };
 }
@@ -264,11 +295,326 @@ describe("run-consumer run", () => {
   it.each([
     ["the engine's own entry", "consumer-smoke", {}, "the release job's Consumer stage proves it"],
     ["an optional entry", "example", { requirement: "optional" }, "optional entries are listed by the aggregator"],
-    ["a source-pin entry", "example", { mode: "source-pin" }, "source-pin arrives with S154"],
     ["an entry that never runs npm ci", "example", { commands: ["npm install"] }, "never runs npm ci"],
+    ["an install wrapped in shell syntax", "example", { commands: ["npm ci && npm test"] }, "installs with shell syntax around it"],
+    ["an install outside the checkout", "example", { commands: ["npm ci --prefix ../elsewhere"] }, "installs outside the checkout"],
     ["an id the record does not name", "absent", {}, "the record has no entry 'absent'"],
   ])("cannot evaluate %s", (_, id, overrides, message) => {
     const { code, output, result } = run(`refused-${id}-${records}`, writeRecord(plainDigest, entry(plain.commit, overrides)), plain.path, id);
+    expect(code).toBe(2);
+    expect(output).toContain(message);
+    expect(result).toBeUndefined();
+  });
+});
+
+describe("run-consumer run, a second package root", () => {
+  let split: { path: string; commit: string };
+
+  beforeAll(() => {
+    const dir = join(workspace, "consumer-split");
+    mkdirSync(join(dir, "server"), { recursive: true });
+    mkdirSync(join(dir, "vendor"));
+    copyFileSync(join(workspace, "engine-plain", TARBALL), join(dir, "vendor", TARBALL));
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "example-split", private: true }, null, 2));
+    writeFileSync(
+      join(dir, "server", "package.json"),
+      JSON.stringify({ name: "example-server", private: true, dependencies: { [PACKAGE]: `file:../vendor/${TARBALL}` } }, null, 2),
+    );
+    writeFileSync(join(dir, "server", "smoke.js"), "if (!require('@example/engine').engine) process.exit(1);\n");
+    writeFileSync(join(dir, ".gitignore"), "node_modules/\n");
+    npm(dir, "install --ignore-scripts --no-audit --no-fund --silent");
+    npm(join(dir, "server"), "install --ignore-scripts --no-audit --no-fund --silent");
+    rmSync(join(dir, "node_modules"), { recursive: true, force: true });
+    rmSync(join(dir, "server", "node_modules"), { recursive: true, force: true });
+    split = { path: dir, commit: commitAll(dir) };
+  }, SLOW);
+
+  it("binds the root an `npm ci --prefix` installs, and checks what it installed", () => {
+    const commands = ["npm ci", "npm ci --prefix server", "node server/smoke.js"];
+    const { code, output, result } = run("split", writeRecord(plainDigest, entry(split.commit, { commands })), split.path);
+    expect(output).toContain("OK example");
+    expect(code).toBe(0);
+    expect(result).toMatchObject({ archiveSha256: plainDigest, archiveInstalled: true, status: "passed" });
+  }, SLOW);
+
+  it("fails when no root the entry installs depends on the engine", () => {
+    const record = writeRecord(plainDigest, entry(split.commit, { commands: ["npm ci", "node server/smoke.js"] }));
+    const { code, output, result } = run("split-root-only", record, split.path);
+    expect(code).toBe(1);
+    expect(output).toContain(`no package root the entry installs (.) depends on ${PACKAGE}`);
+    expect(result?.commands.every((command) => command.outcome === "not-run")).toBe(true);
+  }, SLOW);
+});
+
+describe("run-consumer run, source-pin", () => {
+  let engine: { path: string; commit: string };
+  let pinned: { path: string; commit: string };
+  let stale: { path: string; commit: string };
+  const STALE = "f".repeat(40);
+
+  /** A consumer depending on `file:engine`, whose `engine` is a submodule pinned at `pin`. */
+  function makePinned(name: string, pin: string): { path: string; commit: string } {
+    const dir = join(workspace, name);
+    mkdirSync(join(dir, "engine"), { recursive: true });
+    for (const file of ["package.json", "index.js"]) copyFileSync(join(engine.path, file), join(dir, "engine", file));
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({ name: "example-pinned", private: true, dependencies: { [PACKAGE]: "file:engine" } }, null, 2),
+    );
+    writeFileSync(join(dir, ".gitignore"), "node_modules/\n");
+    writeFileSync(join(dir, "smoke.js"), "if (!require('@example/engine').engine) process.exit(1);\n");
+    npm(dir, "install --ignore-scripts --no-audit --no-fund --silent");
+    rmSync(join(dir, "node_modules"), { recursive: true, force: true });
+    rmSync(join(dir, "engine"), { recursive: true, force: true });
+    gitIn(dir, "init", "--quiet");
+    gitIn(dir, "add", ".");
+    gitIn(dir, "update-index", "--add", "--cacheinfo", `160000,${pin},engine`);
+    gitIn(dir, "commit", "--quiet", "-m", "pinned consumer");
+    return { path: dir, commit: gitIn(dir, "rev-parse", "HEAD") };
+  }
+
+  beforeAll(() => {
+    const dir = join(workspace, "engine-source");
+    mkdirSync(dir);
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: PACKAGE, version: "1.0.0", main: "index.js" }, null, 2));
+    writeFileSync(join(dir, "index.js"), "module.exports = { engine: true };\n");
+    engine = { path: dir, commit: commitAll(dir) };
+    pinned = makePinned("consumer-pinned", engine.commit);
+    stale = makePinned("consumer-stale", STALE);
+  }, SLOW);
+
+  const pinEntry = (commit: string) => entry(commit, { mode: "source-pin", commands: ["npm ci", "node smoke.js"] });
+
+  it("builds from the engine source the consumer pins at the candidate, and does not install the archive", () => {
+    const record = writeRecordWith({ digest: plainDigest, candidate: engine.commit }, pinEntry(pinned.commit));
+    const { code, output, result } = run("pinned", record, pinned.path, "example", "--engine-source", engine.path);
+    expect(output).toContain(`engineCommit=${engine.commit}`);
+    expect(code).toBe(0);
+    expect(result).toMatchObject({
+      mode: "source-pin",
+      revision: pinned.commit,
+      archiveSha256: null,
+      engineSource: "pinned-source",
+      engineCommit: engine.commit,
+      archiveInstalled: false,
+      status: "passed",
+    });
+    expect(result?.detail).toContain("the archive was not installed");
+  }, SLOW);
+
+  it("refuses a consumer whose submodule pins another engine commit, before installing anything", () => {
+    const record = writeRecordWith({ digest: plainDigest, candidate: engine.commit }, pinEntry(stale.commit));
+    const { code, output, work, result } = run("stale", record, stale.path, "example", "--engine-source", engine.path);
+    expect(code).toBe(1);
+    expect(output).toContain(`pins ${STALE}, not the record's candidate ${engine.commit}`);
+    expect(result?.engineCommit).toBeNull();
+    expect(result?.commands.every((command) => command.outcome === "not-run")).toBe(true);
+    expect(existsSync(join(work, "node_modules"))).toBe(false);
+  }, SLOW);
+});
+
+/** A stand-in ServiceContract: declares `ENGINE_VERSION` in a script, and `build` runs `buildJs`. */
+function makeContractRepo(name: string, buildJs: string, declaration = 'export const ENGINE_VERSION = "1.0.0";\n') {
+  const dir = join(workspace, name);
+  mkdirSync(join(dir, "scripts"), { recursive: true });
+  writeFileSync(
+    join(dir, "package.json"),
+    JSON.stringify({ name: CONTRACT, version: "0.1.0", private: true, scripts: { build: "node build.js" } }, null, 2),
+  );
+  writeFileSync(join(dir, "scripts", "generate-contract.ts"), declaration);
+  writeFileSync(join(dir, "build.js"), buildJs);
+  writeFileSync(join(dir, ".gitignore"), "node_modules/\ndist/\n");
+  npm(dir, "install --ignore-scripts --no-audit --no-fund --silent");
+  rmSync(join(dir, "node_modules"), { recursive: true, force: true });
+  return { path: dir, commit: commitAll(dir) };
+}
+
+/** The refusal ServiceContract's generator makes when the declared and installed engines differ. */
+const STRICT_BUILD = `const text = require("fs").readFileSync("scripts/generate-contract.ts", "utf8");
+const declared = /ENGINE_VERSION = "([^"]+)"/.exec(text)[1];
+if (declared !== "1.0.0") {
+  console.error("EngineVersionMismatch: the contract declares engine " + declared + "; the installed engine is 1.0.0");
+  process.exit(1);
+}
+`;
+
+const contractEntry = (commit: string) =>
+  entry(commit, { id: "service-contract", repository: "Example/ServiceContract", commands: ["npm ci", "npm run build"] });
+
+describe("run-consumer run, the pair check", () => {
+  let contract: { path: string; commit: string };
+  let pairGood: { path: string; commit: string };
+  let pairNewer: { path: string; commit: string };
+  let pairOtherEngine: { path: string; commit: string };
+
+  beforeAll(() => {
+    contract = makeContractRepo("contract-pair", STRICT_BUILD);
+    const plainTarball = join(workspace, "engine-plain", TARBALL);
+    pairGood = makeConsumer("consumer-pair-good", plainTarball, packContract("contract-good", "0.1.0", "1.0.0"));
+    pairNewer = makeConsumer("consumer-pair-newer", plainTarball, packContract("contract-newer", "0.2.0", "1.0.0"));
+    pairOtherEngine = makeConsumer("consumer-pair-other", plainTarball, packContract("contract-other", "0.1.0", "0.9.0"));
+  }, SLOW);
+
+  const pairRun = (name: string, consumer: { path: string; commit: string }, withContract = true) => {
+    const consumers = [entry(consumer.commit), ...(withContract ? [contractEntry(contract.commit)] : [])];
+    return run(name, writeRecord(plainDigest, ...consumers), consumer.path, "example", "--contract-source", contract.path);
+  };
+
+  it("passes a consumer whose ServiceContract is the recorded revision's, for the candidate's engine", () => {
+    const { code, output, result } = pairRun("pair-good", pairGood);
+    expect(output).toContain("OK example");
+    expect(code).toBe(0);
+    expect(result?.pairChecks).toEqual([
+      expect.objectContaining({
+        root: ".",
+        vendored: "vendor/subzerodev-service-contract-0.1.0.tgz",
+        vendoredVersion: "0.1.0",
+        contractRevision: contract.commit,
+        contractVersion: "0.1.0",
+        engineVersions: { "dist/contract.json": "1.0.0" },
+      }),
+    ]);
+  }, SLOW);
+
+  it("refuses a vendored ServiceContract that is not the recorded revision's version", () => {
+    const { code, output, result } = pairRun("pair-newer", pairNewer);
+    expect(code).toBe(1);
+    expect(output).toContain(`is ${CONTRACT} 0.2.0, not 0.1.0, the version Example/ServiceContract declares`);
+    expect(result?.pairChecks[0]).toMatchObject({ vendoredVersion: "0.2.0", contractVersion: "0.1.0" });
+    expect(result?.commands.every((command) => command.outcome === "not-run")).toBe(true);
+  }, SLOW);
+
+  it("refuses a vendored ServiceContract built for another engine version", () => {
+    const { code, output } = pairRun("pair-other", pairOtherEngine);
+    expect(code).toBe(1);
+    expect(output).toContain("declares engine 0.9.0 (dist/contract.json), not the candidate's 1.0.0");
+  }, SLOW);
+
+  it("refuses a vendored ServiceContract when the record names no revision for it", () => {
+    const { code, output } = pairRun("pair-unrecorded", pairGood, false);
+    expect(code).toBe(1);
+    expect(output).toContain("but the record has no 'service-contract' entry");
+  }, SLOW);
+});
+
+describe("run-consumer run, hooks", () => {
+  function hooks(name: string, setup: string, after: string): string {
+    const dir = join(workspace, `hooks-${name}`);
+    mkdirSync(dir);
+    writeFileSync(join(dir, "example.setup.sh"), setup);
+    writeFileSync(join(dir, "example.after.sh"), after);
+    return dir;
+  }
+  const SETUP = 'echo "MARKER_PASSWORD=from-setup" >> "$CONSUMER_ENV"\n';
+  const AFTER = 'test "$MARKER_PASSWORD" = from-setup || exit 5\necho after > "$CONSUMER_TOOLS/after-ran"\n';
+  const hookRun = (name: string, commands: string[], hookDirectory: string) =>
+    run(name, writeRecord(plainDigest, entry(plain.commit, { commands })), plain.path, "example", "--hooks", hookDirectory);
+
+  it("hands what the setup hook writes to the later commands and the after hook, past the credential strip", () => {
+    const { code, output, work, result } = hookRun("hooks-pass", ["npm ci", "node hookenv.js", "node smoke.js"], hooks("pass", SETUP, AFTER));
+    expect(output).toContain("OK example");
+    expect(code).toBe(0);
+    expect(result?.hooks.map(({ hook, exitCode }) => [hook, exitCode])).toEqual([
+      ["setup", 0],
+      ["after", 0],
+    ]);
+    expect(result?.hookEnvironment).toEqual(["MARKER_PASSWORD"]);
+    expect(existsSync(`${work}-tools/after-ran`)).toBe(true);
+  }, SLOW);
+
+  it("runs the after hook when a later command fails", () => {
+    const { code, output, work, result } = hookRun("hooks-command-fails", ["npm ci", "node fail.js"], hooks("command-fails", SETUP, AFTER));
+    expect(code).toBe(1);
+    expect(output).toContain("command 2 (node fail.js) exited 3");
+    expect(result?.hooks.map(({ hook }) => hook)).toEqual(["setup", "after"]);
+    expect(existsSync(`${work}-tools/after-ran`)).toBe(true);
+  }, SLOW);
+
+  it("fails the entry when the after hook fails", () => {
+    const { code, output, result } = hookRun("hooks-after-fails", ["npm ci", "node smoke.js"], hooks("after-fails", SETUP, "exit 4\n"));
+    expect(code).toBe(1);
+    expect(output).toMatch(/the after hook \(.*example\.after\.sh\) exited 4/);
+    expect(result?.commands.map((command) => command.exitCode)).toEqual([0, 0]);
+  }, SLOW);
+
+  it("stops at a failing setup hook, and still runs the after hook", () => {
+    const { code, output, work, result } = hookRun("hooks-setup-fails", ["npm ci", "node smoke.js"], hooks("setup-fails", "exit 6\n", AFTER.replace(/^test.*\n/, "")));
+    expect(code).toBe(1);
+    expect(output).toMatch(/the setup hook \(.*example\.setup\.sh\) exited 6/);
+    expect(result?.commands[1]).toEqual({ command: "node smoke.js", outcome: "not-run" });
+    expect(existsSync(`${work}-tools/after-ran`)).toBe(true);
+  }, SLOW);
+});
+
+describe("run-consumer negative", () => {
+  let strict: { path: string; commit: string };
+  let lenient: { path: string; commit: string };
+  let broken: { path: string; commit: string };
+  let undeclared: { path: string; commit: string };
+  let enginePackage: string;
+  let otherEnginePackage: string;
+
+  beforeAll(() => {
+    strict = makeContractRepo("contract-strict", STRICT_BUILD);
+    lenient = makeContractRepo("contract-lenient", "process.exit(0);\n");
+    broken = makeContractRepo("contract-broken", 'console.error("something else broke"); process.exit(2);\n');
+    undeclared = makeContractRepo("contract-undeclared", STRICT_BUILD, "export const OTHER = 1;\n");
+    enginePackage = join(workspace, "engine-package.json");
+    writeFileSync(enginePackage, JSON.stringify({ name: PACKAGE, version: "1.0.0" }));
+    otherEnginePackage = join(workspace, "engine-package-other.json");
+    writeFileSync(otherEnginePackage, JSON.stringify({ name: PACKAGE, version: "2.0.0" }));
+  }, SLOW);
+
+  type Negative = { status: string; exitCode: number | null; detail: string; rewritten: { file: string; count: number }[]; contractRevision: string | null };
+  let negatives = 0;
+  function negative(checkout: { path: string; commit: string }, { recorded = checkout.commit, engine = enginePackage } = {}) {
+    negatives += 1;
+    const out = join(workspace, "negatives", `negative-${negatives}.json`);
+    const record = writeRecord(plainDigest, contractEntry(recorded));
+    const { code, output } = runner("negative", "--record", record, "--checkout", checkout.path, "--out", out, "--engine-package", engine);
+    const result = existsSync(out) ? (JSON.parse(readFileSync(out, "utf8")) as Negative) : undefined;
+    return { code, output, result };
+  }
+
+  it("passes when the rewritten copy refuses to build with EngineVersionMismatch, leaving the checkout as it was", () => {
+    const { code, output, result } = negative(strict);
+    expect(output).toContain("OK pair negative");
+    expect(code).toBe(0);
+    expect(result).toMatchObject({
+      status: "passed",
+      exitCode: 1,
+      contractRevision: strict.commit,
+      rewritten: [{ file: "scripts/generate-contract.ts", count: 1 }],
+    });
+    expect(readFileSync(join(strict.path, "scripts", "generate-contract.ts"), "utf8")).toContain('"1.0.0"');
+  }, SLOW);
+
+  it("fails when the rewritten copy still builds", () => {
+    const { code, result } = negative(lenient);
+    expect(code).toBe(1);
+    expect(result?.status).toBe("failed");
+    expect(result?.detail).toContain("succeeded with the declared engine version rewritten to 0.0.0; the pair is not checked");
+  }, SLOW);
+
+  it("fails when the build fails for some other reason", () => {
+    const { code, result } = negative(broken);
+    expect(code).toBe(1);
+    expect(result?.detail).toBe("npm run build exited 2, but not with EngineVersionMismatch");
+  }, SLOW);
+
+  it("reports not-run, and exits 0, when the record is not prepared for the engine package's version", () => {
+    const { code, output, result } = negative(strict, { engine: otherEnginePackage });
+    expect(code).toBe(0);
+    expect(output).toContain("NOT RUN pair negative");
+    expect(result?.status).toBe("not-run");
+    expect(result?.detail).toContain("not the engine package's 2.0.0");
+  });
+
+  it.each([
+    ["a checkout at another revision", () => negative(strict, { recorded: "c".repeat(40) }), "not the record's 'service-contract' revision"],
+    ["a checkout declaring no engine version", () => negative(undeclared), "there is nothing to negate"],
+  ])("cannot evaluate %s", (_, act, message) => {
+    const { code, output, result } = act();
     expect(code).toBe(2);
     expect(output).toContain(message);
     expect(result).toBeUndefined();
