@@ -1070,7 +1070,7 @@ Out of scope: Freezing or copying the host's own objects in place; `buildContent
 
 ## S148 — A Session's History Has a Measured Cost
 
-Status: todo
+Status: done
 Delivers: The first measurement of what a session costs as its history grows, taken through the
           session store a host actually calls rather than the kernel alone. Today the only
           benchmark times one world-graph `advanceTicks` call: it never runs the session store

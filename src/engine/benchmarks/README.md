@@ -109,3 +109,100 @@ runtime conditions. Timing values are expected to differ; deterministic hashes a
 No result establishes a supported map/guest limit, and #603's single-route measurements
 cannot be extrapolated to tick capacity. Any checked-in result is a recorded local run with
 its own provenance, not a performance promise or a before/after comparison.
+
+# Session-history benchmark
+
+This suite measures what a session's history costs through the real session store (S148):
+`createInMemorySessionStore` drives `createSession`, `submitAction` and `saveGame` over an
+instrumented in-memory `SessionPersistence` that counts, sizes and times every adapter call. No
+production code or package exports change. It runs on the machine you run it on; there is no
+CI gate and no budget.
+
+```bash
+npm --prefix src/engine run bench:session -- --out ../../artifacts/session-bench.json
+```
+
+Heap is sampled only when Node exposes a collector, so for heap readings invoke the script
+directly with the flag (npm does not pass Node flags through):
+
+```bash
+cd src/engine
+node --expose-gc --import tsx scripts/bench-session.ts --runs 3 --warmups 1 --out ../../artifacts/session-bench.json
+```
+
+Without `--expose-gc` the result says `"heap": { "measured": false, "reason": "started without
+--expose-gc" }` and every bucket's `heapUsedBytes` is `null` — never a guessed number. Run
+`npm --prefix src/engine test -- scripts/session-bench.test.ts` for correctness checks; they have
+no elapsed-time thresholds.
+
+## Rows
+
+`scripts/session-bench-fixture.ts` owns the versioned matrix (`SESSION_MATRIX_VERSION`). Every
+selected row's campaign is built and validated, and its action sequence produced, before
+anything is timed:
+
+| Row | Kind | Shape | Sequence |
+|---|---|---|---|
+| `simulation-long-horizon` | simulation | history | the `long-horizon-win` replay fixture, played to its terminal |
+| `world-graph-history` | world-graph | history | the world-graph benchmark's `baseline` campaign, 1,024 actions of one tick each |
+| `story-bureaucracy` | story-graph | history | the `bureaucracy-full-arc` replay fixture, played to its terminal |
+| `world-graph-density-map-8/16/32/64` | world-graph | density | that map size's world-graph benchmark campaign, 100 one-tick actions |
+
+A replay row uses the fixture's own seed; a world-graph row uses `--seed`. A replay row that ends
+before its terminal, or a world-graph row that ends or rejects an action before its count, fails
+the run rather than reporting a shorter session. Select one row with `--scenario <id>`.
+
+The CLI accepts `--runs` (1–5; default 1), `--warmups` (1–3; default 1), `--seed` (1–128
+characters; default `session-bench-v1`), `--scenario` and `--out`. It rejects unknown, duplicate,
+missing and invalid arguments before building any fixture.
+
+## What is timed
+
+Each run builds a fresh engine, instrumented adapter and store, with a counting clock and
+counting record ids, so every run writes the same records. Then:
+
+- **Command time** — one `store.submitAction` call per submission, wall-clocked with
+  `performance.now()`. An accepted action is one sample, labelled with its **history**: the number
+  of accepted actions before it. A rejected submission is counted, not sampled.
+- **Adapter time** — the time spent inside `SessionPersistence` calls during that command. It is
+  part of command time, reported beside it, not subtracted from it.
+- **Engine-only time** — the same accepted sequence replayed through `engine.submitAction` alone,
+  with no store, no serialization and no adapter.
+- `createSession` and each `saveGame` (at every bucket boundary and at the end) are timed as their
+  own entries, never mixed into the action samples.
+
+Campaign building, validation, registry construction, hashing, heap collection and JSON output
+are not timed. A forced collection, when available, runs before the first action of each bucket,
+between commands, never inside one.
+
+Every store run, warm-up included, and every engine-only replay must end at the same SHA-256 of
+the serialized final state — the store's last committed blob against `engine.serialize` of the
+replay. Any difference fails the run. The adapter must also see exactly one `sessions.put` per
+accepted action, none for a rejected one, and identical call counts and bytes across measured
+runs.
+
+## Reading the JSON
+
+The result carries the same provenance as the world-graph benchmark — commit, dirty status,
+harness and lockfile digests, arguments, seed, Node and V8 versions and flags, OS, architecture,
+CPU, logical CPUs and memory — plus `matrixVersion` and `measurement.limitsEstablished: false`.
+
+Per row:
+
+- `buckets[]` — for each history range `[fromHistory, toHistoryExclusive)`, the sample count and
+  nearest-rank p50/p95/p99 (`sorted[ceil(q * n) - 1]`), minimum and maximum of `command`,
+  `adapter` and `engineOnly` latency, the blob size at the bucket's first and last action, and one
+  `heapUsedBytes` reading per measured run.
+- `blob` — the initial and final session blob size, and the mean, minimum and maximum growth per
+  accepted action. Growth can be negative: state shrinks when, for instance, a plan is cleared.
+- `bytesWritten` — the bytes written to sessions and to saves, and their total, for one run.
+- `adapterCalls` — the count of each of the six adapter operations for one run; `adapterTimeMs`
+  holds each measured run's time per operation.
+- `rawSamples[]` — per measured run, every action sample (`history`, `commandMs`, `adapterMs`,
+  `blobBytes`, `growthBytes`), every save, every heap reading and every engine-only sample.
+- `verification` — the shared final-state digest and how many runs it covers.
+
+With the default single measured run, a small bucket's p99 is its maximum; use `--runs 3` or more
+for a less coarse tail. The in-memory adapter's cost is a floor, not a database's; a host adapter
+is planned as S150. **No result is a supported limit.** A recorded run describes one machine at one
+commit; it is not a budget, a promise or a before/after comparison.
