@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 449a77f5aa6fa13722bc9c00dbe625b2c93278820c75d004f5075a0f505e286b -->
+<!-- design-digest: 774504b8bb803da37e5c7fc7553cad31f5552f1dcbd142ba7bbe9dfcd2710921 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -599,6 +599,10 @@ back during resolution or projection, so neither can perturb determinism.
 - No profile id means no profile read or write.
 - A missing or corrupt profile behaves as empty and returns a warning.
 - A failed profile write warns but never rolls back the completed game action.
+- A profile store written by more than one session store — several host processes, or two
+  session stores sharing one adapter — must merge each save. It unions achievement and terminal
+  records and replaces kind data per kind. A whole-profile replace is safe only with one
+  session store per profile, because each session store's profile lock is its own.
 - Never put profile identity or profile contents into `GameState`.
 
 The profile format is version 3, and both earlier versions read forward by a total migration

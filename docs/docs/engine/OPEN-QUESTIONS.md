@@ -909,6 +909,17 @@ shared advisory lock, so concurrent unlocks union. Two things are not establishe
 Both are host-owned. Stating the merge requirement in the contract would amend the port, and it
 is not taken here (S156, *Out of scope*). **Revisit** when a second durable host implements the
 port, or when the contract's profile rules are next edited.
+**Contracted by S157, 2026-12-01.** The owner approved the amendment. `20-contract.md` §7.1 now
+requires a store written through more than one session store instance to keep achievement and
+terminal records as a union by their keys. It replaces `kindData` per `kindId` record and keeps
+records a save does not carry. A whole-document replace conforms only with one session store
+instance per profile. The heading above is history. What the contract cannot prove stays open and
+is host-owned:
+
+- the two-instance test above;
+- a lost `kindData` fold. A slice is replaced whole per `kindId`, so two instances folding one
+  kind's slice at once can lose one fold. Only `simulation` declares `profileData`.
+  **Revisit** when a host serves it from more than one instance.
 
 ---
 
