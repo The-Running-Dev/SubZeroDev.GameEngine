@@ -78,4 +78,6 @@
 
 ## S156 — The Register Says What Adventures Already Proves
 
+## S157 — A Profile Store With More Than One Writer Merges
+
 ## Landed

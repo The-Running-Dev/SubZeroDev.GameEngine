@@ -35,7 +35,8 @@ from that audit, measure what history, concurrency, cache churn and storage cost
 session store, and record a baseline for the first consumer to set budgets against. S152–S155,
 also from that audit, prove a release candidate against the exact consumer revisions named in a
 committed record before publication. S156 catches the register up with what Adventures already
-proves for that audit's D06 and D07, and records its D11 review policy.
+proves for that audit's D06 and D07, and records its D11 review policy. S157 makes D06's merge
+requirement part of the `ProfileStore` contract.
 
 > **Where a retired unit's full text is.** Every W unit's body — what it delivers, its numbered
 > acceptance criteria, its scope, and the programme prose that grouped units together — is in this
@@ -1410,6 +1411,29 @@ Acceptance:
   - S156.4 The audit subsection's preamble lists every draft the register took up, and where.
 Out of scope: Amending `20-contract.md`'s `ProfileStore` rules; changing repository settings,
               including `strict_required_status_checks_policy`; any Adventures change.
+
+## S157 — A Profile Store With More Than One Writer Merges
+
+Status: done
+Delivers: The `ProfileStore` contract states what S156 registered for D06 of the 2026-11-09
+          engine audit: a store written through more than one host instance keeps achievement and
+          terminal records as a union, so a second durable host cannot implement `save` as a
+          replace and still conform. The owner approved the amendment on 2026-12-01.
+Touches: `20-contract.md` §7.1; `90-decisions.md` §2 and the decision log; the developer guide
+Depends on: S156
+Acceptance:
+  - S157.1 §7.1's rules gain one bullet. It says the `profileId` lock domain stops at the process
+    edge, that a multi-writer store saves achievement and terminal records as a union, and that a
+    whole-document replace conforms only with a single writer per profile. It says `kindData` is
+    not covered and why, and that the rule is enforced by instruction.
+  - S157.2 The D06 register entry records that the requirement is now contract. It keeps open what
+    the contract cannot prove: the host's two-instance test, and a fold lost to a concurrent
+    writer on `kindData`.
+  - S157.3 A decision-log entry records the amendment, the `kindData` exclusion, and the
+    alternatives rejected.
+  - S157.4 The developer guide's profile rules state the requirement, and the guide is restamped.
+Out of scope: Any code change, including to the in-memory store, which has one writer; a
+              conflict brand or reason code for profiles; any Adventures change.
 
 ## Landed
 

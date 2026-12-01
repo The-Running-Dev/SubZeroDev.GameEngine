@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 449a77f5aa6fa13722bc9c00dbe625b2c93278820c75d004f5075a0f505e286b -->
+<!-- design-digest: 90b5f9c73d792654b7e3788b04e62a2ac9e96441078e3871d5fec60529f8a7d5 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -599,6 +599,9 @@ back during resolution or projection, so neither can perturb determinism.
 - No profile id means no profile read or write.
 - A missing or corrupt profile behaves as empty and returns a warning.
 - A failed profile write warns but never rolls back the completed game action.
+- A profile store written by more than one host instance must merge achievement and terminal
+  records, never replace the whole profile. The engine's profile lock holds only within one
+  process.
 - Never put profile identity or profile contents into `GameState`.
 
 The profile format is version 3, and both earlier versions read forward by a total migration

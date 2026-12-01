@@ -1469,6 +1469,16 @@ Rules, all of them determinism-preserving:
   A `null` `terminalId` on a terminal outcome records nothing. Nothing in `advance` or
   `project` ever reads one back, so this cannot perturb determinism any more than the
   achievement mirror can.
+- **More than one writer merges records; it never replaces them.** §7's `profileId` lock domain
+  serializes profile upserts within one store instance and stops at the process edge, as the
+  session lock does (§7.2, `concurrent_modification`). A `ProfileStore` written through more
+  than one store instance must therefore save achievement and terminal records as a union with
+  what it already holds: a record another writer stored survives a concurrent `save` that does
+  not carry it. A `save` that replaces the stored document whole conforms only when a single
+  store instance writes each profile, which is the in-memory store's case. `kindData` is not
+  covered: a slice is its kind's folded value (*Kind-owned cross-game data*, below), and the
+  store replaces it per `kindId` rather than merging inside it. *By instruction — a host
+  adapter's own test proves it; nothing in this package can.*
 - **Kind-owned data mirrors the same way, and reads back as an input.** A kind that declares
   `Kind.profileData` (§3) gets one `KindProfileRecord`; the store folds it forward after a
   successful action, and hands it back through `NewGameConfig.kindProfileData` (§5) when a new
