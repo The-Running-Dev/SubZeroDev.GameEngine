@@ -212,9 +212,17 @@ The steps as written, for the next release:
    archive's digest and a candidate with the tagged `src/engine` tree, and uploads the inspected
    archive with its digest. Each required entry of the record other than the engine's own then
    runs in its own `consumers` job, with `contents: read` and no secret, at the revision the record
-   pins and only if that revision vendors this archive (S153). The `consumer-matrix` job turns the
+   pins and only if that revision vendors this archive (S153). A `source-pin` entry — Adventures —
+   instead runs only if its `engine` submodule pins the candidate, and builds from that source
+   without installing the archive. An entry vendoring ServiceContract also runs only if that
+   tarball is the version at the record's `service-contract` revision and declares this engine
+   version. What an entry needs beyond Node — PostgreSQL, Keycloak, the .NET edge — its hooks in
+   `src/engine/scripts/consumers/` bring up and take down (S154). The `service-contract` job also
+   runs the incompatible-pair negative: a copy of ServiceContract declaring another engine version
+   must refuse to build with `EngineVersionMismatch`. The `consumer-matrix` job turns the
    results into one verdict — its summary table and the `consumer-matrix` artifact — and fails on
-   a failed or missing required entry. The `publish` job needs that verdict; it is the only one
+   a failed or missing required entry, or on a pair negative that did not pass while the record is
+   prepared. The `publish` job needs that verdict; it is the only one
    holding `packages: write`, never packs, downloads the archive, re-verifies its digest,
    re-checks the record, and publishes **that archive** (`npm publish <tarball>`).
 5. Create the GitHub release against the tag, with the §5 notes.

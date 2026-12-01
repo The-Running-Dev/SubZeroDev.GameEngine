@@ -1307,7 +1307,7 @@ Out of scope: The companion entries themselves (S154); running optional entries;
 
 ## S154 — ServiceContract, Platform and Adventures Are in the Matrix
 
-Status: todo
+Status: done
 Delivers: The three companions in the record, run against owner-prepared candidate revisions, with
           an incompatible artifact–contract pair proven to fail. Each companion's owner prepares
           a candidate revision in that repository, with pins bumped, `engineVersion` set and any

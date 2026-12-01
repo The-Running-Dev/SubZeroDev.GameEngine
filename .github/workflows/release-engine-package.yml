@@ -23,6 +23,13 @@ name: release-engine-package
 # job's result for it. While the record names only the engine's own entry, `consumers` is skipped
 # and the verdict rests on the release job alone.
 #
+# The companions (S154) are entries like any other. ServiceContract and Platform's game service
+# bind to the archive; Adventures builds the engine from the submodule it pins, which must be the
+# candidate. What a companion's own CI provisions beyond Node — PostgreSQL, Keycloak, the .NET
+# edge, the outbound guard — its hooks (`src/engine/scripts/consumers/`) bring up and take down.
+# The `service-contract` job also runs the incompatible-pair negative against its checkout, and
+# the verdict requires it to have passed whenever the record is prepared for this version.
+#
 # Before this split the guards could only run by pushing a tag, which is why the
 # escaped-quote bug that failed the `v0.10.0` run (run 33721497785) was fixed blind and
 # never executed. The guard logic itself now lives in `src/engine/scripts/verify-release.mjs`
@@ -54,6 +61,7 @@ on:
       - "src/engine/scripts/run-consumer.test.ts"
       - "src/engine/scripts/aggregate-consumers.mjs"
       - "src/engine/scripts/aggregate-consumers.test.ts"
+      - "src/engine/scripts/consumers/**"
       - "release/consumer-matrix.json"
       - "src/engine/fixtures/replay/**"
       - "src/engine/fixtures/replay-acknowledgements.json"
@@ -222,7 +230,8 @@ jobs:
     needs: release
     if: needs.release.outputs.consumers != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Platform's suite brings up PostgreSQL and Keycloak and builds the .NET edge first.
+    timeout-minutes: 60
     permissions:
       contents: read
     strategy:
@@ -241,7 +250,14 @@ jobs:
         with:
           node-version: 24
 
-      - name: Run the entry against the candidate archive
+      # Platform's hooks build the game edge, as Platform's own jobs do.
+      - name: Set up .NET
+        if: startsWith(matrix.id, 'platform-')
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Run the entry against the candidate
         working-directory: src/engine
         env:
           ENTRY: ${{ matrix.id }}
@@ -251,6 +267,27 @@ jobs:
           --id "$ENTRY"
           --work "$RUNNER_TEMP/consumer"
           --out "$RUNNER_TEMP/consumer-results/$ENTRY.json"
+
+      # S154.5: a ServiceContract copy whose declared engine version is rewritten must refuse to
+      # build. Runs whatever the entry did; without a checkout it cannot be evaluated, leaves no
+      # result, and the verdict reports it missing. An unprepared record reports not-run.
+      - name: Incompatible-pair negative
+        if: ${{ !cancelled() && matrix.id == 'service-contract' }}
+        working-directory: src/engine
+        run: >-
+          node scripts/run-consumer.mjs negative
+          --record ../../release/consumer-matrix.json
+          --checkout "$RUNNER_TEMP/consumer"
+          --out "$RUNNER_TEMP/pair-negative/pair-negative.json"
+
+      - name: Hand the negative to the aggregator
+        if: ${{ always() && matrix.id == 'service-contract' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: pair-negative
+          path: ${{ runner.temp }}/pair-negative/pair-negative.json
+          if-no-files-found: ignore
+          retention-days: 7
 
       # A failed entry still has a result; an entry that could not be evaluated has none, and the
       # aggregator reports it missing.
@@ -292,6 +329,13 @@ jobs:
           merge-multiple: true
           path: ${{ runner.temp }}/consumer-results
 
+      - name: Download the pair negative
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: pair-negative
+          path: ${{ runner.temp }}/pair-negative
+
       - name: Aggregate the consumer matrix
         working-directory: src/engine
         env:
@@ -303,6 +347,7 @@ jobs:
           --engine-job "$ENGINE_JOB"
           --out "$RUNNER_TEMP/consumer-matrix/consumer-matrix.json"
           --summary "$GITHUB_STEP_SUMMARY"
+          --negative "$RUNNER_TEMP/pair-negative/pair-negative.json"
 
       - name: Keep the verdict
         if: always()

@@ -1,8 +1,11 @@
 /**
- * S153: the consumer-matrix aggregator (`aggregate-consumers.mjs`). One verdict from the
+ * S153, S154: the consumer-matrix aggregator (`aggregate-consumers.mjs`). One verdict from the
  * runners' results: it holds for a passing set; it fails for a failed or missing required
- * entry, for a result bound to another archive or revision, and for a release job that did not
- * prove the engine's own entry; and it lists an optional entry as not run, never as passed.
+ * entry, for a result bound to another archive or revision, for a source-pin result that built
+ * some other engine or installed the archive, and for a release job that did not prove the
+ * engine's own entry; and it lists an optional entry as not run, never as passed. The pair
+ * negative must have passed when the record is prepared and has a contract entry, and is
+ * not-run — never passed — otherwise.
  *
  * Invoked as a child process: exit 1 rejects the candidate, exit 2 is "could not be evaluated".
  */
@@ -16,6 +19,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 const SCRIPT = fileURLToPath(new URL("./aggregate-consumers.mjs", import.meta.url));
 const COMMITTED_RECORD = fileURLToPath(new URL("../../../release/consumer-matrix.json", import.meta.url));
+const ENGINE_PACKAGE = fileURLToPath(new URL("../package.json", import.meta.url));
 
 const PACKAGE = "@example/engine";
 const DIGEST = "a".repeat(64);
@@ -29,13 +33,46 @@ const workspace = mkdtempSync(join(tmpdir(), "aggregate-consumers-"));
 afterAll(() => rmSync(workspace, { recursive: true, force: true }));
 
 type Entry = { id: string; status: string; detail: string; problems: string[] };
-type Aggregate = { verdict: string; entries: Entry[]; problems: string[]; archiveSha256: string };
+type Aggregate = {
+  verdict: string;
+  entries: Entry[];
+  problems: string[];
+  archiveSha256: string;
+  pairNegative: { status: string; detail: string; problems: string[] };
+};
 
-function record(): Record<string, unknown> {
+const VERSION = "1.0.0";
+const PINNED_COMMIT = "3".repeat(40);
+const CONTRACT_COMMIT = "4".repeat(40);
+
+function record({ pinned = false, contract = false }: { pinned?: boolean; contract?: boolean } = {}): Record<string, unknown> {
+  const extra: Record<string, unknown>[] = [];
+  if (pinned) {
+    extra.push({
+      id: "pinned",
+      repository: "Example/Pinned",
+      commit: PINNED_COMMIT,
+      requirement: "required",
+      reason: "Builds the engine from the submodule it pins.",
+      commands: ["npm ci", "npm test"],
+      mode: "source-pin",
+    });
+  }
+  if (contract) {
+    extra.push({
+      id: "service-contract",
+      repository: "Example/ServiceContract",
+      commit: CONTRACT_COMMIT,
+      requirement: "required",
+      reason: "The contract the pair negative rewrites.",
+      commands: ["npm ci", "npm run build"],
+      mode: "archive",
+    });
+  }
   return {
     schemaVersion: 1,
     package: PACKAGE,
-    version: "1.0.0",
+    version: VERSION,
     candidate: CANDIDATE,
     archiveSha256: DIGEST,
     consumers: [
@@ -57,6 +94,7 @@ function record(): Record<string, unknown> {
         commands: ["npm ci", "npm test"],
         mode: "archive",
       },
+      ...extra,
       {
         id: "later",
         repository: "Example/Later",
@@ -79,6 +117,9 @@ function alphaResult(overrides: Record<string, unknown> = {}): Record<string, un
     mode: "archive",
     package: PACKAGE,
     archiveSha256: DIGEST,
+    engineSource: "archive",
+    engineCommit: null,
+    archiveInstalled: true,
     node: "v24.0.0",
     runner: "ubuntu24/20261201.1",
     commands: [
@@ -91,16 +132,68 @@ function alphaResult(overrides: Record<string, unknown> = {}): Record<string, un
   };
 }
 
+function pinnedResult(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return alphaResult({
+    id: "pinned",
+    repository: "Example/Pinned",
+    revision: PINNED_COMMIT,
+    mode: "source-pin",
+    archiveSha256: null,
+    engineSource: "pinned-source",
+    engineCommit: CANDIDATE,
+    archiveInstalled: false,
+    ...overrides,
+  });
+}
+
+function contractResult(): Record<string, unknown> {
+  return alphaResult({ id: "service-contract", repository: "Example/ServiceContract", revision: CONTRACT_COMMIT });
+}
+
+function negativeResult(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    kind: "pair-negative",
+    version: VERSION,
+    candidate: CANDIDATE,
+    contractRevision: CONTRACT_COMMIT,
+    rewrittenTo: "0.0.0",
+    rewritten: [{ file: "scripts/generate-contract.ts", count: 1 }],
+    status: "passed",
+    exitCode: 1,
+    detail: "npm run build exited 1 with EngineVersionMismatch after the declared engine version was rewritten to 0.0.0",
+    ...overrides,
+  };
+}
+
 let cases = 0;
 function aggregate(
   results: Record<string, unknown>[] | null,
-  { engineJob = "success", recordPath }: { engineJob?: string; recordPath?: string } = {},
+  {
+    engineJob = "success",
+    recordPath,
+    recordValue = record(),
+    engineVersion = "0.0.1",
+    enginePackage,
+    negative,
+  }: {
+    engineJob?: string;
+    recordPath?: string;
+    recordValue?: Record<string, unknown>;
+    engineVersion?: string;
+    enginePackage?: string;
+    negative?: Record<string, unknown>;
+  } = {},
 ) {
   cases += 1;
   const dir = join(workspace, `case-${cases}`);
   mkdirSync(dir);
   const path = recordPath ?? join(dir, "record.json");
-  if (recordPath === undefined) writeFileSync(path, JSON.stringify(record()));
+  if (recordPath === undefined) writeFileSync(path, JSON.stringify(recordValue));
+  const packagePath = enginePackage ?? join(dir, "package.json");
+  if (enginePackage === undefined) writeFileSync(packagePath, JSON.stringify({ name: PACKAGE, version: engineVersion }));
+  const negativePath = join(dir, "pair-negative.json");
+  if (negative !== undefined) writeFileSync(negativePath, JSON.stringify(negative));
   const resultsDir = join(dir, "results");
   if (results !== null) {
     mkdirSync(resultsDir);
@@ -110,7 +203,11 @@ function aggregate(
   const summaryPath = join(dir, "summary.md");
   const run = spawnSync(
     process.execPath,
-    [SCRIPT, "--record", path, "--results", resultsDir, "--engine-job", engineJob, "--out", out, "--summary", summaryPath],
+    [
+      SCRIPT,
+      ...["--record", path, "--results", resultsDir, "--engine-job", engineJob, "--out", out, "--summary", summaryPath],
+      ...["--engine-package", packagePath, "--negative", negativePath],
+    ],
     { encoding: "utf8" },
   );
   const read = (file: string) => {
@@ -146,6 +243,8 @@ describe("aggregate-consumers", () => {
     expect(result?.entries[2]?.detail).toBe(OPTIONAL_REASON);
     expect(summary).toContain("| Entry | Requirement | Mode | Revision | Status | Detail |");
     expect(summary).toContain(`| later | optional | source-pin | \`${OTHER_COMMIT.slice(0, 12)}\` | not-run | ${OPTIONAL_REASON} |`);
+    expect(result?.pairNegative.status).toBe("not-run");
+    expect(summary).toContain("Pair negative: **not-run**");
   });
 
   it("fails a failed required entry", () => {
@@ -212,10 +311,104 @@ describe("aggregate-consumers", () => {
     expect(output).toContain("not a consumer result (no id)");
   });
 
-  it("holds for the committed record, whose only entry the release job proves", () => {
-    const { code, aggregate: result } = aggregate([], { recordPath: COMMITTED_RECORD });
-    expect(code).toBe(0);
-    expect(result?.entries.map((entry) => [entry.id, entry.status])).toEqual([["consumer-smoke", "passed"]]);
+  it("fails an archive result that says it built the engine from source", () => {
+    const { code, output } = aggregate([alphaResult({ engineSource: "pinned-source" })]);
+    expect(code).toBe(1);
+    expect(output).toContain(`alpha: engine source "pinned-source" is not the record's "archive"`);
+  });
+
+  describe("source-pin", () => {
+    const options = { recordValue: record({ pinned: true }) };
+
+    it("holds for a result built from the candidate's pinned source", () => {
+      const { code, output, aggregate: result } = aggregate([alphaResult(), pinnedResult()], options);
+      expect(output).toContain("OK consumer matrix");
+      expect(code).toBe(0);
+      expect(statusOf(result, "pinned")).toBe("passed");
+    });
+
+    it.each([
+      ["another engine commit", { engineCommit: OTHER_COMMIT }, `engine commit "${OTHER_COMMIT}" is not the record's "${CANDIDATE}"`],
+      ["an archive digest", { archiveSha256: DIGEST }, `archive digest "${DIGEST}" is not the record's null`],
+      ["the archive installed", { archiveInstalled: true }, "archive installed true is not the record's false"],
+      ["the archive as its engine", { engineSource: "archive" }, `engine source "archive" is not the record's "pinned-source"`],
+    ])("fails a passing result naming %s", (_label, overrides, problem) => {
+      const { code, output, aggregate: result } = aggregate([alphaResult(), pinnedResult(overrides)], options);
+      expect(code).toBe(1);
+      expect(output).toContain(`pinned: ${problem}`);
+      expect(statusOf(result, "pinned")).toBe("failed");
+    });
+  });
+
+  describe("pair negative", () => {
+    const prepared = { recordValue: record({ contract: true }), engineVersion: VERSION };
+    const passing = () => [alphaResult(), contractResult()];
+
+    it("holds when a prepared record's negative passed", () => {
+      const { code, output, aggregate: result, summary } = aggregate(passing(), { ...prepared, negative: negativeResult() });
+      expect(output).toContain("OK consumer matrix");
+      expect(code).toBe(0);
+      expect(result?.pairNegative.status).toBe("passed");
+      expect(summary).toContain("Pair negative: **passed**");
+    });
+
+    it("fails a prepared record whose negative produced no result", () => {
+      const { code, output, aggregate: result } = aggregate(passing(), prepared);
+      expect(code).toBe(1);
+      expect(output).toContain("pair negative: the record is prepared, and the pair negative produced no result");
+      expect(result?.pairNegative.status).toBe("missing");
+    });
+
+    it("fails a prepared record whose negative failed", () => {
+      const failed = negativeResult({ status: "failed", detail: "npm run build succeeded with the declared engine version rewritten to 0.0.0; the pair is not checked" });
+      const { code, output, aggregate: result } = aggregate(passing(), { ...prepared, negative: failed });
+      expect(code).toBe(1);
+      expect(output).toContain("pair negative: the pair negative failed: npm run build succeeded");
+      expect(result?.pairNegative.status).toBe("failed");
+    });
+
+    it("fails a passing negative that measured another candidate", () => {
+      const other = negativeResult({ candidate: OTHER_COMMIT });
+      const { code, output, aggregate: result } = aggregate(passing(), { ...prepared, negative: other });
+      expect(code).toBe(1);
+      expect(output).toContain(`pair negative: the negative measured candidate "${OTHER_COMMIT}", not the record's "${CANDIDATE}"`);
+      expect(result?.pairNegative.status).toBe("failed");
+    });
+
+    it("reports an unprepared record's negative as not run, never as passed", () => {
+      const notRun = negativeResult({ status: "not-run", detail: "it is not prepared, so the negative did not run" });
+      const options = { recordValue: record({ contract: true }), engineVersion: "9.9.9", negative: notRun };
+      const { code, aggregate: result } = aggregate(passing(), options);
+      expect(code).toBe(0);
+      expect(result?.pairNegative.status).toBe("not-run");
+      expect(result?.pairNegative.detail).toContain("not the engine package's 9.9.9");
+    });
+
+    it("fails a negative that claims to have passed against an unprepared record", () => {
+      const options = { recordValue: record({ contract: true }), engineVersion: "9.9.9", negative: negativeResult() };
+      const { code, output, aggregate: result } = aggregate(passing(), options);
+      expect(code).toBe(1);
+      expect(output).toContain("pair negative: a negative claims to have passed, but the record names 1.0.0");
+      expect(result?.pairNegative.status).toBe("failed");
+    });
+  });
+
+  it("fails the committed record when its companions and its pair negative produced no results", () => {
+    const { code, output, aggregate: result } = aggregate([], { recordPath: COMMITTED_RECORD, enginePackage: ENGINE_PACKAGE });
+    expect(code).toBe(1);
+    expect(result?.entries.map((entry) => [entry.id, entry.status])).toEqual([
+      ["consumer-smoke", "passed"],
+      ["service-contract", "missing"],
+      ["platform-game-service", "missing"],
+      ["platform-game-service-isolation", "missing"],
+      ["adventures", "missing"],
+      ["adventures-browser", "not-run"],
+      ["adventures-offline", "not-run"],
+      ["adventures-pwa", "not-run"],
+      ["platform-adventures-proof", "not-run"],
+    ]);
+    expect(result?.pairNegative.status).toBe("missing");
+    expect(output).toContain("pair negative: the record is prepared, and the pair negative produced no result");
   });
 
   it("cannot be evaluated against a malformed record", () => {

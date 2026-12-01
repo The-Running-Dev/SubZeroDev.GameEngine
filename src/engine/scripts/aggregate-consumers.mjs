@@ -1,29 +1,40 @@
 /**
- * Turns the consumer runners' results into one verdict that gates publication (S153).
+ * Turns the consumer runners' results into one verdict that gates publication (S153, S154).
  *
  * The release workflow runs this whether or not the matrix jobs passed: a runner that crashed,
  * was cancelled or never started leaves no result, and a missing result is a failure of the
  * entry, not an absence of evidence against it. The verdict fails when:
  *
  *   - a required entry failed, or produced no result;
- *   - any result names a different archive digest, revision, repository, mode or package from
- *     the record's — a green run against some other engine build is not a proof of this one;
+ *   - any result names a different revision, repository, mode or package from the record's, or
+ *     measured some other engine — a green run against some other engine build is not a proof of
+ *     this one. An `archive` result must name the record's archive digest; a `source-pin`
+ *     result must name the record's candidate commit, no archive digest, and say it did not
+ *     install the archive;
  *   - a result names an entry the record does not, names one twice, or names an optional entry
  *     or the engine's own, none of which a runner produces;
  *   - the release job, which proves the engine's own entry in its Consumer stage, did not
- *     succeed.
+ *     succeed;
+ *   - the record is prepared — it names the engine package's own version — and has a
+ *     `service-contract` entry, but the incompatible-pair negative (`run-consumer.mjs
+ *     negative`) did not pass, produced no result, or measured some other record (S154.5).
  *
  * An optional entry is listed as not run, with the record's reason for it, and never as passed.
+ * So is the pair negative of a record that is not prepared: it reports not-run, and a negative
+ * that claims to have passed against an unprepared record is a problem, not a pass.
  *
  * Usage:
  *   node scripts/aggregate-consumers.mjs --record <path> --results <dir> --engine-job <result>
- *                                        --out <file> [--summary <file>]
+ *                                        --out <file> [--summary <file>] [--negative <file>]
+ *                                        [--engine-package <package.json>]
  *
  * `--engine-job` is the release job's result as the workflow reports it (`success`,
  * `failure`, `cancelled`, `skipped`). `--results` is the directory the runners' result files
  * were downloaded into; when it does not exist, there are no results. `--out` receives the
  * aggregate JSON (`consumer-matrix.json`); `--summary`, when given, has a markdown table
- * appended — the workflow passes `$GITHUB_STEP_SUMMARY`.
+ * appended — the workflow passes `$GITHUB_STEP_SUMMARY`. `--negative` is the pair negative's
+ * result file; when it is omitted or does not exist, there is none. `--engine-package` defaults
+ * to the engine's own `package.json`, in the directory above this script's.
  *
  * Exit codes, as `verify-release.mjs`: 0 the matrix holds, 1 it rejects the candidate, 2 it
  * could not be evaluated. The aggregate is written for 1 as well as 0.
@@ -31,6 +42,7 @@
 
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { ENGINE_CONSUMER_ID, matrixProblems } from "./release-record.mjs";
 
 const EXIT_OK = 0;
@@ -38,6 +50,8 @@ const EXIT_REJECTED = 1;
 const EXIT_UNEVALUATED = 2;
 const AGGREGATE_SCHEMA_VERSION = 1;
 const RESULT_SCHEMA_VERSION = 1;
+const CONTRACT_ENTRY = "service-contract";
+const HERE = dirname(fileURLToPath(import.meta.url));
 
 class Unevaluated extends Error {}
 
@@ -107,10 +121,20 @@ function bindingProblems(record, entry, result) {
     if (actual !== wanted) problems.push(`${label} ${JSON.stringify(actual)} is not the record's ${JSON.stringify(wanted)}`);
   };
   expect("revision", result.revision, entry.commit);
-  expect("archiveSha256", result.archiveSha256, record.archiveSha256, "archive digest");
   expect("repository", result.repository, entry.repository);
   expect("mode", result.mode, entry.mode);
   expect("package", result.package, record.package);
+  if (entry.mode === "source-pin") {
+    // Built from the pinned engine source: the archive's digest has nothing to bind to, and a
+    // result carrying one installed something the record did not ask for.
+    expect("engineSource", result.engineSource, "pinned-source", "engine source");
+    expect("engineCommit", result.engineCommit, record.candidate, "engine commit");
+    expect("archiveSha256", result.archiveSha256, null, "archive digest");
+    expect("archiveInstalled", result.archiveInstalled, false, "archive installed");
+  } else {
+    expect("engineSource", result.engineSource, "archive", "engine source");
+    expect("archiveSha256", result.archiveSha256, record.archiveSha256, "archive digest");
+  }
   return problems;
 }
 
@@ -176,6 +200,74 @@ function aggregate(record, results, engineJob, problems) {
   return entries;
 }
 
+/**
+ * The incompatible-pair negative's standing (S154.5). Required, and required to have passed,
+ * exactly when the record is prepared and has a contract entry to negate. Otherwise it is
+ * not-run, and a negative claiming more is a problem.
+ */
+function pairNegative(record, engineVersion, negative, problems) {
+  const prepared = record.version === engineVersion;
+  const hasContract = record.consumers.some((consumer) => consumer.id === CONTRACT_ENTRY);
+  const own = [];
+  if (negative !== null) {
+    if (negative.kind !== "pair-negative" || negative.schemaVersion !== RESULT_SCHEMA_VERSION) {
+      own.push("the negative file is not a pair-negative result this aggregator reads");
+    } else {
+      if (negative.version !== record.version) {
+        own.push(`the negative measured version ${JSON.stringify(negative.version)}, not the record's ${JSON.stringify(record.version)}`);
+      }
+      if (negative.candidate !== record.candidate) {
+        own.push(`the negative measured candidate ${JSON.stringify(negative.candidate)}, not the record's ${JSON.stringify(record.candidate)}`);
+      }
+    }
+  }
+
+  let status;
+  let detail;
+  if (!prepared || !hasContract) {
+    status = "not-run";
+    detail = !prepared
+      ? `the record names ${record.version}, not the engine package's ${engineVersion}; it is not prepared, so the negative did not run`
+      : `the record has no '${CONTRACT_ENTRY}' entry to negate`;
+    if (negative !== null && negative.status === "passed") own.push(`a negative claims to have passed, but ${detail}`);
+  } else if (negative === null) {
+    status = "missing";
+    detail = "the record is prepared, and the pair negative produced no result";
+    own.push(detail);
+  } else {
+    detail = typeof negative.detail === "string" ? negative.detail : "(no detail recorded)";
+    if (negative.status !== "passed") {
+      own.push(`the pair negative ${negative.status === "failed" ? "failed" : `reported '${negative.status}'`}: ${detail}`);
+    }
+    status = own.length === 0 ? "passed" : "failed";
+  }
+  if (own.length > 0 && status === "not-run") status = "failed";
+  problems.push(...own.map((problem) => `pair negative: ${problem}`));
+  return { status, detail, problems: own, result: negative };
+}
+
+function readNegative(path, problems) {
+  if (path === null || !existsSync(path)) return null;
+  try {
+    const negative = JSON.parse(readFileSync(path, "utf8"));
+    if (negative === null || typeof negative !== "object" || Array.isArray(negative)) throw new Error("not an object");
+    return negative;
+  } catch (error) {
+    problems.push(`pair negative: ${path} is not a result (${error.message})`);
+    return null;
+  }
+}
+
+function readEngineVersion(path) {
+  try {
+    const version = JSON.parse(readFileSync(path, "utf8")).version;
+    if (typeof version !== "string") throw new Error("no version");
+    return version;
+  } catch (error) {
+    throw new Unevaluated(`cannot read the engine package ${path}: ${error.message}`);
+  }
+}
+
 const cell = (value) => String(value).replaceAll("|", "\\|").replaceAll("\n", " ");
 
 function summary(aggregateRecord) {
@@ -191,6 +283,8 @@ function summary(aggregateRecord) {
         `| ${cell(entry.id)} | ${entry.requirement} | ${entry.mode} | \`${entry.commit.slice(0, 12)}\` | ${entry.status} | ${cell(entry.detail)} |`,
     ),
   ];
+  const negative = aggregateRecord.pairNegative;
+  lines.push("", `Pair negative: **${negative.status}** — ${cell(negative.detail)}`);
   if (aggregateRecord.problems.length > 0) {
     lines.push("", "Problems:", "", ...aggregateRecord.problems.map((problem) => `- ${cell(problem)}`));
   }
@@ -205,6 +299,11 @@ function main(argv) {
   const problems = [];
   const results = readResults(resolve(required(options, "results")), problems);
   const entries = aggregate(record, results, engineJob, problems);
+  const engineVersion = readEngineVersion(
+    resolve(typeof options["engine-package"] === "string" ? options["engine-package"] : join(HERE, "..", "package.json")),
+  );
+  const negative = readNegative(typeof options.negative === "string" ? resolve(options.negative) : null, problems);
+  const negativeStanding = pairNegative(record, engineVersion, negative, problems);
 
   const aggregateRecord = {
     schemaVersion: AGGREGATE_SCHEMA_VERSION,
@@ -214,6 +313,7 @@ function main(argv) {
     archiveSha256: record.archiveSha256,
     verdict: problems.length === 0 ? "passed" : "failed",
     entries,
+    pairNegative: negativeStanding,
     problems,
   };
   mkdirSync(dirname(out), { recursive: true });
