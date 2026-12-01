@@ -34,6 +34,11 @@ requirement part of the `ProfileStore` contract. S158 pins the third-party actio
 runs to commit SHAs and has Dependabot keep them current, for that audit's D12. S159 pins
 the `docs-template` base image to a digest, the D12 reference the owner chose to pin. S160
 records the owner's choice to require a branch to be up to date with `main` before it merges.
+S161–S168 build that audit's D10, the documentation front door
+([`17-documentation-front-door.md`](17-documentation-front-door.md)). Contract pages are
+partitioned into bounded topics, volatile facts are computed, and a checked capability map and
+audience pages are added. An outside author's check-play-replay journey runs against the published
+package, and the working instructions fit their budgets.
 
 > **Where a retired unit's full text is.** Every W unit's body — what it delivers, its numbered
 > acceptance criteria, its scope, and the programme prose that grouped units together — is in this
@@ -1503,6 +1508,297 @@ Acceptance:
     behind is merged, and the alternatives.
   - S160.3 This pull request merges under the new setting.
 Out of scope: A merge queue; changing the kit's merge script; the required check contexts.
+
+## S161 — The Core Contract Is Read One Topic at a Time
+
+Status: todo
+Delivers: The first half of D10's partition item. The core contract's generated page is 214 KB,
+          so one answer costs reading most of it. Its block is now generated as one topic page
+          per section, split again where a section is over budget, behind an index page at the
+          old address that keeps every old anchor resolving, and the sidebar lists the topics.
+          This slice carries D10's riskiest assumptions: that the index pages' anchors and the
+          rewritten links pass the production build's anchor check, and that `docs/sidebar.ts`
+          can import a generated topic list.
+Touches: `build/ConvertTo-HumanDocumentation.ps1`; `build/Test-Documentation.ps1`; the `04-core`
+         start marker in `design/20-contract.md`; `docs/sidebar.ts`; generated
+         `docs/docs/engine/04-core.md`, `docs/docs/engine/core/`, `docs/docs/engine/topics.md` and
+         `docs/sidebar.topics.json`
+Depends on: S160
+Acceptance:
+  - S161.1 A block whose start marker carries `partition="h2"` generates one topic page per `##`
+    section at `docs/docs/engine/<name>/<NN>-<slug>.md`, named as D10 §3.2 states. A block
+    without the attribute generates exactly the page it generates today.
+  - S161.2 The marker shown inside the fenced example in the D10 block of `design/10-design.md`
+    is not treated as a block, and `docs/docs/engine/17-documentation-front-door.md` is unchanged.
+  - S161.3 The `04-core` block carries the attribute. A topic over 64 KB is split again at its
+    next heading level, so §7 is generated as its `###` subsections, and no file under
+    `docs/docs/engine/core/` is over 64 KB.
+  - S161.4 The generator fails, naming the page and the heading, when two topics of one page
+    slug the same, and when a topic is over 64 KB with no deeper heading. Each failure is
+    produced once by a temporary edit, reverted before commit, with its error text in the pull
+    request.
+  - S161.5 `docs/docs/engine/04-core.md` holds the block's preamble, a topic table, and one line
+    per heading of every level in the block. Each line carries an inline `<a id>` equal to the
+    heading's original anchor and links that heading on its topic page.
+  - S161.6 Each heading keeps its `§N.M` number on its topic page. The only change to
+    `design/20-contract.md` is the start marker.
+  - S161.7 A link in a generated engine page whose anchor moved to a topic is rewritten to the
+    topic page, in all three forms: intra-page `#x`, relative `04-core.md#x` and site-absolute
+    `/docs/engine/core#x`. A link in an authored page is not rewritten, and the gate reports each
+    one as a Warning naming the file, the line and the new target.
+  - S161.8 `docs/docs/engine/topics.md` lists every topic with its section number, title, size in
+    KB, and canonical file with line range. The lines in that range of `design/20-contract.md`
+    are that topic's canonical text.
+  - S161.9 `docs/sidebar.ts` imports the generated topic list, and the core contract's entry is
+    a category whose link is its index page and whose items are its topics. If a JSON import
+    does not load in the production build, the generated file is a `.ts` module instead, and
+    D10's open question *JSON in `sidebar.ts`* records which form held.
+  - S161.10 `-Check` fails when a generated file of this slice differs from what the generator
+    would write. Running the generator twice writes the same bytes.
+  - S161.11 The production Docusaurus build passes with its anchor check at `'throw'`, and
+    `/docs/engine/core#74-session-lifecycle--listing-branching-deleting` resolves to the index
+    page's `<a id>`. `engine / Result` and `docs / Build` pass.
+Out of scope: Partitioning `10-simulation-kind` or `12-world-graph-kind`; the page budget as a
+              gate rule; updating the authored links that now warn; fact and example spans; the
+              capability map.
+
+## S162 — Every Contract Page Fits One Read
+
+Status: todo
+Delivers: The rest of D10's partition item. The simulation and world-graph contracts are
+          partitioned the same way as the core. A page budget in the documentation gate keeps
+          every generated engine page within one read, and the two registers are exempt by name,
+          each with its reason.
+Touches: the `10-simulation-kind` and `12-world-graph-kind` start markers in
+         `design/20-contract.md`; `.config/DocumentationRules.psd1`; `build/Test-Documentation.ps1`;
+         generated pages under `docs/docs/engine/`; `docs/sidebar.topics.json`
+Depends on: S161
+Acceptance:
+  - S162.1 The `10-simulation-kind` and `12-world-graph-kind` blocks carry `partition="h2"`. Their
+    topics are under `docs/docs/engine/simulation-kind/` and `docs/docs/engine/world-graph-kind/`,
+    their index pages stay at the old paths, and both appear in `topics.md` and the sidebar.
+  - S162.2 `.config/DocumentationRules.psd1` has `SizeBudgets` with `docs/docs/engine/**/*.md` at
+    64 KB and severity Error. It names `TODO.md` and `OPEN-QUESTIONS.md` as exemptions, each with
+    its reason.
+  - S162.3 The gate fails at Error on a non-exempt engine page over budget, naming it and its
+    size, and on an exemption with no reason. Each failure is produced once by a temporary
+    edit, reverted before commit, with its error text in the pull request.
+  - S162.4 On the merged tree, every non-exempt file under `docs/docs/engine/` is 64 KB or
+    smaller.
+  - S162.5 `./build/Test-Documentation.ps1`, `engine / Result` and `docs / Build` pass.
+Out of scope: Partitioning `03-story-graph-kind`, `TODO` or `OPEN-QUESTIONS`; the `CLAUDE.md` and
+              `agent.md` budgets; updating the authored links that warn.
+
+## S163 — Volatile Facts Are Computed, Not Copied
+
+Status: todo
+Delivers: D10's volatile-facts item. The package version, the kinds, the ledger counts and the
+          consumers that passed are copied into prose by hand and drift when a release lands.
+          Marked fact spans now hold them. The generator writes each one from the tree, and the
+          drift check fails when one is stale.
+Touches: `build/ConvertTo-HumanDocumentation.ps1`; `README.md`; `docs/docs/guide/engine-package.md`;
+         the TODO block's status paragraph in `design/30-slices.md`; generated
+         `docs/src/pages/index.md` and `docs/docs/engine/TODO.md`
+Depends on: S162
+Acceptance:
+  - S163.1 Before it extracts any block, the generator's default run rewrites the content of
+    every `<!-- fact:NAME -->…<!-- /fact -->` span in the Markdown files the gate scans. That
+    includes the canonical `design/` files, `README.md`, `CLAUDE.md`, `agent.md` and the guide.
+  - S163.2 The fact table holds `package-version`, `kinds`, `landed-count`, `live-slices` and
+    `consumers`. Each is computed from the source D10 §3.4 names, in PowerShell alone and without
+    the network.
+  - S163.3 `-Check` fails, naming the file and the line, on a span whose content differs from what
+    the generator would write and on a span whose name the table does not hold. Each failure is
+    produced once by a temporary edit, reverted before commit, with its error text in the pull
+    request.
+  - S163.4 `README.md`'s statement of the latest published version and
+    `docs/docs/guide/engine-package.md`'s *latest published version* sentence are
+    `package-version` spans. Each of the other four facts is used by at least one span.
+  - S163.5 The built site shows no span marker as text, on an authored page or on a generated
+    engine page.
+  - S163.6 Running the generator twice writes the same bytes. `./build/Test-Documentation.ps1`,
+    `engine / Result` and `docs / Build` pass.
+Out of scope: Facts that need the network or a test run, such as required checks and test counts;
+              export-list facts (D10 §10); example spans, which arrive with the first example in
+              S167.
+
+## S164 — The Capability Map Says What Exists, and on What Evidence
+
+Status: todo
+Delivers: D10's capability-map and audience items. A reader can see what the engine does and on
+          which rung of evidence each capability stands: planned, implemented, exercised by a
+          consumer, or externally playtested. Every citation is checked by the documentation
+          gate, and each audience has a page to start from. The guide's hand-written *What exists
+          today* section, which has already rotted, gives way to the map.
+Touches: `.config/Capabilities.psd1` (new); `build/Test-Documentation.ps1`;
+         `build/ConvertTo-HumanDocumentation.ps1`; `docs/sidebar.ts`; `docs/docs/index.md`;
+         `docs/docs/guide.md`; generated `docs/docs/capabilities.md` and `docs/docs/start/`
+Depends on: S163
+Acceptance:
+  - S164.1 `.config/Capabilities.psd1` holds an `Audiences` table with `player`, `author`,
+    `implementer` and `history`, each with a `Title`, a `Summary` and a `Start` list. It also
+    holds a `Capabilities` table whose rows have the fields of D10 §3.1 and no status field.
+  - S164.2 The gate enforces every rule in D10 §3.1's field table at Error. The committed file
+    passes. Each of these temporary edits, reverted before commit, makes the gate fail, with the
+    count and error text in the pull request:
+    - an `Implemented` path that does not exist;
+    - a `Name` absent from its file;
+    - a consumer entry whose status is not `passed`;
+    - a `Results` file with no such entry;
+    - a `Contract` or `Planned` anchor that does not resolve;
+    - a row with no evidence;
+    - a duplicate `Id`;
+    - an unknown `Area` or `Audience`.
+  - S164.3 The generator writes `docs/docs/capabilities.md` with one table per `Area`. Each row
+    shows the derived status first, then the contract link and the four evidence columns. A
+    consumer citation prints the record's `version` and the entry's `repository` and `commit`.
+  - S164.4 The generator writes `docs/docs/start/<audience>.md` for each audience. Each page has
+    that audience's `Summary`, its `Start` links and its capability rows. The `history` page
+    instead lists the decision log, the landed ledger, the changelog and `plans/`. `-Check`
+    drift-checks all five pages.
+  - S164.5 Every `Area` has at least one row. Every row's `Playtested` column is empty, and no
+    `simulation` or `world-graph` row cites a consumer (premise P2).
+  - S164.6 The guide's *What exists today* section is a link to `/docs/capabilities` and a
+    sentence on how status is derived. None of its prose states any capability's status.
+  - S164.7 The sidebar's Orientation category lists the map and the four audience pages, and
+    `docs/docs/index.md` links them.
+  - S164.8 `./build/Test-Documentation.ps1`, `engine / Result` and `docs / Build` pass.
+Out of scope: The playtest record's format (D10 §10); rows for the two `/authoring` exports, which
+              land with them; any change under `src/engine/`.
+
+## S165 — An Author Can Check Their Own Campaign
+
+Status: todo
+Delivers: The first of the two exports D10's author journey needs. The Tier-3 reachability check
+          was a repository script that knew two committed campaigns. It is now in the package,
+          under the determinism guard, on `/authoring`, so an author holding only the published
+          package can find an unreachable ending in their own campaign. The script becomes a thin
+          command line over it.
+Touches: `src/engine/src/authoring/reachability.ts` (new) and its test; `src/engine/src/authoring.ts`;
+         `src/engine/scripts/validate-campaign.ts`; `.config/Capabilities.psd1`
+Depends on: S164
+Acceptance:
+  - S165.1 `@the-running-dev/game-engine/authoring` exports `checkCampaignReachability`,
+    `reportHasFailures` and the types `ReachabilityStatus`, `EndingCheck`,
+    `ChoiceRequirementCheck` and `CampaignCheckReport`, with the signatures of contract §19. The
+    package root's exports are unchanged.
+  - S165.2 The search lives in `src/engine/src/authoring/reachability.ts`, inside the
+    determinism guard's lint scope. Its caps of 20,000 states and 200 turns are not exported. It
+    deduplicates by node, variables, visits and achievements, and respects `SETTLE_STEPS`.
+  - S165.3 `src/engine/scripts/validate-campaign.ts` holds no search of its own. For each
+    committed campaign, `npm run validate-campaign -- <id>` prints the same verdicts as before
+    the move, with both outputs in the pull request.
+  - S165.4 Tests show each of the following:
+    - Checking one campaign twice gives deep-equal reports in the same order.
+    - An unreachable ending is reported `unreachable`, and `reportHasFailures` is true.
+    - A choice requirement no reached state satisfies is reported `unsatisfiable`.
+    - A search that hits a cap reports `bounded: true`, its affected verdicts are `unknown`,
+      and `reportHasFailures` is false.
+    - A campaign of another kind throws an `Error` whose message starts
+      `checkCampaignReachability:` and names its `kindId`.
+  - S165.5 No module that `buildValidatedContentRegistry` imports, directly or through others,
+    imports the reachability module.
+  - S165.6 A `Capabilities.psd1` row in `Area` `authoring` cites contract §19 and the new tests,
+    and the gate passes.
+  - S165.7 `engine / Result`, including the package check, and `docs / Build` pass.
+Out of scope: `createPlaytest`; the example and the journey page; publishing a release; a check
+              for another kind; judging choices never visible in a reached state (D10 §10).
+
+## S166 — An Author Can Play, Record and Replay Their Own Campaign
+
+Status: todo
+Delivers: The second export the author journey needs. An author could play only committed
+          campaigns, and recording and replaying a session meant reading the session API and the
+          replay runner end to end. One call on `/authoring` now gives them a text client over
+          their own campaigns, a recorder, and a replay that serves as their own regression test.
+Touches: `src/engine/src/authoring/playtest.ts` (new) and its test; `src/engine/src/authoring.ts`;
+         `.config/Capabilities.psd1`
+Depends on: S165
+Acceptance:
+  - S166.1 `@the-running-dev/game-engine/authoring` exports `createPlaytest` and the types
+    `Playtest` and `PlaytestRecord`, with the signatures of contract §19.
+  - S166.2 `createPlaytest` registers all three kinds and builds through
+    `buildValidatedContentRegistry`. It composes `createEngine` with `createSessionLayer` over no
+    persistence. Its `client` is a `TextClient`. It does not call `checkCampaignReachability`.
+  - S166.3 Tests show each of the following:
+    - A session played to an ending, recorded and replayed gives a passing verdict.
+    - The same record replayed by a playtest over an edited campaign gives a verdict that is not
+      a pass.
+    - An invalid campaign set returns `ok: false` with the registry build's errors.
+    - `record` on an unknown session rejects with `captureSession`'s error unchanged.
+    - `record` of a fixture that cannot run rejects with an `Error` whose message starts
+      `createPlaytest.record:`.
+    - `replay` of a record whose campaign is absent resolves to the runner's verdict and does not
+      throw.
+    - Two playtests share no state.
+  - S166.4 `playtest.ts` is inside the determinism guard's lint scope and persists nothing.
+  - S166.5 A `Capabilities.psd1` row in `Area` `authoring` cites contract §19 and the new tests,
+    and the gate passes.
+  - S166.6 `engine / Result`, including the package check, and `docs / Build` pass.
+Out of scope: The example and the journey page; a command-line or `bin` entry; persistence;
+              publishing a release.
+
+## S167 — An Outside Author Has a Path From Campaign to Regression Test
+
+Status: todo
+Delivers: D10's author journey. An example campaign uses only the published entry points. It is
+          run against both the built package and the packed archive, so it fails CI when the
+          public surface stops supporting it. A journey page teaches the six steps, and its code
+          is inlined from the example, so the page cannot drift from code that runs.
+Touches: `src/engine/examples/first-campaign/` (new); the engine package's typecheck and lint
+         configuration; `build/Test-EnginePackage.ps1`; `consumer-smoke/`;
+         `build/ConvertTo-HumanDocumentation.ps1`; `docs/docs/guide/first-campaign.md` (new);
+         `docs/sidebar.ts`; `.config/Capabilities.psd1`
+Depends on: S166
+Acceptance:
+  - S167.1 The example in `src/engine/examples/first-campaign/` authors a small story-graph
+    campaign, then builds it, checks it, and plays it to an ending. It records the session and
+    replays the record, and it exits non-zero when any step fails. Its imports name only
+    `@the-running-dev/game-engine` and `@the-running-dev/game-engine/authoring`, or files inside
+    its own folder.
+  - S167.2 `npm run typecheck` and `npm run lint` cover the example.
+  - S167.3 `build/Test-EnginePackage.ps1` runs the example twice: against the built package
+    through its self-reference, and against the packed archive in `consumer-smoke/`. A failure
+    in either run fails the script, and so `engine / Result`. A temporary throw in the example,
+    reverted before commit, shows this, with its output in the pull request.
+  - S167.4 The generator rewrites `<!-- example:<path>#<region> -->…<!-- /example -->` spans,
+    inlining the named `#region` of a file under `src/engine/examples/`, fenced with that file's
+    language. `-Check` fails on a stale span and on a span naming a missing file or region. Each
+    failure is produced once by a temporary edit, reverted before commit, with its error text in
+    the pull request.
+  - S167.5 `docs/docs/guide/first-campaign.md` teaches D10 §5's six steps in order. Every code
+    block on it is an example span. It names the first package version that carries the two
+    exports.
+  - S167.6 The sidebar lists the page, and it is first in the `author` audience's `Start` list.
+  - S167.7 `./build/Test-Documentation.ps1`, `engine / Result` and `docs / Build` pass.
+Out of scope: Publishing the release that carries the exports; a journey for another kind; a
+              command-line entry; the playtest record's format.
+
+## S168 — The Working Instructions Fit Their Budgets
+
+Status: todo
+Delivers: D10's last item, and D10 closes. `CLAUDE.md` (38.6 KB) is loaded into every session,
+          and `agent.md` (14.4 KB) is read before every change, so their size is a cost on every
+          task. Each is cut to its budget by moving narrative and history to the files that own
+          them, and the gate holds them there. With every partition in place, the authored links
+          that still name a moved anchor are updated.
+Touches: `CLAUDE.md`; `agent.md`; `.config/DocumentationRules.psd1`; `design/90-decisions.md`;
+         the D10 block in `design/10-design.md`; `README.md` and `docs/docs/guide/` where they
+         link moved anchors; `docs/docs/guide.md`; generated pages
+Depends on: S167
+Acceptance:
+  - S168.1 `SizeBudgets` adds `CLAUDE.md` at 16 KB and `agent.md` at 8 KB, at severity Error,
+    and both files are within them. A temporary edit over either budget, reverted before commit,
+    makes the gate fail, with its error text in the pull request.
+  - S168.2 Every section removed from either file is moved to a single named home: a
+    decision-log entry, a guide page, or the kit's shared rules where it already lives. The file
+    links that home in its place. The pull request lists each moved section and its new home.
+  - S168.3 `./build/Test-Documentation.ps1` reports no moved-anchor Warning.
+  - S168.4 The D10 block's document status names S161–S168 as the slices that built it, and the
+    register entry *The documentation front door is too expensive* records the same. The guide's
+    *designed, not built* line for the front door is updated, and the guide is restamped.
+  - S168.5 `./build/Test-Documentation.ps1`, `engine / Result` and `docs / Build` pass.
+Out of scope: Rewording the rules that stay; the kit's shared files; D13; D05.
 
 ## Landed
 
