@@ -32,7 +32,8 @@ committed record before publication. S156 catches the register up with what Adve
 proves for that audit's D06 and D07, and records its D11 review policy. S157 makes D06's merge
 requirement part of the `ProfileStore` contract. S158 pins the third-party actions every workflow
 runs to commit SHAs and has Dependabot keep them current, for that audit's D12. S159 pins
-the `docs-template` base image to a digest, the D12 reference the owner chose to pin.
+the `docs-template` base image to a digest, the D12 reference the owner chose to pin. S160
+records the owner's choice to require a branch to be up to date with `main` before it merges.
 
 > **Where a retired unit's full text is.** Every W unit's body — what it delivers, its numbered
 > acceptance criteria, its scope, and the programme prose that grouped units together — is in this
@@ -1485,6 +1486,23 @@ Acceptance:
 Out of scope: The owner's `The-Running-Dev/GitHub-ActionTemplates@v1` references, which stay on
               their major tag; the `node` and `dotnet` base images; Dependabot's `docker`
               ecosystem; `strict_required_status_checks_policy`.
+
+## S160 — The Required Checks Prove the Merged Result
+
+Status: done
+Delivers: The repository setting S156's D11 entry left as a separate decision. The two required
+          checks proved a pull request's branch, not the branch merged with the `main` it would
+          land on, so two pull requests that each passed alone could break `main` together.
+          Ruleset `Main` now requires a branch to be up to date with `main` before it merges.
+Touches: ruleset `Main` (repository setting); `90-decisions.md`'s decision log
+Depends on: S159
+Acceptance:
+  - S160.1 Ruleset `Main`'s `required_status_checks` rule has `strict_required_status_checks_policy`
+    set to `true`. Its other rules and parameters, and the two required contexts, are unchanged.
+  - S160.2 A decision-log entry records the setting, the cost, how a pull request that has fallen
+    behind is merged, and the alternatives.
+  - S160.3 This pull request merges under the new setting.
+Out of scope: A merge queue; changing the kit's merge script; the required check contexts.
 
 ## Landed
 
