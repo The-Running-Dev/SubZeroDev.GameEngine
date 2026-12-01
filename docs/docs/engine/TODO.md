@@ -1185,7 +1185,7 @@ Out of scope: Shipping a Postgres adapter, or any adapter, in the engine; a new 
 
 ## S151 — A Recorded Baseline the Host Owner Can Set Budgets Against
 
-Status: todo
+Status: done
 Delivers: A recorded run of the full matrix, committed with its raw evidence, so the owner of the
           first consumer can set budgets and a supported configuration against real numbers. The
           engine records no budget itself: D05 stays open until that owner does.

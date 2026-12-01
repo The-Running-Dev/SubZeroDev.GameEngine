@@ -590,9 +590,25 @@ review names three costs it can see in the source:
   2026-11-29:** the search now keeps a binary-heap open list and a neighbour index (decision
   log, 2026-10-17); what remains of it is *Path-search indexes are rebuilt on every call*,
   below;
-- the world materializes its spatial data into state;
+- the world materializes its spatial data into state — **measured by S151, 2026-12-01:** the
+  session blob grows linearly in cells, about 4.07× each time the map's side doubles, from 19,318 B
+  at 8×8 to 1,327,181 B at 64×64. The time does not grow linearly. Going from 32×32 to 64×64 is 4×
+  the cells, and the engine-only p50 of a one-tick action rose 7.1–11.9× across both recordings'
+  history buckets, to 104–287 ms;
 - `submitAction` copies the whole `actionLog` on every accepted action, so cumulative copying is
-  quadratic in the number of actions.
+  quadratic in the number of actions — **not observed by S151, 2026-12-01:** simulation's
+  engine-only p50 stayed at 0.01–0.02 ms from history 0 to 1,066 in both recordings. The copy is
+  still quadratic in principle, and longer histories are unmeasured;
+- **found by S151, 2026-12-01:** the session store deserializes the whole stored state, serializes
+  all of it again, and writes the whole blob on every accepted action. Each action therefore costs
+  time linear in the history, and a session's cumulative cost is quadratic in it.
+
+  - **simulation-long-horizon:** the store command's p50 rose from 0.54 ms at history 0–99 to
+    3.79 ms at 1,000 and over. The repeat recording rose from 0.46 to 2.57 ms. Engine-only time
+    stayed at 0.01–0.02 ms and adapter time at 0.06 ms or less. The row wrote 46.3 MiB over 1,066
+    actions for a final blob of 83 KiB.
+  - **world-graph-history:** the row wrote 110.8 MiB over 1,024 actions. Its command time grew
+    less than the spread between the two recordings.
 
 The proposal is to measure before optimizing: fixed seeds, several map and population sizes,
 short and long histories, p50/p95 action latency, state bytes, per-session memory and save time,
@@ -607,6 +623,13 @@ cache churn and a host's own storage through the session store, and S151 commits
 taken on the development machine. Budgets and a supported configuration are not the engine's to
 set: the first consumer's owner sets them against that baseline, and this entry stays open
 until they are recorded or a bounded failed-target result is (decision log, 2026-11-30).
+**Baseline recorded by S151, 2026-12-01:** the baseline is
+`src/engine/benchmarks/results/session-node26-windows-run-1.json`, with a repeat recording beside
+it. Both are summarized in that directory's README, with the spread between them. They establish
+no limit. Budgets and a supported configuration are for the first consumer's owner to set against
+this baseline. This entry, and D05 with it, stay open until those are recorded or a bounded
+failed-target result is. The growth paths above are registered and not optimised (decision log,
+2026-12-01).
 
 **Large modules carry several responsibilities each.** Simulation's resolvers
 (`src/engine/src/kinds/simulation/resolvers.ts`) and end-of-week systems (`endOfWeek.ts`),
@@ -760,7 +783,10 @@ establish per-tick capacity, a guest limit, or a supported map size. **Revisit**
 world-graph client scales its maps or its guest counts, which is when published limits are
 needed. **Extended by S148–S151, planned 2026-11-30:** a session benchmark beside it covers what
 it leaves out — history length, the session store, persistence and concurrency. Neither sets a
-limit; see *No supported operating envelope*, above.
+limit; see *No supported operating envelope*, above. **Recorded by S151, 2026-12-01:** the session
+baseline's density rows are session commands of one tick each. They do not extend this benchmark.
+Do not extrapolate from them to this benchmark, or compare them with `node24-linux.json`, which
+was measured on another machine and runtime.
 
 **Documentation correction: [`12-world-graph-kind.md`](12-world-graph-kind.md) §9.3 overstates
 what a heuristic preserves.** Its note says the search's earlier A\* prescription, with a

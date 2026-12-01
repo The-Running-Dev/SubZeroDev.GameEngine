@@ -42,3 +42,189 @@ runs; hashes should match at this source/runtime/seed. See the [method and bound
 for what is included. In particular, consecutive ticks let guests move into queues and
 service; they are not repeated fresh all-seeking ticks. These local measurements establish
 neither supported map/guest limits nor a speedup against #603's single-route timings.
+
+# Recorded session baseline
+
+S151 records the [session-history benchmark](../README.md#session-history-benchmark) as the
+baseline for setting D05's budgets. [Run 1](session-node26-windows-run-1.json) is the baseline.
+[Run 2](session-node26-windows-run-2.json) repeats it from the same commit, to show how far a
+timing moves between two runs on one machine. Both ran from clean commit
+`691c4aff19dcc3616115ec3971d802258cec3274` on:
+
+- Node.js `v26.12.1` (V8 `14.6.202.34-node.40`)
+- Windows 11 Enterprise 10.0.26200 x64
+- 11th Gen Intel Core i7-11850H @ 2.50GHz, 16 logical CPUs, 31.7 GiB of memory
+
+It is a development machine, and other work was running during both recordings. Both JSON files
+record the same harness and lockfile digests. The benchmark measured its in-memory reference
+adapter, so adapter time is the time spent copying records in memory, not storage time.
+
+Run 1 finished at 2026-12-01T13:57:38Z and run 2 at 14:06:36Z. Each recording ran every row once
+as a warm-up and then five measured times, with `--expose-gc`. To reproduce it, check out the
+measured commit, run `npm ci`, then run this from `src/engine`:
+
+```bash
+node --expose-gc --import tsx scripts/bench-session.ts --runs 5 --warmups 1 --out ../../artifacts/s151-run-1.json
+```
+
+The `arguments` field keeps the original output filename. The filename does not change the
+workload.
+
+## Latency by history
+
+Each cell gives p50 / p95 / p99 in milliseconds, using the nearest rank over all five measured
+runs. The columns are:
+
+- **Command:** one `store.submitAction` call.
+- **Adapter:** the adapter calls made inside that command.
+- **Engine-only:** the same action replayed through `engine.submitAction` alone.
+
+History is the number of actions the session had accepted before the timed one.
+
+| Row | History | Samples | Command | Adapter | Engine-only |
+|---|---|---|---|---|---|
+| simulation-long-horizon | 0–99 | 500 | 0.54 / 1.22 / 1.67 | 0.01 / 0.03 / 0.05 | 0.02 / 0.25 / 0.35 |
+| simulation-long-horizon | 100–249 | 750 | 0.94 / 1.85 / 2.38 | 0.02 / 0.05 / 0.07 | 0.02 / 0.21 / 0.35 |
+| simulation-long-horizon | 250–499 | 1250 | 1.57 / 2.90 / 3.65 | 0.03 / 0.08 / 0.12 | 0.02 / 0.20 / 0.35 |
+| simulation-long-horizon | 500–999 | 2500 | 2.87 / 4.93 / 6.16 | 0.05 / 0.10 / 0.17 | 0.02 / 0.19 / 0.33 |
+| simulation-long-horizon | 1000+ | 330 | 3.79 / 5.58 / 7.06 | 0.06 / 0.13 / 0.23 | 0.01 / 0.13 / 0.25 |
+| world-graph-history | 0–99 | 500 | 14.95 / 26.56 / 31.87 | 0.05 / 0.09 / 0.29 | 4.56 / 12.07 / 16.60 |
+| world-graph-history | 100–249 | 750 | 12.58 / 20.19 / 22.88 | 0.05 / 0.09 / 0.24 | 4.58 / 9.47 / 11.27 |
+| world-graph-history | 250–499 | 1250 | 11.87 / 20.15 / 23.43 | 0.05 / 0.09 / 0.14 | 4.20 / 8.41 / 11.03 |
+| world-graph-history | 500–999 | 2500 | 12.19 / 20.95 / 25.31 | 0.06 / 0.18 / 0.30 | 4.41 / 8.56 / 10.87 |
+| world-graph-history | 1000+ | 120 | 13.70 / 24.08 / 26.23 | 0.08 / 0.24 / 0.27 | 4.58 / 8.74 / 10.21 |
+| story-bureaucracy | 0+ | 35 | 0.17 / 0.30 / 0.32 | 0.00 / 0.01 / 0.01 | 0.03 / 0.04 / 0.06 |
+| world-graph-density-map-8 | 0–49 | 250 | 2.80 / 4.37 / 4.92 | 0.02 / 0.03 / 0.05 | 1.19 / 2.13 / 2.33 |
+| world-graph-density-map-8 | 50+ | 250 | 2.81 / 3.55 / 3.88 | 0.01 / 0.03 / 0.04 | 1.09 / 1.42 / 1.54 |
+| world-graph-density-map-16 | 0–49 | 250 | 9.17 / 14.57 / 15.07 | 0.03 / 0.05 / 0.06 | 4.14 / 8.87 / 9.35 |
+| world-graph-density-map-16 | 50+ | 250 | 8.68 / 10.09 / 11.00 | 0.03 / 0.06 / 0.40 | 3.61 / 4.45 / 4.84 |
+| world-graph-density-map-32 | 0–49 | 250 | 50.29 / 100.09 / 112.70 | 0.25 / 0.42 / 0.58 | 26.12 / 72.03 / 88.71 |
+| world-graph-density-map-32 | 50+ | 250 | 40.34 / 56.76 / 64.46 | 0.25 / 0.42 / 0.51 | 14.70 / 21.58 / 25.01 |
+| world-graph-density-map-64 | 0–49 | 250 | 391.34 / 515.85 / 570.09 | 0.91 / 1.45 / 1.91 | 286.94 / 364.58 / 428.69 |
+| world-graph-density-map-64 | 50+ | 250 | 216.15 / 345.70 / 409.00 | 0.90 / 1.56 / 2.16 | 104.40 / 233.62 / 257.43 |
+
+story-bureaucracy has only 35 samples, so its p95 and p99 sit near its maximum.
+
+The density rows are session commands of one tick each, run over the world-graph benchmark's
+campaigns. They are not that benchmark's tick measurement, and they say nothing about larger maps.
+On 32 and 64 cells a side, the first bucket was slower than the second. The benchmark does not
+show why.
+
+## Blob growth and adapter I/O
+
+These figures are for one measured run. Every byte count and call count was identical across all
+five runs and in both recordings. Adapter time is the median of the five runs' totals.
+
+| Row | Accepted actions | Blob first → last | Growth per action, mean (min, max) | Session bytes written | `sessions.put` | Save bytes (`saves.put`) | Adapter ms per run |
+|---|---|---|---|---|---|---|---|
+| simulation-long-horizon | 1,066 | 2,190 → 84,974 B | 77.7 B (−1,261, 697) | 48,589,011 B | 1,067 | 246,154 B (5) | 43.55 |
+| world-graph-history | 1,024 | 78,795 → 144,120 B | 63.8 B (−54, 719) | 116,188,074 B | 1,025 | 587,064 B (5) | 73.31 |
+| story-bureaucracy | 7 | 497 → 1,167 B | 95.7 B (52, 140) | 6,543 B | 8 | 1,458 B (1) | 0.04 |
+| world-graph-density-map-8 | 100 | 19,318 → 29,107 B | 97.9 B (−22, 631) | 2,629,038 B | 101 | 55,845 B (2) | 1.71 |
+| world-graph-density-map-16 | 100 | 78,795 → 88,599 B | 98.0 B (−54, 719) | 8,645,748 B | 101 | 174,830 B (2) | 3.66 |
+| world-graph-density-map-32 | 100 | 325,451 → 335,266 B | 98.2 B (−64, 989) | 33,604,668 B | 101 | 668,180 B (2) | 27.94 |
+| world-graph-density-map-64 | 100 | 1,327,181 → 1,337,012 B | 98.3 B (−69, 1,703) | 135,080,091 B | 101 | 2,675,359 B (2) | 101.96 |
+
+No row read a session back from persistence, because the store held each session throughout.
+Every accepted action writes the whole blob. So for each row, session bytes written come within
+12 % of the accepted actions multiplied by the mean of the first and last blob sizes.
+
+## Heap
+
+Heap is `heapUsed` after a forced collection, read at the start of each bucket. Each figure is the
+median of five runs, in MiB. It covers the whole process, not one session.
+
+| Row | Heap by bucket |
+|---|---|
+| simulation-long-horizon | 15.7, 15.8, 15.8, 15.9, 16.1 |
+| world-graph-history | 18.2, 18.3, 18.4, 18.5, 18.8 |
+| story-bureaucracy | 18.3 |
+| world-graph-density-map-8 | 18.6, 18.6 |
+| world-graph-density-map-16 | 19.0, 19.0 |
+| world-graph-density-map-32 | 18.9, 19.2 |
+| world-graph-density-map-64 | 21.9, 21.9 |
+
+## Many sessions
+
+Every many-session row runs the `map-8` campaign. Each row passed its correctness check in both
+recordings. Its hit, reload, eviction and probe counts were also identical between the two.
+
+**Concurrency.** Each session takes 8 actions, all issued at once. Latency is in milliseconds,
+shown as p50 / p95 / p99. Throughput is the median of five runs.
+
+| Sessions | Commands | Command | Lock wait | Lock hold | Commands/s |
+|---|---|---|---|---|---|
+| 1 | 8 | 22.94 / 51.50 / 59.54 | 13.25 / 41.63 / 52.55 | 7.14 / 17.28 / 19.34 | 207.5 |
+| 4 | 32 | 65.09 / 122.52 / 131.55 | 43.48 / 107.84 / 118.79 | 20.60 / 36.76 / 43.00 | 275.1 |
+| 16 | 128 | 322.74 / 555.00 / 638.15 | 206.23 / 500.58 / 580.38 | 92.58 / 154.84 / 171.77 | 245.6 |
+| 64 | 512 | 1,061.49 / 1,963.50 / 2,002.06 | 764.71 / 1,797.79 / 1,900.94 | 330.47 / 519.41 / 567.92 | 263.2 |
+
+Across both recordings, throughput for a single run ranged from 134 to 322 commands per second.
+Throughput stayed flat as sessions were added, while latency grew with the time spent waiting.
+
+**Cache churn and heap per cached session.** 32 sessions take 256 commands, one at a time.
+Latency is in milliseconds, shown as p50 / p95 / p99. Heap per cached session is the median of
+five runs, with the range in brackets.
+
+| Cache limit | Hits | Reloads | Evictions | Hit command | Reload command | Heap per cached session |
+|---|---|---|---|---|---|---|
+| 8 | 68 | 188 | 212 | 3.48 / 7.26 / 8.64 | 3.32 / 6.66 / 9.03 | 42.1 KiB (33.9–88.4) |
+| 16 | 141 | 115 | 131 | 3.49 / 6.37 / 8.03 | 3.18 / 5.40 / 7.13 | 32.7 KiB (30.3–34.3) |
+| 24 | 196 | 60 | 68 | 3.78 / 7.08 / 9.30 | 3.29 / 6.61 / 8.14 | 28.8 KiB (26.9–30.2) |
+
+**Pinned excess.** The largest excess observed was **24 sessions over a cache limit of 8**. This
+row runs only one shape: 32 commands held in flight at once.
+
+- Loading the 32 sessions reloaded 24 of them.
+- A probe while all 32 were in flight reloaded none.
+- Once they settled, a probe reloaded 24 again.
+
+With all 32 in flight, heap was 21.5–21.6 MiB, against 18.6 MiB once they settled. That difference
+was 2,953–3,015 KiB, about 125 KiB per excess session, in both recordings.
+
+## Run to run
+
+Every final-state digest matched between the two recordings. Each row's full 64-character
+SHA-256 is in its `verification.finalStateSha256` field. These are the first 16 characters:
+
+| Row | Final state |
+|---|---|
+| simulation-long-horizon | `1ca140d29276b909` |
+| world-graph-history | `0bf7c5008d333a8a` |
+| story-bureaucracy | `b92b53c9b1d008ae` |
+| world-graph-density-map-8 | `d347c6360462e407` |
+| world-graph-density-map-16 | `fe1abe364c220012` |
+| world-graph-density-map-32 | `3d239c8681b43880` |
+| world-graph-density-map-64 | `81566081f23e7cf8` |
+
+This table shows how far the timings moved. Each move is the absolute change from run 1 to run 2,
+as a percentage of run 1, taken over every p50, p95 and p99 above.
+
+| Statistics | Count | Median move | Largest move | p50s only: median / largest |
+|---|---|---|---|---|
+| Single-session command | 57 | 14.8 % | 230.8 % | 24.1 % / 69.0 % |
+| Single-session adapter | 57 | 21.3 % | 171.7 % | 20.2 % / 119.4 % |
+| Single-session engine-only | 57 | 20.3 % | 216.4 % | 16.5 % / 54.7 % |
+| Concurrency command | 12 | 4.4 % | 47.9 % | 2.4 % / 28.0 % |
+| Concurrency lock wait | 12 | 2.6 % | 51.4 % | 2.6 % / 25.4 % |
+| Concurrency lock hold | 12 | 2.8 % | 44.6 % | 3.3 % / 14.9 % |
+| Cache-churn hit | 9 | 9.1 % | 21.0 % | 11.6 % / 20.9 % |
+| Cache-churn reload | 9 | 7.2 % | 30.4 % | 5.9 % / 15.1 % |
+| All | 225 | 14.6 % | 230.8 % | 14.9 % / 119.4 % (75 p50s) |
+
+The largest moves are in the tails of small samples and in sub-millisecond figures:
+
+- story-bureaucracy's command p99, over 35 samples, went from 0.317 to 1.048 ms.
+- Adapter figures under 0.1 ms doubled.
+
+Heap per cached session and the pinned-excess difference moved by 1.8 % or less.
+
+**A difference between two figures means nothing unless it is larger than this spread.** That
+holds within this baseline and between this baseline and a later run. Two runs on this machine
+already showed a p50 moving by a quarter and a tail moving by more than double.
+
+**These measurements establish no limit.** They are not a supported session length, map size,
+session count or cache size. They are not a budget, a frame rate or a promise. They describe one
+machine at one commit, with in-memory storage. Budgets and a supported configuration are for the
+first consumer's owner to set against them (`design/90-decisions.md`, *No supported operating
+envelope*).
