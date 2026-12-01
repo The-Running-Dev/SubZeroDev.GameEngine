@@ -600,9 +600,25 @@ review names three costs it can see in the source:
   2026-11-29:** the search now keeps a binary-heap open list and a neighbour index (decision
   log, 2026-10-17); what remains of it is *Path-search indexes are rebuilt on every call*,
   below;
-- the world materializes its spatial data into state;
+- the world materializes its spatial data into state — **measured by S151, 2026-12-01:** the
+  session blob grows linearly in cells, about 4.07× each time the map's side doubles, from 19,318 B
+  at 8×8 to 1,327,181 B at 64×64. The time does not grow linearly. Going from 32×32 to 64×64 is 4×
+  the cells, and the engine-only p50 of a one-tick action rose 7.1–11.9× across both recordings'
+  history buckets, to 104–287 ms;
 - `submitAction` copies the whole `actionLog` on every accepted action, so cumulative copying is
-  quadratic in the number of actions.
+  quadratic in the number of actions — **not observed by S151, 2026-12-01:** simulation's
+  engine-only p50 stayed at 0.01–0.02 ms from history 0 to 1,066 in both recordings. The copy is
+  still quadratic in principle, and longer histories are unmeasured;
+- **found by S151, 2026-12-01:** the session store deserializes the whole stored state, serializes
+  all of it again, and writes the whole blob on every accepted action. Each action therefore costs
+  time linear in the history, and a session's cumulative cost is quadratic in it.
+
+  - **simulation-long-horizon:** the store command's p50 rose from 0.54 ms at history 0–99 to
+    3.79 ms at 1,000 and over. The repeat recording rose from 0.46 to 2.57 ms. Engine-only time
+    stayed at 0.01–0.02 ms and adapter time at 0.06 ms or less. The row wrote 46.3 MiB over 1,066
+    actions for a final blob of 83 KiB.
+  - **world-graph-history:** the row wrote 110.8 MiB over 1,024 actions. Its command time grew
+    less than the spread between the two recordings.
 
 The proposal is to measure before optimizing: fixed seeds, several map and population sizes,
 short and long histories, p50/p95 action latency, state bytes, per-session memory and save time,
@@ -617,6 +633,13 @@ cache churn and a host's own storage through the session store, and S151 commits
 taken on the development machine. Budgets and a supported configuration are not the engine's to
 set: the first consumer's owner sets them against that baseline, and this entry stays open
 until they are recorded or a bounded failed-target result is (decision log, 2026-11-30).
+**Baseline recorded by S151, 2026-12-01:** the baseline is
+`src/engine/benchmarks/results/session-node26-windows-run-1.json`, with a repeat recording beside
+it. Both are summarized in that directory's README, with the spread between them. They establish
+no limit. Budgets and a supported configuration are for the first consumer's owner to set against
+this baseline. This entry, and D05 with it, stay open until those are recorded or a bounded
+failed-target result is. The growth paths above are registered and not optimised (decision log,
+2026-12-01).
 
 **Large modules carry several responsibilities each.** Simulation's resolvers
 (`src/engine/src/kinds/simulation/resolvers.ts`) and end-of-week systems (`endOfWeek.ts`),
@@ -770,7 +793,10 @@ establish per-tick capacity, a guest limit, or a supported map size. **Revisit**
 world-graph client scales its maps or its guest counts, which is when published limits are
 needed. **Extended by S148–S151, planned 2026-11-30:** a session benchmark beside it covers what
 it leaves out — history length, the session store, persistence and concurrency. Neither sets a
-limit; see *No supported operating envelope*, above.
+limit; see *No supported operating envelope*, above. **Recorded by S151, 2026-12-01:** the session
+baseline's density rows are session commands of one tick each. They do not extend this benchmark.
+Do not extrapolate from them to this benchmark, or compare them with `node24-linux.json`, which
+was measured on another machine and runtime.
 
 **Documentation correction: [`12-world-graph-kind.md`](12-world-graph-kind.md) §9.3 overstates
 what a heuristic preserves.** Its note says the search's earlier A\* prescription, with a
@@ -3221,3 +3247,9 @@ Context: The 2026-11-09 engine audit (D05) asks for supported operating limits. 
 Chosen: three owner decisions. **Measure now, budget later:** S148–S151 build the measurement and commit a baseline with `limitsEstablished: false`; the first consumer's owner sets budgets and a supported configuration against it, and D05 stays open on that one item. **A pluggable adapter flag:** the benchmark defaults to an instrumented in-memory `SessionPersistence`, and `--persistence <module>` loads a host's adapter factory, so Adventures runs the same matrix against Postgres from its submodule. Scripts are not in the package's `files`, so the flag adds no package export or public interface. **This development machine:** the baseline is recorded on the named machine, with no CI regression gate, because a shared runner is not a controlled environment.
 Rejected: **Engine-set provisional budgets.** A number with no consumer behind it would be read as a promise. **In-memory storage only.** It would report the store's overhead and say nothing about the storage a real host pays for. **Shipping a Postgres adapter in the engine.** It adds a dependency the engine has no use for at runtime. **A CI performance gate.** Shared runners vary more than the regressions it would catch. **Optimising the action-log copy in the same programme.** The audit says measure before optimising; S151 registers what the run shows instead.
 Reversibility: cheap. All four slices are scripts and documentation outside the package; dropping any of them changes no shipped behaviour.
+
+### 2026-12-01 — S151: the baseline is the first of two recordings, and their spread limits what it can show
+Context: S151 records the session benchmark on the development machine, and S151.3 repeats it from the same commit. The repeat matched every final-state digest and count. The timings did not match. Across the 225 statistics, the median move was 14.6 % and the largest 231 %, in a 35-sample tail. Across the 75 p50s, the median move was 14.9 % and the largest 119 %.
+Chosen: run 1 is the baseline and run 2 is its spread, and both JSON files are committed. A path goes in the register as superlinear only when its growth exceeds that spread. The register gains the store's whole-state round trip, a path the 2026-11-09 audit did not name. The action-log copy keeps its register bullet, recorded as *not observed at 1,066 actions*, because the run is too short to exclude it. Nothing is optimised.
+Rejected: **Averaging the two recordings.** A mean of two runs hides the spread that decides which differences mean anything. **More recordings until the timings settle.** This is a development machine with other work running, and no number of runs makes it a controlled environment. A budget's owner should see the spread rather than a figure smoothed to look precise. **Removing the action-log bullet.** Not observed over a short history is not the same as absent.
+Reversibility: cheap. Documentation and committed measurement only. A later recording can replace the baseline without changing anything in the package.
