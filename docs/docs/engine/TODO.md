@@ -30,7 +30,8 @@ session store, and record a baseline for the first consumer to set budgets again
 also from that audit, prove a release candidate against the exact consumer revisions named in a
 committed record before publication. S156 catches the register up with what Adventures already
 proves for that audit's D06 and D07, and records its D11 review policy. S157 makes D06's merge
-requirement part of the `ProfileStore` contract.
+requirement part of the `ProfileStore` contract. S158 pins the third-party actions every workflow
+runs to commit SHAs and has Dependabot keep them current, for that audit's D12.
 
 > **Where a retired unit's full text is.** Every W unit's body — what it delivers, its numbered
 > acceptance criteria, its scope, and the programme prose that grouped units together — is in this
@@ -1431,6 +1432,34 @@ Acceptance:
   - S157.4 The developer guide's profile rules state the requirement, and the guide is restamped.
 Out of scope: Any code change, including to the in-memory store, which has one writer; a
               conflict brand or reason code for profiles; any Adventures change.
+
+## S158 — Every Third-Party Action Is Pinned to a Commit
+
+Status: done
+Delivers: D12 of the 2026-11-09 engine audit, for third-party code. Every workflow named its
+          actions by a major tag, which the action's owner can move to any commit; a moved tag
+          changes what CI and the release run without a change here. Each third-party action is
+          now pinned to the commit its current major tag names, and Dependabot proposes the next
+          pin.
+Touches: `.github/workflows/`; `.github/dependabot.yml`; `90-decisions.md`'s decision log
+Depends on: S157
+Acceptance:
+  - S158.1 Every `uses:` that names an `actions/*`, `docker/*` or `anthropics/*` action names a
+    40-character commit SHA, followed by a `# vX.Y.Z` comment naming the release it is.
+  - S158.2 Each pinned SHA is the commit that the action's current major tag pointed at when it
+    was pinned, so the pin changes no behaviour.
+  - S158.3 `actions/checkout` is on one major version in every workflow.
+  - S158.4 `.github/dependabot.yml` covers the `github-actions` ecosystem weekly. Minor and patch
+    updates are grouped into one pull request; a major update gets its own.
+  - S158.5 The Claude review job is skipped on Dependabot's pull requests, which receive no
+    Actions secrets and could not run it.
+  - S158.6 A decision-log entry records the pins, the references left on tags, and why.
+  - S158.7 `engine / Result`, `docs / Build` and the host-image smoke pass on the pull request.
+    The release workflow's pins are proven by its next validation run, not here.
+Out of scope: The owner's own `The-Running-Dev/GitHub-ActionTemplates` references and the
+              `docs-template` base image, which stay on tags until the owner decides; the
+              `node` and `dotnet` base images in `Dockerfile`; Dependabot for any other
+              ecosystem; `strict_required_status_checks_policy`.
 
 ## Landed
 
