@@ -1,7 +1,12 @@
 /**
  * Benchmark-only: an in-memory `SessionPersistence` that counts, sizes and times every call
  * (S148.1). It holds §7.2's compare-and-swap rule and copies records both ways, as a real
- * database would, so the store pays the same copies it would against one.
+ * database would, so the store pays the same copies it would against one. The blob is copied
+ * too (S149.6): a shared string would let the cache and the adapter hold one copy between
+ * them, and heap per cached session would read as the record's shell alone.
+ *
+ * Its per-session read counts are how S149 infers cache occupancy (S149.7): a `sessions.get`
+ * is a cache miss, since the store reads persistence only for a session it does not hold.
  */
 import { performance } from "node:perf_hooks";
 import {
@@ -32,7 +37,23 @@ export interface InstrumentedPersistence {
   readonly saveBlobBytes: readonly number[];
   /** The most recently written blob for a session — the state the store committed. */
   lastBlob(sessionId: string): string | undefined;
+  /** How many times `sessions.get` has been called for `sessionId` — each one a reload. */
+  readsOf(sessionId: string): number;
+  /** Holds every later `sessions.put` before it runs, until `release()` (S149.4). */
+  holdPuts(): PutHold;
 }
+
+export interface PutHold {
+  /** Sessions whose writes are waiting now, in arrival order. */
+  waiting(): readonly string[];
+  /** Resolves once `count` writes are waiting. */
+  whenWaiting(count: number): Promise<void>;
+  /** Lets `sessionId`'s waiting write run, and later ones stay held; with no argument, lets every waiting and later write run. */
+  release(sessionId?: string): void;
+}
+
+/** A fresh string with the same text, never one the caller still holds. */
+const owned = (text: string): string => Buffer.from(text, "utf8").toString("utf8");
 
 const zero = (): Record<AdapterOperation, number> =>
   Object.fromEntries(ADAPTER_OPERATIONS.map((op) => [op, 0])) as Record<AdapterOperation, number>;
@@ -45,6 +66,19 @@ export function createInstrumentedPersistence(): InstrumentedPersistence {
   const bytesWritten = { sessions: 0, saves: 0 };
   const sessionBlobBytes: number[] = [];
   const saveBlobBytes: number[] = [];
+  const reads = new Map<string, number>();
+  type Hold = { waiters: { sessionId: string; wake: () => void }[]; watchers: { count: number; wake: () => void }[]; released: boolean };
+  let hold: Hold | undefined;
+
+  /** Waits for `release()` when writes are held. Outside `timed`, so held time is not adapter time. */
+  async function heldWrite(sessionId: string): Promise<void> {
+    const current = hold;
+    if (!current || current.released) return;
+    await new Promise<void>((wake) => {
+      current.waiters.push({ sessionId, wake });
+      for (const watcher of current.watchers.filter((w) => current.waiters.length >= w.count)) watcher.wake();
+    });
+  }
 
   async function timed<T>(op: AdapterOperation, body: () => T): Promise<T> {
     calls[op] += 1;
@@ -59,28 +93,29 @@ export function createInstrumentedPersistence(): InstrumentedPersistence {
   const persistence: SessionPersistence = {
     sessions: {
       get: (sessionId) => timed("sessions.get", () => {
+        reads.set(sessionId, (reads.get(sessionId) ?? 0) + 1);
         const row = sessions.get(sessionId);
-        return row ? { ...row } : undefined;
+        return row ? { ...row, blob: owned(row.blob) } : undefined;
       }),
-      put: (record) => timed("sessions.put", () => {
+      put: async (record) => { await heldWrite(record.sessionId); return timed("sessions.put", () => {
         const stored = sessions.get(record.sessionId);
         if (stored && stored.revision !== record.revision - 1) throw Object.assign(new Error("revision conflict"), { name: SESSION_PERSISTENCE_CONFLICT });
         const bytes = Buffer.byteLength(record.blob, "utf8");
         bytesWritten.sessions += bytes;
         sessionBlobBytes.push(bytes);
-        sessions.set(record.sessionId, { ...record });
-      }),
+        sessions.set(record.sessionId, { ...record, blob: owned(record.blob) });
+      }); },
     },
     saves: {
       get: (saveId) => timed("saves.get", () => {
         const row = saves.get(saveId);
-        return row ? { ...row } : undefined;
+        return row ? { ...row, blob: owned(row.blob) } : undefined;
       }),
       put: (record) => timed("saves.put", () => {
         const bytes = Buffer.byteLength(record.blob, "utf8");
         bytesWritten.saves += bytes;
         saveBlobBytes.push(bytes);
-        saves.set(record.saveId, { ...record });
+        saves.set(record.saveId, { ...record, blob: owned(record.blob) });
       }),
       listByProfile: (profileId) => timed("saves.listByProfile", () =>
         [...saves.values()].filter((row) => row.profileId === profileId).map((row) => ({ ...row }))),
@@ -96,6 +131,27 @@ export function createInstrumentedPersistence(): InstrumentedPersistence {
     sessionBlobBytes,
     saveBlobBytes,
     lastBlob: (sessionId) => sessions.get(sessionId)?.blob,
+    readsOf: (sessionId) => reads.get(sessionId) ?? 0,
+    holdPuts() {
+      if (hold && !hold.released) throw new Error("writes are already held");
+      const current: Hold = { waiters: [], watchers: [], released: false };
+      hold = current;
+      return {
+        waiting: () => current.waiters.map((w) => w.sessionId),
+        whenWaiting: (count) => current.waiters.length >= count ? Promise.resolve()
+          : new Promise<void>((wake) => { current.watchers.push({ count, wake }); }),
+        release(sessionId) {
+          if (sessionId === undefined) {
+            current.released = true;
+            for (const waiter of current.waiters.splice(0)) waiter.wake();
+            return;
+          }
+          const index = current.waiters.findIndex((w) => w.sessionId === sessionId);
+          if (index < 0) throw new Error(`no write is waiting for ${sessionId}`);
+          current.waiters.splice(index, 1)[0]!.wake();
+        },
+      };
+    },
   };
 }
 

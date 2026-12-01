@@ -206,3 +206,64 @@ With the default single measured run, a small bucket's p99 is its maximum; use `
 for a less coarse tail. The in-memory adapter's cost is a floor, not a database's; a host adapter
 is planned as S150. **No result is a supported limit.** A recorded run describes one machine at one
 commit; it is not a budget, a promise or a before/after comparison.
+
+## Many sessions on one store
+
+S149 adds three rows to the same CLI, in `manySessionResults` beside `results`, measuring what many
+sessions and a bounded cache cost. Each run builds its own `createSessionLayer` over a fresh
+instrumented adapter; no store method was added to observe it. `--scenario` selects any row from
+either list. Run `npm --prefix src/engine test -- scripts/session-concurrency-bench.test.ts` for
+their correctness checks, which have no elapsed-time thresholds.
+
+| Row | Shape | What it does |
+|---|---|---|
+| `concurrency` | K sessions at once, K = 1, 4, 16, 64 | creates K sessions, then issues every session's 8 one-tick actions at once and awaits them with `Promise.all` |
+| `cache-churn` | 32 sessions, `sessionCacheLimit` = ⌈ratio × 32⌉ for ratios 0.25, 0.5, 0.75 | 256 commands, one at a time, each to a session picked by a seeded hash |
+| `pinned-excess` | 32 sessions, `sessionCacheLimit` 8 | one command on every session at once, held in flight before it commits |
+
+Every row is the world-graph benchmark's `map-8` campaign; session `i` is created with seed
+`<seed>-i`, so no two sessions share a state.
+
+**Concurrency.** Each command's latency runs from its `submitAction` call to its settling; the
+level reports p50/p95/p99 of all of them and throughput as commands over wall time. Commands to
+one session queue on its lock, so latency splits into **lock wait** and **lock hold**. The store
+exposes neither, so acquisition is observed where the command first touches the engine: the store
+binds a per-command emitter with `engine.withEmitter` about one microtask after taking the lock,
+and the harness patches that one method on the engine object and attributes the binding through
+the first emitted record's `sessionId` and `attempt`. Wait is call to binding; hold is binding to
+settle. The microtask between lock and binding is counted as wait.
+
+**Cache churn.** Occupancy is inferred from the adapter, never read from the store: the store calls
+`sessions.get` only for a session it does not hold, so a command that reads persistence once is a
+**reload** and one that reads nothing is a **hit**. A command that reads twice fails the run.
+Evictions are inferred too: every create and every reload caches one session, and the settled
+probe shows `cacheLimit` remain, so evictions are `sessions + reloads − cacheLimit`. The probe
+touches every session with `getScene`, most recently used first; a cache holding exactly the
+`cacheLimit` most recent sessions reloads exactly `sessions − cacheLimit`, and anything else fails
+the run. Hit and reload commands are reported as separate distributions.
+
+**Pinned excess.** A command pins its session for as long as it runs, and a pinned session is never
+evicted, so N commands in flight on N sessions hold all N in a cache limited to L. That excess of
+N − L is **documented behaviour, not a defect**: evicting a pinned session would split one session
+across two records. The row holds every `sessions.put` until all N are waiting, then checks that
+loading them read persistence exactly N − L times and that a `getScene` probe of all N reads
+nothing — the cache held every one. It reads heap there, lets the commands commit in creation
+order, reads heap again once all have settled, and checks that a most-recent-first probe reloads
+exactly N − L: the cache is back at its limit. Holding the writes happens outside the adapter's
+timing.
+
+**Heap.** Under the `--expose-gc` rule above, `cache-churn` reports heap per cached session at each
+cache size: heap with exactly `cacheLimit` sessions cached, minus heap after `forget` drops them
+all, divided by `cacheLimit`. `pinned-excess` reports heap with all N in flight and once settled.
+Without the flag every heap field is `null` and `heap.measured` is `false`. A small cache size
+divides a small difference, so expect its per-session figure to be the noisiest.
+
+**Correctness.** Every session's final stored blob, by SHA-256, must equal the blob from the same
+commands run one at a time with no cache limit — for every evicted and reloaded session, every
+concurrent one and every one held in flight. Any difference fails the run. Reload and hit counts
+must also match across runs.
+
+The adapter now copies the blob on every read and write. A shared string would let the cache and
+the adapter hold one copy between them, and heap per cached session would read as the record's
+shell alone. That changes what an S148 row's adapter time and heap measure, so the matrix is
+version 2 and the report `schemaVersion` 2; compare no number across the change.

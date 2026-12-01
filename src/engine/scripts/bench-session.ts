@@ -4,11 +4,12 @@ import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { cpus, availableParallelism, platform, release, arch, totalmem } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { SESSION_MATRIX_VERSION, SESSION_SCENARIOS, prepareScenario } from "./session-bench-fixture.js";
+import { MANY_SESSION_SCENARIOS, SESSION_MATRIX_VERSION, SESSION_SCENARIOS, prepareManySessions, prepareScenario } from "./session-bench-fixture.js";
+import { runManySessions } from "./session-concurrency-bench.js";
 import { runScenario, validateOptions } from "./session-bench.js";
 import { digest } from "./world-graph-bench.js";
 
-const HARNESS = ["bench-session.ts", "session-bench.ts", "session-bench-fixture.ts", "session-bench-persistence.ts", "world-graph-bench-fixture.ts"];
+const HARNESS = ["bench-session.ts", "session-bench.ts", "session-bench-fixture.ts", "session-bench-persistence.ts", "session-concurrency-bench.ts", "world-graph-bench-fixture.ts"];
 
 /** Rejects every malformed argument before a fixture is built (S148.8). */
 export function parseArgs(args: readonly string[]) {
@@ -21,14 +22,16 @@ export function parseArgs(args: readonly string[]) {
   }
   const options = { runs: Number(values.runs ?? 1), warmups: Number(values.warmups ?? 1), seed: values.seed ?? "session-bench-v1" };
   validateOptions(options);
-  const scenarios = values.scenario ? SESSION_SCENARIOS.filter((s) => s.id === values.scenario) : SESSION_SCENARIOS;
-  if (scenarios.length === 0) throw new Error(`Unknown scenario: ${values.scenario}`);
-  return { options, scenarios, out: values.out };
+  const pick = <T extends { id: string }>(rows: readonly T[]) => values.scenario ? rows.filter((s) => s.id === values.scenario) : rows;
+  const scenarios = pick(SESSION_SCENARIOS);
+  const manySessions = pick(MANY_SESSION_SCENARIOS);
+  if (scenarios.length + manySessions.length === 0) throw new Error(`Unknown scenario: ${values.scenario}`);
+  return { options, scenarios, manySessions, out: values.out };
 }
 
 export async function main(args: readonly string[]): Promise<void> {
   if (Number(process.versions.node.split(".")[0]) < 24) throw new Error("Session benchmark requires Node >=24");
-  const { options, scenarios, out } = parseArgs(args);
+  const { options, scenarios, manySessions, out } = parseArgs(args);
   const packageRoot = fileURLToPath(new URL("../", import.meta.url));
   const git = (...gitArgs: string[]) => execFileSync("git", gitArgs, { cwd: packageRoot, encoding: "utf8" }).trim();
   // Fail before spending time if this isn't an identifiable git checkout.
@@ -36,13 +39,19 @@ export async function main(args: readonly string[]): Promise<void> {
   const status = git("status", "--porcelain", "--untracked-files=normal");
   // Every selected row is built and validated before anything is timed (S148.2).
   const prepared = scenarios.map((s) => prepareScenario(s, options.seed));
+  const preparedMany = manySessions.map((s) => prepareManySessions(s, options.seed));
   const results = [];
   for (const row of prepared) {
     console.error(`Benchmark ${row.scenario.id}: ${options.warmups} warm-up + ${options.runs} measured runs`);
     results.push(await runScenario(row, options));
   }
+  const manySessionResults = [];
+  for (const row of preparedMany) {
+    console.error(`Benchmark ${row.scenario.id}: ${options.warmups} warm-up + ${options.runs} measured runs`);
+    manySessionResults.push(await runManySessions(row, options));
+  }
   const report = {
-    schemaVersion: 1, benchmark: "session-history", recordedAt: new Date().toISOString(),
+    schemaVersion: 2, benchmark: "session-history", recordedAt: new Date().toISOString(),
     source: { commit, dirty: status.length > 0, status,
       harnessDigest: digest(HARNESS.map((p) => readFileSync(resolve(packageRoot, "scripts", p), "utf8"))),
       lockfileDigest: digest(readFileSync(resolve(packageRoot, "package-lock.json"), "utf8")) },
@@ -53,8 +62,13 @@ export async function main(args: readonly string[]): Promise<void> {
       engineOnly: "the same accepted sequence through engine.submitAction, no store", adapter: "time inside SessionPersistence calls, part of command time",
       fixtureSetupTimed: false, sample: "one accepted action, labelled with its prior history length",
       percentile: "nearest rank: sorted[ceil(q * n) - 1]", heap: typeof globalThis.gc === "function" ? "process.memoryUsage().heapUsed after a forced collection" : "not measured: started without --expose-gc",
+      manySessions: { entrypoint: "SessionLayer over createSessionLayer, one store per row and level",
+        concurrency: "every session's whole sequence issued at once and awaited with Promise.all; latency is call to settle",
+        lockWait: "call to the store binding the command's emitter (engine.withEmitter), about one microtask after it takes the session lock",
+        lockHold: "that binding to settle", occupancy: "inferred from per-session sessions.get calls: a read is a cache miss",
+        evictions: "inferred: sessions created + reloads - cacheLimit, the probe showing cacheLimit remain" },
       limitsEstablished: false },
-    results,
+    results, manySessionResults,
   };
   const json = `${JSON.stringify(report, null, 2)}\n`;
   if (out) { const target = resolve(out); mkdirSync(dirname(target), { recursive: true }); writeFileSync(target, json); }

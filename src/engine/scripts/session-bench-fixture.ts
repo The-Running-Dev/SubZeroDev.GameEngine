@@ -14,7 +14,7 @@ import { worldGraphKind } from "../src/kinds/world-graph/kind.js";
 import { WORKLOADS, createBenchmarkCampaign } from "./world-graph-bench-fixture.js";
 
 /** Bump when a row, a bucket or a row's workload changes: results from different matrices do not compare. */
-export const SESSION_MATRIX_VERSION = 1;
+export const SESSION_MATRIX_VERSION = 2;
 
 export type SessionKindId = "simulation" | "world-graph" | "story-graph";
 
@@ -55,6 +55,104 @@ export const SESSION_SCENARIOS: readonly SessionScenario[] = [
     source: "world-graph-benchmark", workload, buckets: [0, 50], maxActions: 100,
   })),
 ];
+
+/**
+ * S149's rows: many sessions on one store. Every one is a world-graph benchmark workload, each
+ * session its own seed and an `advance_ticks` sequence, so sessions differ and none ends early.
+ */
+interface ManySessionsBase {
+  readonly id: string;
+  readonly kind: "world-graph";
+  readonly source: "world-graph-benchmark";
+  readonly workload: string;
+}
+
+/** S149.1–.2: K sessions at once, each submitting its whole sequence together. */
+export interface ConcurrencyScenario extends ManySessionsBase {
+  readonly shape: "concurrency";
+  /** Each K, ascending. */
+  readonly sessionCounts: readonly number[];
+  readonly actionsPerSession: number;
+}
+
+/** S149.3, .5, .6: `sessions` sessions under a limit of `ceil(ratio * sessions)`, one command at a time. */
+export interface CacheChurnScenario extends ManySessionsBase {
+  readonly shape: "cache-churn";
+  readonly sessions: number;
+  /** Each cache limit as a share of `sessions`, ascending, each below 1. */
+  readonly cacheRatios: readonly number[];
+  /** Commands in all, each to a session picked by a seeded hash. */
+  readonly commands: number;
+}
+
+/** S149.4: `sessions` commands in flight on as many sessions under `cacheLimit`. */
+export interface PinnedExcessScenario extends ManySessionsBase {
+  readonly shape: "pinned-excess";
+  readonly sessions: number;
+  readonly cacheLimit: number;
+}
+
+export type ManySessionsScenario = ConcurrencyScenario | CacheChurnScenario | PinnedExcessScenario;
+
+export const MANY_SESSION_SCENARIOS: readonly ManySessionsScenario[] = [
+  { id: "concurrency", shape: "concurrency", kind: "world-graph", source: "world-graph-benchmark", workload: "map-8",
+    sessionCounts: [1, 4, 16, 64], actionsPerSession: 8 },
+  { id: "cache-churn", shape: "cache-churn", kind: "world-graph", source: "world-graph-benchmark", workload: "map-8",
+    sessions: 32, cacheRatios: [0.25, 0.5, 0.75], commands: 256 },
+  { id: "pinned-excess", shape: "pinned-excess", kind: "world-graph", source: "world-graph-benchmark", workload: "map-8",
+    sessions: 32, cacheLimit: 8 },
+];
+
+export const cacheLimitFor = (sessions: number, ratio: number): number => Math.ceil(ratio * sessions);
+
+export function validateManySessions(s: ManySessionsScenario): void {
+  if (!/^[a-z0-9-]+$/.test(s.id)) throw new Error("Invalid scenario id");
+  if (s.kind !== "world-graph" || s.source !== "world-graph-benchmark") throw new Error(`${s.id}: many-session rows are world-graph benchmark workloads`);
+  if (!WORKLOADS.some((w) => w.id === s.workload)) throw new Error(`${s.id}: unknown workload ${s.workload}`);
+  if (s.shape === "concurrency") {
+    if (s.sessionCounts.length === 0) throw new Error(`${s.id}: no session counts`);
+    s.sessionCounts.forEach((k, i) => {
+      integer(k, 1, 256, `${s.id}: session count`);
+      if (i > 0 && k <= s.sessionCounts[i - 1]!) throw new Error(`${s.id}: session counts must ascend`);
+    });
+    integer(s.actionsPerSession, 2, 64, `${s.id}: actionsPerSession`);
+  } else if (s.shape === "cache-churn") {
+    integer(s.sessions, 2, 256, `${s.id}: sessions`);
+    integer(s.commands, s.sessions, 4096, `${s.id}: commands`);
+    if (s.cacheRatios.length === 0) throw new Error(`${s.id}: no cache ratios`);
+    s.cacheRatios.forEach((r, i) => {
+      if (!Number.isFinite(r) || r <= 0 || r >= 1) throw new Error(`${s.id}: a cache ratio must be above 0 and below 1`);
+      if (i > 0 && r <= s.cacheRatios[i - 1]!) throw new Error(`${s.id}: cache ratios must ascend`);
+      if (cacheLimitFor(s.sessions, r) >= s.sessions) throw new Error(`${s.id}: a cache limit must be below the sessions`);
+      if (i > 0 && cacheLimitFor(s.sessions, r) === cacheLimitFor(s.sessions, s.cacheRatios[i - 1]!)) throw new Error(`${s.id}: two ratios name one cache limit`);
+    });
+  } else if (s.shape === "pinned-excess") {
+    integer(s.sessions, 2, 256, `${s.id}: sessions`);
+    integer(s.cacheLimit, 1, s.sessions - 1, `${s.id}: cacheLimit`);
+  } else {
+    throw new Error(`${(s as { id: string }).id}: invalid shape`);
+  }
+}
+
+export interface PreparedManySessions {
+  readonly scenario: ManySessionsScenario;
+  readonly built: BuiltCampaign;
+  readonly campaignId: string;
+  /** Session `i` is created with `${seed}-${i}`, so no two sessions share a state. */
+  readonly seed: string;
+  readonly submission: Submission;
+  readonly validationWarnings: readonly unknown[];
+}
+
+/** Builds and validates a many-session row's campaign. Nothing here is timed. */
+export function prepareManySessions(s: ManySessionsScenario, seed: string): PreparedManySessions {
+  validateManySessions(s);
+  const { envelope } = createBenchmarkCampaign(WORKLOADS.find((w) => w.id === s.workload)!, seed);
+  const registry = buildValidatedContentRegistry([envelope], SESSION_KINDS);
+  if (!registry.ok) throw new Error(`${s.id}: campaign failed validation`);
+  return { scenario: s, built: envelope, campaignId: envelope.campaign.id, seed,
+    submission: { actionId: "advance_ticks", params: { ticks: 1 } }, validationWarnings: registry.warnings };
+}
 
 export const SESSION_KINDS = {
   simulation: simulationKind,

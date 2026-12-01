@@ -44,11 +44,11 @@ export function assertIdentical(scenarioId: string, digests: readonly string[]):
 }
 
 /** A clock and id source that never read the wall: the same run writes the same records. */
-function countingClock(): Clock {
+export function countingClock(): Clock {
   let n = 0;
   return { now: () => new Date(Date.UTC(2026, 0, 1) + 1000 * n++).toISOString() };
 }
-function countingRecordIds(): RecordIdSource {
+export function countingRecordIds(): RecordIdSource {
   let sessions = 0;
   let saves = 0;
   return { newSessionId: () => `bench-session-${sessions++}`, newSaveId: () => `bench-save-${saves++}` };
