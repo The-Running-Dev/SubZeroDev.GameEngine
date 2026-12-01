@@ -6,7 +6,12 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Minor and patch bumps share one pull request; each major bump gets its own, so one
+    # breaking upgrade cannot hold the rest back.
     groups:
       github-actions:
         patterns:
           - '*'
+        update-types:
+          - minor
+          - patch

@@ -1445,7 +1445,8 @@ Status: done
 Delivers: D12 of the 2026-11-09 engine audit, for third-party code. Every workflow named its
           actions by a major tag, which the action's owner can move to any commit; a moved tag
           changes what CI and the release run without a change here. Each third-party action is
-          now pinned to the commit its newest release names, and Dependabot proposes the next pin.
+          now pinned to the commit its current major tag names, and Dependabot proposes the next
+          pin.
 Touches: `.github/workflows/`; `.github/dependabot.yml`; `90-decisions.md`'s decision log
 Depends on: S157
 Acceptance:
@@ -1454,8 +1455,8 @@ Acceptance:
   - S158.2 Each pinned SHA is the commit that the action's current major tag pointed at when it
     was pinned, so the pin changes no behaviour.
   - S158.3 `actions/checkout` is on one major version in every workflow.
-  - S158.4 `.github/dependabot.yml` covers the `github-actions` ecosystem weekly, with the updates
-    grouped into one pull request.
+  - S158.4 `.github/dependabot.yml` covers the `github-actions` ecosystem weekly. Minor and patch
+    updates are grouped into one pull request; a major update gets its own.
   - S158.5 The Claude review job is skipped on Dependabot's pull requests, which receive no
     Actions secrets and could not run it.
   - S158.6 A decision-log entry records the pins, the references left on tags, and why.
