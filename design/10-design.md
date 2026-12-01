@@ -3044,6 +3044,13 @@ rather than the platform primitive. Both are reversible — the digest is the co
 it is produced — and the trigger for reversing them is a synchronous checksum becoming
 unnecessary, not a preference for the standard.
 
+**The dependency is now `subzerodev-data-json`, not `@noble/hashes`.**
+[#528](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/528) moved canonical
+JSON and SHA-256 onto that package, which is the engine's one runtime dependency
+(`src/engine/package.json`); `@noble/hashes` is no longer installed. The reasoning above is
+unchanged: the checksum is still synchronous and still SHA-256 over the same canonical
+bytes.
+
 Support is capability-based: ES2022 modules, `crypto.randomUUID`, and `TextEncoder`. The
 static page detects a missing required capability before composition and renders an actionable
 unsupported-browser message instead of failing during play.
