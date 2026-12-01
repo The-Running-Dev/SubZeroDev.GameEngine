@@ -99,7 +99,7 @@ function Get-HumanBlocks {
         [Parameter(Mandatory)][string] $SourceName
     )
 
-    $lines = (ConvertTo-Lf -Text ([IO.File]::ReadAllText($SourcePath))).Split("`n")
+    $lines = (ConvertTo-Lf -Text (Get-SourceText -Path $SourcePath)).Split("`n")
     $startPattern = '^<!-- human-doc:start path="(?<path>[^"]+)"(?: partition="(?<partition>[^"]*)")? -->$'
     $endMarker = '<!-- human-doc:end -->'
     $blocks = [Collections.Generic.List[object]]::new()
@@ -169,7 +169,7 @@ function Get-DesignDigest {
             throw "Canonical design file is missing: $path"
         }
         [void] $builder.Append($name).Append("`n")
-        [void] $builder.Append((ConvertTo-Lf -Text ([IO.File]::ReadAllText($path)))).Append("`n")
+        [void] $builder.Append((ConvertTo-Lf -Text (Get-SourceText -Path $path))).Append("`n")
     }
 
     $bytes = $utf8NoBom.GetBytes($builder.ToString())
@@ -682,7 +682,226 @@ function Format-Kilobytes {
     return ([math]::Round($Bytes / 1024, 1)).ToString('0.0', [Globalization.CultureInfo]::InvariantCulture)
 }
 
+# --- Fact spans ---------------------------------------------------------------------------
+# design/10-design.md, "Spans: facts and examples". A span is
+# `<!-- fact:NAME -->content<!-- /fact -->` on one line, in any Markdown file the documentation
+# gate scans. The generator writes the content from the tree; -Check fails on a span that holds
+# anything else. Spans inside fenced code and inline code are documentation of the syntax, not
+# spans. Everything here is computed from the checkout alone: no network, no test run.
+
+# The text of a canonical design file as the rest of this run must see it: with its spans
+# already rewritten, so -Check compares the generated pages against the spans the default run
+# would have written and reports a stale span once, not once per page it reaches.
+$script:SourceText = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
+
+function Get-SourceText {
+    param ([Parameter(Mandatory)][string] $Path)
+
+    $fullPath = [IO.Path]::GetFullPath($Path)
+    if ($script:SourceText.ContainsKey($fullPath)) {
+        return $script:SourceText[$fullPath]
+    }
+
+    return [IO.File]::ReadAllText($fullPath)
+}
+
+function Get-FactTable {
+    $table = [ordered]@{}
+
+    # package-version: src/engine/package.json `version`.
+    $package = [IO.File]::ReadAllText((Join-Path $repositoryRoot 'src/engine/package.json')) | ConvertFrom-Json
+    $table['package-version'] = [string] $package.version
+
+    # kinds: the directories under src/engine/src/kinds/, ordinal order.
+    $kindNames = @(Get-ChildItem -LiteralPath (Join-Path $repositoryRoot 'src/engine/src/kinds') -Directory | ForEach-Object Name)
+    [Array]::Sort($kindNames, [StringComparer]::Ordinal)
+    $table['kinds'] = $kindNames -join ', '
+
+    # landed-count and live-slices: the ledger, outside fenced code. The rows under `## Landed`
+    # are the table rows that carry an anchor; the live slices are the `## S<n>` headings above it.
+    $ledgerLines = (ConvertTo-Lf -Text ([IO.File]::ReadAllText((Join-Path $designRoot '30-slices.md')))).Split("`n")
+    $ledgerFence = Get-FenceMask -Lines $ledgerLines
+    $landedAt = -1
+    for ($i = 0; $i -lt $ledgerLines.Count; $i++) {
+        if (-not $ledgerFence[$i] -and $ledgerLines[$i].TrimEnd() -ceq '## Landed') {
+            $landedAt = $i
+            break
+        }
+    }
+    if ($landedAt -lt 0) {
+        throw 'design/30-slices.md has no "## Landed" heading, so landed-count and live-slices cannot be computed.'
+    }
+
+    $live = 0
+    for ($i = 0; $i -lt $landedAt; $i++) {
+        if (-not $ledgerFence[$i] -and $ledgerLines[$i] -cmatch '^## S\d+(\s|$)') {
+            $live++
+        }
+    }
+    $landed = 0
+    for ($i = $landedAt + 1; $i -lt $ledgerLines.Count; $i++) {
+        if ($ledgerFence[$i]) {
+            continue
+        }
+        if ($ledgerLines[$i] -cmatch '^## ') {
+            break
+        }
+        if ($ledgerLines[$i] -cmatch '^\|\s*<a id="[^"]+"></a>') {
+            $landed++
+        }
+    }
+    $table['landed-count'] = [string] $landed
+    $table['live-slices'] = [string] $live
+
+    # consumers: the entries that passed in the newest consumer-matrix record, in record order.
+    $records = @(
+        foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repositoryRoot 'release/results') -File -Filter 'consumer-matrix-*.json') {
+            $name = [regex]::Match($file.Name, '^consumer-matrix-(?<version>\d+\.\d+\.\d+)\.json$')
+            if ($name.Success) {
+                [pscustomobject]@{ Version = [version] $name.Groups['version'].Value; Path = $file.FullName }
+            }
+        }
+    )
+    if ($records.Count -eq 0) {
+        throw 'release/results holds no consumer-matrix-<version>.json record, so consumers cannot be computed.'
+    }
+    $newest = $records | Sort-Object Version -Descending | Select-Object -First 1
+    $record = [IO.File]::ReadAllText($newest.Path) | ConvertFrom-Json
+    $table['consumers'] = (@($record.entries | Where-Object { $_.status -ceq 'passed' } | ForEach-Object id)) -join ', '
+
+    return $table
+}
+
+function Get-FactSpanFile {
+    # The Markdown files the documentation gate scans (its exclusion rules, read from the same
+    # rules file), less the generated engine pages and the other generated outputs: those are
+    # written from sources that are themselves scanned, so a span reaches them already correct.
+    $rules = Import-PowerShellDataFile -LiteralPath (Join-Path $repositoryRoot '.config/DocumentationRules.psd1')
+    $excludedSegments = @($rules.ExcludedSegments)
+    $excludedFiles = @($rules.ExcludedFiles) + @($rules.GeneratedFiles | ForEach-Object { $_.Path }) + 'docs/docs/engine'
+
+    $isExcluded = {
+        param ([string] $RelativePath)
+        $segments = $RelativePath.Split('/')
+        foreach ($segment in $excludedSegments) {
+            if ($segments -contains $segment) {
+                return $true
+            }
+        }
+        foreach ($excluded in $excludedFiles) {
+            if ($RelativePath -eq $excluded -or $RelativePath.StartsWith("$excluded/", [StringComparison]::Ordinal)) {
+                return $true
+            }
+        }
+        return $false
+    }
+
+    $files = [Collections.Generic.List[IO.FileInfo]]::new()
+    $directories = [Collections.Generic.Stack[string]]::new()
+    $directories.Push($repositoryRoot)
+    while ($directories.Count -gt 0) {
+        $directory = $directories.Pop()
+        foreach ($file in Get-ChildItem -LiteralPath $directory -Filter '*.md' -File) {
+            $relative = [IO.Path]::GetRelativePath($repositoryRoot, $file.FullName).Replace('\', '/')
+            if (-not (& $isExcluded $relative)) {
+                $files.Add($file)
+            }
+        }
+        foreach ($child in Get-ChildItem -LiteralPath $directory -Directory) {
+            $relative = [IO.Path]::GetRelativePath($repositoryRoot, $child.FullName).Replace('\', '/')
+            if (-not (& $isExcluded $relative)) {
+                $directories.Push($child.FullName)
+            }
+        }
+    }
+
+    return @($files | Sort-Object FullName)
+}
+
+function Update-FactSpans {
+    # Returns the text with every fact span's content set to the fact's value. Adds a failure,
+    # naming file and line, for a span whose name the table does not hold and for a marker with
+    # no partner on its line; with -ReportStale, for a span whose content differs as well.
+    param (
+        [Parameter(Mandatory)][string] $Text,
+        [Parameter(Mandatory)][string] $RelativePath,
+        [Parameter(Mandatory)] $Facts,
+        [Parameter(Mandatory)] $Failures,
+        [Parameter()][switch] $ReportStale
+    )
+
+    if (-not $Text.Contains('<!-- fact:', [StringComparison]::Ordinal) -and
+        -not $Text.Contains('<!-- /fact -->', [StringComparison]::Ordinal)) {
+        return $Text
+    }
+
+    $spanPattern = '<!-- fact:(?<name>\S+?) -->(?<content>.*?)<!-- /fact -->'
+    $inlineCode = '(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)'
+    $blank = [Text.RegularExpressions.MatchEvaluator] { param ($m) ' ' * $m.Length }
+
+    $lines = $Text.Split("`n")
+    $fence = Get-FenceMask -Lines $lines
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($fence[$i] -or
+            (-not $lines[$i].Contains('<!-- fact:', [StringComparison]::Ordinal) -and
+            -not $lines[$i].Contains('<!-- /fact -->', [StringComparison]::Ordinal))) {
+            continue
+        }
+
+        # Blanking inline code keeps every index, so a position found in the masked line is the
+        # same position in the real one.
+        $masked = [regex]::Replace($lines[$i], $inlineCode, $blank)
+        $found = @([regex]::Matches($masked, $spanPattern))
+
+        $rest = [regex]::Replace($masked, $spanPattern, $blank)
+        if ($rest.Contains('<!-- fact:', [StringComparison]::Ordinal) -or $rest.Contains('<!-- /fact -->', [StringComparison]::Ordinal)) {
+            $Failures.Add("${RelativePath}:$($i + 1): A fact span marker has no partner on its line. A span is '<!-- fact:NAME -->content<!-- /fact -->' on one line.")
+        }
+
+        # Last span first, so a rewrite never moves the indexes of the ones still to come.
+        $line = $lines[$i]
+        foreach ($span in ($found | Sort-Object Index -Descending)) {
+            $name = $span.Groups['name'].Value
+            if (-not $Facts.Contains($name)) {
+                $Failures.Add("${RelativePath}:$($i + 1): Unknown fact span '$name'. The fact table holds: $($Facts.Keys -join ', ').")
+                continue
+            }
+
+            $content = $span.Groups['content']
+            $current = $line.Substring($content.Index, $content.Length)
+            $expected = [string] $Facts[$name]
+            if ($current -ceq $expected) {
+                continue
+            }
+            if ($ReportStale) {
+                $Failures.Add("${RelativePath}:$($i + 1): Stale fact span '$name' holds '$current'; the tree says '$expected'. Run build/ConvertTo-HumanDocumentation.ps1.")
+            }
+            $line = $line.Substring(0, $content.Index) + $expected + $line.Substring($content.Index + $content.Length)
+        }
+        $lines[$i] = $line
+    }
+
+    return $lines -join "`n"
+}
+
 # --- Main ---------------------------------------------------------------------------------
+
+# Spans are rewritten first because a canonical block may contain one: the blocks below are
+# extracted from the rewritten text.
+$spanFailures = [Collections.Generic.List[string]]::new()
+$facts = Get-FactTable
+foreach ($file in Get-FactSpanFile) {
+    $relativePath = [IO.Path]::GetRelativePath($repositoryRoot, $file.FullName).Replace('\', '/')
+    $original = [IO.File]::ReadAllText($file.FullName)
+    $updated = Update-FactSpans -Text $original -RelativePath $relativePath -Facts $facts -Failures $spanFailures -ReportStale:$Check
+    if ($relativePath.StartsWith('design/', [StringComparison]::Ordinal)) {
+        $script:SourceText[$file.FullName] = $updated
+    }
+    if (-not $Check -and $updated -cne $original) {
+        [IO.File]::WriteAllText($file.FullName, $updated, $utf8NoBom)
+        Write-Host "[HUMAN-DOCS] Rewrote fact spans in $relativePath"
+    }
+}
 
 $blocks = [Collections.Generic.List[object]]::new()
 foreach ($name in $canonicalFiles) {
@@ -823,6 +1042,7 @@ if ($duplicate) {
 }
 
 $failures = [Collections.Generic.List[string]]::new()
+$failures.AddRange($spanFailures)
 $expectedOutputPaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 foreach ($document in $outputs) {
     $outputPath = Join-Path $humanRoot $document.RelativePath
