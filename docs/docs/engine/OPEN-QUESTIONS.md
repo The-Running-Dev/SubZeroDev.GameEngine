@@ -719,6 +719,26 @@ archive must keep every epoch a stored session, save or committed fixture names,
 that needs records the engine never sees (`16-content-epochs.md` §6). Its interface beyond
 `ResolutionArchive` and its eviction policy are host-owned. **Revisit** when the first host
 persists publications across restarts.
+**That host exists — Adventures, recorded by S156, 2026-12-01 (D07 of the 2026-11-09 audit).**
+Plan 54 was merged by 2026-10-30 as Adventures#92–#94. Adventures keeps immutable epochs in
+Postgres behind a publication manifest with a current pointer, and a fresh process hydrates them
+verified by digest. It retains an epoch until a deletion has purged every session, save, grant
+and run that names it (plan 54 §2, *Retained data*), which is the §6 rule held by the host. Its
+`server/src/content/epochs.test.ts` proves these cases:
+
+- a fresh process hydrates what is current;
+- a superseded epoch stays resolvable after a restart;
+- a key another process published first is refused at commit;
+- startup reads no source.
+
+What stays open is host-owned and outside this repository:
+
+- what a session sees when the epoch it names is missing or fails its digest;
+- a backup restore that brings back records and the epochs they name together;
+- a recovery runbook that states the startup order.
+
+The engine-side question, an interface beyond `ResolutionArchive`, stays unasked until a second
+durable host needs one.
 
 **Overlay privacy beyond capture.** 08 §4 now treats a per-profile overlay's `ResolutionId` as
 personal data in a captured fixture. Whether an overlay's existence leaks through anything else a
@@ -853,8 +873,13 @@ cannot treat `~` keys as opaque.
 
 ### Found by the 2026-11-09 engine audit
 
-The audit's other register items are recorded against the entries above that they took up
-(D03, D04, D05). This one had no entry of its own.
+The audit's other register items are recorded against the entries above that they took up:
+
+- D03 and D04 under *Found by the 2026-10-03 repository review*;
+- D05 under *No supported operating envelope*;
+- D07 under *The durable archive is unspecified*.
+
+D11 is a decision, not a gap (decision log, 2026-12-01). The two below had no entry of their own.
 
 **Companion release evidence was gathered by hand and could not block publication (D08) —
 closed by S152–S155, 2026-12-01.** The companion runs `RELEASE.md` cited as host evidence named
@@ -866,6 +891,24 @@ the publish job needs the verdict (decision log, 2026-12-01). The evidence is th
 five of five required entries and the pair negative passed. That run validated an already-published
 `0.15.0`, and its `consumer-smoke` packed a later `src/engine` than the candidate's; the file says
 so. The first release cut under the new order proves its own candidate.
+
+**Nothing requires a durable `ProfileStore` to merge concurrent writes (D06).** The port loads and
+saves a whole `PlayerProfile` (`20-contract.md`, *ProfileStore*). It says nothing about more than
+one writer, and the reference store's profile locks hold only within one process. A host running
+two instances that implemented `save` as a replace would lose an unlock whenever two sessions on
+one profile unlocked at once, and it would still conform.
+
+Adventures, the one durable host, does not replace. Its `server/src/profile-store.ts` writes one
+row per unlocked achievement with `on conflict … do nothing`, inside a transaction holding a
+shared advisory lock, so concurrent unlocks union. Two things are not established:
+
+- no test runs two instances against one profile;
+- the entry does not show whether the host's other profile records follow the same insert-only
+  rule.
+
+Both are host-owned. Stating the merge requirement in the contract would amend the port, and it
+is not taken here (S156, *Out of scope*). **Revisit** when a second durable host implements the
+port, or when the contract's profile rules are next edited.
 
 ---
 

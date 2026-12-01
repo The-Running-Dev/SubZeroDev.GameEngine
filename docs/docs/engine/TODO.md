@@ -28,7 +28,8 @@ top-level fields, and S147 makes the engine own the content it was built with. S
 from that audit, measure what history, concurrency, cache churn and storage cost through the
 session store, and record a baseline for the first consumer to set budgets against. S152–S155,
 also from that audit, prove a release candidate against the exact consumer revisions named in a
-committed record before publication.
+committed record before publication. S156 catches the register up with what Adventures already
+proves for that audit's D06 and D07, and records its D11 review policy.
 
 > **Where a retired unit's full text is.** Every W unit's body — what it delivers, its numbered
 > acceptance criteria, its scope, and the programme prose that grouped units together — is in this
@@ -1373,6 +1374,36 @@ Acceptance:
   - S155.4 The 2026-11-09 audit's D08 is recorded as closed in the register, with the retained
     result as its evidence.
 Out of scope: Claiming browser support; running the optional entries; a release.
+
+## S156 — The Register Says What Adventures Already Proves
+
+Status: done
+Delivers: The register and decision log caught up with what the first durable host built and how
+          this repository is reviewed, as planned in plan 55 for drafts D06, D07 and D11 of the
+          2026-11-09 engine audit. The durable-archive entry names Adventures as the first host that
+          persists publications, and narrows what stays open to what it has not proven. Profile
+          writes from more than one host instance get an entry of their own. The review policy
+          for high-risk changes is recorded as a decision.
+Touches: `90-decisions.md` §2 and the decision log
+Depends on: none
+Acceptance:
+  - S156.1 *The durable archive is unspecified* records that its revisit trigger fired: plan 54
+    (Adventures#92–#94, merged by 2026-10-30) persists immutable epochs behind a publication
+    manifest, hydrates them verified by digest, and retains an epoch until a deletion has purged
+    everything naming it. It states what remains open and that the host owns it: the outcome for
+    a missing or tampered epoch, a backup restore that brings back records and their epochs
+    together, and a recovery runbook.
+  - S156.2 *Found by the 2026-11-09 engine audit* gains an entry for D06. It records that the
+    `ProfileStore` port is whole-profile `load` and `save` and says nothing about more than one
+    writer. It records that Adventures writes one row per achievement, insert-only, so concurrent
+    unlocks union rather than overwrite. It records that no two-instance test proves this, and
+    that the contract does not require it of a second host.
+  - S156.3 A decision-log entry records the review policy behind ruleset `Main`: zero required
+    approvals for a single maintainer, which high-risk changes are, what review they carry
+    instead, and that automated review is not counted as independent.
+  - S156.4 The audit subsection's preamble lists every draft the register took up, and where.
+Out of scope: Amending `20-contract.md`'s `ProfileStore` rules; changing repository settings,
+              including `strict_required_status_checks_policy`; any Adventures change.
 
 ## Landed
 
