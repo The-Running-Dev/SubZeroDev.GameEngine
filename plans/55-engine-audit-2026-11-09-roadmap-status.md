@@ -26,7 +26,7 @@ set says to leave it as it is.
 | D07 Durable content-epoch recovery | P2, conditional | **Mostly built in Adventures; the engine register is stale** | See §2.1 |
 | D08 Consumer matrix before publication | P2 | **Done** | S152–S155. Register: *Found by the 2026-11-09 engine audit*. Evidence: `release/results/consumer-matrix-0.15.0.json` |
 | D09 Documentation claims | P3 | **Done** | #657. Decision log 2026-12-01: two of the three claims were already right; the dependency claim was corrected in three places |
-| D10 Capability evidence and next milestone | P2 | **Not taken up** | See §2.5. It overlaps the register's *documentation front door is too expensive* entry |
+| D10 Capability evidence and next milestone | P2 | **Designed**, 2026-12-01: `10-design.md` *Documentation Front Door*; slices via `/agentkit:plan` | See §2.5. It overlaps the register's *documentation front door is too expensive* entry |
 | D11 Review policy for high-risk changes | P3 | **Not taken up** | See §2.4 |
 | D12 Pin mutable build inputs | P3 | **Not taken up** | See §2.3 |
 | D13 One real gameplay slice | P2, consumer-led | **Not taken up** | See §2.6 |
