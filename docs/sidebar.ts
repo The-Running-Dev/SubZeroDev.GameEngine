@@ -37,7 +37,15 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Orientation',
       collapsed: false,
-      items: ['engine/vision', 'engine/architecture'],
+      items: [
+        'capabilities',
+        'start/player',
+        'start/author',
+        'start/implementer',
+        'start/history',
+        'engine/vision',
+        'engine/architecture',
+      ],
     },
     {
       type: 'category',

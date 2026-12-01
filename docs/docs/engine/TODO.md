@@ -1624,7 +1624,7 @@ Out of scope: Facts that need the network or a test run, such as required checks
 
 ## S164 — The Capability Map Says What Exists, and on What Evidence
 
-Status: todo
+Status: done
 Delivers: D10's capability-map and audience items. A reader can see what the engine does and on
           which rung of evidence each capability stands: planned, implemented, exercised by a
           consumer, or externally playtested. Every citation is checked by the documentation
