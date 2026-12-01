@@ -84,4 +84,6 @@
 
 ## S159 — The Docs Base Image Is Pinned to a Digest
 
+## S160 — The Required Checks Prove the Merged Result
+
 ## Landed
