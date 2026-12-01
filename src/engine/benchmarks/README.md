@@ -153,7 +153,8 @@ before its terminal, or a world-graph row that ends or rejects an action before 
 the run rather than reporting a shorter session. Select one row with `--scenario <id>`.
 
 The CLI accepts `--runs` (1–5; default 1), `--warmups` (1–3; default 1), `--seed` (1–128
-characters; default `session-bench-v1`), `--scenario` and `--out`. It rejects unknown, duplicate,
+characters; default `session-bench-v1`), `--scenario`, `--out` and `--persistence` (see *A host's
+own storage* below). It rejects unknown, duplicate,
 missing and invalid arguments before building any fixture.
 
 ## What is timed
@@ -203,8 +204,8 @@ Per row:
 - `verification` — the shared final-state digest and how many runs it covers.
 
 With the default single measured run, a small bucket's p99 is its maximum; use `--runs 3` or more
-for a less coarse tail. The in-memory adapter's cost is a floor, not a database's; a host adapter
-is planned as S150. **No result is a supported limit.** A recorded run describes one machine at one
+for a less coarse tail. The in-memory adapter's cost is a floor, not a database's; a host measures
+its own with `--persistence`. **No result is a supported limit.** A recorded run describes one machine at one
 commit; it is not a budget, a promise or a before/after comparison.
 
 ## Many sessions on one store
@@ -267,3 +268,59 @@ The adapter now copies the blob on every read and write. A shared string would l
 the adapter hold one copy between them, and heap per cached session would read as the record's
 shell alone. That changes what an S148 row's adapter time and heap measure, so the matrix is
 version 2 and the report `schemaVersion` 2; compare no number across the change.
+
+## A host's own storage
+
+S150 runs the same matrix — every row above, single-session and many-session — against a host's
+own `SessionPersistence` instead of the in-memory reference. The engine ships no adapter: the host
+writes a module whose **default export is a factory** returning a `SessionPersistence`, or a
+promise of one, and names it with `--persistence`:
+
+```ts
+// bench-persistence.ts, in the host's repository
+import type { SessionPersistence } from "@the-running-dev/game-engine";
+
+export default async function createBenchPersistence(): Promise<SessionPersistence> {
+  // Connect, and return an adapter over EMPTY storage: a fresh schema, database or key prefix.
+}
+```
+
+From the host's checkout, with the engine as a submodule at `<submodule>`:
+
+```bash
+npm --prefix <submodule>/src/engine ci
+npm --prefix <submodule>/src/engine run bench:session --   --persistence "$PWD/bench-persistence.ts" --out "$PWD/artifacts/session-bench.json"
+```
+
+Pass absolute paths: `npm --prefix` runs the script from `<submodule>/src/engine`, and the path is
+resolved against that working directory. The script runs under `tsx`, so a `.ts` module loads as
+it is, and its own imports — the host's database client — resolve from the module's location in
+the host's tree, not from the engine's. For heap readings, run the script directly with
+`node --expose-gc --import tsx scripts/bench-session.ts` from that directory, as above.
+
+The module is loaded and its factory called once **before any row is built**, and the run is
+refused if the file does not exist, has no default export function, or the factory returns no
+object with `sessions.get`, `sessions.put`, `saves.get`, `saves.put`, `saves.listByProfile` and
+`saves.delete`. After that the factory is called once per warm-up and measured run, and each call
+must return **fresh, empty storage**: every run creates the same session ids from revision 0, so a
+store still holding the last run's records fails its first write as a revision conflict. Connection setup and teardown are the factory's; the benchmark
+never closes what it returns, so a pool that is not closed or unreferenced keeps Node running after
+the report is written.
+
+The host's adapter is wrapped in the same instrumentation as the reference: every call counted and
+timed from call to settle, every written blob sized once the adapter accepts it. The same checks
+apply — one `sessions.put` per accepted action, the final state's SHA-256 equal to the engine-only
+replay's, identical counts and bytes across runs — so an adapter that loses or reorders a write
+fails the run rather than reporting a number.
+
+The report's `adapter` block names what was measured: `source` is `"host"`, `module` the path as
+given, `sha256` the module file's digest, and `storageTime` states that adapter time is the host's
+storage, not the engine's; `measurement.store` and `measurement.adapter` say the same. Without the
+flag `source` is `"engine"` and `module` and `sha256` are `null`. The block is new in report
+`schemaVersion` 3; the matrix and the reference adapter are unchanged, so its numbers compare with
+version 2's.
+
+`npm --prefix src/engine test -- scripts/session-bench-host.test.ts` checks the refusals and runs a
+short row of each kind, and the many-session rows, through a test adapter loaded by the flag,
+expecting the reference adapter's final states. The scripts are not in the package's `files`, so
+the flag adds no package export: a host runs it from the checkout, not from `node_modules`.
