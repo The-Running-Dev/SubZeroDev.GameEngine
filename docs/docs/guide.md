@@ -27,53 +27,10 @@ contracts it links to — this guide never repeats a signature that document alr
 
 ## What exists today
 
-- The core engine, content builder, tiered validation, session and profile stores, save
-  migration, observability, the determinism harness, and cross-version replay are all specified
-  as a complete, buildable contract.
-- **`story-graph`** is the flagship kind: nodes, choices, typed variables, requirements,
-  consequences, endings, and achievements are fully specified, and the MVP arc (an
-  authored branching narrative with a requirement-gated retry, a visited-count loop, a seeded
-  random transition, and one achievement that fires exactly once) is checked one box at a time
-  against named tests.
-- **`simulation`** is a real, registered kind against the same seam: state, every content
-  definition a campaign needs, the weekly resolution pipeline, validation, reason codes, events,
-  and terminal identity are all specified in full, including rival agents that resolve through
-  the same code the player does, durable projects and businesses, and campaign-declared event
-  chains that can persist across games on a player's profile. The contract is explicit that "the
-  shape is whole" is not the same claim as "every system is built" — some end-of-week systems
-  ship as deliberate, documented no-op stubs behind their normative pipeline position, because
-  the shipped vertical slice only needed enough logic to prove a goal can be won and lost.
-  `design/90-decisions.md` carries the current stub list.
-- **`world-graph`** is the third kind: a navigable world with autonomous inhabitants, advanced
-  in fixed ticks through a twenty-system pipeline. Every system that pipeline names is real. The
-  flagship game built on it (Sun Trap) is a separate repository that will own its content,
-  balance, and client; it is design only so far. Of the three kinds, only `story-graph` has a
-  real application on it (SubZeroDev.Adventures).
-- **The public browser demo that once lived at `/play/` is retired.** It proved browser
-  portability and "clients never hold state"; the play surface now is
-  [SubZeroDev.Adventures](https://github.com/The-Running-Dev/SubZeroDev.Adventures), a client
-  repository consuming this engine as a pinned git submodule. The engine-side portability
-  property it proved is still binding — see [Browser portability](#browser-portability) — but
-  this repository no longer asserts it over an emitted bundle, because it no longer emits one.
-- A product-owned ASP.NET Core static host packages the same public site/roadmap/docs artifact
-  into an immutable container image, composed with `SubZeroDev.Platform.Hosting`. It is a
-  delivery surround around the existing static artifact, not a hosted engine: it never receives
-  actions, owns a session, or exposes the engine over HTTP. GitHub Pages remains the public host.
-- Content pack resolution and identity (merge, override, dependency, and the `ResolutionId`
-  digest that becomes a campaign's `campaignVersion`) are fully specified, alongside experiment
-  gating built on the same mechanism — see [Content packs](#content-packs-and-experiment-gates).
-- Content epochs — publishing new content into a host that is already running, without a
-  reload — are built and tested in the engine (S129–S135). A host still has to use them:
-  SubZeroDev.Adventures refreshes content by replacing its engine and session store. See
-  [Content epochs](#content-epochs-new-content-in-a-running-host).
-- Session capture — turning a played session into a committed replay fixture — is specified as a
-  privacy contract, not implemented. Its contract is settled. Every kind rejects an undeclared
-  key, and `simulation` also rejects an id it never issued (`unknown_target`), so capture copies
-  the log as it is. The operation is the host-only `SessionLayer.captureSession`.
-- The documentation front door is designed, not built: a generated capability map whose status
-  comes from cited evidence, per-audience entry pages, contract pages partitioned into bounded
-  topics, and a first-campaign journey for an author holding only the published package. See
-  [Documentation Front Door](/docs/engine/documentation-front-door).
+What exists, and on what evidence, is the [capability map](/docs/capabilities). Each row's status
+is derived from the evidence it cites (planned, implemented, exercised by a consumer, or
+externally playtested), and the documentation gate checks every citation, so the map cannot
+claim more than the tree shows. This guide does not restate it.
 
 ## The mental model
 

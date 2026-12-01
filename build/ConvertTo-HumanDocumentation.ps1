@@ -93,6 +93,171 @@ function Add-GeneratedNotice {
     return "$notice`n`n$normalized"
 }
 
+# The capability map and the audience pages are generated from .config/Capabilities.psd1, not
+# from a design/ block, so their notice names that file. Both open with front matter, so the
+# first-line obsolete scan cannot find them; the audience directory is pruned by directory.
+$capabilityNotice = '<!-- Generated from .config/Capabilities.psd1 by build/ConvertTo-HumanDocumentation.ps1. Do not edit directly. -->'
+$repositoryUrl = 'https://github.com/The-Running-Dev/SubZeroDev.GameEngine'
+
+function Get-CapabilityOutput {
+    param ([Parameter(Mandatory)][string] $Root)
+
+    $data = Import-PowerShellDataFile -LiteralPath (Join-Path $Root '.config/Capabilities.psd1')
+    $areas = [ordered]@{
+        'core'        = 'Core'
+        'story-graph' = 'Story graph'
+        'simulation'  = 'Simulation'
+        'world-graph' = 'World graph'
+        'authoring'   = 'Authoring'
+        'hosting'     = 'Hosting'
+        'tooling'     = 'Tooling'
+    }
+    $statusLabels = @{
+        planned     = 'Planned'
+        implemented = 'Implemented'
+        consumer    = 'Exercised by a consumer'
+        playtested  = 'Externally playtested'
+    }
+    $recordCache = @{}
+
+    $sourceLink = {
+        param ([string] $Path, [string] $Text)
+        $url = "$repositoryUrl/blob/main/$Path"
+        if (-not $Text) { $Text = $Path }
+        return "[``$Text``]($url)"
+    }
+    $anchorLink = {
+        param ([string] $Target)
+        $parts = $Target -split '#', 2
+        $label = $parts[0] -replace '^design/', ''
+        if ($parts.Count -gt 1) {
+            if ($parts[1] -match '^(?<slice>s\d+)--') {
+                $label = $Matches['slice'].ToUpperInvariant()
+            }
+            else {
+                $label = "$label#$($parts[1])"
+            }
+        }
+        return "[$label]($repositoryUrl/blob/main/$Target)"
+    }
+
+    $rows = [Collections.Generic.List[object]]::new()
+    foreach ($row in @($data.Capabilities)) {
+        $implemented = @($row.Implemented)
+        $consumer = @($row.Consumer)
+        $playtested = @($row.Playtested)
+        $status = if ($playtested.Count -gt 0) { 'playtested' }
+        elseif ($consumer.Count -gt 0) { 'consumer' }
+        elseif ($implemented.Count -gt 0) { 'implemented' }
+        else { 'planned' }
+
+        $implementedCell = if ($implemented.Count -gt 0) {
+            (@($implemented | ForEach-Object { & $sourceLink $_.Path }) -join ', ')
+        }
+        else { 'none' }
+
+        $consumerCell = if ($consumer.Count -gt 0) {
+            $lines = foreach ($citation in $consumer) {
+                $resultsPath = Join-Path $Root $citation.Results
+                if (-not $recordCache.ContainsKey($resultsPath)) {
+                    if (-not (Test-Path -LiteralPath $resultsPath -PathType Leaf)) {
+                        throw "Capability '$($row.Id)' cites results file '$($citation.Results)', which does not exist."
+                    }
+                    $recordCache[$resultsPath] = [IO.File]::ReadAllText($resultsPath) | ConvertFrom-Json
+                }
+                $record = $recordCache[$resultsPath]
+                $entry = @($record.entries | Where-Object { $_.id -ceq $citation.Entry }) | Select-Object -First 1
+                if (-not $entry) {
+                    throw "Capability '$($row.Id)' cites entry '$($citation.Entry)', which is not in '$($citation.Results)'."
+                }
+                $shortCommit = $entry.commit.Substring(0, [Math]::Min(8, $entry.commit.Length))
+                "``$($entry.id)`` in [v$($record.version)]($repositoryUrl/blob/main/$($citation.Results)), [$($entry.repository)@$shortCommit](https://github.com/$($entry.repository)/commit/$($entry.commit))"
+            }
+            ($lines -join '; ')
+        }
+        else { 'none' }
+
+        $playtestedCell = if ($playtested.Count -gt 0) {
+            (@($playtested | ForEach-Object { & $sourceLink $_.Record }) -join ', ')
+        }
+        else { 'none' }
+
+        $plannedCell = if ($row.Planned) { & $anchorLink $row.Planned } else { 'none' }
+
+        $rows.Add([pscustomobject]@{
+            Id = $row.Id
+            Title = $row.Title
+            Area = $row.Area
+            Audience = @($row.Audience)
+            Status = $status
+            StatusLabel = $statusLabels[$status]
+            ContractCell = (& $anchorLink $row.Contract)
+            PlannedCell = $plannedCell
+            ImplementedCell = $implementedCell
+            ConsumerCell = $consumerCell
+            PlaytestedCell = $playtestedCell
+        })
+    }
+
+    $pages = [Collections.Generic.List[object]]::new()
+
+    # The map.
+    $map = [Text.StringBuilder]::new()
+    [void] $map.Append("---`nsidebar_label: Capability Map`n---`n`n# Capability Map`n`n$capabilityNotice`n`n")
+    [void] $map.Append("What the engine does, and the strongest evidence each capability has. ")
+    [void] $map.Append("A row's status is derived from its citations and never written: *planned*, then *implemented*, ")
+    [void] $map.Append("then *exercised by a consumer*, then *externally playtested*; the highest rung with a citation wins. ")
+    [void] $map.Append("The documentation gate checks every citation against the tree.`n`n")
+    [void] $map.Append("A consumer citation names a specific results file, so a release that did not rerun a consumer leaves its row citing the older version, in plain sight.`n")
+    foreach ($area in $areas.Keys) {
+        $areaRows = @($rows | Where-Object { $_.Area -ceq $area })
+        if ($areaRows.Count -eq 0) { continue }
+        [void] $map.Append("`n## $($areas[$area])`n`n")
+        # One heading per capability, with an explicit id: Docusaurus's anchor check resolves a
+        # heading id, and does not resolve a bare <a id> inside a table cell.
+        foreach ($r in $areaRows) {
+            [void] $map.Append("### $($r.Title) {#$($r.Id)}`n`n")
+            [void] $map.Append("**$($r.StatusLabel)**`n`n")
+            [void] $map.Append("- Contract: $($r.ContractCell)`n- Planned: $($r.PlannedCell)`n- Implemented: $($r.ImplementedCell)`n- Consumer: $($r.ConsumerCell)`n- Playtested: $($r.PlaytestedCell)`n`n")
+        }
+    }
+    $pages.Add([pscustomobject]@{ RelativePath = 'capabilities.md'; Content = ($map.ToString().TrimEnd() + "`n") })
+
+    # One page per audience.
+    foreach ($key in @('player', 'author', 'implementer', 'history')) {
+        $audience = $data.Audiences[$key]
+        $page = [Text.StringBuilder]::new()
+        [void] $page.Append("---`nsidebar_label: $($audience.Title)`n---`n`n# $($audience.Title)`n`n$capabilityNotice`n`n$($audience.Summary)`n`n")
+        [void] $page.Append("## Start here`n`n")
+        $number = 1
+        foreach ($start in @($audience.Start)) {
+            [void] $page.Append("$number. [$($start.Text)]($($start.Link))`n")
+            $number++
+        }
+
+        if ($key -eq 'history') {
+            [void] $page.Append("`n## The record`n`n")
+            [void] $page.Append("| Where | What it holds |`n|---|---|`n")
+            [void] $page.Append("| [Decision log]($repositoryUrl/blob/main/design/90-decisions.md) | Every decision, deferral and judgement call, with the reason and what reversing it costs. |`n")
+            [void] $page.Append("| [Landed ledger](/docs/engine/todo#landed) | One row per retired unit of work, with its pull requests. |`n")
+            [void] $page.Append("| [Changelog](/docs/engine/changelog) | What changed in each release. |`n")
+            [void] $page.Append("| [Plans]($repositoryUrl/tree/main/plans) | How individual slices were executed, as handoff material. |`n")
+        }
+        else {
+            $audienceRows = @($rows | Where-Object { $_.Audience -ccontains $key })
+            [void] $page.Append("`n## Capabilities`n`n")
+            [void] $page.Append("| Status | Capability | Area | Contract |`n|---|---|---|---|`n")
+            foreach ($r in $audienceRows) {
+                $title = $r.Title.Replace('|', '\|')
+                [void] $page.Append("| **$($r.StatusLabel)** | [$title](/docs/capabilities#$($r.Id)) | $($areas[$r.Area]) | $($r.ContractCell) |`n")
+            }
+        }
+        $pages.Add([pscustomobject]@{ RelativePath = "start/$key.md"; Content = $page.ToString() })
+    }
+
+    return $pages
+}
+
 function Get-HumanBlocks {
     param (
         [Parameter(Mandatory)][string] $SourcePath,
@@ -982,7 +1147,7 @@ foreach ($partition in $partitions) {
     [void] $index.Append("**Topics**`n`n| Section | Topic |`n|---|---|`n")
     foreach ($node in $partition.Nodes) {
         $link = Get-RelativeDocPath -FromDirectory $partition.Directory -ToPath $node.Path
-        $section = if ($node.Number) { $node.Number } else { '-' }
+        $section = if ($node.Number) { $node.Number } else { 'none' }
         $title = (Get-PlainHeadingText -Text $node.Title).Replace('|', '\|')
         [void] $index.Append("| $section | [$title]($link) |`n")
     }
@@ -1022,7 +1187,7 @@ if ($partitions.Count -gt 0) {
         [void] $topics.Append("| Section | Topic | KB | Canonical lines |`n|---|---|---|---|`n")
         foreach ($page in $partition.Pages) {
             $link = Get-RelativeDocPath -FromDirectory 'engine' -ToPath $page.Path
-            $section = if ($page.Number) { $page.Number } else { '-' }
+            $section = if ($page.Number) { $page.Number } else { 'none' }
             $title = (Get-PlainHeadingText -Text $page.Title).Replace('|', '\|')
             $first = $partition.Block.FirstLine + $page.Start
             $last = $partition.Block.FirstLine + $page.LeadEnd
@@ -1033,6 +1198,14 @@ if ($partitions.Count -gt 0) {
         RelativePath = 'engine/topics.md'
         SourceName = ($sources -join ', design/')
         Content = Add-GeneratedNotice -Content $topics.ToString() -SourceName ($sources -join ', design/')
+    })
+}
+
+foreach ($page in Get-CapabilityOutput -Root $repositoryRoot) {
+    $outputs.Add([pscustomobject]@{
+        RelativePath = $page.RelativePath
+        SourceName = '.config/Capabilities.psd1'
+        Content = $page.Content
     })
 }
 
@@ -1057,7 +1230,7 @@ foreach ($document in $outputs) {
 
         $actual = (ConvertTo-Lf -Text ([IO.File]::ReadAllText($outputPath))).TrimEnd("`n") + "`n"
         if ($actual -cne $expected) {
-            $failures.Add("Generated document is stale: $($document.RelativePath) (source design/$($document.SourceName))")
+            $failures.Add("Generated document is stale: $($document.RelativePath) (source $(if ($document.SourceName.StartsWith('.')) { $document.SourceName } else { "design/$($document.SourceName)" }))")
         }
         continue
     }
@@ -1065,7 +1238,7 @@ foreach ($document in $outputs) {
     $directory = Split-Path -Parent $outputPath
     [IO.Directory]::CreateDirectory($directory) | Out-Null
     [IO.File]::WriteAllText($outputPath, $expected, $utf8NoBom)
-    Write-Host "[HUMAN-DOCS] Generated $($document.RelativePath) from design/$($document.SourceName)"
+    Write-Host "[HUMAN-DOCS] Generated $($document.RelativePath) from $(if ($document.SourceName.StartsWith('.')) { $document.SourceName } else { "design/$($document.SourceName)" })"
 }
 
 # The sidebar's topic list: an item list per partitioned page, keyed by that page's doc id.
@@ -1155,6 +1328,25 @@ foreach ($partition in $partitions) {
             if (-not (Get-ChildItem -LiteralPath $directory.FullName -Force)) {
                 Remove-Item -LiteralPath $directory.FullName
             }
+        }
+    }
+}
+
+# The audience pages open with front matter too, and the directory holds nothing else: any
+# page in it that this run did not expect is a removed audience.
+$startRoot = Join-Path $humanRoot 'start'
+if (Test-Path -LiteralPath $startRoot -PathType Container) {
+    foreach ($file in Get-ChildItem -LiteralPath $startRoot -Recurse -File) {
+        if ($expectedOutputPaths.Contains([IO.Path]::GetFullPath($file.FullName))) {
+            continue
+        }
+        $relativePath = [IO.Path]::GetRelativePath($repositoryRoot, $file.FullName)
+        if ($Check) {
+            $failures.Add("Obsolete generated audience page: $relativePath")
+        }
+        else {
+            Remove-Item -LiteralPath $file.FullName
+            Write-Host "[HUMAN-DOCS] Removed obsolete generated audience page $relativePath"
         }
     }
 }
