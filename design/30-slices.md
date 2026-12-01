@@ -1570,7 +1570,7 @@ Out of scope: Partitioning `10-simulation-kind` or `12-world-graph-kind`; the pa
 
 ## S162 — Every Contract Page Fits One Read
 
-Status: todo
+Status: done
 Delivers: The rest of D10's partition item. The simulation and world-graph contracts are
           partitioned the same way as the core. A page budget in the documentation gate keeps
           every generated engine page within one read, and the two registers are exempt by name,

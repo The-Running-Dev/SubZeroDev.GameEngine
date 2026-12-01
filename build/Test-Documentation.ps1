@@ -854,6 +854,94 @@ function Test-MovedAnchorLink {
     }
 }
 
+function ConvertTo-GlobRegex {
+    <#
+    .SYNOPSIS
+    Compiles a root-relative glob to an anchored regex: `**` crosses directories, `*` does not.
+    #>
+    param (
+        [Parameter(Mandatory)]
+        [string] $Glob
+    )
+
+    $pattern = [regex]::Escape($Glob).Replace('\*\*/', '(?:.*/)?').Replace('\*\*', '.*').Replace('\*', '[^/]*')
+    return [regex]::new("^$pattern$", [Text.RegularExpressions.RegexOptions]::CultureInvariant)
+}
+
+function Test-SizeBudget {
+    <#
+    .SYNOPSIS
+    Reports a file over the byte budget its glob sets, and an exemption that gives no reason.
+    #>
+    param (
+        [Parameter(Mandatory)]
+        [System.IO.FileInfo[]] $File,
+
+        [Parameter(Mandatory)]
+        [string] $Root,
+
+        [Parameter(Mandatory)]
+        [hashtable] $Settings,
+
+        [Parameter(Mandatory)]
+        [string] $RulesPath
+    )
+
+    if (-not $Settings.Contains('SizeBudgets')) {
+        return
+    }
+
+    $rulesRelative = Get-RelativeDocumentationPath -FullPath $RulesPath -Root $Root
+
+    foreach ($budget in $Settings.SizeBudgets) {
+        $severity = if ($budget.Contains('Severity')) { $budget.Severity } else { 'Error' }
+        $exempt = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+
+        if ($budget.Contains('Exemptions')) {
+            foreach ($exemption in $budget.Exemptions) {
+                if (-not $exemption.Contains('Reason') -or [string]::IsNullOrWhiteSpace($exemption.Reason)) {
+                    New-DocumentationFinding `
+                        -RelativePath $rulesRelative `
+                        -Line 1 `
+                        -Column 1 `
+                        -Severity 'Error' `
+                        -Rule 'SizeBudget' `
+                        -Message (
+                            "Exemption '$($exemption.Path)' from the '$($budget.Path)' budget has no Reason. " +
+                            'Every exemption states why it is one.'
+                        )
+                    continue
+                }
+
+                [void] $exempt.Add($exemption.Path)
+            }
+        }
+
+        $matcher = ConvertTo-GlobRegex -Glob $budget.Path
+
+        foreach ($candidate in $File) {
+            $relative = Get-RelativeDocumentationPath -FullPath $candidate.FullName -Root $Root
+
+            if (-not $matcher.IsMatch($relative) -or $exempt.Contains($relative)) {
+                continue
+            }
+
+            if ($candidate.Length -gt $budget.Bytes) {
+                New-DocumentationFinding `
+                    -RelativePath $relative `
+                    -Line 1 `
+                    -Column 1 `
+                    -Severity $severity `
+                    -Rule 'SizeBudget' `
+                    -Message (
+                        "File is $($candidate.Length) bytes, over the $($budget.Bytes)-byte budget for " +
+                        "'$($budget.Path)'. Partition it, or add an exemption with a reason to '$rulesRelative'."
+                    )
+            }
+        }
+    }
+}
+
 function Test-GeneratedDocumentationFile {
     <#
     .SYNOPSIS
@@ -949,6 +1037,12 @@ $findings = @(
             Test-GeneratedDocumentationFile -Definition $generated -Root $repositoryRoot
         }
     }
+
+    Test-SizeBudget `
+        -File $documentationFiles `
+        -Root $repositoryRoot `
+        -Settings $settings `
+        -RulesPath $SettingsPath
 
     foreach ($file in $documentationFiles) {
         $lines = Get-CachedDocumentationLines -FullPath $file.FullName
