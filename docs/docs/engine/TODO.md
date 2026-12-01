@@ -26,7 +26,9 @@ exported for the wrong kind; both come from the 2026-11-09 engine audit. From th
 S145 and S146 refuse a world-graph or simulation save whose records are malformed, not only its
 top-level fields, and S147 makes the engine own the content it was built with. S148–S151, also
 from that audit, measure what history, concurrency, cache churn and storage cost through the
-session store, and record a baseline for the first consumer to set budgets against.
+session store, and record a baseline for the first consumer to set budgets against. S152–S155,
+also from that audit, prove a release candidate against the exact consumer revisions named in a
+committed record before publication.
 
 > **Where a retired unit's full text is.** Every W unit's body — what it delivers, its numbered
 > acceptance criteria, its scope, and the programme prose that grouped units together — is in this
@@ -1212,6 +1214,165 @@ Acceptance:
 Out of scope: Setting budgets; a CI regression gate, since this machine is not a controlled
               environment; any optimisation, including the action-log copy and history
               compaction; promising a frame rate; extrapolating the world-graph tick benchmark.
+
+## S152 — A Release Names the Candidate and the Consumers It Was Proven Against
+
+Status: todo
+Delivers: A committed record, `release/consumer-matrix.json`, that binds one engine version to
+          its candidate commit, its archive digest, and the exact consumer revisions it must be
+          proven against, each marked required or optional with a reason. Publication refuses a
+          tag that the record does not describe. Today the release workflow proves the archive
+          against one packed consumer that lives in this repository; the companion runs that
+          `RELEASE.md` cites were gathered by hand, and nothing in the workflow checks that they
+          used the archive being published. The same slice moves `packages: write` out of the
+          job that builds and tests the candidate, so that no later consumer run shares a job
+          with the publish credential.
+Touches: `release/consumer-matrix.json` (new, at the repository root so it is outside the
+         `src/engine/` tree the candidate fixes); `src/engine/scripts/verify-release.mjs` (a
+         `matrix` subcommand) and its tests; `build/Invoke-EngineRelease.ps1`;
+         `.github/workflows/release-engine-package.yml`; `RELEASE.md` (the tag rule)
+Depends on: none
+Acceptance:
+  - S152.1 `release/consumer-matrix.json` is versioned JSON naming the package, the version, the
+    candidate commit and the archive SHA-256, and a list of consumer entries. Each entry has an
+    id, a repository, a full commit SHA, `required` or `optional`, a single-line reason, the
+    commands it runs, and how it consumes the engine: `archive` or `source-pin`. The engine's
+    own packed consumer is the first required entry, with this repository as its repository.
+  - S152.2 `node scripts/verify-release.mjs matrix --record <path>` rejects a malformed record
+    with every problem named: a missing field, a SHA that is not 40 hex characters, a digest that
+    is not 64, a duplicate id, an optional entry with no reason, an entry with no commands, and
+    an unknown consumption mode. A test covers each, and a valid record passes.
+  - S152.3 A record whose version differs from `src/engine/package.json` is *not prepared*. A
+    validation run reports that and passes, so the first validation run of a new candidate can
+    produce the archive digest the record needs. A publish run fails on it.
+  - S152.4 A publish run fails unless all of these hold: the record's version equals the tag's;
+    the `src/engine` tree at the tagged commit equals the `src/engine` tree at the record's
+    candidate commit, compared as `git rev-parse <commit>:src/engine`; and the digest of the
+    archive the run packed equals the record's. The tag therefore sits on the commit that carries
+    the record, and `RELEASE.md`'s rule that the tag sits on the candidate commit is replaced by
+    this tree comparison.
+  - S152.5 The Negatives stage adds three rejections, run on every validation run: a record whose
+    digest differs from the packed archive's, a record for another version presented as
+    prepared, and a candidate commit whose `src/engine` tree differs from the tagged commit's.
+    Each must exit 1, as the existing negatives must.
+  - S152.6 The `release` job holds `packages: read` only, which its Registry and Replay stages
+    still need. It uploads the verified archive and its digest as a workflow artifact. A new
+    `publish` job holds `packages: write`, runs only in publish mode, downloads that artifact,
+    re-checks its digest against the record, and publishes that archive without packing again.
+    A validation run skips the job, as it skips the Publish step today.
+Out of scope: Running any companion consumer (S153, S154); changing what the existing packed
+              consumer checks; a new registry or a token beyond the workflow's own; changing
+              `.claude/release-candidate-<version>.json`, which stays the per-gate record.
+
+## S153 — A Consumer Runs Against the Exact Candidate Archive
+
+Status: todo
+Delivers: A runner that checks out a consumer at the revision the record names, proves the
+          consumer is about to use the candidate archive and nothing else, runs the consumer's own
+          commands, and writes a result bound to that archive's digest; and an aggregator that
+          turns the results into one verdict that blocks publication. A consumer's green run
+          against some other engine build can no longer stand in for a proof of this one.
+Touches: `src/engine/scripts/` (a consumer runner and a matrix aggregator, tests alongside);
+         `.github/workflows/release-engine-package.yml` (a matrix job and an aggregator job)
+Depends on: S152
+Acceptance:
+  - S153.1 Each record entry other than the engine's own runs in its own job with
+    `permissions: contents: read`, no secrets, and no token passed to checkout. Every companion
+    is a public repository, so none is needed, and no consumer code runs in a job that holds a
+    registry credential.
+  - S153.2 For an `archive` entry the runner fails, before installing anything, unless the
+    tarball the consumer vendors has the record's SHA-256. It never overwrites the consumer's
+    tarball with the candidate's, because the proof is that the consumer's own revision already
+    names this archive. After `npm ci` it fails unless the installed package's files equal the
+    archive's.
+  - S153.3 The runner runs the entry's commands in order and records each one's exit code and
+    duration. Afterwards it fails if the checkout has any change, tracked or untracked outside
+    ignored paths. A command that silently regenerates a golden transcript therefore fails the
+    entry, rather than passing against a fixture it has just rewritten.
+  - S153.4 Each result is JSON naming the entry id, repository, revision, consumption mode,
+    archive digest, Node version and runner image, and each command's outcome.
+  - S153.5 The aggregator runs whether or not the matrix jobs passed. It fails if a required
+    entry failed or produced no result, or if any result names a different archive digest or
+    revision from the record's. It lists each optional entry as not run with its reason, and
+    never as passed. It writes `consumer-matrix.json` and a summary table to the run.
+  - S153.6 The `publish` job needs the aggregator, so a failed required entry blocks publication
+    through the same gate S143 built for the replay comparison, and no other green job can
+    satisfy it.
+  - S153.7 The aggregator's verdict is unit-tested for a passing set, a failed required entry, a
+    missing result, a digest mismatch, a revision mismatch and an optional entry. The runner is
+    tested against a temporary git repository holding a minimal consumer: one case passes; one
+    vendors another tarball; one dirties the tree in a command.
+Out of scope: The companion entries themselves (S154); running optional entries; changing any
+              companion repository; caching consumer installs.
+
+## S154 — ServiceContract, Platform and Adventures Are in the Matrix
+
+Status: todo
+Delivers: The three companions in the record, run against owner-prepared candidate revisions, with
+          an incompatible artifact–contract pair proven to fail. Each companion's owner prepares
+          a candidate revision in that repository, with pins bumped, `engineVersion` set and any
+          golden-transcript change reviewed as a semantic diff in that repository's own pull
+          request. The record names those commits. Nothing here writes to a companion
+          repository.
+Touches: `release/consumer-matrix.json`; `src/engine/scripts/` (the runner's companion setup and
+         the pair negative, tests alongside); `.github/workflows/release-engine-package.yml`;
+         `release/results/` (the retained validation result)
+Depends on: S153
+Acceptance:
+  - S154.1 **ServiceContract** is a required `archive` entry. It runs `verify.yml`'s typecheck,
+    build and test commands at the recorded revision.
+  - S154.2 **Platform's game service** is a required `archive` entry, run with the Postgres
+    service its `build.yml` uses. It runs the replay, golden, durable-replay, conformance and
+    suite commands, and the isolation job's commands as a second required entry. It fails unless
+    the ServiceContract tarball Platform vendors has the version of the recorded ServiceContract
+    revision, and the engine version that contract declares is the candidate's.
+  - S154.3 **Adventures** is a required `source-pin` entry. The runner fails unless the `engine`
+    submodule commit at the recorded Adventures revision equals the record's candidate commit.
+    It runs typecheck and unit tests, and the server job's `verify:contract`, migrate and test
+    commands against a Postgres 17 service. Its result says that it built the engine from the
+    pinned source and did not install the archive.
+  - S154.4 Adventures' browser, offline and visual tests are optional entries. Their reason says
+    that they are Chromium screenshot and interaction tests, which prove no engine claim and no
+    browser support. Platform's `adventures-proof` job is optional too, because it runs
+    Adventures without the candidate's engine. Neither is run.
+  - S154.5 The incompatible-pair negative runs on every validation run with a prepared record. A
+    temporary copy of the ServiceContract checkout with its `engineVersion` rewritten to another
+    version must fail with `EngineVersionMismatch` named in the output, which is ServiceContract's
+    own refusal. With the record not prepared, the result says the negative did not run, and
+    does not count it as passed.
+  - S154.6 One `workflow_dispatch` validation run against owner-prepared candidate revisions
+    passes every required entry. Its aggregated result is retained as
+    `release/results/consumer-matrix-<version>.json`, with the run URL, the archive digest and
+    each entry's revision. Nothing is published.
+Out of scope: Opening, merging or editing the companion pull requests, which are their owners';
+              Platform's `g3-composition` job; regenerating any golden transcript; a registry
+              install of any companion; a new MCP or auth framework; production deploy.
+
+## S155 — The Release Procedure States What the Matrix Proves
+
+Status: todo
+Delivers: The release procedure and the package guide stating which runtime and type-resolution
+          claims the matrix proves, and which it does not, so a reader is not left to infer
+          support from a green run. Node 24 or later and ESM only are package claims. Bundler
+          resolution is proven by the engine's packed consumer; NodeNext by the ServiceContract
+          and Platform typechecks. No browser is claimed, because the matrix runs no browser.
+Touches: `RELEASE.md`; `docs/docs/guide/engine-package.md`; `10-design.md` (07-replay §8);
+         `90-decisions.md` §2
+Depends on: S154
+Acceptance:
+  - S155.1 `RELEASE.md`'s checklist gains the steps the matrix adds, in order: owners prepare
+    candidate revisions; the first validation run produces the digest; the record is completed
+    in the evidence commit; a second validation run passes the matrix; the tag goes on the
+    commit that carries the record. It names `release/consumer-matrix.json` as the identity
+    record and the retained result as the evidence.
+  - S155.2 The package guide states each runtime and type claim beside the entry that proves it,
+    and states that no browser support is claimed. Its *Companion Consumption* section is
+    corrected where it names a superseded version as the latest.
+  - S155.3 07-replay §8 *Where This Runs* states that the consumer matrix runs after the replay
+    comparison and before publication, in jobs without the publish credential.
+  - S155.4 The 2026-11-09 audit's D08 is recorded as closed in the register, with the retained
+    result as its evidence.
+Out of scope: Claiming browser support; running the optional entries; a release.
 
 ## Landed
 
