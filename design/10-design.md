@@ -2205,7 +2205,10 @@ Not on every commit. The corpus grows without bound and most changes cannot affe
   it whose version the registry reports as published never reaches Publish. A tag that was
   never published is never a baseline, since its outcomes were never released. A registry
   that cannot be asked, a missing baseline, a baseline with no pairs, a pair no suite
-  compared, and an unacknowledged change each fail it; nothing skips it (S143).
+  compared, and an unacknowledged change each fail it; nothing skips it (S143). The **consumer
+  matrix** runs after this comparison and before publication: each required entry of
+  `release/consumer-matrix.json` runs in its own job holding `contents: read` and no secret, and
+  the publish job — the only one holding `packages: write` — needs its verdict (S153, S154).
 - **Never as a merge gate on documentation-only changes**, which is most of this
   repository's traffic today.
 

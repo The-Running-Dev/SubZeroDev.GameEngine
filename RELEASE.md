@@ -180,24 +180,42 @@ entries in that range as the release notes. Do not retype them.
   created with generated notes since `v0.14.0`.
 - [SubZeroDev.Adventures#112](https://github.com/The-Running-Dev/SubZeroDev.Adventures/pull/112)
   merged at 18:44Z as `74ea871`, **after** the tag (the publish run started at 18:42Z), so the
-  order step 5 requires was kept this time. Adventures `main` CI, Container and Deploy at
+  order the Adventures step requires was kept this time. Adventures `main` CI, Container and Deploy at
   `74ea871` all succeeded.
 
-The steps as written, for the next release:
+The steps as written, for the next release. Two files carry the consumer proof:
+**`release/consumer-matrix.json` is the identity record** — the version, the candidate, its
+archive digest and each consumer's revision — and **`release/results/consumer-matrix-<version>.json`
+is the evidence**, the retained verdict of the run that passed against it
+(`release/results/consumer-matrix-0.15.0.json` is the first).
 
 1. Confirm §8 says readiness is authorized, and that the candidate SHA in §1.1 is still the
    commit you intend to publish. If `src/engine` has changed on `main` since, **re-verify**; the
    authorization names a SHA, not a branch.
-2. Prepare `release/consumer-matrix.json` for the candidate (S152). A validation run of the
-   candidate reports the record as `not-prepared` and still passes, and its summary carries the
-   archive digest the record needs. Set the record's `version`, `candidate` (full SHA),
-   `archiveSha256` and each consumer's `commit`, and commit it. Its own check:
+2. **Owners prepare candidate revisions.** Each companion's owner bumps the engine pin and its
+   declared `engineVersion` in that repository's own pull request, where any changed golden
+   transcript is reviewed as a semantic diff. The record names those commits; nothing here
+   writes to a companion repository.
+3. **The first validation run produces the digest.** Dispatch the release workflow on the
+   branch that will carry the record. While the record does not name this version it reports
+   `not-prepared` and still passes, and its summary carries the archive digest:
+   ```bash
+   gh workflow run release-engine-package.yml --ref <evidence branch> -f tag=v<version>
+   ```
+4. **The record is completed in the evidence commit.** Set `release/consumer-matrix.json`'s
+   `version`, `candidate` (full SHA), `archiveSha256` and each consumer's `commit`, and commit it
+   on the evidence branch. Its own check:
    ```bash
    node src/engine/scripts/verify-release.mjs matrix --record release/consumer-matrix.json \
      --mode validate --tag v<version> --digest <archive digest> --tagged HEAD --root .
    # state=prepared and publish=would-proceed, or each reason it would refuse
    ```
-3. Push the tag at **the commit that carries the prepared record**, not at the candidate. The
+5. **A second validation run passes the matrix.** Dispatch again at the evidence commit. Every
+   required entry and the pair negative must pass and the verdict must be `passed`. Retain the
+   run's `consumer-matrix` artifact, with the run's identity, as
+   `release/results/consumer-matrix-<version>.json` in the same evidence pull request. A failed
+   entry goes back to step 2 for that consumer, never to a hand-gathered substitute.
+6. Push the tag at **the commit that carries the prepared record**, not at the candidate. The
    tagged commit's own `src/engine` tree must equal the candidate's: the publish run compares
    `git rev-parse <tagged>:src/engine` with `git rev-parse <candidate>:src/engine` and refuses
    on any difference, which replaces the earlier rule that the tag sits on the candidate commit.
@@ -207,7 +225,7 @@ The steps as written, for the next release:
    git tag v<version> <commit carrying the record>
    git push origin v<version>
    ```
-4. `release-engine-package.yml` runs in `publish` mode. The `release` job, holding
+7. `release-engine-package.yml` runs in `publish` mode. The `release` job, holding
    `packages: read` only, re-runs every guard, refuses unless the record names this version, this
    archive's digest and a candidate with the tagged `src/engine` tree, and uploads the inspected
    archive with its digest. Each required entry of the record other than the engine's own then
@@ -225,8 +243,8 @@ The steps as written, for the next release:
    prepared. The `publish` job needs that verdict; it is the only one
    holding `packages: write`, never packs, downloads the archive, re-verifies its digest,
    re-checks the record, and publishes **that archive** (`npm publish <tarball>`).
-5. Create the GitHub release against the tag, with the §5 notes.
-6. Merge the Adventures pull request that pins the engine submodule to the tagged commit. It is
+8. Create the GitHub release against the tag, with the §5 notes.
+9. Merge the Adventures pull request that pins the engine submodule to the tagged commit. It is
    held until the tag exists so that Adventures never pins an engine commit no tag names. `0.14.0`
    broke this order (its checklist, §6); `0.15.0` kept it
    ([SubZeroDev.Adventures#112](https://github.com/The-Running-Dev/SubZeroDev.Adventures/pull/112)).

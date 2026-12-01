@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 3d0b07af8b909bb0ab644d0fa096c2a8e4b929f57ae2ec201dd240220fca72cf -->
+<!-- design-digest: 449a77f5aa6fa13722bc9c00dbe625b2c93278820c75d004f5075a0f505e286b -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -1287,8 +1287,10 @@ the registry cannot be asked, when that baseline is missing or holds no pairs, w
 or when the candidate changed or dropped a baseline pair. An intended change passes only when it
 is named, with a reason, in `src/engine/fixtures/replay-acknowledgements.json` against that same
 baseline. An entry for a pair that did not change fails the stage, and nothing skips the stage.
-The workflow and the recovery steps for a failed tag are in the
-[Engine Package](/docs/guide/engine-package) guide.
+After it, and before publication, the consumer matrix runs each required consumer named in
+`release/consumer-matrix.json` against the candidate, in jobs that hold no publish credential;
+the publish job needs its verdict. The workflow, what the matrix does and does not prove, and
+the recovery steps for a failed tag are in the [Engine Package](/docs/guide/engine-package) guide.
 
 A production incident should become a minimal replay fixture when privacy permits. The specified
 capture flow excludes identity, timing, and raw state. It copies logged params verbatim: an

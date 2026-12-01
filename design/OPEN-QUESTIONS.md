@@ -20,4 +20,6 @@
 
 ### Found by plan 54
 
+### Found by the 2026-11-09 engine audit
+
 ## 3. Judgement Calls to Revisit (Settled for the MVP)

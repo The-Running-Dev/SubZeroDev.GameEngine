@@ -99,10 +99,10 @@ both modes, and the publish step never runs after it fails.
 ## Companion Consumption
 
 The package is `@the-running-dev/game-engine`, published publicly to GitHub Packages. The
-registry holds `0.4.0`, `0.5.0` and `0.8.0`, so the latest published version is **`0.8.0`**;
-source is prepared as `0.11.0` for the next tagged release. `0.10.0` was tagged and never
-published — its release run failed before the publish step — which is why the version on the
-registry is two releases behind the source.
+registry holds `0.4.0`, `0.5.0`, `0.8.0`, `0.12.0`, `0.13.0`, `0.14.0` and `0.15.0`, so the
+latest published version is **`0.15.0`**, published on 2026-11-26. `0.10.0` was tagged and
+never published — its release run failed before the publish step — and `0.9.0` and `0.11.0`
+were never released.
 
 `release-engine-package.yml` runs on a `v*` tag push and ships whatever
 `src/engine/package.json` says at that tag, so the manifest version and the tag move together.
@@ -118,6 +118,29 @@ was recorded, and four replay divergences. The publish
 step is unreachable there, because the mode is derived from the trigger rather than from an
 input — only a real `refs/tags/v*` push returns `publish`.
 
+In both modes the **consumer matrix** runs after the replay comparison and before publication.
+`release/consumer-matrix.json` names the candidate, its archive digest and a revision of each
+consumer; each required entry runs that consumer's own commands against the candidate, in a job
+that holds no publish credential, and the publish job needs the matrix's verdict
+([`RELEASE.md`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/RELEASE.md) §6
+has the order). The retained verdict for `0.15.0` is
+`release/results/consumer-matrix-0.15.0.json`.
+
+### What the Release Claims, and What Proves It
+
+A green run proves only what its entries exercise. Each claim, beside the entry that proves it:
+
+| Claim | Kind | Proved by |
+|---|---|---|
+| Node 24 or later | package claim | `engines.node` is `>=24`, advisory rather than enforced (see above). Every release and consumer job runs Node 24; nothing runs an older or newer one |
+| ESM only | package claim | `"type": "module"`, and each export names only an `import` condition. No `require` entry exists |
+| TypeScript `moduleResolution: "Bundler"` | proven | `consumer-smoke`, the engine's own packed consumer (`consumer-smoke/tsconfig.json`), installing the candidate archive |
+| TypeScript `moduleResolution: "NodeNext"` | proven | the `typecheck` of `service-contract` and of `platform-game-service`, both `NodeNext` at their recorded revisions, each installing the candidate archive |
+| A browser | **not claimed** | The matrix runs no browser. Adventures' browser, offline and PWA entries are optional and not run, and they build from the pinned source rather than the archive |
+
+`adventures`, the one required `source-pin` entry, proves the engine's source at the candidate
+inside a host on Postgres; it installs no archive, so it proves no resolution claim.
+
 The guards themselves are `src/engine/scripts/verify-release.mjs`, unit-tested alongside the
 engine, so they can be run and fixed without pushing a tag. That matters: the previous inline
 shell version could only execute by doing the one thing a release-readiness check must not do.
@@ -132,15 +155,16 @@ free" when an unauthenticated, forbidden or unreachable registry fails identical
 Companion projects consume it by registry from a tarball built and published in
 `release-engine-package.yml`, not by source-tree `file:` links — a `file:` link resolves
 through `src/` and would pass while `exports`, `files` and the declaration emit were all still
-broken. The package has one declaration-bearing ESM root export, defined at
-`src/engine/src/index.ts` and reached through `exports["."]` in `package.json`; deep paths
-into `dist/` are deliberately unresolvable rather than merely discouraged.
+broken. The package has two declaration-bearing ESM entry points: the root, defined at
+`src/engine/src/index.ts` and reached through `exports["."]`, and `./authoring`, defined at
+`src/engine/src/authoring.ts`. Deep paths into `dist/` are deliberately unresolvable rather
+than merely discouraged.
 
 Consume it with:
 
 ```bash
 npm config set @the-running-dev:registry https://npm.pkg.github.com
-npm install @the-running-dev/game-engine@0.8.0
+npm install @the-running-dev/game-engine@0.15.0
 ```
 
 Pin the exact version rather than a range. The whole point of the boundary is that a companion

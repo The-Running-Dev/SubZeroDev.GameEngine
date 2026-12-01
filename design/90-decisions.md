@@ -861,6 +861,22 @@ It is a type change on every surface that carries a key, for a collision no curr
 has. **Revisit** when a response surface is next redesigned, or if aliases reach a client that
 cannot treat `~` keys as opaque.
 
+### Found by the 2026-11-09 engine audit
+
+The audit's other register items are recorded against the entries above that they took up
+(D03, D04, D05). This one had no entry of its own.
+
+**Companion release evidence was gathered by hand and could not block publication (D08) —
+closed by S152–S155, 2026-12-01.** The companion runs `RELEASE.md` cited as host evidence named
+no archive, and a failed one stopped nothing. The release workflow now runs each required
+consumer of `release/consumer-matrix.json` at its recorded revision against the candidate, and
+the publish job needs the verdict (decision log, 2026-12-01). The evidence is the retained result
+`release/results/consumer-matrix-0.15.0.json`, from
+[run 46702173657](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/46702173657):
+five of five required entries and the pair negative passed. That run validated an already-published
+`0.15.0`, and its `consumer-smoke` packed a later `src/engine` than the candidate's; the file says
+so. The first release cut under the new order proves its own candidate.
+
 ---
 
 ## 3. Judgement Calls to Revisit (Settled for the MVP)
