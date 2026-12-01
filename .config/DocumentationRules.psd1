@@ -82,6 +82,10 @@
                     Reason = 'The delivery ledger: one Landed row per retired unit and every open slice. Its length is its record, and a reader searches it by identifier rather than reading it through.'
                 }
                 @{
+                    Path = 'docs/docs/engine/CHANGELOG.md'
+                    Reason = 'Regenerated from release history by the shared docs workflow before this gate runs, so it is not authored here and cannot be partitioned. Its length grows with every release; the committed copy is only the last snapshot.'
+                }
+                @{
                     Path = 'docs/docs/engine/OPEN-QUESTIONS.md'
                     Reason = 'The decision register is append-only history, oldest first. Every decision is cited by its heading anchor, so splitting it would move the anchors the specs point at.'
                 }
