@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "package": "@the-running-dev/game-engine",
+  "version": "0.15.0",
+  "candidate": "b7517d8d8efb836422085fa1b5bb12057ffa4c04",
+  "archiveSha256": "e3da18ddcfa84e1f9aa3b210904fa787636a62c85935b5c8f179aac84ea34d70",
+  "consumers": [
+    {
+      "id": "consumer-smoke",
+      "repository": "The-Running-Dev/SubZeroDev.GameEngine",
+      "commit": "b7517d8d8efb836422085fa1b5bb12057ffa4c04",
+      "requirement": "required",
+      "reason": "The engine's own packed consumer: installs the release archive, type-checks against its declarations and runs a session through the public API.",
+      "commands": ["npm ci", "npm run install:engine", "npm run build", "npm run smoke"],
+      "mode": "archive"
+    }
+  ]
+}

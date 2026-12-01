@@ -14,10 +14,11 @@ Values move between steps as workflow step outputs, passed here as environment v
   RegistryOutcome  REGISTRY_OUTCOME, MODE               -> job summary line
   Pack             (none)                               -> writes tarball to GITHUB_OUTPUT
   Archive          TARBALL [, DIGEST]                   -> writes digest to GITHUB_OUTPUT, or re-checks DIGEST
+  Matrix           MODE, TAG, DIGEST                    -> checks release/consumer-matrix.json against this candidate
   Replay           TAG, NODE_AUTH_TOKEN                 -> fails unless the candidate replays the newest published release's corpus
   Consumer         TARBALL                              -> consumer smoke against that archive
   Negatives        TARBALL, DIGEST, TAG                 -> each guard must reject its case
-  Publish          TARBALL, DIGEST, NODE_AUTH_TOKEN     -> npm publish of the inspected archive
+  Publish          TARBALL, DIGEST, TAG, NODE_AUTH_TOKEN -> npm publish of the inspected archive (the publish job)
   Report           MODE, TAG, TARBALL, DIGEST           -> job summary
 
 A local validation run needs no GitHub variables: GITHUB_OUTPUT and GITHUB_STEP_SUMMARY are
@@ -26,7 +27,7 @@ optional, and the outputs are printed instead.
 [CmdletBinding()]
 param (
     [Parameter(Mandatory)]
-    [ValidateSet('Mode', 'Registry', 'RegistryOutcome', 'Replay', 'Pack', 'Archive', 'Consumer', 'Negatives', 'Publish', 'Report')]
+    [ValidateSet('Mode', 'Registry', 'RegistryOutcome', 'Replay', 'Pack', 'Archive', 'Matrix', 'Consumer', 'Negatives', 'Publish', 'Report')]
     [string] $Stage
 )
 
@@ -37,6 +38,7 @@ $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $enginePath = Join-Path $repoRoot 'src/engine'
 $guard = 'scripts/verify-release.mjs'
 $oracle = Join-Path $PSScriptRoot 'Test-ReplayOracle.ps1'
+$matrixRecord = Join-Path $repoRoot 'release/consumer-matrix.json'
 
 function Get-EnvironmentValue {
     param ([Parameter(Mandatory)] [string] $Name)
@@ -152,6 +154,17 @@ switch ($Stage) {
         }
     }
 
+    # The consumer-matrix record (S152). A publish run refuses unless the record is prepared for
+    # this version and names this tag, this archive's digest and a candidate whose src/engine
+    # tree is the tagged commit's. A validation run reports the same verdict without enforcing
+    # it: between releases the record describes the last candidate, and src/engine has moved on.
+    'Matrix' {
+        $result = Assert-Guard @('matrix', '--record', $matrixRecord, '--mode', (Get-Required 'MODE'), '--tag', (Get-Required 'TAG'), '--digest', (Get-Required 'DIGEST'), '--tagged', 'HEAD', '--root', $repoRoot)
+        foreach ($line in $result.Lines | Where-Object { $_ -match '^(state|version|candidate|consumers|required|optional|publish)=' }) {
+            Add-Summary "- Consumer matrix ``$line```n"
+        }
+    }
+
     'Consumer' {
         $env:ENGINE_TARBALL = Join-Path $enginePath (Get-Required 'TARBALL')
         try {
@@ -175,11 +188,15 @@ switch ($Stage) {
         function Assert-Rejected {
             param (
                 [Parameter(Mandatory)] [string] $Label,
-                [Parameter(Mandatory)] [string[]] $Arguments
+                [Parameter(Mandatory)] [string[]] $Arguments,
+                [string] $Expect
             )
-            $code = (Invoke-Guard $Arguments).Code
-            if ($code -eq 0) { throw "NOT REJECTED: $Label" }
-            if ($code -ne 1) { throw "WRONG EXIT for ${Label}: expected 1 (rejected), got $code" }
+            $result = Invoke-Guard $Arguments
+            if ($result.Code -eq 0) { throw "NOT REJECTED: $Label" }
+            if ($result.Code -ne 1) { throw "WRONG EXIT for ${Label}: expected 1 (rejected), got $($result.Code)" }
+            if ($Expect -and -not ($result.Lines -match [regex]::Escape($Expect))) {
+                throw "REJECTED FOR ANOTHER REASON: $Label (expected the output to contain '$Expect')"
+            }
             Add-Summary "- Rejected as expected: $Label`n"
         }
 
@@ -200,6 +217,48 @@ switch ($Stage) {
             Assert-Rejected 'an archive modified after its digest was recorded' @('archive', '--archive', $substituted, '--expect', $digest)
         } finally {
             Remove-Item -LiteralPath $substituted -Force
+        }
+
+        # The consumer-matrix record's three publish refusals (S152.5). Each runs against a
+        # record prepared for this very candidate -- this version, this archive, HEAD as the
+        # candidate -- which must first be accepted, so that each refusal below is caused by the
+        # one field its case changes and not by the committed record describing an older release.
+        $manifest = Get-Manifest
+        $candidateTag = "v$($manifest.version)"
+        $head = "$(git -C $repoRoot rev-parse HEAD)".Trim()
+        $lastEngineChange = "$(git -C $repoRoot rev-list -n 1 HEAD -- src/engine)".Trim()
+        $beforeEngineChange = "$(git -C $repoRoot rev-parse "$lastEngineChange^")".Trim()
+        if ($LASTEXITCODE -ne 0 -or -not $beforeEngineChange) { throw 'Could not resolve a commit whose src/engine tree differs from HEAD.' }
+        $preparedRecord = Join-Path ([System.IO.Path]::GetTempPath()) "consumer-matrix-negative-$([guid]::NewGuid().ToString('N')).json"
+
+        function Write-PreparedRecord {
+            param ([hashtable] $Change = @{})
+            $record = Get-Content -LiteralPath $matrixRecord -Raw | ConvertFrom-Json
+            $record.version = $manifest.version
+            $record.candidate = $head
+            $record.archiveSha256 = $digest.ToLowerInvariant() -replace '^sha256:', ''
+            $record.consumers[0].commit = $head
+            foreach ($key in $Change.Keys) { $record.$key = $Change[$key] }
+            [System.IO.File]::WriteAllText($preparedRecord, ($record | ConvertTo-Json -Depth 8))
+        }
+
+        $publishArguments = @('matrix', '--record', $preparedRecord, '--mode', 'publish', '--tag', $candidateTag, '--digest', $digest, '--tagged', 'HEAD', '--root', $repoRoot)
+        try {
+            Write-PreparedRecord
+            $control = Invoke-Guard $publishArguments
+            if ($control.Code -ne 0) { throw "The consumer-matrix control was not accepted (exit $($control.Code)), so its negatives would prove nothing." }
+
+            $otherDigest = if ($digest -match '^(sha256:)?0') { '1' * 64 } else { '0' * 64 }
+            Write-PreparedRecord @{ archiveSha256 = $otherDigest }
+            Assert-Rejected 'a consumer-matrix record naming another archive digest' $publishArguments -Expect 'the packed archive is sha256'
+
+            Write-PreparedRecord @{ version = '0.0.0' }
+            Assert-Rejected 'a consumer-matrix record prepared for another version' $publishArguments -Expect 'It is not prepared for this candidate.'
+
+            Write-PreparedRecord @{ candidate = $beforeEngineChange }
+            Assert-Rejected 'a consumer-matrix candidate whose src/engine tree is not the tagged one' $publishArguments -Expect 'src/engine at HEAD is tree'
+        } finally {
+            Remove-Item -LiteralPath $preparedRecord -Force -ErrorAction SilentlyContinue
         }
 
         # The Replay stage's four rejections (S143.8), each run through the whole stage rather
@@ -353,13 +412,17 @@ switch ($Stage) {
         }
     }
 
-    # The only stage that publishes, and the workflow reaches it only when `mode` returned
-    # `publish` -- which needs a real `refs/tags/v*` push. It re-verifies the digest first and
-    # then publishes that exact archive, so the bytes inspected above are the bytes that ship;
-    # `npm publish` with no argument would pack a second, unverified time.
+    # The only stage that publishes. It runs in the workflow's separate `publish` job, the only
+    # one holding `packages: write`, which runs only when `mode` returned `publish` -- a real
+    # `refs/tags/v*` push. That job does not pack: it downloads the archive the release job
+    # inspected, re-verifies its digest and re-checks the consumer-matrix record, then publishes
+    # that exact archive, so the bytes inspected are the bytes that ship; `npm publish` with no
+    # argument would pack a second, unverified time.
     'Publish' {
         $tarball = Get-Required 'TARBALL'
-        [void] (Assert-Guard @('archive', '--archive', $tarball, '--expect', (Get-Required 'DIGEST')))
+        $digest = Get-Required 'DIGEST'
+        [void] (Assert-Guard @('archive', '--archive', $tarball, '--expect', $digest))
+        [void] (Assert-Guard @('matrix', '--record', $matrixRecord, '--mode', 'publish', '--tag', (Get-Required 'TAG'), '--digest', $digest, '--tagged', 'HEAD', '--root', $repoRoot))
         Push-Location $enginePath
         try {
             [System.IO.File]::WriteAllText((Join-Path $enginePath '.npmrc'), "//npm.pkg.github.com/:_authToken=$(Get-Required 'NODE_AUTH_TOKEN')`n")

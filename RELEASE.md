@@ -85,8 +85,9 @@ evidence for this candidate.
 ## 2. Registry access, checked read-only
 
 The access mechanism is a GitHub token with `read:packages` (to check availability) and
-`write:packages` (to publish). The release workflow uses `secrets.GITHUB_TOKEN` with
-`packages: write`; **no credential was chosen, created or entered while producing this
+`write:packages` (to publish). The release workflow uses `secrets.GITHUB_TOKEN`, granted
+`packages: write` only in its separate `publish` job (S152; when `0.15.0` was published the one
+job held it); **no credential was chosen, created or entered while producing this
 checklist**, and the check below is read-only.
 
 ```bash
@@ -187,19 +188,36 @@ The steps as written, for the next release:
 1. Confirm §8 says readiness is authorized, and that the candidate SHA in §1.1 is still the
    commit you intend to publish. If `src/engine` has changed on `main` since, **re-verify**; the
    authorization names a SHA, not a branch.
-2. Push the tag at that exact commit:
+2. Prepare `release/consumer-matrix.json` for the candidate (S152). A validation run of the
+   candidate reports the record as `not-prepared` and still passes, and its summary carries the
+   archive digest the record needs. Set the record's `version`, `candidate` (full SHA),
+   `archiveSha256` and each consumer's `commit`, and commit it. Its own check:
    ```bash
-   git tag v0.15.0 b7517d8d8efb836422085fa1b5bb12057ffa4c04
-   git push origin v0.15.0
+   node src/engine/scripts/verify-release.mjs matrix --record release/consumer-matrix.json \
+     --mode validate --tag v<version> --digest <archive digest> --tagged HEAD --root .
+   # state=prepared and publish=would-proceed, or each reason it would refuse
    ```
-3. `release-engine-package.yml` runs in `publish` mode. It re-runs every guard, re-verifies the
-   archive digest against the one it just recorded, and publishes **that archive**
-   (`npm publish <tarball>`) rather than packing a second, uninspected time.
-4. Create the GitHub release against `v0.15.0`, with the §5 notes.
-5. Merge [SubZeroDev.Adventures#112](https://github.com/The-Running-Dev/SubZeroDev.Adventures/pull/112),
-   which pins the engine submodule to the tagged candidate. It is held until the tag exists so
-   that Adventures never pins an engine commit no tag names. `0.14.0` broke this order (its
-   checklist, §6); keep it this time.
+3. Push the tag at **the commit that carries the prepared record**, not at the candidate. The
+   tagged commit's own `src/engine` tree must equal the candidate's: the publish run compares
+   `git rev-parse <tagged>:src/engine` with `git rev-parse <candidate>:src/engine` and refuses
+   on any difference, which replaces the earlier rule that the tag sits on the candidate commit.
+   The candidate commit must still be fetchable when the tag is pushed — keep its branch until
+   then if it was squash-merged off `main`.
+   ```bash
+   git tag v<version> <commit carrying the record>
+   git push origin v<version>
+   ```
+4. `release-engine-package.yml` runs in `publish` mode, in two jobs. The `release` job, holding
+   `packages: read` only, re-runs every guard, refuses unless the record names this version, this
+   archive's digest and a candidate with the tagged `src/engine` tree, and uploads the inspected
+   archive with its digest. The `publish` job, the only one holding `packages: write`, never
+   packs: it downloads that archive, re-verifies its digest, re-checks the record, and publishes
+   **that archive** (`npm publish <tarball>`).
+5. Create the GitHub release against the tag, with the §5 notes.
+6. Merge the Adventures pull request that pins the engine submodule to the tagged commit. It is
+   held until the tag exists so that Adventures never pins an engine commit no tag names. `0.14.0`
+   broke this order (its checklist, §6); `0.15.0` kept it
+   ([SubZeroDev.Adventures#112](https://github.com/The-Running-Dev/SubZeroDev.Adventures/pull/112)).
 
 ## 7. After publication — verification and recovery
 
