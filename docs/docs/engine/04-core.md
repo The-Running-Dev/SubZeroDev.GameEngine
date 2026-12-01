@@ -1268,15 +1268,25 @@ Rules, all of them determinism-preserving:
   `project` ever reads one back, so this cannot perturb determinism any more than the
   achievement mirror can.
 - **More than one writer merges records; it never replaces them.** §7's `profileId` lock domain
-  serializes profile upserts within one store instance and stops at the process edge, as the
-  session lock does (§7.2, `concurrent_modification`). A `ProfileStore` written through more
-  than one store instance must therefore save achievement and terminal records as a union with
-  what it already holds: a record another writer stored survives a concurrent `save` that does
-  not carry it. A `save` that replaces the stored document whole conforms only when a single
-  store instance writes each profile, which is the in-memory store's case. `kindData` is not
-  covered: a slice is its kind's folded value (*Kind-owned cross-game data*, below), and the
-  store replaces it per `kindId` rather than merging inside it. *By instruction — a host
-  adapter's own test proves it; nothing in this package can.*
+  belongs to one session store instance: each `createSessionStore` call holds its own, so it
+  serializes profile upserts only among that store's own sessions. A `ProfileStore` written
+  through more than one session store instance — several host processes, or two session stores
+  sharing one adapter — must therefore merge every `save` into what it already holds:
+  - **Achievements and terminals** are a union. An `AchievementRecord` is identified by
+    `(campaignId, achievementId)` and a `TerminalRecord` by `(campaignId, terminalId)`; a record
+    another writer stored survives a concurrent `save` that does not carry it, and a record
+    already held is kept once, never duplicated.
+  - **`kindData`** is replaced record by record, per `kindId`. The incoming record for a
+    `kindId` replaces the stored one whole, because a slice is its kind's folded value and only
+    the kind can read inside it (*Kind-owned cross-game data*, below). A stored record for a
+    `kindId` the `save` does not carry is kept, and the result stays ordered by `kindId` (P5).
+    Two writers folding the same `kindId` at once can still lose one fold; this rule does not
+    prevent that.
+
+  A `save` that replaces the stored document whole conforms only when one session store instance
+  writes each profile. That is the in-memory store's case when a single session store holds it;
+  the in-memory store itself replaces, and is not safe to share between two session stores.
+  *By instruction — a host adapter's own test proves it; nothing in this package can.*
 - **Kind-owned data mirrors the same way, and reads back as an input.** A kind that declares
   `Kind.profileData` (§3) gets one `KindProfileRecord`; the store folds it forward after a
   successful action, and hands it back through `NewGameConfig.kindProfileData` (§5) when a new

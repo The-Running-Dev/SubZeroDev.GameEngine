@@ -1416,10 +1416,13 @@ Delivers: The `ProfileStore` contract states what S156 registered for D06 of the
 Touches: `20-contract.md` §7.1; `90-decisions.md` §2 and the decision log; the developer guide
 Depends on: S156
 Acceptance:
-  - S157.1 §7.1's rules gain one bullet. It says the `profileId` lock domain stops at the process
-    edge, that a multi-writer store saves achievement and terminal records as a union, and that a
-    whole-document replace conforms only with a single writer per profile. It says `kindData` is
-    not covered and why, and that the rule is enforced by instruction.
+  - S157.1 §7.1's rules gain one bullet. It says the `profileId` lock domain belongs to one
+    session store instance. It says a store written through more than one session store instance
+    unions achievement and terminal records by their keys, without duplicates. It says that store
+    replaces `kindData` per `kindId` record, keeps records the save does not carry, and keeps P5
+    order, and why it does not merge inside a slice. It says a whole-document replace conforms
+    only with one session store instance per profile, and that the rule is enforced by
+    instruction.
   - S157.2 The D06 register entry records that the requirement is now contract. It keeps open what
     the contract cannot prove: the host's two-instance test, and a fold lost to a concurrent
     writer on `kindData`.

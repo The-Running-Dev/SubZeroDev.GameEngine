@@ -920,13 +920,15 @@ Both are host-owned. Stating the merge requirement in the contract would amend t
 is not taken here (S156, *Out of scope*). **Revisit** when a second durable host implements the
 port, or when the contract's profile rules are next edited.
 **Contracted by S157, 2026-12-01.** The owner approved the amendment. `20-contract.md` §7.1 now
-requires a store written through more than one instance to keep achievement and terminal records
-as a union. A whole-document replace conforms only with a single writer per profile. The heading
-above is history. What the contract cannot prove stays open and is host-owned:
+requires a store written through more than one session store instance to keep achievement and
+terminal records as a union by their keys. It replaces `kindData` per `kindId` record and keeps
+records a save does not carry. A whole-document replace conforms only with one session store
+instance per profile. The heading above is history. What the contract cannot prove stays open and
+is host-owned:
 
 - the two-instance test above;
-- `kindData`, which the rule does not cover. A slice is replaced per `kindId`, so two instances
-  folding one kind's slice at once can lose one fold. Only `simulation` declares `profileData`.
+- a lost `kindData` fold. A slice is replaced whole per `kindId`, so two instances folding one
+  kind's slice at once can lose one fold. Only `simulation` declares `profileData`.
   **Revisit** when a host serves it from more than one instance.
 
 ---
@@ -3350,7 +3352,7 @@ Not decided here: turning on `strict_required_status_checks_policy`. It would ma
 Reversibility: cheap. A convention and its record; the ruleset is unchanged.
 
 ### 2026-12-01 — S157: a profile store with more than one writer merges achievement and terminal records
-Context: S156 registered D06 of the 2026-11-09 engine audit. `ProfileStore` is whole-profile `load` and `save`, and §7's `profileId` lock domain holds only within one store instance. A host running two instances could implement `save` as a replace, lose an unlock whenever two sessions on one profile unlocked at once, and still conform. Adventures already merges, by insert-only achievement rows. The owner approved stating the requirement in the contract.
-Chosen: one rule in `20-contract.md` §7.1. A store written through more than one instance keeps achievement and terminal records as a union; a whole-document replace conforms only with a single writer per profile, which is the in-memory store's case. `kindData` is excluded: the store replaces a slice per `kindId` and never merges inside it, because only the kind can interpret it. The rule is enforced by instruction, and the host's adapter test proves it.
+Context: S156 registered D06 of the 2026-11-09 engine audit. `ProfileStore` is whole-profile `load` and `save`, and §7's `profileId` lock domain holds only within one session store instance. A host running two instances could implement `save` as a replace, lose an unlock whenever two sessions on one profile unlocked at once, and still conform. Adventures already merges, by insert-only achievement rows. The owner approved stating the requirement in the contract.
+Chosen: one rule in `20-contract.md` §7.1. A store written through more than one session store instance keeps achievement and terminal records as a union keyed by `(campaignId, achievementId)` and `(campaignId, terminalId)`, without duplicates. It replaces `kindData` record by record per `kindId`, keeps records the save does not carry, and holds P5 order; it never merges inside a slice, because only the kind can interpret it. A whole-document replace conforms only with one session store instance per profile, which is the in-memory store's case when one session store holds it. The rule is enforced by instruction, and the host's adapter test proves it. An independent fresh-session review (D11) tightened the first draft from "store instance" and "process" to the session store boundary the code has, and added the record keys and the `kindData` per-record handling.
 Rejected: **A port change, such as a `merge` or conditional `save`.** It would break every adapter for a requirement one sentence states, and no host has asked for it. **A conflict brand like `SessionPersistenceConflict` for profiles.** A profile is a mirror whose failed write is already only a warning (P4), so a detected conflict has nothing different to do. **Merging `kindData` too.** The core would have to read inside a slice it is contracted never to interpret; a kind-owned merge would be a new seam member with no consumer. **Leaving it in the register only.** A second host would read the contract, not the register.
 Reversibility: cheap. One contract bullet and its guide line; removing them changes no code.
