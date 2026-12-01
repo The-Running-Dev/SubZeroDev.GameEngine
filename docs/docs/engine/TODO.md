@@ -1350,7 +1350,7 @@ Out of scope: Opening, merging or editing the companion pull requests, which are
 
 ## S155 — The Release Procedure States What the Matrix Proves
 
-Status: todo
+Status: done
 Delivers: The release procedure and the package guide stating which runtime and type-resolution
           claims the matrix proves, and which it does not, so a reader is not left to infer
           support from a green run. Node 24 or later and ESM only are package claims. Bundler
