@@ -28,6 +28,7 @@
     "lint": "eslint src scripts",
     "demo": "tsx scripts/demo-cli.ts",
     "bench:world-graph": "node --import tsx scripts/bench-world-graph.ts",
+    "bench:session": "node --import tsx scripts/bench-session.ts",
     "validate-campaign": "tsx scripts/validate-campaign.ts",
     "check-content": "tsx scripts/check-content.ts",
     "loc-coverage": "tsx scripts/loc-coverage.ts",

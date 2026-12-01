@@ -47,7 +47,12 @@ export function validateWorkload(w: Workload): void {
   integer(w.batchTicks, 1, 16, "batchTicks");
 }
 
-export function createFixture(w: Workload, seed: string) {
+/**
+ * The benchmark campaign alone: the validated, built envelope of the workload's source. The
+ * session benchmark registers it in an ordinary engine; `createFixture` continues from the
+ * same fixture stream to place its hand-built population, so the draw order is unchanged.
+ */
+export function createBenchmarkCampaign(w: Workload, seed: string) {
   validateWorkload(w);
   const rng = rngHandleFor(seed, { kind: "system", system: "benchmark-fixture", seq: 0 });
   const size = w.mapSize;
@@ -87,7 +92,13 @@ export function createFixture(w: Workload, seed: string) {
   if (!envelope.ok || !envelope.value) throw new Error(`Fixture envelope: ${JSON.stringify(envelope.errors)}`);
   const validation = validateCampaign(campaign, envelope.value.strings);
   if (!validation.ok) throw new Error(`Fixture campaign: ${JSON.stringify(validation)}`);
-  const registry = buildContentRegistry([envelope.value]);
+  return { rng, campaign, built, envelope: envelope.value, validation };
+}
+
+export function createFixture(w: Workload, seed: string) {
+  const { rng, campaign, built, envelope, validation } = createBenchmarkCampaign(w, seed);
+  const size = w.mapSize;
+  const registry = buildContentRegistry([envelope]);
   if (!registry.ok || !registry.value) throw new Error("Fixture registry failed");
   const events: unknown[] = [];
   const ctx: KindContext = {
