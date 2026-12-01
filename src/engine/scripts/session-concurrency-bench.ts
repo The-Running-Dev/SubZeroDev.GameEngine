@@ -16,7 +16,7 @@ import {
   SESSION_KINDS, SESSION_MATRIX_VERSION, cacheLimitFor,
   type CacheChurnScenario, type ConcurrencyScenario, type PinnedExcessScenario, type PreparedManySessions,
 } from "./session-bench-fixture.js";
-import { createInstrumentedPersistence, type InstrumentedPersistence } from "./session-bench-persistence.js";
+import { createMemoryPersistence, instrument, type InstrumentedPersistence, type PersistenceFactory } from "./session-bench-persistence.js";
 import { assertIdentical, countingClock, countingRecordIds, distribution, sha256, validateOptions, type Collect, type SessionBenchOptions } from "./session-bench.js";
 
 /**
@@ -54,12 +54,12 @@ export function lockProbe(engine: Engine): { recordSink: EmittedRecordSink; acqu
 
 interface Harness { readonly layer: SessionLayer; readonly instrumented: InstrumentedPersistence; readonly sessionIds: readonly string[] }
 
-/** A fresh store over a fresh adapter, holding `sessions` sessions created one at a time. */
-async function harness(prepared: PreparedManySessions, sessions: number, cacheLimit: number | undefined, recordSink?: (engine: Engine) => EmittedRecordSink): Promise<Harness> {
+/** A fresh store over a fresh adapter from `create`, holding `sessions` sessions created one at a time. */
+async function harness(prepared: PreparedManySessions, create: PersistenceFactory, sessions: number, cacheLimit: number | undefined, recordSink?: (engine: Engine) => EmittedRecordSink): Promise<Harness> {
   const registry = buildValidatedContentRegistry([prepared.built], SESSION_KINDS);
   if (!registry.ok || !registry.value) throw new Error(`${prepared.scenario.id}: registry failed`);
   const engine = createEngine({ kinds: SESSION_KINDS, registry: registry.value, ids: createCountingIds() });
-  const instrumented = createInstrumentedPersistence();
+  const instrumented = await instrument(create);
   const layer = createSessionLayer({
     engine, registry: registry.value, clock: countingClock(), recordIds: countingRecordIds(), persistence: instrumented.persistence,
     ...(cacheLimit !== undefined ? { sessionCacheLimit: cacheLimit } : {}),
@@ -80,12 +80,14 @@ async function submit(h: Harness, prepared: PreparedManySessions, sessionId: str
 }
 
 /** Every session's final committed state, by SHA-256. */
-function finalStates(h: Harness, id: string): Map<string, string> {
-  return new Map(h.sessionIds.map((sessionId) => {
-    const blob = h.instrumented.lastBlob(sessionId);
+async function finalStates(h: Harness, id: string): Promise<Map<string, string>> {
+  const states = new Map<string, string>();
+  for (const sessionId of h.sessionIds) {
+    const blob = await h.instrumented.storedBlob(sessionId);
     if (blob === undefined) throw new Error(`${id}: ${sessionId} has no stored state`);
-    return [sessionId, sha256(blob)];
-  }));
+    states.set(sessionId, sha256(blob));
+  }
+  return states;
 }
 
 /** S149.5: every session matches the unbounded run, or the row reports nothing. */
@@ -97,8 +99,8 @@ function assertSameStates(id: string, against: string, actual: ReadonlyMap<strin
 }
 
 /** The same commands, one at a time, with no cache limit: the reference every bounded or concurrent run must reach. */
-async function unboundedRun(prepared: PreparedManySessions, sessions: number, schedule: readonly number[]): Promise<Map<string, string>> {
-  const h = await harness(prepared, sessions, undefined);
+async function unboundedRun(prepared: PreparedManySessions, create: PersistenceFactory, sessions: number, schedule: readonly number[]): Promise<Map<string, string>> {
+  const h = await harness(prepared, create, sessions, undefined);
   for (const index of schedule) await submit(h, prepared, h.sessionIds[index]!);
   if (reads(h) !== 0) throw new Error(`${prepared.scenario.id}: an unbounded cache read persistence`);
   return finalStates(h, prepared.scenario.id);
@@ -123,9 +125,9 @@ async function probe(h: Harness, mostRecentFirst: readonly string[]): Promise<nu
 
 // ── S149.1–.2 ──
 
-async function concurrencyLevel(prepared: PreparedManySessions, sessions: number, actions: number) {
+async function concurrencyLevel(prepared: PreparedManySessions, create: PersistenceFactory, sessions: number, actions: number) {
   let probeHandle: ReturnType<typeof lockProbe> | undefined;
-  const h = await harness(prepared, sessions, undefined, (engine) => (probeHandle = lockProbe(engine)).recordSink);
+  const h = await harness(prepared, create, sessions, undefined, (engine) => (probeHandle = lockProbe(engine)).recordSink);
   const locks = probeHandle!;
   const commands: { sessionId: string; attempt: number; calledAt: number; settledAt: number }[] = [];
   const start = performance.now();
@@ -142,19 +144,21 @@ async function concurrencyLevel(prepared: PreparedManySessions, sessions: number
     if (acquiredAt === undefined || acquiredAt < c.calledAt || acquiredAt > c.settledAt) throw new Error(`${prepared.scenario.id}: no lock acquisition for ${c.sessionId} attempt ${c.attempt}`);
     return { latencyMs: c.settledAt - c.calledAt, waitMs: acquiredAt - c.calledAt, holdMs: c.settledAt - acquiredAt };
   });
-  return { samples, wallMs, states: finalStates(h, prepared.scenario.id) };
+  return { samples, wallMs, states: await finalStates(h, prepared.scenario.id) };
 }
 
-export async function runConcurrency(prepared: PreparedManySessions & { scenario: ConcurrencyScenario }, options: SessionBenchOptions) {
+export async function runConcurrency(
+  prepared: PreparedManySessions & { scenario: ConcurrencyScenario }, options: SessionBenchOptions, create: PersistenceFactory = createMemoryPersistence,
+) {
   validateOptions(options);
   const { scenario } = prepared;
   const actions = scenario.actionsPerSession;
   const levels = [];
   for (const sessions of scenario.sessionCounts) {
-    const reference = await unboundedRun(prepared, sessions, Array.from({ length: sessions * actions }, (_, i) => i % sessions));
+    const reference = await unboundedRun(prepared, create, sessions, Array.from({ length: sessions * actions }, (_, i) => i % sessions));
     const measured: Awaited<ReturnType<typeof concurrencyLevel>>[] = [];
     for (let i = 0; i < options.warmups + options.runs; i += 1) {
-      const run = await concurrencyLevel(prepared, sessions, actions);
+      const run = await concurrencyLevel(prepared, create, sessions, actions);
       assertSameStates(scenario.id, "sequential", run.states, reference);
       if (i >= options.warmups) measured.push(run);
     }
@@ -182,9 +186,9 @@ export function churnSchedule(scenario: CacheChurnScenario, seed: string): numbe
   return Array.from({ length: scenario.commands }, (_, step) => Number.parseInt(sha256(`${seed}:churn:${step}`).slice(0, 8), 16) % scenario.sessions);
 }
 
-async function churnRun(prepared: PreparedManySessions & { scenario: CacheChurnScenario }, cacheLimit: number, schedule: readonly number[], collect: Collect | undefined) {
+async function churnRun(prepared: PreparedManySessions & { scenario: CacheChurnScenario }, create: PersistenceFactory, cacheLimit: number, schedule: readonly number[], collect: Collect | undefined) {
   const { scenario } = prepared;
-  const h = await harness(prepared, scenario.sessions, cacheLimit);
+  const h = await harness(prepared, create, scenario.sessions, cacheLimit);
   if (reads(h) !== 0) throw new Error(`${scenario.id}: creating a session read persistence`);
   const recency = [...h.sessionIds];
   const hits: number[] = [];
@@ -202,7 +206,7 @@ async function churnRun(prepared: PreparedManySessions & { scenario: CacheChurnS
     recency.push(sessionId);
   }
   const reloadedSessions = h.sessionIds.filter((id) => h.instrumented.readsOf(id) > 0).length;
-  const states = finalStates(h, scenario.id);
+  const states = await finalStates(h, scenario.id);
   const settledProbeReloads = await probe(h, [...recency].reverse());
   if (settledProbeReloads !== scenario.sessions - cacheLimit) throw new Error(`${scenario.id}: the cache did not settle at its limit of ${cacheLimit} (probe reloaded ${settledProbeReloads})`);
   // S149.6: the probe leaves exactly `cacheLimit` sessions cached and none pinned. Forgetting
@@ -216,18 +220,21 @@ async function churnRun(prepared: PreparedManySessions & { scenario: CacheChurnS
   return { hits, reloads, reloadedSessions, settledProbeReloads, states, heapPerCachedSessionBytes };
 }
 
-export async function runCacheChurn(prepared: PreparedManySessions & { scenario: CacheChurnScenario }, options: SessionBenchOptions, collect: Collect | undefined = globalThis.gc) {
+export async function runCacheChurn(
+  prepared: PreparedManySessions & { scenario: CacheChurnScenario }, options: SessionBenchOptions, collect: Collect | undefined = globalThis.gc,
+  create: PersistenceFactory = createMemoryPersistence,
+) {
   validateOptions(options);
   const { scenario } = prepared;
   const schedule = churnSchedule(scenario, prepared.seed);
-  const reference = await unboundedRun(prepared, scenario.sessions, schedule);
+  const reference = await unboundedRun(prepared, create, scenario.sessions, schedule);
   const limits = [];
   let reloadedSessions = 0;
   for (const cacheRatio of scenario.cacheRatios) {
     const cacheLimit = cacheLimitFor(scenario.sessions, cacheRatio);
     const measured: Awaited<ReturnType<typeof churnRun>>[] = [];
     for (let i = 0; i < options.warmups + options.runs; i += 1) {
-      const run = await churnRun(prepared, cacheLimit, schedule, collect);
+      const run = await churnRun(prepared, create, cacheLimit, schedule, collect);
       assertSameStates(scenario.id, "unbounded", run.states, reference);
       if (i >= options.warmups) measured.push(run);
     }
@@ -257,10 +264,10 @@ export async function runCacheChurn(prepared: PreparedManySessions & { scenario:
 
 // ── S149.4 ──
 
-async function pinnedRun(prepared: PreparedManySessions & { scenario: PinnedExcessScenario }, collect: Collect | undefined) {
+async function pinnedRun(prepared: PreparedManySessions & { scenario: PinnedExcessScenario }, create: PersistenceFactory, collect: Collect | undefined) {
   const { scenario } = prepared;
   const excess = scenario.sessions - scenario.cacheLimit;
-  const h = await harness(prepared, scenario.sessions, scenario.cacheLimit);
+  const h = await harness(prepared, create, scenario.sessions, scenario.cacheLimit);
   const held = h.instrumented.holdPuts();
   const pending = new Map(h.sessionIds.map((sessionId) => [sessionId, submit(h, prepared, sessionId)]));
   // Every command has loaded its session and is waiting to commit it: all N are pinned. The
@@ -283,16 +290,19 @@ async function pinnedRun(prepared: PreparedManySessions & { scenario: PinnedExce
   const heapSettledBytes = collect ? heapNow(collect) : null;
   const settledProbeReloads = await probe(h, [...h.sessionIds].reverse());
   if (settledProbeReloads !== excess) throw new Error(`${scenario.id}: the cache did not return to its limit of ${scenario.cacheLimit} (probe reloaded ${settledProbeReloads})`);
-  return { loadReloads, inFlightProbeReloads, settledProbeReloads, heapInFlightBytes, heapSettledBytes, states: finalStates(h, scenario.id) };
+  return { loadReloads, inFlightProbeReloads, settledProbeReloads, heapInFlightBytes, heapSettledBytes, states: await finalStates(h, scenario.id) };
 }
 
-export async function runPinnedExcess(prepared: PreparedManySessions & { scenario: PinnedExcessScenario }, options: SessionBenchOptions, collect: Collect | undefined = globalThis.gc) {
+export async function runPinnedExcess(
+  prepared: PreparedManySessions & { scenario: PinnedExcessScenario }, options: SessionBenchOptions, collect: Collect | undefined = globalThis.gc,
+  create: PersistenceFactory = createMemoryPersistence,
+) {
   validateOptions(options);
   const { scenario } = prepared;
-  const reference = await unboundedRun(prepared, scenario.sessions, [...Array(scenario.sessions).keys()]);
+  const reference = await unboundedRun(prepared, create, scenario.sessions, [...Array(scenario.sessions).keys()]);
   const measured: Awaited<ReturnType<typeof pinnedRun>>[] = [];
   for (let i = 0; i < options.warmups + options.runs; i += 1) {
-    const run = await pinnedRun(prepared, collect);
+    const run = await pinnedRun(prepared, create, collect);
     assertSameStates(scenario.id, "unbounded", run.states, reference);
     if (i >= options.warmups) measured.push(run);
   }
@@ -310,13 +320,14 @@ export async function runPinnedExcess(prepared: PreparedManySessions & { scenari
   };
 }
 
-
-/** One many-session row, by its shape. */
-export function runManySessions(prepared: PreparedManySessions, options: SessionBenchOptions, collect: Collect | undefined = globalThis.gc) {
+/** One many-session row, by its shape, over adapters from `create`. */
+export function runManySessions(
+  prepared: PreparedManySessions, options: SessionBenchOptions, collect: Collect | undefined = globalThis.gc, create: PersistenceFactory = createMemoryPersistence,
+) {
   const { scenario } = prepared;
   switch (scenario.shape) {
-    case "concurrency": return runConcurrency({ ...prepared, scenario }, options);
-    case "cache-churn": return runCacheChurn({ ...prepared, scenario }, options, collect);
-    case "pinned-excess": return runPinnedExcess({ ...prepared, scenario }, options, collect);
+    case "concurrency": return runConcurrency({ ...prepared, scenario }, options, create);
+    case "cache-churn": return runCacheChurn({ ...prepared, scenario }, options, collect, create);
+    case "pinned-excess": return runPinnedExcess({ ...prepared, scenario }, options, collect, create);
   }
 }

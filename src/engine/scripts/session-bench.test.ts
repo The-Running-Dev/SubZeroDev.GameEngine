@@ -138,7 +138,8 @@ describe("session benchmark correctness (no latency thresholds)", () => {
         cwd: fileURLToPath(new URL("../", import.meta.url)), stdio: "pipe",
       });
       const result = JSON.parse(readFileSync(output, "utf8"));
-      expect(result.schemaVersion).toBe(2);
+      expect(result.schemaVersion).toBe(3);
+      expect(result.adapter).toMatchObject({ source: "engine", module: null, sha256: null });
       expect(result.matrixVersion).toBe(2);
       expect(result.manySessionResults).toEqual([]);
       expect(result.benchmark).toBe("session-history");

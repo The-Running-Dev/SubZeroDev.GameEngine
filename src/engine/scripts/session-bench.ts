@@ -11,7 +11,7 @@ import { createInMemorySessionStore } from "../src/core/session/store.js";
 import type { Clock, RecordIdSource } from "../src/core/composition/types.js";
 import { buildValidatedContentRegistry } from "../src/core/validation/tiered.js";
 import { SESSION_KINDS, SESSION_MATRIX_VERSION, type PreparedScenario } from "./session-bench-fixture.js";
-import { createInstrumentedPersistence, difference, totalTimeMs, type AdapterTotals } from "./session-bench-persistence.js";
+import { createMemoryPersistence, difference, instrument, totalTimeMs, type AdapterTotals, type PersistenceFactory } from "./session-bench-persistence.js";
 import { digest } from "./world-graph-bench.js";
 
 export interface SessionBenchOptions { readonly runs: number; readonly warmups: number; readonly seed: string }
@@ -72,11 +72,11 @@ interface StoreSample { history: number; commandMs: number; adapterMs: number; b
 interface SaveSample { history: number; commandMs: number; adapterMs: number; blobBytes: number }
 interface HeapSample { history: number; heapUsedBytes: number }
 
-async function storeRun(prepared: PreparedScenario, collect: Collect | undefined) {
+async function storeRun(prepared: PreparedScenario, create: PersistenceFactory, collect: Collect | undefined) {
   const { scenario } = prepared;
   const registry = registryFor(prepared);
   const engine = createEngine({ kinds: SESSION_KINDS, registry, ids: createCountingIds() });
-  const instrumented = createInstrumentedPersistence();
+  const instrumented = await instrument(create);
   const store = createInMemorySessionStore({ engine, registry, clock: countingClock(), recordIds: countingRecordIds(), persistence: instrumented.persistence });
 
   const created = instrumented.totals();
@@ -130,7 +130,7 @@ async function storeRun(prepared: PreparedScenario, collect: Collect | undefined
   }
   if (saves.at(-1)?.history !== samples.length) await save(samples.length);
 
-  const finalBlob = instrumented.lastBlob(sessionId);
+  const finalBlob = await instrumented.storedBlob(sessionId);
   if (finalBlob === undefined) throw new Error(`${scenario.id}: no stored session`);
   return { samples, saves, heap, accepted, createSession, initialBytes, finalStateSha256: sha256(finalBlob), totals: instrumented.totals() };
 }
@@ -158,14 +158,16 @@ function engineRun(prepared: PreparedScenario, accepted: readonly boolean[]) {
 const sameTotals = (a: AdapterTotals, b: AdapterTotals): boolean =>
   JSON.stringify([a.calls, a.bytesWritten]) === JSON.stringify([b.calls, b.bytesWritten]);
 
-export async function runScenario(prepared: PreparedScenario, options: SessionBenchOptions, collect: Collect | undefined = globalThis.gc) {
+export async function runScenario(
+  prepared: PreparedScenario, options: SessionBenchOptions, collect: Collect | undefined = globalThis.gc, create: PersistenceFactory = createMemoryPersistence,
+) {
   validateOptions(options);
   const { scenario } = prepared;
   const digests: string[] = [];
   const measured: Awaited<ReturnType<typeof storeRun>>[] = [];
   const engineMeasured: ReturnType<typeof engineRun>[] = [];
   for (let i = 0; i < options.warmups + options.runs; i += 1) {
-    const store = await storeRun(prepared, collect);
+    const store = await storeRun(prepared, create, collect);
     const engine = engineRun(prepared, store.accepted);
     digests.push(store.finalStateSha256, engine.finalStateSha256);
     if (i >= options.warmups) { measured.push(store); engineMeasured.push(engine); }

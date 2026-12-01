@@ -1155,7 +1155,7 @@ Out of scope: Multiple processes or hosts; network transport; a host's own adapt
 
 ## S150 — A Host Runs the Same Matrix Against Its Own Storage
 
-Status: todo
+Status: done
 Delivers: A host measures its real storage with the engine's matrix, rather than inferring it from
           an in-memory adapter. SubZeroDev.Adventures, the first host with durable storage, runs
           sessions on Postgres; it can now point the session benchmark at its own adapter from its
