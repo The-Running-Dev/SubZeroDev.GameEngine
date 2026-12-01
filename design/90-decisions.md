@@ -729,6 +729,26 @@ archive must keep every epoch a stored session, save or committed fixture names,
 that needs records the engine never sees (`16-content-epochs.md` §6). Its interface beyond
 `ResolutionArchive` and its eviction policy are host-owned. **Revisit** when the first host
 persists publications across restarts.
+**That host exists — Adventures, recorded by S156, 2026-12-01 (D07 of the 2026-11-09 audit).**
+Plan 54 was merged by 2026-10-30 as Adventures#92–#94. Adventures keeps immutable epochs in
+Postgres behind a publication manifest with a current pointer, and a fresh process hydrates them
+verified by digest. It retains an epoch until a deletion has purged every session, save, grant
+and run that names it (plan 54 §2, *Retained data*), which is the §6 rule held by the host. Its
+`server/src/content/epochs.test.ts` proves these cases:
+
+- a fresh process hydrates what is current;
+- a superseded epoch stays resolvable after a restart;
+- a key another process published first is refused at commit;
+- startup reads no source.
+
+What stays open is host-owned and outside this repository:
+
+- what a session sees when the epoch it names is missing or fails its digest;
+- a backup restore that brings back records and the epochs they name together;
+- a recovery runbook that states the startup order.
+
+The engine-side question, an interface beyond `ResolutionArchive`, stays unasked until a second
+durable host needs one.
 
 **Overlay privacy beyond capture.** 08 §4 now treats a per-profile overlay's `ResolutionId` as
 personal data in a captured fixture. Whether an overlay's existence leaks through anything else a
@@ -863,8 +883,13 @@ cannot treat `~` keys as opaque.
 
 ### Found by the 2026-11-09 engine audit
 
-The audit's other register items are recorded against the entries above that they took up
-(D03, D04, D05). This one had no entry of its own.
+The audit's other register items are recorded against the entries above that they took up:
+
+- D03 and D04 under *Found by the 2026-10-03 repository review*;
+- D05 under *No supported operating envelope*;
+- D07 under *The durable archive is unspecified*.
+
+D11 is a decision, not a gap (decision log, 2026-12-01). The two below had no entry of their own.
 
 **Companion release evidence was gathered by hand and could not block publication (D08) —
 closed by S152–S155, 2026-12-01.** The companion runs `RELEASE.md` cited as host evidence named
@@ -876,6 +901,24 @@ the publish job needs the verdict (decision log, 2026-12-01). The evidence is th
 five of five required entries and the pair negative passed. That run validated an already-published
 `0.15.0`, and its `consumer-smoke` packed a later `src/engine` than the candidate's; the file says
 so. The first release cut under the new order proves its own candidate.
+
+**Nothing requires a durable `ProfileStore` to merge concurrent writes (D06).** The port loads and
+saves a whole `PlayerProfile` (`20-contract.md`, *ProfileStore*). It says nothing about more than
+one writer, and the reference store's profile locks hold only within one process. A host running
+two instances that implemented `save` as a replace would lose an unlock whenever two sessions on
+one profile unlocked at once, and it would still conform.
+
+Adventures, the one durable host, does not replace. Its `server/src/profile-store.ts` writes one
+row per unlocked achievement with `on conflict … do nothing`, inside a transaction holding a
+shared advisory lock, so concurrent unlocks union. Two things are not established:
+
+- no test runs two instances against one profile;
+- the entry does not show whether the host's other profile records follow the same insert-only
+  rule.
+
+Both are host-owned. Stating the merge requirement in the contract would amend the port, and it
+is not taken here (S156, *Out of scope*). **Revisit** when a second durable host implements the
+port, or when the contract's profile rules are next edited.
 
 ---
 
@@ -3286,3 +3329,13 @@ Chosen: three decisions signed off by the owner, and two judgement calls made in
 5. **Judgement call: the publish credential moves to its own job.** The job that builds and tests drops to `packages: read`; a separate publish job holds `packages: write`, needs the matrix verdict, and publishes the archive the earlier job verified without packing again. No consumer code runs beside the credential.
 Rejected: **Consumers take the candidate as an input**, through a dispatch or reusable workflow in each repository. That needs a cross-repository token and a change in every companion before the first proof. **Candidate branches gathered by hand.** That is today's process, and it is what lets an unrelated green run stand in for the candidate's. **Running each consumer's `main` and adapting it to the candidate.** The run would then prove a revision nobody reviewed, and a regenerated golden would pass silently. **Archive proofs only.** Adventures is the only host on Postgres through the engine's own ports, and leaving it out would drop the strongest host evidence the 0.12.0 rules asked for. **Everything required.** Chromium screenshots would block an engine release on a claim the engine does not make. **Tagging the candidate and reading the record from `origin/main`.** A tag would then not determine what it publishes. **Running consumers inside the job that holds `packages: write`.** Consumer code would share a job with the publish credential.
 Reversibility: moderate. The record and the matrix jobs are release tooling and can be removed without touching the package. The tag rule and the job split change how the next release is cut; reverting either means restoring the single-job workflow and the tag-at-candidate rule in `RELEASE.md`.
+
+### 2026-12-01 — D11: zero required approvals, and what a high-risk change carries instead
+Context: D11 of the 2026-11-09 engine audit. Ruleset `Main` (19779713) requires zero approving reviews, resolved review threads, stale reviews dismissed on push, and the two checks `engine / Result` and `docs / Build`, with `strict_required_status_checks_policy` off. `CLAUDE.md` records zero approvals and manual merging as deliberate, but no decision says why, or what stands in for an approval on a change that is hard to reverse. The repository has one maintainer, so a required approval could only be self-approval.
+Chosen: keep zero required approvals and state the substitute.
+1. **High-risk classes:** persistence and save formats, replay and its fixtures, the portable format and the package's public API, and the release workflow and its records.
+2. **A high-risk pull request carries an independent review:** a fresh session, or a model from a different vendor, given the diff and the contract rather than the author's reasoning. Its pull request cites the review and what it found in its *Verified* section. The precedent is the review of PR #646, which found three defects in S143 as first built (*S143 review*, above).
+3. **Automated review is not independent.** The `claude-code-action` review that runs on every pull request is a check the author's own tooling runs. It can find defects, and its threads must be resolved, but it does not count as the review in 2.
+Rejected: **One required approval.** With one maintainer it is either self-approval, which proves nothing, or a block on every merge. **Counting the automated review as approval.** It shares the author's blind spots on exactly the changes where independence matters. **Requiring the independent review on every pull request.** Documentation and test-only changes would pay its cost for no reversal risk.
+Not decided here: turning on `strict_required_status_checks_policy`. It would make the required checks prove the merged result rather than only the branch, at the cost of an update before every merge. It is a repository setting and a separate decision.
+Reversibility: cheap. A convention and its record; the ruleset is unchanged.
