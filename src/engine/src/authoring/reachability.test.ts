@@ -12,7 +12,11 @@ import { buildValidatedContentRegistry } from "../core/validation/tiered.js";
 import { storyGraphKind } from "../kinds/story-graph/kind.js";
 import type { KindRegistry } from "../core/kernel/types.js";
 import type { BuiltCampaign } from "../core/registry/types.js";
-import type { StoryGraphCampaign } from "../kinds/story-graph/campaign.js";
+import { storyGraphContent, type StoryGraphCampaign } from "../kinds/story-graph/campaign.js";
+import { SETTLE_STEPS, settle } from "../kinds/story-graph/settle.js";
+import { enter } from "../kinds/story-graph/state.js";
+import type { RngHandle } from "../core/determinism/types.js";
+import type { ResolutionEmitter } from "../core/observability/types.js";
 
 const KINDS: KindRegistry = { "story-graph": storyGraphKind } as KindRegistry;
 
@@ -100,6 +104,45 @@ describe("checkCampaignReachability — bounded search honesty (W73.5)", () => {
     expect(report.bounded).toBe(true);
     expect(report.endings).toEqual([{ endingId: "never", nodeId: "never", status: "unknown" }]);
     expect(reportHasFailures(report)).toBe(false);
+  });
+});
+
+describe("checkCampaignReachability — the settle cap matches real play (S165.2)", () => {
+  /** `autos` pass-through nodes in a row, then one ending. */
+  function autoChain(autos: number): BuiltCampaign {
+    const nodes: StoryGraphCampaign["nodes"] = {
+      end: { id: "end", kind: "ending", textKey: "x", endingId: "end" },
+    };
+    for (let i = 0; i < autos; i++) {
+      nodes[`a${i}`] = { id: `a${i}`, kind: "auto", textKey: "x", goto: i + 1 < autos ? `a${i + 1}` : "end" };
+    }
+    return withContent({ descriptionKey: "x", variables: {}, startNodeId: "a0", nodes, achievements: [] });
+  }
+
+  function play(campaign: BuiltCampaign): string {
+    const content = storyGraphContent(campaign.campaign.content);
+    const seeded = enter({ currentNodeId: "a0", variables: {}, turn: 0, visitedCounts: {}, unlockedAchievements: [] }, "a0");
+    const rng = { weightedPick: () => { throw new Error("no random node here"); } } as unknown as RngHandle;
+    const emit = { emit: () => {} } as unknown as ResolutionEmitter;
+    return settle(content.nodes, content.variables, seeded, rng, emit).status;
+  }
+
+  it("credits the longest chain real play settles", () => {
+    const campaign = autoChain(SETTLE_STEPS - 1);
+
+    expect(play(campaign)).toBe("ended");
+    const report = checkCampaignReachability(campaign);
+    expect(report.bounded).toBe(false);
+    expect(report.endings).toEqual([{ endingId: "end", nodeId: "end", status: "reachable" }]);
+  });
+
+  it("does not credit a chain one longer, which throws in real play", () => {
+    const campaign = autoChain(SETTLE_STEPS);
+
+    expect(() => play(campaign)).toThrow(`SETTLE_STEPS (${SETTLE_STEPS}) exceeded`);
+    const report = checkCampaignReachability(campaign);
+    expect(report.bounded).toBe(true);
+    expect(report.endings).toEqual([{ endingId: "end", nodeId: "end", status: "unknown" }]);
   });
 });
 
