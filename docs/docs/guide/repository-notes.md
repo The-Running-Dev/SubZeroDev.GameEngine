@@ -5,8 +5,8 @@ sidebar_label: Repository Notes
 
 # Repository Notes
 
-Reference moved out of `CLAUDE.md` and `agent.md`. Those two are read on every task and keep
-the rules; each points here for the section it needs.
+Sections moved out of `CLAUDE.md` and `agent.md`, which are read on every task. Some hold rules
+as well as reference: read a section before the work its pointer there names.
 
 ## Companions
 
@@ -131,6 +131,15 @@ Worked examples from this repository: the W20–W26 programme split and the
 `10-simulation-kind` `outcome()` reconciliation were deep-reasoning; W24's execution — eight
 enumerated edits against an approved plan — was implementation tier and did not need Opus.
 
+**Command routing here.** The kit's *Models* table is canonical. This repository adds:
+
+| Command | Here |
+|---|---|
+| `/agentkit:next` | `high` for a large work unit as well as a difficult one |
+| `/agentkit:fix` | Escalate to deep reasoning only to diagnose |
+| `/agentkit:align` | Opus, high, to decide which side of a drift is correct; Sonnet, medium, to apply the edits |
+| `/agentkit:install`, `/agentkit:install-all`, `/agentkit:install-review`, `/agentkit:sync` | Escalate only to judge whether a hard stop is safe to resolve |
+
 **Division of control.** The *user* sets the session model with `/model`; *Claude* sets
 subagent models via the Agent tool's `model` parameter and scales its own reasoning depth.
 Claude cannot switch its own session model — if a task warrants a different tier, say so
@@ -211,6 +220,7 @@ The kit's pipeline is `interview` → `design` → `plan` → `next`, with `fix`
 `redteam` alongside, and `install`, `install-all`, `install-review` and `sync` for setup.
 `/agentkit:next` builds the plan slice by slice through merge, in one session. There is no
 separate `slice`, `check`, `pr`, `resolve`, `track`, `docs`, `hold` or `resume`.
+
 ## Staging by named path
 
 **Stage explicitly, by named path.** Never `git add -A`, `git add .`, or a bare directory —
@@ -286,9 +296,8 @@ The merge script named there has since been replaced by the site package's `merg
   `site/scripts/verify-build.mjs`'s scan for `node:` specifiers has been green and
   meaningless ever since, because it reads bundles that can no longer contain engine code.
   A scan finding zero hits looks exactly like a scan with nothing to find, so nothing
-  reported it; it took tracing every route's imports by hand to notice. When a build input
-  goes away, name every assertion whose **subject** it was — not just its callers. A gate
-  documented as coverage it does not provide is worse than no gate.
+  reported it; it took tracing every route's imports by hand to notice. A gate documented as
+  coverage it does not provide is worse than no gate.
 
 ## A gap list is a ledger
 

@@ -13,8 +13,8 @@ The model is **core → kinds → campaigns**: one shared deterministic core, ga
 logic (`kinds`, engine-owned code), and content (`campaigns`, data). v1 ships three kinds:
 `story-graph`, `simulation`, and `world-graph`.
 
-The companion repositories (two games, the browser client, hosting) are described in
-[Repository Notes](docs/docs/guide/repository-notes.md#companions). One rule about them stays here.
+Companion repositories: [Repository Notes](docs/docs/guide/repository-notes.md#companions). Read
+it before changing `fromPortable`, a `Portable*` type or the game interface.
 
 `games/…` references throughout these specs point to [SubZeroDev.GameOfLife](https://github.com/The-Running-Dev/SubZeroDev.GameOfLife).
 **`games/04-engine-specification.md` is the ancestor, not a second authority.** It is a
@@ -127,9 +127,10 @@ unrelated work; never commit secrets, caches, or build output (`artifacts/`, `di
 
 ### Effort and Model Selection
 
-Tiers and command routing: the kit's `AGENTS.shared.md`, *Models*. This repository's worked
-examples, the high-volume tier, division of control, budget discipline, and what should stop
-being model work: [Repository Notes](docs/docs/guide/repository-notes.md#effort-and-model-selection).
+Tiers and command routing: the kit's `AGENTS.shared.md`, *Models*. **Read
+[this repository's additions](docs/docs/guide/repository-notes.md#effort-and-model-selection)
+before choosing a model, effort or subagent, running an `/agentkit:*` command, reporting a run's
+cost, or repeating mechanical work by hand.**
 
 **Escalate rather than guess.** A high-volume task that raises an architectural question
 becomes implementation tier; an implementation task that raises architectural uncertainty
@@ -201,7 +202,8 @@ never carved out. **Resolving or replying to a review thread is not covered by t
 carve-out** — review threads stay authorized regardless, same as any other external write in
 **Git and Pull Requests** below.
 
-**Session boundaries** are tabled in [Repository Notes](docs/docs/guide/repository-notes.md#session-boundaries).
+**Read the [session boundaries](docs/docs/guide/repository-notes.md#session-boundaries) before
+moving from one kit stage to the next.**
 
 **Compaction is a boundary you did not choose.** If a session compacts mid-slice, report it —
 the slice was mis-sized, and the work after it was done against a summary of the contract.

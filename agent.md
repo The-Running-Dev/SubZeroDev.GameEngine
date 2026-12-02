@@ -71,7 +71,8 @@ Before changing `/roadmap/`, or after a work-unit PR merges or the changelog gai
   type changes, update the prose, the examples, the projection, and the validation/test
   list too.
 - **Envelope duplication recurs, on the view side too.** The canonical ledger is in
-  `CLAUDE.md`, *Where Drift Happens*.
+  `CLAUDE.md`, *Where Drift Happens*. `StoryGraphView` carried `status` three times, scene text
+  twice and the choice list twice under two identical types.
 - **Positional numbering** — inserting a doc means renumbering + rewriting every link.
   Prefer appending. Sidebar *order and sections* live in `docs/sidebar.ts`, decoupled from
   filenames — and a new page must be added there or it never appears.
@@ -83,7 +84,10 @@ Before changing `/roadmap/`, or after a work-unit PR merges or the changelog gai
   server does not check links — only a production build does.
 - **Encoding** — some imported source docs arrived CP1252, not UTF-8 (mojibake em-dashes /
   arrows). Rewrite to UTF-8 when importing.
-- **Removing a build input can leave its gate passing over nothing.** [Account](docs/docs/guide/repository-notes.md#removing-a-build-input).
+- **Removing a build input can leave its gate passing over nothing.** When one goes away, name
+  every assertion whose **subject** it was, not just its callers. [Account](docs/docs/guide/repository-notes.md#removing-a-build-input).
+- **The site root, `docs/src/pages/index.md`, is generated.** Edit `README.md`, never it.
+  ([The Documentation Site](docs/docs/guide/documentation-site.md#what-is-canonical-authored-and-generated).)
 - **A known-and-retained gap list is a ledger, and this one has gone stale twice.** Count it from
   source every time. [Account](docs/docs/guide/repository-notes.md#a-gap-list-is-a-ledger).
 - **"Generated guide is stale" can mean only the stamp.** The generator fails on the guide's
