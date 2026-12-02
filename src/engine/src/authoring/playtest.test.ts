@@ -5,6 +5,7 @@ import { buildTier3UnreachableEndingFixtureCampaign, TIER3_UNREACHABLE_ENDING_FI
 import { buildBulgariaBureaucracyCampaign } from "../campaigns/bulgaria-bureaucracy.js";
 import { buildBulgariaStableLifeCampaign } from "../campaigns/bulgaria-stable-life.js";
 import { buildWorldGraphMvpCampaign } from "../campaigns/world-graph-mvp.js";
+import * as reachability from "./reachability.js";
 import { buildValidatedContentRegistry } from "../core/validation/tiered.js";
 import { createInMemoryProfileStore } from "../core/session/profile-store.js";
 import { TextClient } from "../clients/text/client.js";
@@ -137,7 +138,13 @@ describe("createPlaytest — composition (S166.2)", () => {
   });
 
   it("does not run the Tier-3 search: a campaign with an unreachable ending is playable", () => {
-    expect(createPlaytest([door()]).ok).toBe(true);
+    const check = vi.spyOn(reachability, "checkCampaignReachability");
+    try {
+      expect(createPlaytest([door()]).ok).toBe(true);
+      expect(check).not.toHaveBeenCalled();
+    } finally {
+      check.mockRestore();
+    }
   });
 });
 
@@ -189,5 +196,63 @@ describe("createPlaytest — isolation (S166.3)", () => {
 
     await expect(second.sessions.getScene(sessionId)).rejects.toThrow();
     await expect(second.record(sessionId, "x")).rejects.toThrow();
+  });
+});
+
+/** Starts Bureaucracy, takes `routeActionId`, then the first offered action `extra` more times. */
+async function playBureaucracyRoute(playtest: Playtest, routeActionId: string, extra: number): Promise<string> {
+  const { sessionId } = (await playtest.client.createSession({ campaignId: buildBulgariaBureaucracyCampaignId(), seed: "1" })).value;
+  const first = await playtest.client.submitAction(sessionId, routeActionId);
+  expect(first.value.ok).toBe(true);
+  for (let i = 0; i < extra; i++) {
+    const scene = await playtest.sessions.getScene(sessionId);
+    const next = scene.actions[0];
+    if (next === undefined) throw new Error("route ended early");
+    expect((await playtest.client.submitAction(sessionId, next.id)).value.ok).toBe(true);
+  }
+  return sessionId;
+}
+
+function buildBulgariaBureaucracyCampaignId(): string {
+  return built(buildBulgariaBureaucracyCampaign).campaign.id;
+}
+
+describe("createPlaytest � replay builds a fresh context each call (#683)", () => {
+  it("two different achievement-bearing routes, recorded in one playtest, each replay to a match, repeatedly", async () => {
+    const playtest = playtestOf([built(buildBulgariaBureaucracyCampaign)]);
+
+    const registry = await playBureaucracyRoute(playtest, "wait", 1);
+    const archive = await playBureaucracyRoute(playtest, "ask_guard", 1);
+    const first = await playtest.record(registry, "registry-route");
+    const second = await playtest.record(archive, "archive-route");
+
+    // The routes must differ and carry achievements, or a shared context would have nothing to leak.
+    expect(first.outcome.achievements.length).toBeGreaterThan(0);
+    expect(second.outcome.achievements.length).toBeGreaterThan(0);
+    expect(first.outcome.achievements).not.toEqual(second.outcome.achievements);
+
+    for (let round = 0; round < 3; round++) {
+      expect(await playtest.replay(first)).toEqual({ kind: "match" });
+      expect(await playtest.replay(second)).toEqual({ kind: "match" });
+    }
+  });
+
+  it("replay and record leave a supplied profile store untouched", async () => {
+    const profiles = createInMemoryProfileStore();
+    const created = createPlaytest([built(buildBulgariaBureaucracyCampaign)], { profiles });
+    if (!created.value) throw new Error("expected a playtest");
+    const playtest = created.value;
+
+    const sessionId = await playBureaucracyRoute(playtest, "wait", 1);
+    const record = await playtest.record(sessionId, "registry-route");
+    expect(record.outcome.achievements.length).toBeGreaterThan(0);
+    const load = async () => JSON.stringify(await Promise.all(["replay", "author"].map((id) => profiles.load(id))));
+    const before = await load();
+
+    expect(await playtest.replay(record)).toEqual({ kind: "match" });
+    expect(await playtest.replay(record)).toEqual({ kind: "match" });
+
+    expect(await load()).toBe(before);
+    expect((await profiles.load("replay")).profile.achievements).toEqual([]);
   });
 });
