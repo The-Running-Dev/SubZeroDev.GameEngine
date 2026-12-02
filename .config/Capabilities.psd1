@@ -235,10 +235,13 @@
             Audience    = @('author')
             Area        = 'authoring'
             Contract    = 'design/20-contract.md#19-published-narrative-authoring'
-            Implemented = @()
+            Implemented = @(
+                @{ Path = 'src/engine/src/authoring/playtest.ts'; Name = 'createPlaytest' }
+                @{ Path = 'src/engine/src/authoring/playtest.test.ts' }
+            )
             Consumer    = @()
             Playtested  = @()
-            Planned     = 'design/30-slices.md#s166--an-author-can-play-record-and-replay-their-own-campaign'
+            Planned     = $null
         }
         @{
             Id          = 'outside-author-path'

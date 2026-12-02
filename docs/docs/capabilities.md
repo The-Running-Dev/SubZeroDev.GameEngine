@@ -116,11 +116,11 @@ A consumer citation names a specific results file, so a release that did not rer
 
 ### An author plays, records and replays their own campaign {#author-playtest}
 
-**Planned**
+**Implemented**
 
 - Contract: [20-contract.md#19-published-narrative-authoring](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/design/20-contract.md#19-published-narrative-authoring)
-- Planned: [S166](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/design/30-slices.md#s166--an-author-can-play-record-and-replay-their-own-campaign)
-- Implemented: none
+- Planned: none
+- Implemented: [`src/engine/src/authoring/playtest.ts`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/src/engine/src/authoring/playtest.ts), [`src/engine/src/authoring/playtest.test.ts`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/src/engine/src/authoring/playtest.test.ts)
 - Consumer: none
 - Playtested: none
 
