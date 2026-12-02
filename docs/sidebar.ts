@@ -102,6 +102,7 @@ const sidebars: SidebarsConfig = {
         'guide/first-campaign',
         'guide/engine-package',
         'guide/documentation-site',
+        'guide/repository-notes',
         'engine/documentation-front-door',
       ],
     },

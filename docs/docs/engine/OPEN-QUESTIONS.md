@@ -663,7 +663,8 @@ generator's marked-block scheme and with the kit's five-file layout. **Revisit**
 contributor or a new consumer repository has to onboard, or when a canonical file no longer fits
 the context a generator or reviewer can read in one pass.
 **Designed by D10, 2026-12-01**, all six items: `10-design.md`, *Documentation Front Door*,
-and the two `/authoring` exports in `20-contract.md` §19. Slices come from `/agentkit:plan`.
+and the two `/authoring` exports in `20-contract.md` §19. **Built by S161–S168**, 2026-12-01 to
+2026-12-02.
 
 **"Three game directions are proven" overstates the evidence.** `00-brief.md` says so of Life
 in the Fast Lane, Bulgaria: Make-Your-Own-Adventure and Sun Trap. All three kinds have

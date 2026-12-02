@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 69aa1b00bf3c07ee3c411544e171f3c1a34d2f05b3e017213906f421b1737645 -->
+<!-- design-digest: 1006d8f2ad0a16be2700b1d684701bfa97d629d7462fd1bc3b2d4709770dd66e -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -31,6 +31,9 @@ What exists, and on what evidence, is the [capability map](/docs/capabilities). 
 is derived from the evidence it cites (planned, implemented, exercised by a consumer, or
 externally playtested), and the documentation gate checks every citation, so the map cannot
 claim more than the tree shows. This guide does not restate it.
+
+The documentation front door that the map belongs to (the capability map, the author journey,
+entry points by reader, bounded contract topics, size budgets and generated facts) is built.
 
 ## The mental model
 

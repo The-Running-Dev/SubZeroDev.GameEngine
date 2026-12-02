@@ -1776,7 +1776,7 @@ Out of scope: Publishing the release that carries the exports; a journey for ano
 
 ## S168 — The Working Instructions Fit Their Budgets
 
-Status: todo
+Status: done
 Delivers: D10's last item, and D10 closes. `CLAUDE.md` (38.6 KB) is loaded into every session,
           and `agent.md` (14.4 KB) is read before every change, so their size is a cost on every
           task. Each is cut to its budget by moving narrative and history to the files that own

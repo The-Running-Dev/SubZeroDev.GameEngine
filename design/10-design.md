@@ -4985,9 +4985,9 @@ sidebar_label: Documentation Front Door
 
 # Documentation Front Door — Map, Journey, and Bounded Topics
 
-**Document status:** Revision 1 — designed 2026-12-01 as D10 of the 2026-11-09 engine audit. Not
-implemented; its slices come from `/agentkit:plan`. The two package exports it needs are
-contracted in [`04-core.md`](04-core.md) §19.
+**Document status:** Revision 1 — designed 2026-12-01 as D10 of the 2026-11-09 engine audit, and
+built by S161–S168. The two package exports it needs are contracted in
+[`04-core.md`](04-core.md) §19.
 
 **Reading order:** after [`01-vision.md`](01-vision.md) and
 [`02-architecture.md`](02-architecture.md). It changes how every other page is reached, not what
