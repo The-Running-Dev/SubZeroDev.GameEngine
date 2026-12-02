@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 4fb5d1650ea1d7d2efc3313adf0eb4b598fbbd4543a1ae19049411db571b3594 -->
+<!-- design-digest: 6669475cc625ec3071ea23a53a16bfa8d785646aba9e5a47c80461d33046d779 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -135,8 +135,9 @@ A registry resolved at the fixture's version always holds the campaign, so the r
 reports `campaign_withdrawn`.
 
 Two further `/authoring` exports let an author check and play their own campaign from the
-package alone. `checkCampaignReachability` is the Tier-3 search over a `story-graph` campaign,
-and `createPlaytest` is an in-memory engine and session layer that records a played session as
+package alone. `checkCampaignReachability` is the Tier-3 search over a `story-graph` campaign;
+it checks the campaign as given, so a host with `includes` is passed as a validated registry
+holds it, composed. `createPlaytest` is an in-memory engine and session layer that records a played session as
 a fixture and replays it. `createPlaytest` does not run the search.
 [Your First Campaign](/docs/guide/first-campaign) walks the whole path with both. Its code is
 inlined from `src/engine/examples/first-campaign/`, which `build/Test-EnginePackage.ps1` runs
