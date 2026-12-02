@@ -53,7 +53,7 @@ jobs:
       post-build: build/Test-EnginePackage.ps1
       timeout-minutes: 10
 
-  # Parse-checks every PowerShell script. There are no Pester tests in the repository
+  # Parse-checks every PowerShell script and runs build/Test-SpanParser.ps1. There are no Pester tests in the repository
   # (tools/ holds none), so this is not a pwsh-ci.yml call: that workflow always runs
   # Pester and fails on zero tests. Move to pwsh-ci.yml when the first *.Tests.ps1 lands.
   powershell:
@@ -69,3 +69,10 @@ jobs:
       - uses: The-Running-Dev/GitHub-ActionTemplates/actions/pwsh-check@v1
         with:
           paths: .
+
+      # build/Test-SpanParser.ps1 holds the negative cases for the span parser; the parse check
+      # above never runs a script. Plain pwsh, not Pester: the repository has no test framework
+      # for PowerShell and adding one is a new dependency.
+      - name: Span parser tests
+        shell: pwsh
+        run: ./build/Test-SpanParser.ps1

@@ -105,6 +105,22 @@ export default tseslint.config(
             }
           ]
         }
+      ],
+      // no-restricted-imports checks only static import declarations. `await import("x")` and the
+      // type position `import("x").T` reach a module without one, so the same allowed set is
+      // repeated here for both. A non-literal specifier can be neither checked nor allowed.
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "ImportExpression:not([source.type='Literal'][source.value=/^(@the-running-dev\\/game-engine(\\/authoring)?|\\.\\/(?!.*\\.\\.).*)$/])",
+          message: "An example imports only @the-running-dev/game-engine, its /authoring subpath, or its own folder, in dynamic import() too."
+        },
+        {
+          selector:
+            "TSImportType:not([argument.literal.value=/^(@the-running-dev\\/game-engine(\\/authoring)?|\\.\\/(?!.*\\.\\.).*)$/])",
+          message: "An example imports only @the-running-dev/game-engine, its /authoring subpath, or its own folder, in import(\"...\").T too."
+        }
       ]
     }
   }

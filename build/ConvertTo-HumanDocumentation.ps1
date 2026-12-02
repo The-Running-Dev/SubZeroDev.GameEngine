@@ -402,12 +402,14 @@ function Get-CompatibilityPointer {
 
 # --- Partitioned blocks -------------------------------------------------------------------
 
-function Get-FenceMask {
-    # True for every line inside a fenced code block, and for the fence lines themselves.
+function Get-FenceState {
+    # The fence mask (see Get-FenceMask) and the zero-based line of a fence that is opened and
+    # never closed, or -1 when every fence closes.
     param ([Parameter(Mandatory)][AllowEmptyString()][string[]] $Lines)
 
     $mask = [bool[]]::new($Lines.Count)
     $fence = $null
+    $openedAt = -1
     for ($i = 0; $i -lt $Lines.Count; $i++) {
         $line = $Lines[$i]
         $match = [regex]::Match($line, '^\s{0,3}(?<f>`{3,}|~{3,})')
@@ -418,17 +420,44 @@ function Get-FenceMask {
                 $match.Groups['f'].Value.Length -ge $fence.Length -and
                 $line.Trim().Length -eq $match.Groups['f'].Value.Length) {
                 $fence = $null
+                $openedAt = -1
             }
             continue
         }
 
         if ($match.Success) {
             $fence = $match.Groups['f'].Value
+            $openedAt = $i
             $mask[$i] = $true
         }
     }
 
-    return $mask
+    return [pscustomobject]@{ Mask = $mask; UnclosedAt = $openedAt }
+}
+
+function Get-FenceMask {
+    # True for every line inside a fenced code block, and for the fence lines themselves.
+    param ([Parameter(Mandatory)][AllowEmptyString()][string[]] $Lines)
+
+    return (Get-FenceState -Lines $Lines).Mask
+}
+
+function Assert-BalancedFences {
+    # A span marker is read only outside fenced code, so an unclosed fence changes which
+    # markers are real: it can hide a start marker, or pair one span's end with the next
+    # span's. Neither can be told from a correct file by what the parser sees afterwards, so a
+    # file that holds span markers must close every fence it opens. Returns the fence mask.
+    param (
+        [Parameter(Mandatory)][AllowEmptyString()][string[]] $Lines,
+        [Parameter(Mandatory)][string] $RelativePath
+    )
+
+    $state = Get-FenceState -Lines $Lines
+    if ($state.UnclosedAt -ge 0) {
+        throw "${RelativePath}:$($state.UnclosedAt + 1): A code fence opens here and never closes, in a file that holds span markers. Nothing was written. Close the fence: an unclosed fence changes which span markers are real."
+    }
+
+    return $state.Mask
 }
 
 function New-HeadingSlugger {
@@ -987,9 +1016,10 @@ function Get-FactSpanFile {
 }
 
 function Update-FactSpans {
-    # Returns the text with every fact span's content set to the fact's value. Adds a failure,
-    # naming file and line, for a span whose name the table does not hold and for a marker with
-    # no partner on its line; with -ReportStale, for a span whose content differs as well.
+    # Returns the text with every fact span's content set to the fact's value. Throws, naming
+    # file and line, for an unclosed fence, a span whose name the table does not hold and a
+    # marker with no partner on its line; with -ReportStale, adds a failure for a span whose
+    # content differs.
     param (
         [Parameter(Mandatory)][string] $Text,
         [Parameter(Mandatory)][string] $RelativePath,
@@ -1008,7 +1038,8 @@ function Update-FactSpans {
     $blank = [Text.RegularExpressions.MatchEvaluator] { param ($m) ' ' * $m.Length }
 
     $lines = $Text.Split("`n")
-    $fence = Get-FenceMask -Lines $lines
+    $fence = Assert-BalancedFences -Lines $lines -RelativePath $RelativePath
+    $structural = [Collections.Generic.List[string]]::new()
     for ($i = 0; $i -lt $lines.Count; $i++) {
         if ($fence[$i] -or
             (-not $lines[$i].Contains('<!-- fact:', [StringComparison]::Ordinal) -and
@@ -1023,7 +1054,7 @@ function Update-FactSpans {
 
         $rest = [regex]::Replace($masked, $spanPattern, $blank)
         if ($rest.Contains('<!-- fact:', [StringComparison]::Ordinal) -or $rest.Contains('<!-- /fact -->', [StringComparison]::Ordinal)) {
-            $Failures.Add("${RelativePath}:$($i + 1): A fact span marker has no partner on its line. A span is '<!-- fact:NAME -->content<!-- /fact -->' on one line.")
+            $structural.Add("${RelativePath}:$($i + 1): A fact span marker has no partner on its line. A span is '<!-- fact:NAME -->content<!-- /fact -->' on one line.")
         }
 
         # Last span first, so a rewrite never moves the indexes of the ones still to come.
@@ -1031,7 +1062,7 @@ function Update-FactSpans {
         foreach ($span in ($found | Sort-Object Index -Descending)) {
             $name = $span.Groups['name'].Value
             if (-not $Facts.Contains($name)) {
-                $Failures.Add("${RelativePath}:$($i + 1): Unknown fact span '$name'. The fact table holds: $($Facts.Keys -join ', ').")
+                $structural.Add("${RelativePath}:$($i + 1): Unknown fact span '$name'. The fact table holds: $($Facts.Keys -join ', ').")
                 continue
             }
 
@@ -1047,6 +1078,10 @@ function Update-FactSpans {
             $line = $line.Substring(0, $content.Index) + $expected + $line.Substring($content.Index + $content.Length)
         }
         $lines[$i] = $line
+    }
+
+    if ($structural.Count -gt 0) {
+        throw "Fact spans are malformed. Nothing was written.`n$($structural -join "`n")"
     }
 
     return $lines -join "`n"
@@ -1143,10 +1178,46 @@ function Get-ExampleBlock {
     return [pscustomobject]@{ Lines = [string[]] $lines; Error = $null }
 }
 
+function Get-ExampleContentFault {
+    # Why the lines between an example span's markers are not exactly one fenced block, or
+    # $null. The generator replaces them wholesale, so anything else there is prose it would
+    # delete. Balanced fences do not prove this: with one closing fence deleted, the next
+    # span's fences pair up with the first's and the file still balances. The generator opens
+    # its fence longer than any backtick run in the code, so inside a span no other line may
+    # carry a fence as long as the opening one.
+    param ([Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]] $Content)
+
+    if ($Content.Count -eq 0) {
+        return $null
+    }
+
+    $fencePattern = '^\s{0,3}(?<f>`{3,}|~{3,})'
+    $open = [regex]::Match($Content[0], $fencePattern)
+    if (-not $open.Success) {
+        return 'holds something other than a fenced code block between its markers'
+    }
+    $mark = $open.Groups['f'].Value
+    $last = $Content.Count - 1
+    $close = [regex]::Match($Content[$last], $fencePattern)
+    if ($last -eq 0 -or -not $close.Success -or $Content[$last].Trim() -cne $close.Groups['f'].Value -or
+        $close.Groups['f'].Value[0] -ne $mark[0] -or $close.Groups['f'].Value.Length -lt $mark.Length) {
+        return 'has a code fence that is not closed before its end marker'
+    }
+    for ($k = 1; $k -lt $last; $k++) {
+        $inner = [regex]::Match($Content[$k], $fencePattern)
+        if ($inner.Success -and $inner.Groups['f'].Value[0] -eq $mark[0] -and $inner.Groups['f'].Value.Length -ge $mark.Length) {
+            return 'holds more than one fenced block between its markers'
+        }
+    }
+
+    return $null
+}
+
 function Update-ExampleSpans {
-    # Returns the text with every example span's content set to the region it names. Adds a
-    # failure, naming file and line, for a span that names no region and for a marker out of
-    # place; with -ReportStale, for a span whose content differs as well.
+    # Returns the text with every example span's content set to the region it names. Throws,
+    # naming file and line, for an unclosed fence, a span that names no region, a start with no
+    # end and a marker out of place; with -ReportStale, adds a failure for a span whose content
+    # differs.
     param (
         [Parameter(Mandatory)][string] $Text,
         [Parameter(Mandatory)][string] $RelativePath,
@@ -1166,7 +1237,8 @@ function Update-ExampleSpans {
     $blank = [Text.RegularExpressions.MatchEvaluator] { param ($m) ' ' * $m.Length }
 
     $lines = $Text.Split("`n")
-    $fence = Get-FenceMask -Lines $lines
+    $fence = Assert-BalancedFences -Lines $lines -RelativePath $RelativePath
+    $structural = [Collections.Generic.List[string]]::new()
     $result = [Collections.Generic.List[string]]::new()
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $start = [regex]::Match($lines[$i], $startPattern)
@@ -1174,7 +1246,7 @@ function Update-ExampleSpans {
             if (-not $fence[$i]) {
                 $masked = [regex]::Replace($lines[$i], $inlineCode, $blank)
                 if ($masked.Contains($openMarker, [StringComparison]::Ordinal) -or $masked.Contains($closeMarker, [StringComparison]::Ordinal)) {
-                    $Failures.Add("${RelativePath}:$($i + 1): An example span marker is out of place. A span is '<!-- example:PATH#REGION -->' and '<!-- /example -->', each on a line of its own.")
+                    $structural.Add("${RelativePath}:$($i + 1): An example span marker is out of place. A span is '<!-- example:PATH#REGION -->' and '<!-- /example -->', each on a line of its own.")
                 }
             }
             $result.Add($lines[$i])
@@ -1196,16 +1268,22 @@ function Update-ExampleSpans {
             }
         }
         if ($end -lt 0) {
-            $Failures.Add("${RelativePath}:$($i + 1): Example span '$reference' has no '<!-- /example -->' line after it.")
+            $structural.Add("${RelativePath}:$($i + 1): Example span '$reference' has no '<!-- /example -->' line after it.")
             $result.Add($lines[$i])
             continue
         }
 
         $current = [string[]] @(for ($j = $i + 1; $j -lt $end; $j++) { $lines[$j] })
+        $fault = Get-ExampleContentFault -Content $current
+        if ($fault) {
+            $structural.Add("${RelativePath}:$($i + 1): Example span '$reference' $fault. Rewriting it would delete what lies between the markers.")
+            $result.Add($lines[$i])
+            continue
+        }
         $block = Get-ExampleBlock -Reference $reference
         $content = $current
         if ($block.Error) {
-            $Failures.Add("${RelativePath}:$($i + 1): $($block.Error)")
+            $structural.Add("${RelativePath}:$($i + 1): $($block.Error)")
         }
         else {
             if ($ReportStale -and ($current -join "`n") -cne ($block.Lines -join "`n")) {
@@ -1222,6 +1300,10 @@ function Update-ExampleSpans {
         $i = $end
     }
 
+    if ($structural.Count -gt 0) {
+        throw "Example spans are malformed. Nothing was written.`n$($structural -join "`n")"
+    }
+
     return $result -join "`n"
 }
 
@@ -1231,6 +1313,7 @@ function Update-ExampleSpans {
 # extracted from the rewritten text.
 $spanFailures = [Collections.Generic.List[string]]::new()
 $facts = Get-FactTable
+$spanWrites = [Collections.Generic.List[object]]::new()
 foreach ($file in Get-FactSpanFile) {
     $relativePath = [IO.Path]::GetRelativePath($repositoryRoot, $file.FullName).Replace('\', '/')
     $original = [IO.File]::ReadAllText($file.FullName)
@@ -1240,9 +1323,13 @@ foreach ($file in Get-FactSpanFile) {
         $script:SourceText[$file.FullName] = $updated
     }
     if (-not $Check -and $updated -cne $original) {
-        [IO.File]::WriteAllText($file.FullName, $updated, $utf8NoBom)
-        Write-Host "[HUMAN-DOCS] Rewrote spans in $relativePath"
+        $spanWrites.Add([pscustomobject]@{ Path = $file.FullName; RelativePath = $relativePath; Text = $updated })
     }
+}
+# A malformed span in any file throws above, so nothing has been written by the time one is found.
+foreach ($write in $spanWrites) {
+    [IO.File]::WriteAllText($write.Path, $write.Text, $utf8NoBom)
+    Write-Host "[HUMAN-DOCS] Rewrote spans in $($write.RelativePath)"
 }
 
 $blocks = [Collections.Generic.List[object]]::new()
