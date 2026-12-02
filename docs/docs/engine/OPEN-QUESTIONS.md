@@ -237,7 +237,7 @@ Settled as out of MVP scope. Listed so they resurface deliberately, not by accid
   ([`02-architecture.md`](02-architecture.md) §12: separate repositories, separate
   Docusaurus sites, `games/…` citations are prose provenance rather than links). Confirmed
   nothing depends on a merged numbering: the engine specs never link into `games/…` as a
-  route, and both of `docs/`'s link checks are `'throw'` (`agent.md`, *Two link checks*), so
+  route, and both of `docs/`'s link checks are `'throw'` (`docs/docs/guide/documentation-site.md`, *Two link checks, overlapping in the middle*), so
   a real cross-repo link would already have failed the build if one existed. There is no
   merged numbering to collide, and none is coming — closing rather than leaving open.
 - **`SessionHost` / `createSessionLayer` — closed, resolved exactly as this entry predicted.**

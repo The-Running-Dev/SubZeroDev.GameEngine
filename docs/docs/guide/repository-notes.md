@@ -13,8 +13,8 @@ as well as reference: read a section before the work its pointer there names.
 - **Game** — [SubZeroDev.GameOfLife](https://github.com/The-Running-Dev/SubZeroDev.GameOfLife):
   Life in the Fast Lane, the flagship `simulation`-kind game. Its docs are where much of
   this engine's core was first designed. `CLAUDE.md` states what the `games/…` citations in
-  these specs are worth. The ancestor engine spec is no longer authoritative for anything.
-  It was, for one thing: the `simulation` **kind's** own content and resolution model (its §5, §7–§10, §12,
+  these specs are worth. Until a contract existed here, it was authoritative for one thing:
+  the `simulation` **kind's** own content and resolution model (its §5, §7–§10, §12,
   §14), held upstream until a contract existed *here* against the Kind seam. That contract
   exists — `10-simulation-kind.md`, whole as of its Revision 2, expressed against the seam the
   way `03-story-graph-kind` is. What remains upstream is *provisional balance*, not contract:
@@ -115,23 +115,21 @@ Independent. Neither affects the other.
 
 ## Effort and model selection
 
-Match capability and reasoning effort to the **task**, not to the tool that reached it. Use
-the smallest model and lowest effort that still produces production-quality output; reserve
-the strongest model and highest effort for genuinely ambiguous or architectural work. Budget
+The tiers, the effort rule (including `max`) and the command routing are the kit's
+`AGENTS.shared.md`, *Models*; this section holds only what this repository adds. Budget
 scales with **complexity, not size** — a one-line change to the determinism guard is
 architectural; a 500-line spec transcription against a settled seam is not.
 
-| Tier | Work | Model here |
-|---|---|---|
-| **Deep reasoning** | Architecture, specs, API/seam design, root-cause analysis, multi-step planning, comparing implementation approaches, security and performance strategy | **Opus**, high effort |
-| **Implementation** | Code against settled contracts, tests, refactors, bug fixes, CI/infra, docs tightly coupled to implementation | **Sonnet** — or Opus at standard effort for significant features, large PRs, or hard bugs |
-| **High volume** | Summaries, changelogs, commit messages, PR descriptions, formatting, triage, log and tool-output summarization | **Haiku**, default effort |
+The kit's table has two tiers; this repository also keeps a **high-volume** tier — summaries,
+changelogs, commit messages, PR descriptions, formatting, triage, tool-output summarization — for
+Haiku at default effort, and allows Opus at standard effort for a significant feature, a large
+PR or a hard bug.
 
 Worked examples from this repository: the W20–W26 programme split and the
 `10-simulation-kind` `outcome()` reconciliation were deep-reasoning; W24's execution — eight
 enumerated edits against an approved plan — was implementation tier and did not need Opus.
 
-**Command routing here.** The kit's *Models* table is canonical. This repository adds:
+**Command routing here.** This repository adds:
 
 | Command | Here |
 |---|---|
@@ -145,7 +143,7 @@ subagent models via the Agent tool's `model` parameter and scales its own reason
 Claude cannot switch its own session model — if a task warrants a different tier, say so
 rather than silently over- or under-spending.
 
-**Never use `max` effort unless the user asks for it by name.** **`xhigh` is for one
+**`xhigh` is for one
 question, not one phase** — running a whole design pass at `xhigh` is not rigour, it is a
 substitute for asking a precise question. If the session is *stronger* than the task needs,
 just proceed; do not interrupt to say so.
@@ -196,7 +194,7 @@ authoring commands, so a freeze is now a **manual convention** with no command e
 The reasoning is unchanged: keeping `design/` live while implementation is the bottleneck has
 no fixed point, because each reconciliation pass rewrites the next unit's specification.
 
-The marker's format:
+The format of `design/FROZEN.md`, the marker:
 
 ```markdown
 # design/ is frozen
@@ -223,9 +221,8 @@ separate `slice`, `check`, `pr`, `resolve`, `track`, `docs`, `hold` or `resume`.
 
 ## Staging by named path
 
-**Stage explicitly, by named path.** Never `git add -A`, `git add .`, or a bare directory —
-a broad add silently sweeps up unrelated working-tree state. Not a borrowed rule:
-`.gitignore`'s own comment records a near-miss where a `build/` pattern would have made
+The rule itself is the kit's `AGENTS.shared.md`, *Git and delivery*. What is specific here is
+that it is not a borrowed one: `.gitignore`'s own comment records a near-miss where a `build/` pattern would have made
 installer-added scripts invisible to `git add -A` — present locally, green locally, missing
 in CI, with nothing saying why.
 
@@ -261,7 +258,8 @@ README, whose status is deliberately coarse.
 - **After a work-unit PR merges or the changelog gains an entry:** update the delivered count,
   completed chapter grouping, current checkpoint, and evidence URL in `roadmapData.ts`. Count
   Landed rows in `design/30-slices.md` that are not cancelled, plus `Status: done` S slices, then explicitly account for any merged
-  units that the ledger has not yet recorded in the `completedBeyondTodo` exception list. Update
+  units that the ledger has not yet recorded; `roadmapData.ts` keeps no exception list for them,
+  so a gap would undercount silently. Update
   the page before describing the new unit as delivered anywhere public. Reconcile `README.md`'s
   coarse status at the same time if it has become misleading, then regenerate
   `docs/src/pages/index.md` with `build/ConvertTo-DocumentationHomepage.ps1`; never edit that
@@ -274,8 +272,9 @@ README, whose status is deliberately coarse.
   `site/dist/roadmap/index.html`, because GitHub Pages has no SPA fallback.
 - **Verify:** `npm --prefix site run check` and `git diff --check`. The site build test verifies
   both static HTML entries and the route metadata; `site/scripts/verify-merge.mjs` additionally
-  asserts that the merged documentation artifact contains `/roadmap/` without changing
-  `docs/`.
+  merges the real landing build onto a temporary fixture documentation output, not the real one,
+  and asserts that the result contains `/roadmap/`, leaves `docs/` untouched and rejects a landing
+  build with a top-level `docs/`.
 
 ## Pull the real image
 

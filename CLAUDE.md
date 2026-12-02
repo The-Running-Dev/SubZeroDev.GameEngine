@@ -155,7 +155,7 @@ unresolved** — this repo's contracts are the thing most expensive to get wrong
 
 ### The Design Freeze
 
-**`design/FROZEN.md` is still the marker, and its existence is the whole mechanism.** It is
+**`design/FROZEN.md` is the freeze marker, and its existence is the whole mechanism.** It is
 tracked, not ignored — a freeze is a statement to everyone working in the repository. While it
 exists, nobody runs `/agentkit:align`, `/agentkit:design` or `/agentkit:plan`, and units
 implement against `20-contract.md` as a fixed artifact at the SHA the marker names. A
@@ -163,7 +163,7 @@ contradiction found while implementing is stated in that unit's pull request and
 document; the staleness is what makes the eventual reconciliation cheap.
 
 The marker is written and lifted **by hand**. Lifting is deleting the file, then running
-`/agentkit:align` in the same session. Why it is manual, and the marker's format:
+`/agentkit:align` in the same session. Why it is manual, and the format of `design/FROZEN.md`:
 [Repository Notes](docs/docs/guide/repository-notes.md#the-design-freeze).
 
 Anything that refuses on the marker reports `Frozen because` and `Lifts when` **verbatim**.
@@ -194,13 +194,11 @@ executed, but it never overrides the five canonical design files.
 3. Run `./build/ConvertTo-HumanDocumentation.ps1 -StampGuide` after regenerating the guide.
 4. Run `./build/Test-Documentation.ps1`; it checks both exact generated pages and guide digest.
 
-**Tracking work.** The kit no longer opens issues from `design/30-slices.md`; Opening, labelling, closing, commenting on, and editing an
-issue — including one opened by someone else — needs no per-instance approval in a repository
-the user owns; issues are cheap and reversible. Creating a milestone or a project is carved
-out the same way; deleting either is not. Writing to a repository the user does not own is
-never carved out. **Resolving or replying to a review thread is not covered by this
-carve-out** — review threads stay authorized regardless, same as any other external write in
-**Git and Pull Requests** below.
+**Tracking work.** The kit does not open issues from `design/30-slices.md`. Opening, labelling,
+closing, commenting on and editing an issue — including one opened by someone else — needs no
+per-instance approval in a repository the user owns, and neither does creating a milestone or a
+project; deleting either does. Writing to a repository the user does not own is never carved out.
+Review threads are covered under **Git and Pull Requests** below.
 
 **Read the [session boundaries](docs/docs/guide/repository-notes.md#session-boundaries) before
 moving from one kit stage to the next.**
@@ -231,24 +229,24 @@ fetched sibling tags`. Deliberate: 75 merged PRs set that precedent, and a `feat
 prefix would buy nothing this project reads. Keep them **concise** — state what changed and
 why it was not the obvious alternative; the long-form reasoning belongs in `plans/`.
 
-Staging by named path, branch housekeeping, and non-draft, script-merged pull requests: the
-kit's `AGENTS.shared.md`, *Git and delivery*. The near-miss behind the first:
+Staging by named path, branch housekeeping (`tools/invoke-done-housekeeping.ts`, which
+`tools/invoke-housekeeping.ts` wraps; `/agentkit:next` runs the wrapper, which never stashes) and
+non-draft pull requests: the kit's `AGENTS.shared.md`, *Git and delivery*. The near-miss behind the first:
 [Repository Notes](docs/docs/guide/repository-notes.md#staging-by-named-path).
 
 **Never force-push or rewrite published history.** `main` blocks it (`non_fast_forward`);
 feature branches do not, so it is discipline rather than enforcement. If a pushed commit
 needs changing, add a follow-up commit.
 
-**Do not enable auto-merge.** Open the PR, report the check outcomes, and leave the merge to
-the user. (Auto-merge is enabled at the repository level and `required_approving_review_count`
-is `0`, so it *would* work — this is a deliberate workflow choice, not a limitation.)
+**Merging.** Only through the kit's `tools/merge-pull-request.ts`, as part of an assigned plan
+(`/agentkit:next`); never auto-merge, which is never enabled here.
 
 > **Push every commit before announcing a PR is ready.** Announcing invites an immediate
 > merge, and a commit pushed after that lands on a branch nobody merges — PR #77's second
-> commit was squashed out exactly this way and needed recovering as PR #78. With auto-merge
-> off, this discipline is the only thing preventing it.
+> commit was squashed out exactly this way and needed recovering as PR #78. The merge
+> script checks the head SHA it is given, so push first.
 
-**Two required checks** on `main` — `engine / Result` (the aggregate job of the shared
+**Two required checks** on `main`, branch protection strict — `engine / Result` (the aggregate job of the shared
 `node-ci.yml`, called by `ci.yml`) and `docs / Build`. The deploy job is *not* required (it runs only on `main`, so
 requiring it would leave every PR pending).
 
@@ -256,8 +254,8 @@ requiring it would leave every PR pending).
 `anthropics/claude-code-action` GitHub Action (Qodo is retired and no longer in use).
 Automated review comments can leave conversation threads that do **not** appear in
 `gh pr view --json reviewRequests,latestReviews`; query threads directly via the GraphQL
-`reviewThreads` field. Resolve a thread only when a validated fix satisfies it; leave
-ambiguous findings open and report them.
+`reviewThreads` field. Resolving a thread that a validated fix satisfies is
+delegated; ambiguous findings stay open and are reported. Posting a reply still needs authorization.
 
 ### Validation
 
@@ -288,4 +286,5 @@ to constrain anything.
 ### Imported From the Blog Repository
 
 Two of that repository's rules are inverted here and must not be adopted. They, and the rules
-that do not apply, are in `design/90-decisions.md`, the S168 entry.
+that do not apply, are in [`design/90-decisions.md`](design/90-decisions.md#2026-12-02--s168-the-working-instructions-are-cut-to-their-budgets-by-moving-and-the-imported-rules-record-lives-here),
+the S168 entry.
