@@ -219,14 +219,15 @@
             Title       = 'An author runs the validator and reachability check on a campaign'
             Audience    = @('author')
             Area        = 'authoring'
-            Contract    = 'design/20-contract.md#11-tiered-validation'
+            Contract    = 'design/20-contract.md#19-published-narrative-authoring'
             Implemented = @(
+                @{ Path = 'src/engine/src/authoring/reachability.ts'; Name = 'checkCampaignReachability' }
+                @{ Path = 'src/engine/src/authoring/reachability.test.ts' }
                 @{ Path = 'src/engine/scripts/validate-campaign.ts' }
-                @{ Path = 'src/engine/scripts/validate-campaign.test.ts' }
             )
             Consumer    = @()
             Playtested  = @()
-            Planned     = 'design/30-slices.md#s165--an-author-can-check-their-own-campaign'
+            Planned     = $null
         }
         @{
             Id          = 'author-playtest'

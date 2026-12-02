@@ -1668,7 +1668,7 @@ Out of scope: The playtest record's format (D10 §10); rows for the two `/author
 
 ## S165 — An Author Can Check Their Own Campaign
 
-Status: todo
+Status: done
 Delivers: The first of the two exports D10's author journey needs. The Tier-3 reachability check
           was a repository script that knew two committed campaigns. It is now in the package,
           under the determinism guard, on `/authoring`, so an author holding only the published
