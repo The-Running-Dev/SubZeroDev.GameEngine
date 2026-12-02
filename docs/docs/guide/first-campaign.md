@@ -167,7 +167,8 @@ if (last.value.status !== "ended") throw new Error(`play did not reach an ending
 
 ## 5. Record
 
-A record holds the session's configuration, what you submitted and the outcome it reached:
+A record holds the session's configuration, the actions the game accepted and the outcome it
+reached. A refused action is not in it, so a record cannot show that an action stays refused:
 
 <!-- example:first-campaign/main.ts#record -->
 ```ts
@@ -177,7 +178,7 @@ const record = await playtest.value.record(sessionId, "post-the-parcel");
 
 ## 6. Replay
 
-Replaying a record plays its submissions again on a fresh game and compares the outcomes:
+Replaying a record plays those actions again on a fresh game and compares the outcomes:
 
 <!-- example:first-campaign/main.ts#replay -->
 ```ts
@@ -188,7 +189,7 @@ console.log(`replay: ${verdict.kind}`);
 <!-- /example -->
 
 This is the step to keep. Save the record beside your campaign and replay it in your tests. A
-verdict of `diverged` means an edit changed how that playthrough goes: whether each action is
-accepted, the final status, the ending or the achievements. A rewording does not. The record
+verdict of `diverged` means an edit changed how that playthrough goes: whether each recorded
+action is still accepted, the final status, the ending or the achievements. A rewording does not. The record
 names the campaign's id and version, so under a new version it is `unrunnable` rather than
 compared.
