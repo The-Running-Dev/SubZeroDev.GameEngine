@@ -48,7 +48,11 @@ RUN npm --prefix site run build
 # already carries /template with node_modules and pwsh installed; docs-build.ps1 overlays
 # ./docs over it and runs the real build.
 ########################################################################################
-FROM ghcr.io/the-running-dev/docs-template:latest AS docs
+# Pinned by digest (S159): `:latest` moves with every template release, so a published image
+# could not be rebuilt from its own commit. The tag names the release; the digest is what pulls.
+# A template release reaches this build only through a pull request that bumps both here and
+# in docs/Dockerfile.
+FROM ghcr.io/the-running-dev/docs-template:1.0.0-4b4732d@sha256:209598bc290210f523e7a625c32152137d72ed15d2dd27674927f1b1e1835dad AS docs
 WORKDIR /workspace
 
 COPY docs/ docs/

@@ -82,4 +82,24 @@
 
 ## S158 — Every Third-Party Action Is Pinned to a Commit
 
+## S159 — The Docs Base Image Is Pinned to a Digest
+
+## S160 — The Required Checks Prove the Merged Result
+
+## S161 — The Core Contract Is Read One Topic at a Time
+
+## S162 — Every Contract Page Fits One Read
+
+## S163 — Volatile Facts Are Computed, Not Copied
+
+## S164 — The Capability Map Says What Exists, and on What Evidence
+
+## S165 — An Author Can Check Their Own Campaign
+
+## S166 — An Author Can Play, Record and Replay Their Own Campaign
+
+## S167 — An Outside Author Has a Path From Campaign to Regression Test
+
+## S168 — The Working Instructions Fit Their Budgets
+
 ## Landed
