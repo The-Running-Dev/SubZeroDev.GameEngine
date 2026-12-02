@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "noEmit": true,
+    "declaration": false,
+    "paths": {
+      "@the-running-dev/game-engine": ["./src/index.ts"],
+      "@the-running-dev/game-engine/authoring": ["./src/authoring.ts"]
+    }
+  },
+  "include": ["examples"]
+}

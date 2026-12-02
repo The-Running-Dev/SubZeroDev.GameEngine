@@ -126,11 +126,11 @@ A consumer citation names a specific results file, so a release that did not rer
 
 ### An outside author has a path from campaign to regression test {#outside-author-path}
 
-**Planned**
+**Implemented**
 
 - Contract: [20-contract.md#19-published-narrative-authoring](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/design/20-contract.md#19-published-narrative-authoring)
-- Planned: [S167](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/design/30-slices.md#s167--an-outside-author-has-a-path-from-campaign-to-regression-test)
-- Implemented: none
+- Planned: none
+- Implemented: [`src/engine/examples/first-campaign/main.ts`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/src/engine/examples/first-campaign/main.ts), [`docs/docs/guide/first-campaign.md`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/docs/docs/guide/first-campaign.md)
 - Consumer: none
 - Playtested: none
 

@@ -99,6 +99,7 @@ const sidebars: SidebarsConfig = {
       collapsed: false,
       items: [
         'guide',
+        'guide/first-campaign',
         'guide/engine-package',
         'guide/documentation-site',
         'engine/documentation-front-door',

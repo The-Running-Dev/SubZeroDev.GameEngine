@@ -9,6 +9,9 @@ and any leading H1 (so Docusaurus still takes the page title from that heading),
 and stamps or verifies the generated developer guide against a digest of the canonical files
 that /agentkit:docs reads.
 
+Before that it rewrites the fact and example spans in every authored Markdown file the
+documentation gate scans. Design: design/10-design.md, "Spans: facts and examples".
+
 A block whose start marker carries partition="h2" is written as a topic set instead of one
 page: an index page that keeps the preamble and every original heading anchor, one topic page
 per `##` section, and a topic that is over the 64 KB page budget is split again at its next
@@ -1049,6 +1052,179 @@ function Update-FactSpans {
     return $lines -join "`n"
 }
 
+# --- Example spans ------------------------------------------------------------------------
+# design/10-design.md, "Spans: facts and examples". An example span is
+# `<!-- example:PATH#REGION -->` and `<!-- /example -->`, each on a line of its own, around a
+# fenced block. PATH is relative to src/engine/examples/. The generator writes the block from
+# that file's `// #region REGION` ... `// #endregion`, fenced with the file's language; nested
+# region markers are dropped. As with fact spans, a marker inside fenced or inline code is
+# documentation of the syntax.
+
+$script:ExampleLanguage = @{ '.ts' = 'ts'; '.js' = 'js'; '.mjs' = 'js' }
+
+function Get-ExampleBlock {
+    # The lines a span naming PATH#REGION must hold, or the reason there are none.
+    param ([Parameter(Mandatory)][string] $Reference)
+
+    $refuse = { param ([string] $Reason) [pscustomobject]@{ Lines = $null; Error = "Example span '$Reference' $Reason" } }
+
+    $parts = $Reference.Split('#')
+    if ($parts.Count -ne 2 -or -not $parts[0] -or -not $parts[1]) {
+        return & $refuse "is not 'PATH#REGION'."
+    }
+    $relative, $region = $parts
+
+    $examplesRoot = [IO.Path]::GetFullPath((Join-Path $repositoryRoot 'src/engine/examples'))
+    $path = [IO.Path]::GetFullPath((Join-Path $examplesRoot $relative))
+    if (-not $path.StartsWith($examplesRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::Ordinal)) {
+        return & $refuse 'leaves src/engine/examples/.'
+    }
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        return & $refuse "names a missing file: src/engine/examples/$relative."
+    }
+    $language = $script:ExampleLanguage[[IO.Path]::GetExtension($path)]
+    if (-not $language) {
+        return & $refuse "names a file with no known fence language. Known: $(($script:ExampleLanguage.Keys | Sort-Object) -join ', ')."
+    }
+
+    $source = (ConvertTo-Lf -Text ([IO.File]::ReadAllText($path))).Split("`n")
+    $opening = '^\s*//\s*#region\s+(?<name>\S+)\s*$'
+    $closing = '^\s*//\s*#endregion\b'
+    $starts = @(
+        for ($i = 0; $i -lt $source.Count; $i++) {
+            $match = [regex]::Match($source[$i], $opening)
+            if ($match.Success -and $match.Groups['name'].Value -ceq $region) {
+                $i
+            }
+        }
+    )
+    if ($starts.Count -eq 0) {
+        return & $refuse "names a missing region: '$region' in src/engine/examples/$relative."
+    }
+    if ($starts.Count -gt 1) {
+        return & $refuse "names a region defined more than once: '$region' in src/engine/examples/$relative."
+    }
+
+    $body = [Collections.Generic.List[string]]::new()
+    $depth = 1
+    for ($i = $starts[0] + 1; $i -lt $source.Count; $i++) {
+        if ($source[$i] -cmatch $opening) {
+            $depth++
+            continue
+        }
+        if ($source[$i] -cmatch $closing) {
+            $depth--
+            if ($depth -eq 0) {
+                break
+            }
+            continue
+        }
+        $body.Add($source[$i].TrimEnd())
+    }
+    if ($depth -ne 0) {
+        return & $refuse "names a region with no '// #endregion': '$region' in src/engine/examples/$relative."
+    }
+    while ($body.Count -gt 0 -and -not $body[0]) {
+        $body.RemoveAt(0)
+    }
+    while ($body.Count -gt 0 -and -not $body[$body.Count - 1]) {
+        $body.RemoveAt($body.Count - 1)
+    }
+    if ($body.Count -eq 0) {
+        return & $refuse "names an empty region: '$region' in src/engine/examples/$relative."
+    }
+
+    $indent = [int] ($body | Where-Object { $_ } | ForEach-Object { [regex]::Match($_, '^[ \t]*').Length } | Measure-Object -Minimum).Minimum
+    # The fence is longer than any backtick run that could close it from inside the code.
+    $longest = [int] ($body | ForEach-Object { [regex]::Match($_, '^\s*(`*)').Groups[1].Length } | Measure-Object -Maximum).Maximum
+    $fence = '`' * [math]::Max(3, $longest + 1)
+
+    $lines = @("$fence$language") + @($body | ForEach-Object { if ($_) { $_.Substring($indent) } else { '' } }) + @($fence)
+    return [pscustomobject]@{ Lines = [string[]] $lines; Error = $null }
+}
+
+function Update-ExampleSpans {
+    # Returns the text with every example span's content set to the region it names. Adds a
+    # failure, naming file and line, for a span that names no region and for a marker out of
+    # place; with -ReportStale, for a span whose content differs as well.
+    param (
+        [Parameter(Mandatory)][string] $Text,
+        [Parameter(Mandatory)][string] $RelativePath,
+        [Parameter(Mandatory)] $Failures,
+        [Parameter()][switch] $ReportStale
+    )
+
+    $openMarker = '<!-- example:'
+    $closeMarker = '<!-- /example -->'
+    if (-not $Text.Contains($openMarker, [StringComparison]::Ordinal) -and
+        -not $Text.Contains($closeMarker, [StringComparison]::Ordinal)) {
+        return $Text
+    }
+
+    $startPattern = '^<!-- example:(?<reference>\S+) -->\s*$'
+    $inlineCode = '(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)'
+    $blank = [Text.RegularExpressions.MatchEvaluator] { param ($m) ' ' * $m.Length }
+
+    $lines = $Text.Split("`n")
+    $fence = Get-FenceMask -Lines $lines
+    $result = [Collections.Generic.List[string]]::new()
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        $start = [regex]::Match($lines[$i], $startPattern)
+        if ($fence[$i] -or -not $start.Success) {
+            if (-not $fence[$i]) {
+                $masked = [regex]::Replace($lines[$i], $inlineCode, $blank)
+                if ($masked.Contains($openMarker, [StringComparison]::Ordinal) -or $masked.Contains($closeMarker, [StringComparison]::Ordinal)) {
+                    $Failures.Add("${RelativePath}:$($i + 1): An example span marker is out of place. A span is '<!-- example:PATH#REGION -->' and '<!-- /example -->', each on a line of its own.")
+                }
+            }
+            $result.Add($lines[$i])
+            continue
+        }
+
+        $reference = $start.Groups['reference'].Value
+        $end = -1
+        for ($j = $i + 1; $j -lt $lines.Count; $j++) {
+            if ($fence[$j]) {
+                continue
+            }
+            if ($lines[$j] -cmatch $startPattern) {
+                break
+            }
+            if ($lines[$j].TrimEnd() -ceq $closeMarker) {
+                $end = $j
+                break
+            }
+        }
+        if ($end -lt 0) {
+            $Failures.Add("${RelativePath}:$($i + 1): Example span '$reference' has no '<!-- /example -->' line after it.")
+            $result.Add($lines[$i])
+            continue
+        }
+
+        $current = [string[]] @(for ($j = $i + 1; $j -lt $end; $j++) { $lines[$j] })
+        $block = Get-ExampleBlock -Reference $reference
+        $content = $current
+        if ($block.Error) {
+            $Failures.Add("${RelativePath}:$($i + 1): $($block.Error)")
+        }
+        else {
+            if ($ReportStale -and ($current -join "`n") -cne ($block.Lines -join "`n")) {
+                $Failures.Add("${RelativePath}:$($i + 1): Stale example span '$reference' differs from the region it names. Run build/ConvertTo-HumanDocumentation.ps1.")
+            }
+            $content = $block.Lines
+        }
+
+        $result.Add($lines[$i])
+        foreach ($line in $content) {
+            $result.Add($line)
+        }
+        $result.Add($lines[$end])
+        $i = $end
+    }
+
+    return $result -join "`n"
+}
+
 # --- Main ---------------------------------------------------------------------------------
 
 # Spans are rewritten first because a canonical block may contain one: the blocks below are
@@ -1059,12 +1235,13 @@ foreach ($file in Get-FactSpanFile) {
     $relativePath = [IO.Path]::GetRelativePath($repositoryRoot, $file.FullName).Replace('\', '/')
     $original = [IO.File]::ReadAllText($file.FullName)
     $updated = Update-FactSpans -Text $original -RelativePath $relativePath -Facts $facts -Failures $spanFailures -ReportStale:$Check
+    $updated = Update-ExampleSpans -Text $updated -RelativePath $relativePath -Failures $spanFailures -ReportStale:$Check
     if ($relativePath.StartsWith('design/', [StringComparison]::Ordinal)) {
         $script:SourceText[$file.FullName] = $updated
     }
     if (-not $Check -and $updated -cne $original) {
         [IO.File]::WriteAllText($file.FullName, $updated, $utf8NoBom)
-        Write-Host "[HUMAN-DOCS] Rewrote fact spans in $relativePath"
+        Write-Host "[HUMAN-DOCS] Rewrote spans in $relativePath"
     }
 }
 

@@ -10,9 +10,10 @@ What an author can build, check and play today, and what is still being built fo
 
 ## Start here
 
-1. [The capability map](/docs/capabilities)
-2. [The story-graph kind](/docs/engine/story-graph-kind)
-3. [Content packs](/docs/engine/content-packs)
+1. [Your first campaign, from source to regression test](/docs/guide/first-campaign)
+2. [The capability map](/docs/capabilities)
+3. [The story-graph kind](/docs/engine/story-graph-kind)
+4. [Content packs](/docs/engine/content-packs)
 
 ## Capabilities
 
@@ -25,4 +26,4 @@ What an author can build, check and play today, and what is still being built fo
 | **Exercised by a consumer** | [A campaign travels as a portable document with a stable digest](/docs/capabilities#portable-campaign) | Authoring | [20-contract.md#19-published-narrative-authoring](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/design/20-contract.md#19-published-narrative-authoring) |
 | **Implemented** | [An author runs the validator and reachability check on a campaign](/docs/capabilities#campaign-validation) | Authoring | [20-contract.md#19-published-narrative-authoring](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/design/20-contract.md#19-published-narrative-authoring) |
 | **Implemented** | [An author plays, records and replays their own campaign](/docs/capabilities#author-playtest) | Authoring | [20-contract.md#19-published-narrative-authoring](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/design/20-contract.md#19-published-narrative-authoring) |
-| **Planned** | [An outside author has a path from campaign to regression test](/docs/capabilities#outside-author-path) | Authoring | [20-contract.md#19-published-narrative-authoring](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/design/20-contract.md#19-published-narrative-authoring) |
+| **Implemented** | [An outside author has a path from campaign to regression test](/docs/capabilities#outside-author-path) | Authoring | [20-contract.md#19-published-narrative-authoring](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/design/20-contract.md#19-published-narrative-authoring) |

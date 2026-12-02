@@ -135,6 +135,9 @@ Two further `/authoring` exports let an author check and play their own campaign
 package alone. `checkCampaignReachability` is the Tier-3 search over a `story-graph` campaign,
 and `createPlaytest` is an in-memory engine and session layer that records a played session as
 a fixture and replays it. `createPlaytest` does not run the search.
+[Your First Campaign](/docs/guide/first-campaign) walks the whole path with both. Its code is
+inlined from `src/engine/examples/first-campaign/`, which `build/Test-EnginePackage.ps1` runs
+against the built package and against the packed archive.
 
 One further category is sanctioned at the root and is neither a runtime export nor a frozen
 regression fixture: a kind's own **reference campaign** — engine-owned content that exists to
