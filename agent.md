@@ -71,7 +71,7 @@ Before changing `/roadmap/`, or after a work-unit PR merges or the changelog gai
   type changes, update the prose, the examples, the projection, and the validation/test
   list too.
 - **Envelope duplication recurs, on the view side too.** The canonical ledger is in
-  `CLAUDE.md`, *Where Drift Happens*. `StoryGraphView` carried `status` three times, scene text
+  [`CLAUDE.md`, *Where Drift Happens*](CLAUDE.md#where-drift-happens). `StoryGraphView` carried `status` three times, scene text
   twice and the choice list twice under two identical types.
 - **Positional numbering** — inserting a doc means renumbering + rewriting every link.
   Prefer appending. Sidebar *order and sections* live in `docs/sidebar.ts`, decoupled from
