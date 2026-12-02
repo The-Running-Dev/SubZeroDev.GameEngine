@@ -66,6 +66,33 @@
     )
     # --- GeneratedFiles:end ---
 
+    # Size budgets, in bytes, for the files a glob names. A file over its budget is a
+    # finding at the stated Severity, naming the file and its size. `**` crosses
+    # directories; `*` does not. Exemptions name one file each, and every exemption
+    # carries a Reason: the gate fails on an exemption without one, so a new exemption
+    # is a reviewed statement and never a silent skip. Paths are relative to the root.
+    SizeBudgets = @(
+        @{
+            Path = 'docs/docs/engine/**/*.md'
+            Bytes = 65536 # 64 KB, about 16K tokens: one read for a reviewer or an agent.
+            Severity = 'Error'
+            Exemptions = @(
+                @{
+                    Path = 'docs/docs/engine/TODO.md'
+                    Reason = 'The delivery ledger: one Landed row per retired unit and every open slice. Its length is its record, and a reader searches it by identifier rather than reading it through.'
+                }
+                @{
+                    Path = 'docs/docs/engine/CHANGELOG.md'
+                    Reason = 'Regenerated from release history by the shared docs workflow before this gate runs, so it is not authored here and cannot be partitioned. Its length grows with every release; the committed copy is only the last snapshot.'
+                }
+                @{
+                    Path = 'docs/docs/engine/OPEN-QUESTIONS.md'
+                    Reason = 'The decision register is append-only history, oldest first. Every decision is cited by its heading anchor, so splitting it would move the anchors the specs point at.'
+                }
+            )
+        }
+    )
+
     # Individual files excluded from scanning, relative to the project root.
     # CHANGELOG.md (repo root) used to be listed here -- removed along with the file
     # itself, since a stale, uncommitted-going-forward copy would mislead a reader

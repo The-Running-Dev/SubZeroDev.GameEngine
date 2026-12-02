@@ -82,7 +82,7 @@ Settled as out of MVP scope. Listed so they resurface deliberately, not by accid
   deciding it and is closed by this entry.
 - **Provisional simulation numbers** — drift rates, scenario economics, `demandBand`
   thresholds, housing-quality formula. **Balancing them is the game's work, not the
-  engine's** (`20-contract.md`'s *Reused, not re-derived*; [12 §15](12-world-graph-kind.md#15-validation)).
+  engine's** (`20-contract.md`'s *Reused, not re-derived*; [12 §15](world-graph-kind/15-validation.md#15-validation)).
   What the engine owes is the levers: need drift, the late fee, the eviction ladder,
   performance drift and every action's time cost and restore amount are still `const`s no
   campaign can reach ([TODO.md](TODO.md) P3). Tracked as
@@ -662,6 +662,8 @@ documentation-architecture pass, not a fix. Item 4 in particular interacts with 
 generator's marked-block scheme and with the kit's five-file layout. **Revisit** when a new
 contributor or a new consumer repository has to onboard, or when a canonical file no longer fits
 the context a generator or reviewer can read in one pass.
+**Designed by D10, 2026-12-01**, all six items: `10-design.md`, *Documentation Front Door*,
+and the two `/authoring` exports in `20-contract.md` §19. Slices come from `/agentkit:plan`.
 
 **"Three game directions are proven" overstates the evidence.** `00-brief.md` says so of Life
 in the Fast Lane, Bulgaria: Make-Your-Own-Adventure and Sun Trap. All three kinds have

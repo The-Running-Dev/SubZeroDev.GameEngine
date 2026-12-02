@@ -100,7 +100,7 @@ both modes, and the publish step never runs after it fails.
 
 The package is `@the-running-dev/game-engine`, published publicly to GitHub Packages. The
 registry holds `0.4.0`, `0.5.0`, `0.8.0`, `0.12.0`, `0.13.0`, `0.14.0` and `0.15.0`, so the
-latest published version is **`0.15.0`**, published on 2026-11-26. `0.10.0` was tagged and
+latest published version is **<!-- fact:package-version -->0.15.0<!-- /fact -->**, published on 2026-11-26. `0.10.0` was tagged and
 never published — its release run failed before the publish step — and `0.9.0` and `0.11.0`
 were never released.
 

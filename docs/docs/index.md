@@ -14,10 +14,15 @@ under `design/`; the project's front page — what it is, where the code lives �
 
 ## Orientation
 
-Start here. Two documents, and between them the shape of the whole thing.
+Start here. Find your path, check what exists, then read the shape of the whole thing.
 
 | Document | Holds |
 |---|---|
+| [Capability map](capabilities.md) | What the engine does, and the strongest evidence each capability has |
+| [Play a game](start/player.md) | What is playable today, and how well it has been tried |
+| [Write a campaign](start/author.md) | What an author can build, check and play today |
+| [Work on or host the engine](start/implementer.md) | The contract, the package, and which parts a consumer has run against |
+| [How the design got here](start/history.md) | The decisions, the delivery ledger and the changelog |
 | [Vision](engine/01-vision.md) | Why the platform exists; the core/kind/campaign model |
 | [Architecture](engine/02-architecture.md) | Every settled architecture decision, with rationale — **the contract (decisions)** |
 
