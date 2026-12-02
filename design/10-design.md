@@ -5120,7 +5120,10 @@ subsection, §7.4, is 25 KB. Every `##` section of `10-simulation-kind` and `12-
 is under budget (largest: 58.6 KB and 37.2 KB).
 
 **Section numbers survive.** Topic headings keep their `§N.M` numbering, so every prose citation
-still names a real heading. The canonical text is not changed by partitioning.
+still names a real heading. The canonical text is not changed by partitioning. A topic page's own
+heading is its title, so the page sets `hide_title`. A heading in a partitioned block that carries
+any of `_ ~ [ ] < > { }`, which the generator's slugger does not model, fails the generator,
+naming the page and the heading (`90-decisions.md`, S161).
 
 **Links are rewritten in generated output only.** When a link in any generated engine page
 targets an anchor that now lives on a topic page — intra-page `#x`, a relative `04-core.md#x`, or
@@ -5138,7 +5141,7 @@ partitioning them by entry is deferred (§10).
 
 | Output | Path | Content |
 |---|---|---|
-| Capability map | `docs/docs/capabilities.md` → `/docs/capabilities` | One table per `Area`: capability, contract link, and the four evidence columns with their citations. Derived status is the first column. |
+| Capability map | `docs/docs/capabilities.md` → `/docs/capabilities` | One `##` section per `Area`, one `###` heading per capability with an explicit `{#id}`: the derived status, then lines for the contract link and the four evidence rungs with their citations. A target the site does not build is a GitHub link (`90-decisions.md`, S164). |
 | Audience pages | `docs/docs/start/<audience>.md` → `/docs/start/<audience>` | The audience's `Summary` and `Start` links, then that audience's capability rows. `history` instead lists the decision log, the landed ledger, the changelog and `plans/`. |
 | Topic index | `docs/docs/engine/topics.md` → `/docs/engine/topics` | Every topic page: section number, title, size in KB, and its canonical source file **with the line range** the topic came from. That range is the agent-facing half: an agent reads one slice of `20-contract.md` by range instead of the whole file. |
 | Sidebar topics | `docs/sidebar.topics.json` | Topic ids per partitioned page, imported by `docs/sidebar.ts`. Each partitioned page becomes a category whose link is its index page and whose items are its topics. |
@@ -5149,8 +5152,10 @@ committed tree.
 
 ### 3.4 Spans: facts and examples
 
-Two kinds of marked span may appear in any Markdown file the gate scans, including the canonical
-`design/` files, `README.md`, `CLAUDE.md`, `agent.md` and the guide:
+Two kinds of marked span may appear in any authored Markdown file the gate scans, including the
+canonical `design/` files, `README.md`, `CLAUDE.md`, `agent.md` and the guide. The generated engine
+pages and the registered generated files are not scanned, and a marker inside a fenced block or
+inline code is not a span (`90-decisions.md`, S163):
 
 ```markdown
 The current package is <!-- fact:package-version -->0.15.0<!-- /fact -->.
@@ -5171,8 +5176,12 @@ tree by PowerShell alone:
 | `live-slices` | the `## S<n>` headings above `## Landed` |
 | `consumers` | the passed entries of the newest consumer-matrix record |
 
+A fact span opens and closes on one line; a marker with no partner there fails.
+
 An **example** inlines a named region of a file under `src/engine/examples/`, fenced with that
-file's language.
+file's language. Each of its two markers is a whole line at column 0, and one anywhere else outside
+code fails. Only `.ts`, `.js` and `.mjs` files are inlined, and region markers nested inside the
+named region are dropped (`90-decisions.md`, S167).
 
 The generator's default run rewrites every span's content in place. `-Check` fails on any span
 whose content differs from what it would write, or whose name the table does not hold. Facts
@@ -5189,8 +5198,9 @@ that need the network or a test run, such as required checks or test counts, are
 | `agent.md` | 8 KB | Read before every change. |
 | `docs/docs/engine/**/*.md` | 64 KB | About 16K tokens — one read for a reviewer or an agent. |
 
-The engine-page budget lists `TODO.md` and `OPEN-QUESTIONS.md` as exemptions, each with its reason
-in the rules file. A new exemption needs a reason there, which a reviewer sees.
+The engine-page budget lists `TODO.md`, `CHANGELOG.md` and `OPEN-QUESTIONS.md` as exemptions, each
+with its reason in the rules file. A new exemption needs a reason there, which a reviewer sees; one
+without a reason is itself an Error and exempts nothing (`90-decisions.md`, S162).
 
 ### 3.6 The `/authoring` exports
 
@@ -5280,10 +5290,11 @@ Nothing else in the package changes.
 | A cited consumer entry did not pass | Gate, capability rule | Error |
 | A row has no evidence at all | Gate, capability rule | Error |
 | Two topics in one page slug the same | Generator | Fails; the heading must change |
+| A partitioned heading carries a character the slugger does not model (§3.2) | Generator | Fails; the heading must change |
 | A page or instruction file exceeds its budget and is not exempt | Gate, budget rule | Error |
 | A topic stays over budget with no deeper heading | Generator | Fails |
 | An authored page links an anchor that moved to a topic | Gate | Warning; the link still resolves |
-| A fact or example span is stale or names nothing | `-Check` | Error |
+| A fact or example span is stale, names nothing, or has a marker out of place | `-Check` | Error |
 | A canonical heading is renamed | Production build | Throws on every inbound link, as today |
 | The example stops working against the package | Engine CI, consumer smoke | Job fails |
 | `checkCampaignReachability` is given a non-story-graph campaign | The function | Throws `Error`, message starts `checkCampaignReachability:` and names the `kindId` |

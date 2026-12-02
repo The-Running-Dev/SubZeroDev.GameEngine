@@ -3592,11 +3592,13 @@ export function createPlaytest(
 Invariants:
 
 - **`checkCampaignReachability` is pure and deterministic.** The same campaign gives the same
-  report, field for field and in the same order. It is the Tier-3 search that
-  `src/engine/scripts/validate-campaign.ts` runs today, moved into the package unchanged: a
-  breadth-first search over every random branch and every visible, satisfiable choice, deduplicated
-  by node, variables, visits and achievements, never by turn. It explores at most 20,000 states to
-  at most 200 turns. Those caps are not exported and may rise in a minor version, which can turn an
+  report, field for field and in the same order. It is the Tier-3 search moved into the package from
+  `src/engine/scripts/validate-campaign.ts`, now a command line over it, with one difference: a path
+  also stops after as many consecutive pass-through settle steps as the engine allows
+  (`SETTLE_STEPS`), so what lies only beyond that is `unknown` and the report `bounded`
+  (`90-decisions.md`, S165). It is a breadth-first search over every random branch and every
+  visible, satisfiable choice, deduplicated by node, variables, visits and achievements, never by
+  turn. It explores at most 20,000 states to at most 200 turns. Those caps are not exported and may rise in a minor version, which can turn an
   `unknown` into a definite verdict but never one definite verdict into the other.
 - **Tier 3 stays out of registry load.** Neither `buildValidatedContentRegistry` nor
   `createPlaytest` calls the checker. An author runs it, typically in their own tests.
