@@ -247,7 +247,7 @@ Settled as out of MVP scope. Listed so they resurface deliberately, not by accid
   ([`02-architecture.md`](02-architecture.md) §12: separate repositories, separate
   Docusaurus sites, `games/…` citations are prose provenance rather than links). Confirmed
   nothing depends on a merged numbering: the engine specs never link into `games/…` as a
-  route, and both of `docs/`'s link checks are `'throw'` (`agent.md`, *Two link checks*), so
+  route, and both of `docs/`'s link checks are `'throw'` (`docs/docs/guide/documentation-site.md`, *Two link checks, overlapping in the middle*), so
   a real cross-repo link would already have failed the build if one existed. There is no
   merged numbering to collide, and none is coming — closing rather than leaving open.
 - **`SessionHost` / `createSessionLayer` — closed, resolved exactly as this entry predicted.**
@@ -3473,3 +3473,9 @@ not re-imported by someone reading that document next to this one.
 `build/Test-DocumentationArtifact.ps1`, `.agents/workflows/`. There is no blog, no
 front-matter/tag/slug contract, and no `/welcome/` route — this repository publishes specs
 under `/docs/`.
+
+### 2026-12-03 — #688: the S168 leftovers are settled by pointing at the kit's rule, and the contradictions by the owner's calls
+Context: the independent review of the S168 cut found rules held in two places, references to text that had moved, and three contradictions between `CLAUDE.md` and the kit's `AGENTS.shared.md`: who merges, who resolves review threads, and how many checks are required.
+Chosen: `CLAUDE.md` states that a pull request merges only through the kit's `tools/merge-pull-request.ts` as part of an assigned plan, and that auto-merge is never enabled. A review thread that a validated fix satisfies may be resolved by the agent; an ambiguous finding stays open and is reported; posting a reply still needs authorization. Branch protection on `main` requires exactly two checks, `engine / Result` and `docs / Build`, strict, read from the repository's protection settings; this corrects the S168 entry, which counted three required checks in its imported-rules record and left the disagreement with `CLAUDE.md` unreconciled: the count is two. The S168 entry is left as written. The repository notes drop the model-tier table and the `max` rule, which the kit's *Models* holds, and the staging rule, keeping only the near-miss. `invoke-done-housekeeping.ts` is the kit's delegated branch deletion; `invoke-housekeeping.ts` wraps it and is what `/agentkit:next` runs.
+Rejected: **Editing the S168 entry or annotating it in place.** Decision entries are append-only, so this entry carries the correction. The record's "The conventions above" is likewise left as written: it referred to `CLAUDE.md`'s Working Conventions, where the text stood before it moved. **Keeping the user as the merger.** The kit delegates the merge to its script, and the assignment that starts a plan already authorizes it.
+Reversibility: cheap. Wording in four files.

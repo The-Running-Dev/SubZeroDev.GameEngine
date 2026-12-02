@@ -71,11 +71,13 @@ Two other page classes remain:
   ones as it is generated, which is what lets one file read correctly both on the code host
   and here. It remains the entry in `.config/DocumentationRules.psd1`'s `GeneratedFiles`, and
   the gate fails the build if the committed copy and the generator disagree. Because
-  `routeBasePath` is `'docs'`, the README becomes the root page rather than the docs index, and
-  the generator appends a `[View the documentation](/docs/)` link to it. The installed
+  `routeBasePath` is `'docs'`, the README becomes the root page of the Docusaurus build rather
+  than the docs index (the deployed bare `/` is the landing page, which is overlaid on that
+  build; see *The base image*), and the generator appends a `[View the documentation](/docs/)` link to it. The installed
   `docs.ps1` regenerates it on every run.
 - **The `/docs/` landing page** (`docs/docs/index.md`, listing the specs in reading order) **and
-  the other guide pages** are authored human pages. They link generated material but do not
+  the other guide pages** are authored human pages. `docs/docs/index.md` was once a generated
+  copy of the README and no longer is; the README now generates only the site root. They link generated material but do not
   restate engine contracts.
 
 Never edit `docs/docs/engine/*.md` or `docs/docs/guide.md` directly. Edit the owning canonical

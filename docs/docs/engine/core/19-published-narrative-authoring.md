@@ -280,8 +280,15 @@ Invariants:
   (`SETTLE_STEPS`), so what lies only beyond that is `unknown` and the report `bounded`
   (`90-decisions.md`, S165). It is a breadth-first search over every random branch and every
   visible, satisfiable choice, deduplicated by node, variables, visits and achievements, never by
-  turn. It explores at most 20,000 states to at most 200 turns. Those caps are not exported and may rise in a minor version, which can turn an
+  turn. Achievements are evaluated where the engine evaluates them — after the settle that
+  follows a choice, never after `initialState`'s — so a choice gated on `achieved.<id>` is
+  judged as real play offers it. It explores at most 20,000 states to at most 200 turns, and
+  stops when the next new state would exceed the first cap, so `exploredStates` never does.
+  Those caps are not exported and may rise in a minor version, which can turn an
   `unknown` into a definite verdict but never one definite verdict into the other.
+- **The campaign is checked as given.** Composition (§10.4) is the registry build's and needs
+  the modules a host includes, which a `BuiltCampaign` does not carry. A host with `includes`
+  is checked as a validated registry holds it: `content` composed, `includes` kept as provenance.
 - **Tier 3 stays out of registry load.** Neither `buildValidatedContentRegistry` nor
   `createPlaytest` calls the checker. An author runs it, typically in their own tests.
 - **`reportHasFailures` is true exactly when some ending is `unreachable` or some choice
@@ -303,6 +310,7 @@ Errors:
 | Call | Condition | Result |
 |---|---|---|
 | `checkCampaignReachability` | `campaign.campaign.kindId` is not `story-graph` | Throws an `Error` whose message starts `checkCampaignReachability:` and names the `kindId` |
+| `checkCampaignReachability` | The search reaches a node id the campaign's `content.nodes` does not hold — as a host whose `includes` were never composed does | Throws an `Error` whose message starts `checkCampaignReachability:` and names the campaign id and the node id; when the campaign declares `includes`, it says they are not composed |
 | `createPlaytest` | Any campaign fails registry validation | `ok: false` with the registry build's `errors`; nothing is constructed |
 | `record` | `captureSession` refuses | Rejects with that error unchanged |
 | `record` | The captured fixture is unrunnable against the playtest's own registry | Rejects with an `Error` whose message starts `createPlaytest.record:` and names the reason |
