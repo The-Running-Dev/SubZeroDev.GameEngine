@@ -10,10 +10,10 @@ import { buildBulgariaBureaucracyCampaign } from "../campaigns/bulgaria-bureaucr
 import { buildBulgariaStableLifeCampaign } from "../campaigns/bulgaria-stable-life.js";
 import { buildValidatedContentRegistry } from "../core/validation/tiered.js";
 import { storyGraphKind } from "../kinds/story-graph/kind.js";
-import type { KindRegistry } from "../core/kernel/types.js";
+import type { KindContext, KindRegistry } from "../core/kernel/types.js";
 import type { BuiltCampaign } from "../core/registry/types.js";
 import { storyGraphContent, type StoryGraphCampaign } from "../kinds/story-graph/campaign.js";
-import { SETTLE_STEPS, settle } from "../kinds/story-graph/settle.js";
+import { SETTLE_STEPS, initialState, settle } from "../kinds/story-graph/settle.js";
 import { enter } from "../kinds/story-graph/state.js";
 import type { RngHandle } from "../core/determinism/types.js";
 import type { ResolutionEmitter } from "../core/observability/types.js";
@@ -143,6 +143,181 @@ describe("checkCampaignReachability — the settle cap matches real play (S165.2
     const report = checkCampaignReachability(campaign);
     expect(report.bounded).toBe(true);
     expect(report.endings).toEqual([{ endingId: "end", nodeId: "end", status: "unknown" }]);
+  });
+});
+
+describe("checkCampaignReachability — achievements are evaluated where the engine does (#682)", () => {
+  // `arrived` holds from the moment `start` is entered, but `initialState` settles without
+  // evaluating achievements: real play first offers `start`'s choices with nothing unlocked.
+  function gatedAtStart(loopBack: boolean): BuiltCampaign {
+    return withContent({
+      descriptionKey: "x",
+      variables: {},
+      startNodeId: "start",
+      nodes: {
+        start: {
+          id: "start",
+          kind: "choice",
+          textKey: "x",
+          choices: [
+            { id: "gated", labelKey: "x", requirements: { field: "achieved.arrived", operator: "equals", value: true }, goto: "won" },
+            { id: "leave", labelKey: "x", goto: loopBack ? "start" : "lost" },
+          ],
+        },
+        won: { id: "won", kind: "ending", textKey: "x", endingId: "won" },
+        lost: { id: "lost", kind: "ending", textKey: "x", endingId: "lost" },
+      },
+      achievements: [
+        { id: "arrived", nameKey: "x", descriptionKey: "x", hidden: false, condition: { field: "visited.start", operator: "greater_or_equal", value: 1 } },
+      ],
+    });
+  }
+
+  it("real play reaches the start node with no achievement unlocked", () => {
+    const campaign = gatedAtStart(false);
+    const rng = { weightedPick: () => { throw new Error("no random node here"); } } as unknown as RngHandle;
+    const emit = { emit: () => {} } as unknown as ResolutionEmitter;
+    const started = initialState(campaign.campaign, { rng, emit } as unknown as KindContext);
+
+    expect(started.state.currentNodeId).toBe("start");
+    expect(started.state.unlockedAchievements).toEqual([]);
+  });
+
+  it("a choice gated on an achievement at the start node is unsatisfiable when nothing leads back", () => {
+    const report = checkCampaignReachability(gatedAtStart(false));
+
+    expect(report.bounded).toBe(false);
+    expect(report.choiceRequirements).toEqual([{ nodeId: "start", choiceId: "gated", status: "unsatisfiable" }]);
+    expect(report.endings).toEqual(
+      expect.arrayContaining([
+        { endingId: "won", nodeId: "won", status: "unreachable" },
+        { endingId: "lost", nodeId: "lost", status: "reachable" },
+      ]),
+    );
+  });
+
+  it("the same choice is satisfiable once a choice returns to it, as after advance's settle", () => {
+    const report = checkCampaignReachability(gatedAtStart(true));
+
+    expect(report.choiceRequirements).toEqual([{ nodeId: "start", choiceId: "gated", status: "satisfiable" }]);
+    expect(report.endings).toEqual(expect.arrayContaining([{ endingId: "won", nodeId: "won", status: "reachable" }]));
+  });
+});
+
+describe("checkCampaignReachability — a campaign with includes (#682)", () => {
+  const moduleContent: StoryGraphCampaign = {
+    descriptionKey: "errand.desc",
+    variables: {},
+    startNodeId: "go",
+    nodes: {
+      go: { id: "go", kind: "choice", textKey: "errand.go", choices: [{ id: "finish", labelKey: "errand.finish", goto: "done" }] },
+      done: { id: "done", kind: "ending", textKey: "errand.done", endingId: "done" },
+    },
+    achievements: [],
+    module: { inputs: [], outputs: [] },
+  };
+  const hostContent: StoryGraphCampaign = {
+    descriptionKey: "town.desc",
+    variables: {},
+    startNodeId: "square",
+    nodes: {
+      square: {
+        id: "square",
+        kind: "choice",
+        textKey: "town.square",
+        choices: [
+          { id: "run", labelKey: "town.run", goto: "errand" },
+          { id: "stay", labelKey: "town.stay", goto: "home" },
+        ],
+      },
+      home: { id: "home", kind: "ending", textKey: "town.home", endingId: "home" },
+    },
+    achievements: [],
+  };
+  const moduleCampaign: BuiltCampaign = {
+    campaign: { id: "errand", kindId: "story-graph", version: "1.0.0", titleKey: "errand.title", content: moduleContent },
+    strings: new Map([
+      ["errand.title", "Errand"],
+      ["errand.desc", "An errand."],
+      ["errand.go", "Off you go."],
+      ["errand.finish", "Finish"],
+      ["errand.done", "Done."],
+    ]),
+  };
+  const hostCampaign: BuiltCampaign = {
+    campaign: {
+      id: "town",
+      kindId: "story-graph",
+      version: "1.0.0",
+      titleKey: "town.title",
+      content: hostContent,
+      includes: [{ alias: "errand", ref: { id: "errand", version: "1.0.0" }, binding: { exits: { done: "home" } } }],
+    },
+    strings: new Map([
+      ["town.title", "Town"],
+      ["town.desc", "A town."],
+      ["town.square", "The square."],
+      ["town.run", "Run the errand"],
+      ["town.stay", "Stay"],
+      ["town.home", "Home."],
+    ]),
+  };
+
+  it("throws a named error for the uncomposed campaign, naming it and the node it cannot find", () => {
+    let thrown: unknown;
+    try {
+      checkCampaignReachability(hostCampaign);
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toBeInstanceOf(Error);
+    const message = (thrown as Error).message;
+    expect(message.startsWith("checkCampaignReachability:")).toBe(true);
+    expect(message).toContain('"town"');
+    expect(message).toContain('"errand"');
+    expect(message).toContain("includes");
+  });
+
+  it("checks the composed campaign a validated registry holds, includes kept as provenance", () => {
+    const registry = buildValidatedContentRegistry([hostCampaign, moduleCampaign], KINDS);
+    expect(registry.errors).toEqual([]);
+    const composed = registry.value!.campaigns.get("town")!;
+    expect(composed.includes).toHaveLength(1);
+
+    const report = checkCampaignReachability({ campaign: composed, strings: hostCampaign.strings });
+    expect(report.bounded).toBe(false);
+    expect(report.endings).toEqual([{ endingId: "home", nodeId: "home", status: "reachable" }]);
+  });
+});
+
+describe("checkCampaignReachability — the explored-states cap (#682)", () => {
+  // Three counters, each bumped by its own choice, at one choice node: the distinct states
+  // within 200 turns far exceed 20,000, so the cap — not the turn depth — stops the search.
+  const fanOut: StoryGraphCampaign = {
+    descriptionKey: "x",
+    variables: {
+      a: { type: "int", initial: 0, min: 0, max: 1000 },
+      b: { type: "int", initial: 0, min: 0, max: 1000 },
+      c: { type: "int", initial: 0, min: 0, max: 1000 },
+    },
+    startNodeId: "hub",
+    nodes: {
+      hub: {
+        id: "hub",
+        kind: "choice",
+        textKey: "x",
+        choices: (["a", "b", "c"] as const).map((v) => ({ id: v, labelKey: "x", effects: [{ op: "increment" as const, var: v, by: 1 }], goto: "hub" })),
+      },
+    },
+    achievements: [],
+  };
+
+  it("never counts more than 20,000 states, and stops at the cap", () => {
+    const report = checkCampaignReachability(withContent(fanOut));
+
+    expect(report.bounded).toBe(true);
+    expect(report.exploredStates).toBe(20_000);
   });
 });
 
