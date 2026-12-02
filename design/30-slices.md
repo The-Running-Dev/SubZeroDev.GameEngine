@@ -1746,7 +1746,7 @@ Out of scope: The example and the journey page; a command-line or `bin` entry; p
 
 ## S167 — An Outside Author Has a Path From Campaign to Regression Test
 
-Status: todo
+Status: done
 Delivers: D10's author journey. An example campaign uses only the published entry points. It is
           run against both the built package and the packed archive, so it fails CI when the
           public surface stops supporting it. A journey page teaches the six steps, and its code

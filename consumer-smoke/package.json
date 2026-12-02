@@ -5,7 +5,8 @@
   "scripts": {
     "install:engine": "node install-engine.mjs",
     "build": "tsc -p tsconfig.json",
-    "smoke": "node dist/smoke.js"
+    "smoke": "node dist/smoke.js",
+    "example": "node copy-example.mjs && tsc -p tsconfig.example.json && node dist/first-campaign/main.js"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

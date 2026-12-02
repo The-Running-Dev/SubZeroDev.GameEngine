@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-Packs the engine, inspects the tarball, and runs the consumer smoke against that tarball.
+Packs the engine, inspects the tarball, and runs the consumer smoke and the published example
+against it.
 
 .DESCRIPTION
 The package half of the `engine` CI job (.github/workflows/ci.yml), run after the engine's
@@ -13,6 +14,11 @@ install, typecheck, lint and test:
   3. Install that tarball into consumer-smoke/ with no link back into src/engine, then build
      and run the smoke. ENGINE_TARBALL points install-engine.mjs at the inspected archive, so
      the smoke checks the artifact that was inspected and not a second pack.
+
+The published example (src/engine/examples/first-campaign/) runs twice: after the pack,
+against the built package through its self-reference, and after the smoke, copied into
+consumer-smoke/ and compiled against the installed archive. A failure in either run fails
+this script.
 
 Assumes the engine's dependencies are installed. Run it from anywhere:
 
@@ -51,6 +57,9 @@ try {
 
     Write-Host '==> Inspect tarball' -ForegroundColor Cyan
     Invoke-Native node @('scripts/verify-release.mjs', 'archive', '--archive', $tarballPath)
+
+    Write-Host '==> Example against the built package' -ForegroundColor Cyan
+    Invoke-Native npm @('run', 'example')
 } finally {
     Pop-Location
 }
@@ -66,6 +75,9 @@ try {
     Invoke-Native npm @('run', 'install:engine')
     Invoke-Native npm @('run', 'build')
     Invoke-Native npm @('run', 'smoke')
+
+    Write-Host '==> Example against the packed archive' -ForegroundColor Cyan
+    Invoke-Native npm @('run', 'example')
 } finally {
     Remove-Item Env:\ENGINE_TARBALL -ErrorAction SilentlyContinue
     Pop-Location

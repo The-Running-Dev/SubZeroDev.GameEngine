@@ -27,6 +27,10 @@ dist/
 # fails before `postpack` would otherwise leave a second copy for a broad add to commit.
 /src/engine/LICENSE
 
+# The engine's published example, copied in beside the consumer smoke so it compiles
+# against the installed tarball (consumer-smoke/copy-example.mjs).
+/consumer-smoke/first-campaign/
+
 # Docusaurus local build
 .docusaurus/
 docs/build/

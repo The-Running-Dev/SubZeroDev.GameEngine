@@ -40,6 +40,7 @@
             Title   = 'Write a campaign'
             Summary = 'What an author can build, check and play today, and what is still being built for them.'
             Start   = @(
+                @{ Text = 'Your first campaign, from source to regression test'; Link = '/docs/guide/first-campaign' }
                 @{ Text = 'The capability map'; Link = '/docs/capabilities' }
                 @{ Text = 'The story-graph kind'; Link = '/docs/engine/story-graph-kind' }
                 @{ Text = 'Content packs'; Link = '/docs/engine/content-packs' }
@@ -249,10 +250,13 @@
             Audience    = @('author')
             Area        = 'authoring'
             Contract    = 'design/20-contract.md#19-published-narrative-authoring'
-            Implemented = @()
+            Implemented = @(
+                @{ Path = 'src/engine/examples/first-campaign/main.ts'; Name = 'createPlaytest' }
+                @{ Path = 'docs/docs/guide/first-campaign.md' }
+            )
             Consumer    = @()
             Playtested  = @()
-            Planned     = 'design/30-slices.md#s167--an-outside-author-has-a-path-from-campaign-to-regression-test'
+            Planned     = $null
         }
         @{
             Id          = 'game-service-host'

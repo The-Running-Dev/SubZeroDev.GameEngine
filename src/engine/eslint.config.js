@@ -89,5 +89,23 @@ export default tseslint.config(
         }
       ]
     }
+  },
+  {
+    // The published examples (D10 §4) are an outside author's code: they reach the engine
+    // only through its two entry points, and otherwise only into their own folder.
+    files: ["examples/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "^(?!@the-running-dev/game-engine(/authoring)?$|\\./(?!.*\\.\\.))",
+              message: "An example imports only @the-running-dev/game-engine, its /authoring subpath, or its own folder."
+            }
+          ]
+        }
+      ]
+    }
   }
 );
