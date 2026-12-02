@@ -108,9 +108,9 @@ A consumer citation names a specific results file, so a release that did not rer
 
 **Implemented**
 
-- Contract: [20-contract.md#11-tiered-validation](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/design/20-contract.md#11-tiered-validation)
-- Planned: [S165](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/design/30-slices.md#s165--an-author-can-check-their-own-campaign)
-- Implemented: [`src/engine/scripts/validate-campaign.ts`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/src/engine/scripts/validate-campaign.ts), [`src/engine/scripts/validate-campaign.test.ts`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/src/engine/scripts/validate-campaign.test.ts)
+- Contract: [20-contract.md#19-published-narrative-authoring](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/design/20-contract.md#19-published-narrative-authoring)
+- Planned: none
+- Implemented: [`src/engine/src/authoring/reachability.ts`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/src/engine/src/authoring/reachability.ts), [`src/engine/src/authoring/reachability.test.ts`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/src/engine/src/authoring/reachability.test.ts), [`src/engine/scripts/validate-campaign.ts`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/src/engine/scripts/validate-campaign.ts)
 - Consumer: none
 - Playtested: none
 
