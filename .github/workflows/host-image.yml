@@ -41,7 +41,7 @@ jobs:
         run: pwsh -NoProfile -File ./tools/host-smoke/Invoke-HostImage.ps1 -Stage Credential
 
       - name: Set up .NET SDK
-        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
 
@@ -53,7 +53,7 @@ jobs:
         run: dotnet test src/host/SubZeroDev.GameEngine.Host.Tests/SubZeroDev.GameEngine.Host.Tests.csproj -c Release
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # Needed to pull ghcr.io/the-running-dev/docs-template, the base image the docs
       # stage builds from. (docs.yml no longer needs it: the shared docs workflow builds
@@ -69,7 +69,7 @@ jobs:
       # GitHub Packages. Passed as build secrets, consumed by host-build's RUN --mount,
       # never a build argument or an image layer.
       - name: Build the image
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           tags: subzerodev-gameengine-host:smoke
@@ -127,7 +127,7 @@ jobs:
 
       - name: Set up Docker Buildx
         if: steps.changed.outputs.changed == 'true'
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to GHCR
         if: steps.changed.outputs.changed == 'true'
@@ -148,7 +148,7 @@ jobs:
       # summary. Digest is recorded in the job summary so a later slice can pin it.
       - name: Build and push
         if: steps.changed.outputs.changed == 'true'
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         id: build
         with:
           context: .

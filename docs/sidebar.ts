@@ -1,4 +1,5 @@
 import type {SidebarsConfig} from '@docusaurus/plugin-content-docs';
+import topics from './sidebar.topics.json';
 
 /**
  * Local sidebar — overrides the base image's default.
@@ -19,6 +20,12 @@ import type {SidebarsConfig} from '@docusaurus/plugin-content-docs';
  * `core` precedes `story-graph-kind`: the core is the shorter way in, and the
  * specs say so.
  *
+ * The topic pages of the core, the simulation kind and the world-graph kind are the
+ * exception: they are generated, so their lists are generated too.
+ * `build/ConvertTo-HumanDocumentation.ps1` writes `sidebar.topics.json` from each
+ * partitioned block, and the three entries below import it, so a topic added to
+ * `design/20-contract.md` reaches the sidebar without a hand edit here.
+ *
  * Adding a page means adding it here. The trade for stable URLs is that a new
  * file is invisible until it is listed; an id that does not resolve fails the
  * build, so a typo cannot pass quietly.
@@ -30,14 +37,29 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Orientation',
       collapsed: false,
-      items: ['engine/vision', 'engine/architecture'],
+      items: [
+        'capabilities',
+        'start/player',
+        'start/author',
+        'start/implementer',
+        'start/history',
+        'engine/vision',
+        'engine/architecture',
+      ],
     },
     {
       type: 'category',
       label: 'Contracts',
       collapsed: false,
       items: [
-        'engine/core',
+        {
+          type: 'category',
+          label: 'Core Specification',
+          link: {type: 'doc', id: 'engine/core'},
+          collapsed: true,
+          items: topics['engine/core'],
+        },
+        'engine/topics',
         'engine/story-graph-kind',
         'engine/observability',
         'engine/extensibility',
@@ -47,10 +69,22 @@ const sidebars: SidebarsConfig = {
         'engine/playable-web-demo',
         'engine/game-interface',
         'engine/platform-static-host',
-        'engine/simulation-kind',
+        {
+          type: 'category',
+          label: 'Simulation Kind',
+          link: {type: 'doc', id: 'engine/simulation-kind'},
+          collapsed: true,
+          items: topics['engine/simulation-kind'],
+        },
         'engine/content-packs',
         'engine/content-epochs',
-        'engine/world-graph-kind',
+        {
+          type: 'category',
+          label: 'World-Graph Kind',
+          link: {type: 'doc', id: 'engine/world-graph-kind'},
+          collapsed: true,
+          items: topics['engine/world-graph-kind'],
+        },
       ],
     },
     {
@@ -63,7 +97,12 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Working on It',
       collapsed: false,
-      items: ['guide', 'guide/engine-package', 'guide/documentation-site'],
+      items: [
+        'guide',
+        'guide/engine-package',
+        'guide/documentation-site',
+        'engine/documentation-front-door',
+      ],
     },
   ],
 };

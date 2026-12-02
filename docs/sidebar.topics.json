@@ -1,0 +1,75 @@
+{
+  "engine/core": [
+    "engine/core/the-two-layers-of-engine",
+    "engine/core/the-gamestate-envelope",
+    "engine/core/the-kind-interface-the-seam",
+    "engine/core/registration-and-the-pure-engine",
+    "engine/core/configuration",
+    "engine/core/scenes-and-actions-generic",
+    {
+      "type": "category",
+      "label": "7. The Session Store and the Platform API",
+      "link": {
+        "type": "doc",
+        "id": "engine/core/the-session-store-and-the-platform-api"
+      },
+      "collapsed": true,
+      "items": [
+        "engine/core/the-session-store-and-the-platform-api/the-profile-store",
+        "engine/core/the-session-store-and-the-platform-api/host-persistence-the-record-store-beneath-the-session-store",
+        "engine/core/the-session-store-and-the-platform-api/the-campaign-catalog",
+        "engine/core/the-session-store-and-the-platform-api/session-lifecycle-listing-branching-deleting"
+      ]
+    },
+    "engine/core/randomness",
+    "engine/core/projection",
+    "engine/core/content-saves-migration",
+    "engine/core/tiered-validation",
+    "engine/core/reason-codes-state-changes-messages",
+    "engine/core/the-mcp-surface",
+    "engine/core/determinism-harness",
+    "engine/core/how-the-story-graph-kind-plugs-in",
+    "engine/core/what-this-unblocks",
+    "engine/core/identifier-conventions",
+    "engine/core/frozen-primitives",
+    "engine/core/published-narrative-authoring",
+    "engine/core/the-ordered-system-pipeline"
+  ],
+  "engine/simulation-kind": [
+    "engine/simulation-kind/what-this-kind-is",
+    "engine/simulation-kind/kindstate-what-belongs-here",
+    "engine/simulation-kind/the-turn-is-a-week",
+    "engine/simulation-kind/actions-one-model-richer-verbs",
+    "engine/simulation-kind/resolution-and-statechange",
+    "engine/simulation-kind/player-state",
+    "engine/simulation-kind/content-definition-types",
+    "engine/simulation-kind/conditions-and-requirements",
+    "engine/simulation-kind/projection",
+    "engine/simulation-kind/reason-codes",
+    "engine/simulation-kind/events",
+    "engine/simulation-kind/terminal-identity",
+    "engine/simulation-kind/determinism",
+    "engine/simulation-kind/validation",
+    "engine/simulation-kind/what-was-ported-and-what-was-found-along-the-way",
+    "engine/simulation-kind/save-migration-w102"
+  ],
+  "engine/world-graph-kind": [
+    "engine/world-graph-kind/what-this-kind-is",
+    "engine/world-graph-kind/why-it-is-a-kind",
+    "engine/world-graph-kind/kindstate-what-belongs-here",
+    "engine/world-graph-kind/the-turn-is-a-tick-batch",
+    "engine/world-graph-kind/batch-invariance-and-the-two-seam-changes-it-forced",
+    "engine/world-graph-kind/actions-one-model-spatial-verbs",
+    "engine/world-graph-kind/scene-available-actions-and-the-parameter-problem",
+    "engine/world-graph-kind/status-win-loss-and-terminal-identity",
+    "engine/world-graph-kind/determinism-beyond-the-seed",
+    "engine/world-graph-kind/projection",
+    "engine/world-graph-kind/reason-codes",
+    "engine/world-graph-kind/events",
+    "engine/world-graph-kind/statechange-at-batch-grain",
+    "engine/world-graph-kind/content-definitions-and-packs",
+    "engine/world-graph-kind/validation",
+    "engine/world-graph-kind/replay",
+    "engine/world-graph-kind/what-remains-in-the-game-repository"
+  ]
+}
