@@ -6,7 +6,7 @@ repository two answers to every question.
 
 | Read | For |
 |---|---|
-| [`CLAUDE.md`](CLAUDE.md) | **Standing instructions.** What this project is, where the specs and source live, the docs-site tooling, working conventions, and the drift hazards this repo keeps hitting. Start here. |
+| [`CLAUDE.md`](CLAUDE.md) | **Standing instructions.** What this project is, where the specs and source live, working conventions, and the drift hazards this repo keeps hitting; it points to [the Documentation Site](docs/docs/guide/documentation-site.md) for the docs tooling. Start here. |
 | [`agent.md`](agent.md) | **Lessons learned the hard way.** Retrospective notes — token economy, what worked, repo-specific drift hazards, open concerns. |
 
 Both apply regardless of which agent or tool is reading them. Nothing in either is specific

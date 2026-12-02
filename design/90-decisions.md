@@ -247,7 +247,7 @@ Settled as out of MVP scope. Listed so they resurface deliberately, not by accid
   ([`02-architecture.md`](02-architecture.md) §12: separate repositories, separate
   Docusaurus sites, `games/…` citations are prose provenance rather than links). Confirmed
   nothing depends on a merged numbering: the engine specs never link into `games/…` as a
-  route, and both of `docs/`'s link checks are `'throw'` (`agent.md`, *Two link checks*), so
+  route, and both of `docs/`'s link checks are `'throw'` (`docs/docs/guide/documentation-site.md`, *Two link checks, overlapping in the middle*), so
   a real cross-repo link would already have failed the build if one existed. There is no
   merged numbering to collide, and none is coming — closing rather than leaving open.
 - **`SessionHost` / `createSessionLayer` — closed, resolved exactly as this entry predicted.**
@@ -3449,13 +3449,13 @@ Reversibility: cheap. All of it is build configuration and one sentence of the p
 
 ### 2026-12-02 — S168: the working instructions are cut to their budgets by moving, and the imported-rules record lives here
 Context: `CLAUDE.md` was 38.6 KB and loaded into every session, and `agent.md` was 14.4 KB and read before every change. D10 §3.5 sets 16 KB and 8 KB. S168.2 requires each removed section to have one named home and a link to it.
-Chosen: reference and narrative moved to a new authored guide page, `docs/docs/guide/repository-notes.md`; what concerns building the site moved to `docs/docs/guide/documentation-site.md`; what the kit's shared rules already say is left to them. The rules that stay are not reworded. Both budgets are in `SizeBudgets` at severity Error. The record of what was imported from the blog repository is history rather than a standing instruction, so it moves to this entry, as written, under *The imported-rules record* below. Its second item counts three required checks where `CLAUDE.md`, *Validation*, names two; that is not reconciled here.
+Chosen: reference and narrative moved to a new authored guide page, `docs/docs/guide/repository-notes.md`; what concerns building the site moved to `docs/docs/guide/documentation-site.md`; what the kit's shared rules already say is left to them. The rules that stay are not reworded. Both budgets are in `SizeBudgets` at severity Error. The record of what was imported from the blog repository is history rather than a standing instruction, so it moves to this entry, as written, under *The imported-rules record* below. Its second item counts three required checks where `CLAUDE.md`, *Validation*, names two; that is not reconciled here (reconciled 2026-12-03, #688: two).
 Rejected: **A decision entry for every moved section.** Most of it is reference a reader looks up, and this file is already long. **A larger budget or an exemption.** D10 set the figures, and an exemption on the file the budget exists for would make it decoration. **Rewording the rules to save bytes.** Out of scope, and a quiet change of meaning is the risk of a size cut.
 Reversibility: cheap. The text is moved, not discarded, and each budget is one entry in the rules file.
 
 **The imported-rules record**, from `CLAUDE.md`, *Imported From the Blog Repository — and What Did Not Transfer*:
 
-The conventions above were reconciled from `The-Running-Dev`'s blog-repository guidelines.
+The conventions above were reconciled from `The-Running-Dev`'s blog-repository guidelines. *[Annotation, 2026-12-03: "above" meant the Working Conventions of `CLAUDE.md`, where this text stood before it moved here.]*
 Recorded here so the same reconciliation is not redone, and so the non-transferring rules are
 not re-imported by someone reading that document next to this one.
 
@@ -3466,10 +3466,16 @@ not re-imported by someone reading that document next to this one.
    is `'docs'`, so the README *is* the site root, generated into `docs/src/pages/index.md` and
    drift-checked by `.config/DocumentationRules.psd1`.
 2. *"Required PR checks are"* — it lists two. This repo requires **three**; `engine` has no
-   equivalent there and is this repository's most valuable gate.
+   equivalent there and is this repository's most valuable gate. *[Annotation, 2026-12-03: "three" was wrong when written and is quoted as history. Branch protection on `main` requires exactly two, `engine / Result` and `docs / Build`, strict.]*
 
 **Absent here, so the rules referencing them do not apply:** `tools/blog-mcp/` (and every
 `blog_*` tool), `docs/blog/`, `docs/src/pages/blog/`, `MILESTONES.md`, `.config/blog.json`,
 `build/Test-DocumentationArtifact.ps1`, `.agents/workflows/`. There is no blog, no
 front-matter/tag/slug contract, and no `/welcome/` route — this repository publishes specs
 under `/docs/`.
+
+### 2026-12-03 — #688: the S168 leftovers are settled by pointing at the kit's rule, and the contradictions by the owner's calls
+Context: the independent review of the S168 cut found rules held in two places, references to text that had moved, and three contradictions between `CLAUDE.md` and the kit's `AGENTS.shared.md`: who merges, who resolves review threads, and how many checks are required.
+Chosen: `CLAUDE.md` states that a pull request merges only through the kit's `tools/merge-pull-request.ts` as part of an assigned plan, and that auto-merge is never enabled. A review thread that a validated fix satisfies may be resolved by the agent; an ambiguous finding stays open and is reported; posting a reply still needs authorization. Branch protection on `main` requires exactly two checks, `engine / Result` and `docs / Build`, strict, read from the repository's protection settings; the "three" in the S168 imported-rules record is annotated in place as history. The repository notes drop the model-tier table and the `max` rule, which the kit's *Models* holds, and the staging rule, keeping only the near-miss. `invoke-done-housekeeping.ts` is the kit's delegated branch deletion; `invoke-housekeeping.ts` wraps it and is what `/agentkit:next` runs.
+Rejected: **Rewriting the imported-rules record to say two.** It is quoted history, so it is annotated. **Keeping the user as the merger.** The kit delegates the merge to its script, and the assignment that starts a plan already authorizes it.
+Reversibility: cheap. Wording in four files and two bracketed annotations.
