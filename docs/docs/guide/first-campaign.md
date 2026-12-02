@@ -9,10 +9,10 @@ Six steps take a small [story-graph](/docs/engine/story-graph-kind) campaign fro
 regression test of your own, with no checkout of this engine. The campaign is one parcel, one
 missing stamp and two endings.
 
-The two calls steps 3 to 6 depend on, `checkCampaignReachability` and `createPlaytest`, are
-**not in a published release yet**. The latest published version,
-**<!-- fact:package-version -->0.15.0<!-- /fact -->**, does not carry them; they are planned for
-`0.16.0`.
+The two calls steps 3 to 6 depend on, `checkCampaignReachability` and `createPlaytest`, first
+ship in **`0.16.0`**. The latest published version is
+**<!-- fact:package-version -->0.15.0<!-- /fact -->**; while that is below `0.16.0`, the two
+calls are not in a published release yet.
 [Companion consumption](/docs/guide/engine-package#companion-consumption) says where the package
 is published.
 
