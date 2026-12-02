@@ -673,7 +673,8 @@ generator's marked-block scheme and with the kit's five-file layout. **Revisit**
 contributor or a new consumer repository has to onboard, or when a canonical file no longer fits
 the context a generator or reviewer can read in one pass.
 **Designed by D10, 2026-12-01**, all six items: `10-design.md`, *Documentation Front Door*,
-and the two `/authoring` exports in `20-contract.md` §19. Slices come from `/agentkit:plan`.
+and the two `/authoring` exports in `20-contract.md` §19. **Built by S161–S168**, 2026-12-01 to
+2026-12-02.
 
 **"Three game directions are proven" overstates the evidence.** `00-brief.md` says so of Life
 in the Fast Lane, Bulgaria: Make-Your-Own-Adventure and Sun Trap. All three kinds have
@@ -3445,3 +3446,30 @@ Context: S167.1 lets the example import only the two published entry points, S16
 Chosen: `src/engine/tsconfig.examples.json` maps the two package names to `src` for typechecking only; the two runs resolve the published `exports`. The packed run is a separate `example` script in `consumer-smoke/` that copies the folder in, so its imports resolve to the installed archive and the release flows that run the smoke are unchanged. The example's check step fails on `reportHasFailures` alone, so an `unknown` verdict passes. A span marker is a whole line starting at column 0, a marker elsewhere outside code is a failure, only `.ts`, `.js` and `.mjs` files can be inlined, and region markers nested inside a named region are dropped. The journey page names `0.16.0`, the next minor after the published `0.15.0`, as the first release carrying the two exports.
 Rejected: **Building before typechecking.** It reorders the shared CI workflow for one folder. **Typechecking the example only in the package gate.** S167.2 names `npm run typecheck`. **Running the example inside the existing consumer smoke script.** Every release flow that runs the smoke would then run it. **Naming no version on the page.** S167.5 asks for one.
 Reversibility: cheap. All of it is build configuration and one sentence of the page, which is wrong if the next release takes another number.
+
+### 2026-12-02 — S168: the working instructions are cut to their budgets by moving, and the imported-rules record lives here
+Context: `CLAUDE.md` was 38.6 KB and loaded into every session, and `agent.md` was 14.4 KB and read before every change. D10 §3.5 sets 16 KB and 8 KB. S168.2 requires each removed section to have one named home and a link to it.
+Chosen: reference and narrative moved to a new authored guide page, `docs/docs/guide/repository-notes.md`; what concerns building the site moved to `docs/docs/guide/documentation-site.md`; what the kit's shared rules already say is left to them. The rules that stay are not reworded. Both budgets are in `SizeBudgets` at severity Error. The record of what was imported from the blog repository is history rather than a standing instruction, so it moves to this entry, as written, under *The imported-rules record* below. Its second item counts three required checks where `CLAUDE.md`, *Validation*, names two; that is not reconciled here.
+Rejected: **A decision entry for every moved section.** Most of it is reference a reader looks up, and this file is already long. **A larger budget or an exemption.** D10 set the figures, and an exemption on the file the budget exists for would make it decoration. **Rewording the rules to save bytes.** Out of scope, and a quiet change of meaning is the risk of a size cut.
+Reversibility: cheap. The text is moved, not discarded, and each budget is one entry in the rules file.
+
+**The imported-rules record**, from `CLAUDE.md`, *Imported From the Blog Repository — and What Did Not Transfer*:
+
+The conventions above were reconciled from `The-Running-Dev`'s blog-repository guidelines.
+Recorded here so the same reconciliation is not redone, and so the non-transferring rules are
+not re-imported by someone reading that document next to this one.
+
+**Two of its rules are inverted here and must not be adopted:**
+
+1. *"Do not restore `build/ConvertTo-DocumentationHomepage.ps1` or `docs/src/pages/index.md`"*
+   — correct there, because its blog owns `/`. **Both are load-bearing here**: `routeBasePath`
+   is `'docs'`, so the README *is* the site root, generated into `docs/src/pages/index.md` and
+   drift-checked by `.config/DocumentationRules.psd1`.
+2. *"Required PR checks are"* — it lists two. This repo requires **three**; `engine` has no
+   equivalent there and is this repository's most valuable gate.
+
+**Absent here, so the rules referencing them do not apply:** `tools/blog-mcp/` (and every
+`blog_*` tool), `docs/blog/`, `docs/src/pages/blog/`, `MILESTONES.md`, `.config/blog.json`,
+`build/Test-DocumentationArtifact.ps1`, `.agents/workflows/`. There is no blog, no
+front-matter/tag/slug contract, and no `/welcome/` route — this repository publishes specs
+under `/docs/`.

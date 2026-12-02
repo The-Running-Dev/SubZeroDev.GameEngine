@@ -73,6 +73,16 @@
     # is a reviewed statement and never a silent skip. Paths are relative to the root.
     SizeBudgets = @(
         @{
+            Path = 'CLAUDE.md'
+            Bytes = 16384 # 16 KB: loaded into every session.
+            Severity = 'Error'
+        }
+        @{
+            Path = 'agent.md'
+            Bytes = 8192 # 8 KB: read before every change.
+            Severity = 'Error'
+        }
+        @{
             Path = 'docs/docs/engine/**/*.md'
             Bytes = 65536 # 64 KB, about 16K tokens: one read for a reviewer or an agent.
             Severity = 'Error'
