@@ -8,7 +8,7 @@
  *
  * Both endings are topologically connected from `startNodeId` — `computeReachable`
  * (`kinds/story-graph/validate.ts`) follows `goto` edges without evaluating conditions, so
- * Tier 1 and Tier 2 both pass this campaign clean. Only `scripts/validate-campaign.ts`'s
+ * Tier 1 and Tier 2 both pass this campaign clean. Only `checkCampaignReachability`'s
  * state-space search (Tier 3, 03 §11) can tell `victory` apart from `defeat` — which is
  * this fixture's whole purpose (W73.2).
  *

@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 774504b8bb803da37e5c7fc7553cad31f5552f1dcbd142ba7bbe9dfcd2710921 -->
+<!-- design-digest: 69aa1b00bf3c07ee3c411544e171f3c1a34d2f05b3e017213906f421b1737645 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -27,49 +27,10 @@ contracts it links to — this guide never repeats a signature that document alr
 
 ## What exists today
 
-- The core engine, content builder, tiered validation, session and profile stores, save
-  migration, observability, the determinism harness, and cross-version replay are all specified
-  as a complete, buildable contract.
-- **`story-graph`** is the flagship kind: nodes, choices, typed variables, requirements,
-  consequences, endings, and achievements are fully specified, and the MVP arc (an
-  authored branching narrative with a requirement-gated retry, a visited-count loop, a seeded
-  random transition, and one achievement that fires exactly once) is checked one box at a time
-  against named tests.
-- **`simulation`** is a real, registered kind against the same seam: state, every content
-  definition a campaign needs, the weekly resolution pipeline, validation, reason codes, events,
-  and terminal identity are all specified in full, including rival agents that resolve through
-  the same code the player does, durable projects and businesses, and campaign-declared event
-  chains that can persist across games on a player's profile. The contract is explicit that "the
-  shape is whole" is not the same claim as "every system is built" — some end-of-week systems
-  ship as deliberate, documented no-op stubs behind their normative pipeline position, because
-  the shipped vertical slice only needed enough logic to prove a goal can be won and lost.
-  `design/90-decisions.md` carries the current stub list.
-- **`world-graph`** is the third kind: a navigable world with autonomous inhabitants, advanced
-  in fixed ticks through a twenty-system pipeline. Every system that pipeline names is real. The
-  flagship game built on it (Sun Trap) is a separate repository that will own its content,
-  balance, and client; it is design only so far. Of the three kinds, only `story-graph` has a
-  real application on it (SubZeroDev.Adventures).
-- **The public browser demo that once lived at `/play/` is retired.** It proved browser
-  portability and "clients never hold state"; the play surface now is
-  [SubZeroDev.Adventures](https://github.com/The-Running-Dev/SubZeroDev.Adventures), a client
-  repository consuming this engine as a pinned git submodule. The engine-side portability
-  property it proved is still binding — see [Browser portability](#browser-portability) — but
-  this repository no longer asserts it over an emitted bundle, because it no longer emits one.
-- A product-owned ASP.NET Core static host packages the same public site/roadmap/docs artifact
-  into an immutable container image, composed with `SubZeroDev.Platform.Hosting`. It is a
-  delivery surround around the existing static artifact, not a hosted engine: it never receives
-  actions, owns a session, or exposes the engine over HTTP. GitHub Pages remains the public host.
-- Content pack resolution and identity (merge, override, dependency, and the `ResolutionId`
-  digest that becomes a campaign's `campaignVersion`) are fully specified, alongside experiment
-  gating built on the same mechanism — see [Content packs](#content-packs-and-experiment-gates).
-- Content epochs — publishing new content into a host that is already running, without a
-  reload — are built and tested in the engine (S129–S135). A host still has to use them:
-  SubZeroDev.Adventures refreshes content by replacing its engine and session store. See
-  [Content epochs](#content-epochs-new-content-in-a-running-host).
-- Session capture — turning a played session into a committed replay fixture — is specified as a
-  privacy contract, not implemented. Its contract is settled. Every kind rejects an undeclared
-  key, and `simulation` also rejects an id it never issued (`unknown_target`), so capture copies
-  the log as it is. The operation is the host-only `SessionLayer.captureSession`.
+What exists, and on what evidence, is the [capability map](/docs/capabilities). Each row's status
+is derived from the evidence it cites (planned, implemented, exercised by a consumer, or
+externally playtested), and the documentation gate checks every citation, so the map cannot
+claim more than the tree shows. This guide does not restate it.
 
 ## The mental model
 
@@ -169,6 +130,11 @@ fixture is a corpus pipeline's job. Build its context with `createReplayContext(
 registry)`, and pass the host's *current* registry, not one resolved at the fixture's version.
 A registry resolved at the fixture's version always holds the campaign, so the replay never
 reports `campaign_withdrawn`.
+
+Two further `/authoring` exports are contracted but not yet built: `checkCampaignReachability`,
+the Tier-3 search that today runs only as a repository script, and `createPlaytest`, an
+in-memory engine and session layer that records a played session as a fixture and replays it.
+Together they let an author check and play their own campaign from the package alone.
 
 One further category is sanctioned at the root and is neither a runtime export nor a frozen
 regression fixture: a kind's own **reference campaign** — engine-owned content that exists to
@@ -925,7 +891,7 @@ Important constraints:
   `EventChainDefinitionSource`. An optional inline label is lifted into the string table by
   `buildSimulationCampaign`; omission of the collection leaves existing output unchanged. No
   post-build addition of runtime declarations is needed. See
-  [Simulation Kind](/docs/engine/simulation-kind#713-event-chains-w102) for the contract.
+  [Simulation Kind](/docs/engine/simulation-kind/content-definition-types#713-event-chains-w102) for the contract.
 - **The remaining weekly physics are optional flat fields on `SimulationCampaign`.** Weekly time
   budget, need drift, late fees, the eviction ladder, performance drift, per-action time costs,
   eat/rest/exercise need deltas and the socialize, negotiate, study and project gains each default
