@@ -18,6 +18,9 @@ export { toPortable } from "./portable/format.js";
 export { digestPortableCampaign, digestManifestResolution } from "./portable/digest.js";
 export { buildReplayOutcome, createReplayContext, findDivergence, runReplayFixture } from "./core/replay/runner.js";
 export { checkCampaignReachability, reportHasFailures } from "./authoring/reachability.js";
+export { createPlaytest } from "./authoring/playtest.js";
+
+export type { Playtest, PlaytestRecord } from "./authoring/playtest.js";
 
 export type {
   CampaignCheckReport,

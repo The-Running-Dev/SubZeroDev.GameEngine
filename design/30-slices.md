@@ -1712,7 +1712,7 @@ Out of scope: `createPlaytest`; the example and the journey page; publishing a r
 
 ## S166 — An Author Can Play, Record and Replay Their Own Campaign
 
-Status: todo
+Status: done
 Delivers: The second export the author journey needs. An author could play only committed
           campaigns, and recording and replaying a session meant reading the session API and the
           replay runner end to end. One call on `/authoring` now gives them a text client over

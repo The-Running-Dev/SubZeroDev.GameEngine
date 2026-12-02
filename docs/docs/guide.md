@@ -131,10 +131,10 @@ registry)`, and pass the host's *current* registry, not one resolved at the fixt
 A registry resolved at the fixture's version always holds the campaign, so the replay never
 reports `campaign_withdrawn`.
 
-Two further `/authoring` exports are contracted but not yet built: `checkCampaignReachability`,
-the Tier-3 search that today runs only as a repository script, and `createPlaytest`, an
-in-memory engine and session layer that records a played session as a fixture and replays it.
-Together they let an author check and play their own campaign from the package alone.
+Two further `/authoring` exports let an author check and play their own campaign from the
+package alone. `checkCampaignReachability` is the Tier-3 search over a `story-graph` campaign,
+and `createPlaytest` is an in-memory engine and session layer that records a played session as
+a fixture and replays it. `createPlaytest` does not run the search.
 
 One further category is sanctioned at the root and is neither a runtime export nor a frozen
 regression fixture: a kind's own **reference campaign** — engine-owned content that exists to
