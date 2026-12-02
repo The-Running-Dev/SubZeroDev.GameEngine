@@ -146,7 +146,7 @@ function checkStoryGraphContent(content: StoryGraphCampaign): CampaignCheckRepor
     explored++;
 
     if (explored > MAX_EXPLORED_STATES) atCap = true;
-    if (atCap || state.turn > MAX_TURN_DEPTH || chainSteps > SETTLE_STEPS) {
+    if (atCap || state.turn > MAX_TURN_DEPTH || chainSteps >= SETTLE_STEPS) {
       // This state stops expanding: already-queued siblings (from unrelated branches
       // explored before the cap was hit) still run, but nothing new is pushed once
       // `atCap` is set — the queue can only shrink from here.
