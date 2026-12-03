@@ -1,0 +1,15 @@
+{
+  "name": "hollow-moon-route",
+  "config": { "campaignId": "hollow-moon", "seed": "hollow-moon-route-seed" },
+  "campaignVersion": "1.0.0",
+  "capturedUnder": "0.15.0",
+  "submissions": [
+    { "actionId": "travel-road" },
+    { "actionId": "abandon" },
+    { "result": { "resultId": "wave", "ticket": 2, "values": { "hp": 60 } } },
+    { "result": { "resultId": "wave", "ticket": 2, "values": { "hp": 60 } } },
+    { "actionId": "use-potion" },
+    { "actionId": "begin-toll" },
+    { "result": { "resultId": "wave", "ticket": 3, "values": { "hp": 70 } } }
+  ]
+}

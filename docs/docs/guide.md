@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 008e78d197e666d17c30881e8c70eac5c79c64c76947c411fe5678122afc057e -->
+<!-- design-digest: 2af9a7dea5ac9981ad8f9a0d7df323c9f8d621a18e86a0276a4d054b2af2be08 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -152,6 +152,14 @@ can register the `world-graph` kind against today. The root still publishes no *
 campaign, which the package's own test suite enforces in both directions. A frozen Bureaucracy
 campaign may remain inside the engine as story-graph regression evidence only, never published
 or listed in any manifest.
+
+The engine also carries one **pilot**: `hollow-moon` (S181), Hollow Moon's first route from
+Briarhaven to the Debt-Fang as a story-graph campaign, with the game's own ids and numbers. The
+game's arena plays each wave and reports the health it ended with; the engine decides
+everything else — a fall at zero health, the next wave, and the gold, experience, levels, reward,
+relic and potion the last wave pays. The content checker, the replay corpus and the ownership
+tests cover it, but no export carries it yet: how a host loads it is decided before the pilot's
+engine build is packed (S183).
 
 ## Build content before creating the engine
 

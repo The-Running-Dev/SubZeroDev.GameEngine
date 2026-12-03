@@ -79,7 +79,15 @@ function buildNode(id: string, node: NodeSource, take: Take): Node {
   const textKey = take(node.text);
   switch (node.kind) {
     case "choice":
-      return { id, kind: "choice", textKey, choices: node.choices.map((c) => buildChoice(c, take)) };
+      // `awaits` carries no text, so it is lifted as authored (S181: dropping it here left every
+      // authored awaiting node waiting on nothing).
+      return {
+        id,
+        kind: "choice",
+        textKey,
+        choices: node.choices.map((c) => buildChoice(c, take)),
+        ...(node.awaits !== undefined ? { awaits: node.awaits } : {}),
+      };
     case "random":
       return { id, kind: "random", textKey, transitions: node.transitions };
     case "auto": {

@@ -47,6 +47,7 @@ import { buildStableLifePossessionsCampaign, STABLE_LIFE_POSSESSIONS_CAMPAIGN_ID
 import { buildStableLifeEffectsCampaign, STABLE_LIFE_EFFECTS_CAMPAIGN_ID } from "../src/campaigns/stable-life-effects.js";
 import { buildWorldGraphMvpCampaign, WORLD_GRAPH_MVP_CAMPAIGN_ID } from "../src/campaigns/world-graph-mvp.js";
 import { buildLongHorizonWinCampaign, LONG_HORIZON_WIN_CAMPAIGN_ID } from "../src/campaigns/long-horizon.js";
+import { buildHollowMoonCampaign, HOLLOW_MOON_CAMPAIGN_ID } from "../src/campaigns/hollow-moon.js";
 
 export const KINDS: KindRegistry = {
   "story-graph": storyGraphKind,
@@ -75,6 +76,7 @@ export const CAMPAIGN_CATALOGUE: Readonly<Record<string, CatalogueEntry>> = {
   "stable-life-possessions.ts": { campaignId: STABLE_LIFE_POSSESSIONS_CAMPAIGN_ID, build: buildStableLifePossessionsCampaign },
   "stable-life-effects.ts": { campaignId: STABLE_LIFE_EFFECTS_CAMPAIGN_ID, build: buildStableLifeEffectsCampaign },
   "world-graph-mvp.ts": { campaignId: WORLD_GRAPH_MVP_CAMPAIGN_ID, build: buildWorldGraphMvpCampaign },
+  "hollow-moon.ts": { campaignId: HOLLOW_MOON_CAMPAIGN_ID, build: buildHollowMoonCampaign },
   // W89's two long-horizon fixtures share one module, and this catalogue is keyed by module
   // file — so only one of the pair can be addressed here, and the win build is it. No other
   // `src/campaigns/*.ts` exports two builders, so this is a first rather than a precedent:

@@ -1,0 +1,19 @@
+{
+  "finalStatus": "ended",
+  "acceptedActions": 4,
+  "decisions": [
+    { "index": 0, "seq": 0, "actionId": "travel-road", "accepted": true },
+    { "index": 1, "seq": 1, "actionId": "abandon", "accepted": true },
+    { "index": 2, "seq": 2, "resultId": "wave", "accepted": true },
+    { "index": 3, "seq": null, "resultId": "wave", "accepted": false, "reason": "already_accepted" },
+    { "index": 4, "seq": 3, "actionId": "use-potion", "accepted": true },
+    { "index": 5, "seq": 4, "actionId": "begin-toll", "accepted": true },
+    { "index": 6, "seq": 5, "resultId": "wave", "accepted": true }
+  ],
+  "achievements": [],
+  "terminal": {
+    "terminal": true,
+    "terminalId": "debt-fang",
+    "endingId": "debt-fang"
+  }
+}
