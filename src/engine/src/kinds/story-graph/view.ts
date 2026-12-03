@@ -13,6 +13,8 @@ import type { ProjectionContext } from "../../core/kernel/types.js";
 import type { ProjectionAudience } from "../../core/projection/types.js";
 import type { LocKey } from "../../core/localization/types.js";
 import { requireNode } from "./nodes.js";
+import { resolveParams, type ResolvedParamDecl } from "./params.js";
+import { evaluateStoryGraphCondition, toConditionContext } from "./conditions.js";
 import { visibleVariables, type VarValue } from "./variables.js";
 import { storyGraphContent } from "./campaign.js";
 import type { StoryGraphKindState } from "./state.js";
@@ -32,6 +34,12 @@ export interface StoryGraphView {
   stats: VisibleStat[];
   unlockedAchievements: string[];
   ending?: { endingId: string; outcome: "win" | "loss" | "neutral" };
+  /**
+   * Choice id → its declared parameters with every bound resolved, for each shown choice
+   * at the current node that declares any (03 §9, S178). Absent when none does, so a
+   * campaign without parameters projects exactly what it did before.
+   */
+  choiceParams?: Record<string, Record<string, ResolvedParamDecl>>;
 }
 
 /**
@@ -85,10 +93,25 @@ export function project(
     }
   }
 
+  // Every choice `Scene.actions` offers — `showWhen` passing, gated or not — so a client
+  // can render a greyed-out choice's inputs too (90-decisions, S178).
+  const node = requireNode(content.nodes, state.currentNodeId);
+  const context = toConditionContext(state);
+  const choiceParams =
+    state.endingId === undefined && node.kind === "choice"
+      ? Object.fromEntries(
+          node.choices
+            .filter((c) => c.params !== undefined && Object.keys(c.params).length > 0)
+            .filter((c) => !c.showWhen || evaluateStoryGraphCondition(c.showWhen, context))
+            .map((c) => [c.id, resolveParams(c.params!, state.variables)] as const),
+        )
+      : {};
+
   return {
     turn: state.turn,
     stats,
     unlockedAchievements: state.unlockedAchievements,
     ...(ending ? { ending } : {}),
+    ...(Object.keys(choiceParams).length > 0 ? { choiceParams } : {}),
   };
 }

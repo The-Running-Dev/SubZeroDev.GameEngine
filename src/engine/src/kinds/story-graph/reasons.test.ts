@@ -14,10 +14,13 @@ describe("STORY_GRAPH_REASON_MESSAGES", () => {
     expect(STORY_GRAPH_REASON_MESSAGES.size).toBe(STORY_GRAPH_REASON_CODES.length);
   });
 
-  it("declares the runtime codes (03 §8.3, W10's unknown_condition_field), W14's Tier 1/2 validation codes, W120's composition codes, and the audit code", () => {
+  it("declares the runtime codes (03 §8.3, W10's unknown_condition_field), W14's Tier 1/2 validation codes, W120's composition codes, S178's parameter codes, and the audit code", () => {
     expect([...STORY_GRAPH_REASON_CODES]).toEqual([
       "not_a_choice_node",
       "unexpected_params",
+      "invalid_param",
+      "undeclared_param",
+      "invalid_param_declaration",
       "settle_guard_tripped",
       "unknown_condition_field",
       "dangling_reference",

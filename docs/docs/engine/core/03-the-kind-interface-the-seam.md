@@ -216,9 +216,9 @@ type AdoptDecision<KState> =
 
 > **Why `advance` receives `params`.** `submitAction` writes `params` into the replay log
 > (§2), so anything they affect must be reachable from the kind — otherwise the log
-> carries data that provably cannot change replay. The story-graph kind declares no
-> parameters (an action *is* a choice id) and returns a `ValidationError` if a non-empty
-> `params` object arrives. Undocumented parameters are never silently ignored.
+> carries data that provably cannot change replay. A story-graph action is a
+> choice id, and a choice takes only the parameters it declares (03 §4, S178); any other key
+> returns a `ValidationError`. Undocumented parameters are never silently ignored.
 >
 > **This holds for every kind, and a kind's contract is its declaration.** Each kind's action
 > table (03 §8.2, 10 §4, 12 §6) names the keys each `actionId` accepts. `advance` rejects a

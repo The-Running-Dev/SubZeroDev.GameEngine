@@ -158,7 +158,7 @@ records only the fact that every operation this engine exports was exercised thr
 **The "Simulation kind" column is not a third client** — it is the same two clients
 (text, MCP), driven a second time against a kind whose actions carry declared `params`
 (`plan.add`'s `actionType`), the first kind for which that distinction is real
-(`story-graph` rejects any `params` — 03 §8.2). It exists to prove the checklist generalizes
+(`story-graph` took no `params` until S178 — 03 §4). It exists to prove the checklist generalizes
 past the one kind (`story-graph`) every other row above was proven against, not to add an
 eleventh operation.
 

@@ -26,6 +26,7 @@ import {
 import type { AutoNode, Choice, Node } from "./nodes.js";
 import { isAssignable, type Consequence, type VariableSchema } from "./variables.js";
 import type { AchievementDefinition } from "./achievements.js";
+import type { IntBound, ParamDecl, ParamDecls } from "./params.js";
 
 function error(code: string, path: string): ValidationError {
   return { code, messageKey: `story-graph.reason.${code}`, path };
@@ -148,6 +149,28 @@ function prefixConsequence(consequence: Consequence, p: (id: string) => string):
   return { ...consequence, var: p(consequence.var) };
 }
 
+/**
+ * A `{ var }` bound names a module variable, so it moves into the alias with it (S178). A
+ * declaration is prefixed only where it has the shape to be — composition runs before
+ * validation, which reports anything malformed against the composed content.
+ */
+function prefixParams(params: ParamDecls | undefined, p: (id: string) => string): { params?: ParamDecls } {
+  if (params === undefined || typeof params !== "object" || params === null || Array.isArray(params)) {
+    return params !== undefined ? { params } : {};
+  }
+  const bound = (b: IntBound): IntBound =>
+    typeof b === "object" && b !== null && typeof b.var === "string" ? { ...b, var: p(b.var) } : b;
+  return {
+    params: Object.fromEntries(
+      Object.entries(params).map(([name, decl]): [string, ParamDecl] =>
+        typeof decl === "object" && decl !== null && decl.type === "int"
+          ? [name, { ...decl, min: bound(decl.min), max: bound(decl.max) }]
+          : [name, decl],
+      ),
+    ),
+  };
+}
+
 function prefixEffects(effects: Consequence[] | undefined, p: (id: string) => string): { effects?: Consequence[] } {
   return effects !== undefined ? { effects: effects.map((c) => prefixConsequence(c, p)) } : {};
 }
@@ -182,6 +205,7 @@ function mergeInclude(
             ...choice,
             ...(choice.showWhen ? { showWhen: prefixCondition(choice.showWhen, p) } : {}),
             ...(choice.requirements ? { requirements: prefixCondition(choice.requirements, p) } : {}),
+            ...prefixParams(choice.params, p),
             ...prefixEffects(choice.effects, p),
             goto: p(choice.goto),
           })),

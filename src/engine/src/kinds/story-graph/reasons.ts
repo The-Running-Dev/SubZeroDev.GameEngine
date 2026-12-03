@@ -30,6 +30,10 @@ import type { LocKey } from "../../core/localization/types.js";
 export const STORY_GRAPH_REASON_CODES = [
   "not_a_choice_node",
   "unexpected_params",
+  // S178 — declared choice parameters (03 §4, §8.2 step 0, §11)
+  "invalid_param",
+  "undeclared_param",
+  "invalid_param_declaration",
   "settle_guard_tripped",
   "unknown_condition_field",
   "dangling_reference",
@@ -61,6 +65,9 @@ export type StoryGraphReasonCode = (typeof STORY_GRAPH_REASON_CODES)[number];
 const STORY_GRAPH_REASON_TEXT: Readonly<Record<StoryGraphReasonCode, string>> = {
   not_a_choice_node: "That action can't be taken right now.",
   unexpected_params: "This action doesn't take any extra parameters.",
+  invalid_param: "A value given with this action isn't allowed.",
+  undeclared_param: "This campaign writes a parameter its choice doesn't declare.",
+  invalid_param_declaration: "This campaign declares a choice parameter incorrectly.",
   settle_guard_tripped: "The story couldn't settle to a stopping point.",
   unknown_condition_field: "This campaign references a field that doesn't exist.",
   dangling_reference: "This campaign points to a node that doesn't exist.",

@@ -17,6 +17,7 @@ import { authoredRef } from "../../core/kernel/aliases.js";
 import { applyConsequences } from "./variables.js";
 import { STORY_GRAPH_EVENTS } from "./events.js";
 import { requireNode } from "./nodes.js";
+import { invalidParam, undeclaredParam } from "./params.js";
 import { enterAndEmit, settle } from "./settle.js";
 import { evaluateStoryGraphCondition, toConditionContext, type ConditionContext } from "./conditions.js";
 import { evaluateAchievements } from "./achievements.js";
@@ -95,7 +96,7 @@ function evaluateRequirements(
 }
 
 /**
- * `not_a_choice_node`/`unexpected_params` reject with `state` unchanged — nothing has
+ * `unexpected_params`/`invalid_param`/`not_a_choice_node` reject with `state` unchanged — nothing has
  * mutated yet when either check runs, unlike `settle`'s `settle_guard_tripped`, which
  * throws precisely because state *has* already changed by the time it can trip (plan 18,
  * Decision 3). A hidden (`showWhen`-failing) choice and a genuinely unknown id both
@@ -110,20 +111,28 @@ export function advance(
 ): AdvanceResult<StoryGraphKindState> {
   const content = storyGraphContent(ctx.campaign.content);
 
-  if (params !== undefined && Object.keys(params).length > 0) {
+  const node = requireNode(content.nodes, state.currentNodeId);
+  const context = toConditionContext(state);
+  const choice = node.kind === "choice" ? node.choices.find((c) => c.id === actionId) : undefined;
+  const visible = choice !== undefined && (!choice.showWhen || evaluateStoryGraphCondition(choice.showWhen, context));
+
+  // Step 0 (03 §8.2) — before anything is emitted or mutated. Only a choice the player can
+  // see declares anything, so a hidden or unknown choice refuses every key exactly as a
+  // choice declaring none does: params never tell a hidden path from a missing one.
+  const declared = visible ? (choice.params ?? {}) : {};
+  if (undeclaredParam(declared, params) !== undefined) {
     return rejected(state, "unexpected_params", "story-graph.reason.unexpected_params");
   }
+  if (visible && choice.params !== undefined && invalidParam(choice.params, params, state.variables) !== undefined) {
+    return rejected(state, "invalid_param", "story-graph.reason.invalid_param");
+  }
 
-  const node = requireNode(content.nodes, state.currentNodeId);
   if (node.kind !== "choice") {
     return rejected(state, "not_a_choice_node", "story-graph.reason.not_a_choice_node");
   }
 
   ctx.emit.emit(STORY_GRAPH_EVENTS.choiceSubmitted.name, STORY_GRAPH_EVENTS.choiceSubmitted.severity, { data: { nodeId: node.id, choiceId: actionId } });
 
-  const context = toConditionContext(state);
-  const choice = node.choices.find((c) => c.id === actionId);
-  const visible = choice !== undefined && (!choice.showWhen || evaluateStoryGraphCondition(choice.showWhen, context));
   if (!visible) {
     return rejected(state, "unknown_action", "core.reason.unknown_action", { choiceId: actionId, emit: ctx.emit });
   }
@@ -135,7 +144,7 @@ export function advance(
     }, choice.requirementFailKey !== undefined);
   }
 
-  const applied = applyConsequences(content.variables, state.variables, choice.effects ?? [], ctx.emit);
+  const applied = applyConsequences(content.variables, state.variables, choice.effects ?? [], ctx.emit, params);
   const transitioned = enterAndEmit(
     content.nodes,
     { ...state, variables: applied.variables, turn: state.turn + 1 },
