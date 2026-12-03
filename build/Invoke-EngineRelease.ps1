@@ -58,12 +58,16 @@ function Add-Summary {
     if ($env:GITHUB_STEP_SUMMARY) { Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $Text -NoNewline }
 }
 
-# Runs a command from src/engine and returns its exit code, printing what it wrote.
+# Runs a command from src/engine and returns its exit code, printing what it wrote. The
+# release guard by default; -Script names another engine script (S175: the aggregator).
 function Invoke-Guard {
-    param ([Parameter(Mandatory)] [string[]] $Arguments)
+    param (
+        [Parameter(Mandatory)] [string[]] $Arguments,
+        [string] $Script = $guard
+    )
     Push-Location $enginePath
     try {
-        $lines = @(& node $guard @Arguments 2>&1 | ForEach-Object { "$_" })
+        $lines = @(& node $Script @Arguments 2>&1 | ForEach-Object { "$_" })
         $code = $LASTEXITCODE
     } finally {
         Pop-Location
@@ -165,15 +169,26 @@ switch ($Stage) {
         }
     }
 
+    # The packed consumer smoke (S175). install-engine.mjs hashes the exact file it hands to
+    # `npm install`, before installing it, and this stage publishes that digest as `installed`:
+    # the consumer-matrix verdict credits consumer-smoke only when it is the record's archive.
     'Consumer' {
         $env:ENGINE_TARBALL = Join-Path $enginePath (Get-Required 'TARBALL')
+        $installedFile = Join-Path ([System.IO.Path]::GetTempPath()) "engine-installed-$([guid]::NewGuid().ToString('N')).sha256"
+        $env:ENGINE_INSTALLED_SHA256 = $installedFile
         try {
             foreach ($arguments in @(@('ci'), @('run', 'install:engine'), @('run', 'build'), @('run', 'smoke'))) {
                 npm --prefix (Join-Path $repoRoot 'consumer-smoke') @arguments
                 if ($LASTEXITCODE -ne 0) { throw "'npm $($arguments -join ' ')' failed with exit code $LASTEXITCODE." }
+                if ($arguments[-1] -eq 'install:engine') {
+                    $installed = if (Test-Path -LiteralPath $installedFile) { "$(Get-Content -LiteralPath $installedFile -Raw)".Trim() } else { '' }
+                    if ($installed -notmatch '^[0-9a-f]{64}$') { throw "install:engine reported no installed archive digest ('$installed')." }
+                    Add-Output "installed=$installed"
+                }
             }
         } finally {
-            Remove-Item Env:\ENGINE_TARBALL -ErrorAction SilentlyContinue
+            Remove-Item Env:\ENGINE_TARBALL, Env:\ENGINE_INSTALLED_SHA256 -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $installedFile -Force -ErrorAction SilentlyContinue
         }
     }
 
@@ -189,9 +204,10 @@ switch ($Stage) {
             param (
                 [Parameter(Mandatory)] [string] $Label,
                 [Parameter(Mandatory)] [string[]] $Arguments,
-                [string] $Expect
+                [string] $Expect,
+                [string] $Script = $guard
             )
-            $result = Invoke-Guard $Arguments
+            $result = Invoke-Guard $Arguments -Script $Script
             if ($result.Code -eq 0) { throw "NOT REJECTED: $Label" }
             if ($result.Code -ne 1) { throw "WRONG EXIT for ${Label}: expected 1 (rejected), got $($result.Code)" }
             if ($Expect -and -not ($result.Lines -match [regex]::Escape($Expect))) {
@@ -242,6 +258,7 @@ switch ($Stage) {
             [System.IO.File]::WriteAllText($preparedRecord, ($record | ConvertTo-Json -Depth 8))
         }
 
+        $verdictOut = $null
         $publishArguments = @('matrix', '--record', $preparedRecord, '--mode', 'publish', '--tag', $candidateTag, '--digest', $digest, '--tagged', 'HEAD', '--root', $repoRoot)
         try {
             Write-PreparedRecord
@@ -257,8 +274,35 @@ switch ($Stage) {
 
             Write-PreparedRecord @{ candidate = $beforeEngineChange }
             Assert-Rejected 'a consumer-matrix candidate whose src/engine tree is not the tagged one' $publishArguments -Expect 'src/engine at HEAD is tree'
+
+            # The packed consumer is credited only for the archive it installed (S175.4). Against
+            # a record prepared for this archive, the verdict must name no consumer-smoke problem
+            # when the installed digest is this archive's -- the companions' missing results fail
+            # it for their own reasons -- and must reject consumer-smoke, naming both digests,
+            # when the installed digest is replaced.
+            Write-PreparedRecord
+            $recordDigest = $digest.ToLowerInvariant() -replace '^sha256:', ''
+            $verdictOut = Join-Path ([System.IO.Path]::GetTempPath()) "consumer-matrix-verdict-$([guid]::NewGuid().ToString('N')).json"
+            $noResults = Join-Path ([System.IO.Path]::GetTempPath()) "consumer-results-none-$([guid]::NewGuid().ToString('N'))"
+            $aggregator = Join-Path $enginePath 'scripts/aggregate-consumers.mjs'
+            $verdictArguments = @('--record', $preparedRecord, '--results', $noResults, '--engine-job', 'success', '--out', $verdictOut)
+            $smokeControl = Invoke-Guard ($verdictArguments + @('--engine-archive', $recordDigest)) -Script $aggregator
+            if ($smokeControl.Code -eq 2 -or ($smokeControl.Lines -match '^consumer-smoke: ')) {
+                throw "The consumer-smoke control was not credited (exit $($smokeControl.Code)), so its negative would prove nothing."
+            }
+            $smokeMismatch = "the Consumer stage installed archive `"$otherDigest`", not the record's `"$recordDigest`""
+            Assert-Rejected 'a packed consumer that installed another archive' ($verdictArguments + @('--engine-archive', $otherDigest, '--mode', 'publish')) -Script $aggregator `
+                -Expect "consumer-smoke: $smokeMismatch"
+            # A validation run reports the same mismatch without failing on it, as the Matrix
+            # stage does, so pull requests between releases are not refused for it.
+            $smokeValidate = Invoke-Guard ($verdictArguments + @('--engine-archive', $otherDigest, '--mode', 'validate')) -Script $aggregator
+            if ($smokeValidate.Code -eq 2 -or ($smokeValidate.Lines -match '^consumer-smoke: ') -or -not ($smokeValidate.Lines -contains "would refuse in publish: consumer-smoke: $smokeMismatch")) {
+                throw "A validation run did not report the installed-archive mismatch as would-refuse (exit $($smokeValidate.Code))."
+            }
+            Add-Summary "- Validation reports, without failing: a packed consumer that installed another archive`n"
         } finally {
             Remove-Item -LiteralPath $preparedRecord -Force -ErrorAction SilentlyContinue
+            if ($verdictOut) { Remove-Item -LiteralPath $verdictOut -Force -ErrorAction SilentlyContinue }
         }
 
         # The Replay stage's four rejections (S143.8), each run through the whole stage rather

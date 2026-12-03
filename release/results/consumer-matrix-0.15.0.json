@@ -26,7 +26,15 @@
       "requirement": "required",
       "mode": "archive",
       "status": "passed",
-      "detail": "proven by the release job's Consumer stage (release job: success)",
+      "detail": "proven by the Consumer stage of publish run 45878037211, which installed e3da18ddcfa84e1f9aa3b210904fa787636a62c85935b5c8f179aac84ea34d70, the record's archive; this validation run's smoke installed 2dee41e13016fbad05f2aa2af5a8049beb8367857cb04aeacc95da809512e84c, the headSha archive, and is not the evidence (S175)",
+      "installedArchiveSha256": "e3da18ddcfa84e1f9aa3b210904fa787636a62c85935b5c8f179aac84ea34d70",
+      "evidence": {
+        "run": "https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/45878037211",
+        "event": "push",
+        "tag": "v0.15.0",
+        "archiveSha256BeforeSmoke": "e3da18ddcfa84e1f9aa3b210904fa787636a62c85935b5c8f179aac84ea34d70",
+        "archiveSha256AfterSmoke": "e3da18ddcfa84e1f9aa3b210904fa787636a62c85935b5c8f179aac84ea34d70"
+      },
       "problems": [],
       "result": null
     },

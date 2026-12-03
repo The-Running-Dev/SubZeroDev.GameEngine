@@ -19,7 +19,8 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { isAbsolute, join, resolve } from "node:path";
 
@@ -65,7 +66,15 @@ if (!existsSync(tarballPath)) {
   throw new Error(`engine package tarball does not exist: ${tarballPath}`);
 }
 
-console.log(`installing ${tarballPath}`);
+// S175: the release gate credits this smoke only for the archive it installed, so the
+// digest is taken here, of the very file handed to `npm install`, before the install --
+// not re-derived from a name or a path afterwards. ENGINE_INSTALLED_SHA256 names a file
+// to write it to; the Consumer stage reads that file and publishes it as a job output.
+const installedSha256 = createHash("sha256").update(readFileSync(tarballPath)).digest("hex");
+const installedOut = process.env["ENGINE_INSTALLED_SHA256"];
+if (installedOut) writeFileSync(installedOut, `${installedSha256}\n`);
+
+console.log(`installing ${tarballPath} (sha256 ${installedSha256})`);
 
 runNpm(["install", "--no-save", "--no-audit", "--no-fund", tarballPath], {
   cwd: here,

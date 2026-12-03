@@ -34,7 +34,9 @@ afterAll(() => rmSync(workspace, { recursive: true, force: true }));
 
 type Entry = { id: string; status: string; detail: string; problems: string[] };
 type Aggregate = {
+  mode: string;
   verdict: string;
+  wouldRefuse: string[];
   entries: Entry[];
   problems: string[];
   archiveSha256: string;
@@ -171,6 +173,8 @@ function aggregate(
   results: Record<string, unknown>[] | null,
   {
     engineJob = "success",
+    engineArchive = DIGEST,
+    mode,
     recordPath,
     recordValue = record(),
     engineVersion = "0.0.1",
@@ -178,6 +182,8 @@ function aggregate(
     negative,
   }: {
     engineJob?: string;
+    engineArchive?: string | null;
+    mode?: string | undefined;
     recordPath?: string;
     recordValue?: Record<string, unknown>;
     engineVersion?: string;
@@ -207,6 +213,8 @@ function aggregate(
       SCRIPT,
       ...["--record", path, "--results", resultsDir, "--engine-job", engineJob, "--out", out, "--summary", summaryPath],
       ...["--engine-package", packagePath, "--negative", negativePath],
+      ...(engineArchive === null ? [] : ["--engine-archive", engineArchive]),
+      ...(mode === undefined ? [] : ["--mode", mode]),
     ],
     { encoding: "utf8" },
   );
@@ -296,6 +304,76 @@ describe("aggregate-consumers", () => {
     expect(code).toBe(1);
     expect(output).toContain("consumer-smoke: the release job, whose Consumer stage proves this entry, ended 'failure'");
     expect(statusOf(result, "consumer-smoke")).toBe("failed");
+  });
+
+  it("credits the engine's own entry only for the archive the Consumer stage installed", () => {
+    const { aggregate: result } = aggregate([alphaResult()]);
+    const smoke = result?.entries.find((entry) => entry.id === "consumer-smoke");
+    expect(smoke?.status).toBe("passed");
+    expect(smoke?.detail).toContain(`installed ${DIGEST}`);
+  });
+
+  it("fails the engine's own entry when the Consumer stage installed a different archive, naming both", () => {
+    const { code, output, aggregate: result } = aggregate([alphaResult()], { engineArchive: OTHER_DIGEST });
+    expect(code).toBe(1);
+    expect(output).toContain(`consumer-smoke: the Consumer stage installed archive "${OTHER_DIGEST}", not the record's "${DIGEST}"`);
+    expect(statusOf(result, "consumer-smoke")).toBe("failed");
+  });
+
+  it.each([
+    ["omitted", null],
+    ["empty", ""],
+  ])("fails the engine's own entry as missing evidence when the installed digest is %s, whatever the job or mode", (_, engineArchive) => {
+    for (const engineJob of ["success", "failure"]) {
+      for (const mode of [undefined, "publish", "validate"]) {
+        const { code, output, aggregate: result } = aggregate([alphaResult()], { engineArchive, engineJob, mode });
+        expect(code).toBe(1);
+        expect(output).toContain("consumer-smoke: the release job's Consumer stage reported no installed archive digest");
+        expect(statusOf(result, "consumer-smoke")).toBe("failed");
+      }
+    }
+  });
+
+  it("fails an installed archive that is not the record's when --mode publish is explicit", () => {
+    const { code, aggregate: result } = aggregate([alphaResult()], { engineArchive: OTHER_DIGEST, mode: "publish" });
+    expect(code).toBe(1);
+    expect(result?.mode).toBe("publish");
+    expect(statusOf(result, "consumer-smoke")).toBe("failed");
+    expect(result?.wouldRefuse).toEqual([]);
+  });
+
+  it("reports, and does not fail, an installed archive that is not the record's in a validation run", () => {
+    const { code, output, aggregate: result, summary } = aggregate([alphaResult()], { engineArchive: OTHER_DIGEST, mode: "validate" });
+    const mismatch = `the Consumer stage installed archive "${OTHER_DIGEST}", not the record's "${DIGEST}"`;
+    expect(code).toBe(0);
+    expect(output).toContain("OK consumer matrix");
+    expect(output).toContain(`would refuse in publish: consumer-smoke: ${mismatch}`);
+    expect(result?.verdict).toBe("passed");
+    expect(result?.mode).toBe("validate");
+    expect(result?.problems).toEqual([]);
+    expect(result?.wouldRefuse).toEqual([`consumer-smoke: ${mismatch}`]);
+    expect(statusOf(result, "consumer-smoke")).toBe("would-refuse");
+    expect(summary).toContain("A publish would refuse:");
+  });
+
+  it("still fails a validation run whose release job failed, and does not also list it as a would-refuse", () => {
+    const { code, aggregate: result } = aggregate([alphaResult()], { engineArchive: OTHER_DIGEST, engineJob: "failure", mode: "validate" });
+    expect(code).toBe(1);
+    expect(statusOf(result, "consumer-smoke")).toBe("failed");
+    expect(result?.wouldRefuse).toEqual([]);
+  });
+
+  it("still fails a validation run's other entries, whatever the engine's own", () => {
+    const { code, aggregate: result } = aggregate([alphaResult({ archiveSha256: OTHER_DIGEST })], { engineArchive: OTHER_DIGEST, mode: "validate" });
+    expect(code).toBe(1);
+    expect(statusOf(result, "alpha")).toBe("failed");
+    expect(statusOf(result, "consumer-smoke")).toBe("would-refuse");
+  });
+
+  it("cannot be evaluated with an unknown --mode", () => {
+    const { code, output } = aggregate([alphaResult()], { mode: "dry-run" });
+    expect(code).toBe(2);
+    expect(output).toContain('--mode must be validate or publish, not "dry-run"');
   });
 
   it("fails a result for an entry the record does not name, and a second result for one it does", () => {
@@ -394,7 +472,9 @@ describe("aggregate-consumers", () => {
   });
 
   it("fails the committed record when its companions and its pair negative produced no results", () => {
-    const { code, output, aggregate: result } = aggregate([], { recordPath: COMMITTED_RECORD, enginePackage: ENGINE_PACKAGE });
+    const committed = JSON.parse(readFileSync(COMMITTED_RECORD, "utf8")) as { archiveSha256: string };
+    const options = { recordPath: COMMITTED_RECORD, enginePackage: ENGINE_PACKAGE, engineArchive: committed.archiveSha256 };
+    const { code, output, aggregate: result } = aggregate([], options);
     expect(code).toBe(1);
     expect(result?.entries.map((entry) => [entry.id, entry.status])).toEqual([
       ["consumer-smoke", "passed"],

@@ -1984,7 +1984,7 @@ Out of scope: Archive restore time, which a host measures around `ContentArchive
 
 ## S175 — The Packed Consumer Is Credited Only for the Archive It Installed
 
-Status: todo
+Status: done
 Delivers: Issue #700. Every archive entry of the consumer matrix names the digest it installed and
           fails unless that is the record's, except the engine's own packed consumer, which the
           verdict credits from the release job's success alone. In the v0.15.0 validation run that
@@ -2015,8 +2015,12 @@ Acceptance:
     candidate's record with the installed digest replaced, and fails unless the aggregator exits
     1 naming the `consumer-smoke` digest. The publish job already needs the verdict, so a
     rejected row leaves publication unrun.
-  - S175.5 The slice's own validation run shows the `consumer-smoke` row failing, with the
-    record's digest and the run's installed digest both named, and publish not run.
+  - S175.5 The slice's own validation run names the record's digest and the run's installed
+    digest on the `consumer-smoke` row, and publish is not run. The verdict takes the release
+    mode: in `publish`, or with no mode, the row fails; in `validate` it reads `would-refuse`
+    and the verdict passes, so a pull request between releases is not left with a failed check
+    the merge script refuses. The Negatives stage proves both, with `--mode publish` rejecting
+    the replaced digest and `--mode validate` reporting it without failing.
   - S175.6 The retained v0.15.0 result keeps run 46702173657, its note and
     `releaseJobPackedArchiveSha256` `2dee41e1…` unchanged. Its `consumer-smoke` entry gains the
     evidence of publish run
@@ -2025,8 +2029,8 @@ Acceptance:
     after it, equal to the record's. The entry's detail says the validation run's smoke installed
     `2dee41e1…`, not the record's archive.
   - S175.7 `RELEASE.md` and 07-replay §8 state that the packed consumer binds to the record's
-    archive by digest like every other archive entry, and that a validation run between releases
-    fails it. The D08 register entry names the publish run as the packed consumer's 0.15.0
+    archive by digest like every other archive entry, that a publish run fails it on any other
+    archive, and that a validation run between releases reports it without failing. The D08 register entry names the publish run as the packed consumer's 0.15.0
     evidence.
   - S175.8 `engine / Result` and `docs / Build` pass.
 Out of scope: Checkpoint and event digests (#699); how companion entries bind; packing the

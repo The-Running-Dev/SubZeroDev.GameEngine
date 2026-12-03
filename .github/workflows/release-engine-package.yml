@@ -54,6 +54,7 @@ on:
       - "src/engine/scripts/verify-release.test.ts"
       - "src/engine/scripts/stage-license.mjs"
       - "build/Invoke-EngineRelease.ps1"
+      - "consumer-smoke/install-engine.mjs"
       - "build/Test-ReplayOracle.ps1"
       - "src/engine/scripts/verify-release-matrix.test.ts"
       - "src/engine/scripts/release-record.mjs"
@@ -83,6 +84,7 @@ jobs:
       tag: ${{ steps.mode.outputs.tag }}
       tarball: ${{ steps.pack.outputs.tarball }}
       digest: ${{ steps.archive.outputs.digest }}
+      installed: ${{ steps.consumer.outputs.installed }}
       consumers: ${{ steps.consumers.outputs.consumers }}
     steps:
       # Full history and every tag: the Replay stage compares against the newest published `v*`
@@ -178,6 +180,7 @@ jobs:
           echo "Consumer entries a runner owns: $consumers"
 
       - name: Verify packed consumer against that archive
+        id: consumer
         env:
           TARBALL: ${{ steps.pack.outputs.tarball }}
         run: pwsh -NoProfile -File ./build/Invoke-EngineRelease.ps1 -Stage Consumer
@@ -302,6 +305,8 @@ jobs:
 
   # One verdict from every result (S153.5). It runs whatever the consumer jobs did, because a
   # runner that crashed or was cancelled leaves no result, and a missing result fails the entry.
+  # A validation run reports an installed archive that is not the record's without failing on it,
+  # as the Matrix stage does; a publish run, or a mode never resolved, fails it (S175).
   consumer-matrix:
     name: consumer matrix verdict
     needs: [release, consumers]
@@ -340,11 +345,15 @@ jobs:
         working-directory: src/engine
         env:
           ENGINE_JOB: ${{ needs.release.result }}
+          ENGINE_ARCHIVE: ${{ needs.release.outputs.installed }}
+          MODE: ${{ needs.release.outputs.mode }}
         run: >-
           node scripts/aggregate-consumers.mjs
           --record ../../release/consumer-matrix.json
           --results "$RUNNER_TEMP/consumer-results"
           --engine-job "$ENGINE_JOB"
+          --engine-archive "$ENGINE_ARCHIVE"
+          --mode "$MODE"
           --out "$RUNNER_TEMP/consumer-matrix/consumer-matrix.json"
           --summary "$GITHUB_STEP_SUMMARY"
           --negative "$RUNNER_TEMP/pair-negative/pair-negative.json"

@@ -123,8 +123,12 @@ In both modes the **consumer matrix** runs after the replay comparison and befor
 consumer; each required entry runs that consumer's own commands against the candidate, in a job
 that holds no publish credential, and the publish job needs the matrix's verdict
 ([`RELEASE.md`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/RELEASE.md) §6
-has the order). The retained verdict for `0.15.0` is
-`release/results/consumer-matrix-0.15.0.json`.
+has the order). The engine's own `consumer-smoke` entry binds by digest like the others: the
+verdict credits it only when the archive the release job's Consumer stage installed is the
+record's. A publish run that installed any other archive fails it; a validation run between
+releases, which packs a later `src/engine`, reports it as one a publish would refuse and passes. The
+retained verdict for `0.15.0` is `release/results/consumer-matrix-0.15.0.json`; its
+`consumer-smoke` evidence is the tag's publish run, which installed the record's archive.
 
 ### What the Release Claims, and What Proves It
 

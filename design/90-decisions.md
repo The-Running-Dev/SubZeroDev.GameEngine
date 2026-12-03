@@ -902,8 +902,12 @@ the publish job needs the verdict (decision log, 2026-12-01). The evidence is th
 `release/results/consumer-matrix-0.15.0.json`, from
 [run 46702173657](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/46702173657):
 five of five required entries and the pair negative passed. That run validated an already-published
-`0.15.0`, and its `consumer-smoke` packed a later `src/engine` than the candidate's; the file says
-so. The first release cut under the new order proves its own candidate.
+`0.15.0`, and its `consumer-smoke` installed a later `src/engine` than the candidate's (archive
+`2dee41e1…`); the file says so. The `consumer-smoke` evidence for `0.15.0` is instead the tag's
+[publish run 45878037211](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/45878037211),
+whose Consumer stage installed the archive recorded as `e3da18dd…` before the smoke and
+re-checked after it — the record's digest (S175, which now makes the verdict bind that entry by
+digest). The first release cut under the new order proves its own candidate.
 
 **Nothing requires a durable `ProfileStore` to merge concurrent writes (D06).** The port loads and
 saves a whole `PlayerProfile` (`20-contract.md`, *ProfileStore*). It says nothing about more than
@@ -3560,3 +3564,16 @@ Chosen: `resolveSaveEnvelope` returns the migrators that ran, in dispatch order,
 Rejected: **Emitting in `engine.ts`.** Nothing there migrates a save. **One record per load naming both version pairs.** It would need a second shape for the two-migrator case, and the §8 row already names one `fromVersion` and `toVersion`. **Inferring a dropped migration from `replayCompatible: false`.** A save written non-replay-compatible reads the same with nothing migrated.
 Also: a branch's replay records belong to the source session (05 §8.1), so the lifecycle model does not cover `branchSession`; replay equivalence holds branches to their source. Detecting a reordered `tick.finalized` relies on the next pipeline event, since `alert.raised` carries no tick, so the checker names the first record that makes the trace impossible rather than the moved one.
 Reversibility: additive. Event names and their fields are never renamed (05 §3.1); `migrator` and `migrations` may only grow.
+
+### 2026-12-03 — S175: the packed consumer is credited only for the archive it installed, and 0.15.0's evidence is its publish run
+Context: the consumer-matrix verdict credited `consumer-smoke` to the release job's result alone, so the retained `0.15.0` verdict counted a smoke that installed the validation run's later `src/engine` archive (`2dee41e1…`), not the record's (`e3da18dd…`) (#700).
+Chosen: `consumer-smoke/install-engine.mjs` hashes the exact file it hands to `npm install`, before the install, and writes the digest to the file `ENGINE_INSTALLED_SHA256` names; the Consumer stage publishes it as the release job's `installed` output, and the aggregator's `--engine-archive` passes the entry only when the job succeeded and the digest is the record's `archiveSha256`. The Negatives stage runs the aggregator against a record prepared for this archive, once as a control that must credit the entry and once with the digest replaced, which must exit 1 naming both. `0.15.0` is reconciled from publish run 45878037211, whose Consumer stage installed the archive recorded as `e3da18dd…` before the smoke and re-checked after it; the retained file keeps validation run 46702173657 and its note unchanged and gains that evidence on the entry.
+Rejected: **Hashing in the PowerShell stage before `npm run install:engine`.** It would hash a path the install script then resolves on its own, so a resolution difference would credit one file and install another. **Re-running a validation for `0.15.0`.** A dispatch packs the branch's `src/engine`, which has moved on, so it cannot produce the record's archive; the publish run already holds exact-archive evidence.
+Also: a validation run between releases never installed the record's archive, so its `consumer-smoke` row is not credited. How that surfaces is the next entry.
+Reversibility: the `installed` output and `--engine-archive` are additive; dropping the binding restores the job-result-only credit #700 found wrong.
+
+### 2026-12-03 — S175: a validation run reports the packed consumer's archive mismatch, and a publish run fails it
+Context: S175's first validation run (47169292595) failed the `consumer-smoke` row as designed, and with it the `consumer matrix verdict` check. That check is not required, but the kit's merge script refuses a pull request with any failed check, so every pull request touching the release paths between releases would have been unmergeable until the next record was prepared.
+Chosen: the aggregator takes `--mode validate|publish`, passed from the release job's resolved mode. In `publish`, or when the mode is empty or omitted, an installed archive that is not the record's fails the entry. In `validate` the entry reads `would-refuse`, the summary names what a publish would refuse, and the verdict holds. A failed release job or a missing installed digest fails in every mode. This is the matrix guard's own rule in `verify-release.mjs`, which already reports in a validation run what a publish would refuse. The Negatives stage runs the replaced-digest case in both modes.
+Rejected: **Merging such pull requests by hand.** It bypasses the one merge path this repository allows, every time. **Making the verdict job optional or `continue-on-error`.** It would hide a failure in publish mode as well, where the row must block. **Defaulting the mode to `validate`.** A caller that forgets it, or a release job that failed before resolving its mode, would get the lenient verdict.
+Reversibility: dropping `--mode` restores strict failure in every run; the `mode` and `wouldRefuse` fields on the aggregate record are additive.

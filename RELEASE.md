@@ -214,7 +214,11 @@ is the evidence**, the retained verdict of the run that passed against it
    required entry and the pair negative must pass and the verdict must be `passed`. Retain the
    run's `consumer-matrix` artifact, with the run's identity, as
    `release/results/consumer-matrix-<version>.json` in the same evidence pull request. A failed
-   entry goes back to step 2 for that consumer, never to a hand-gathered substitute.
+   entry goes back to step 2 for that consumer, never to a hand-gathered substitute. The
+   engine's own `consumer-smoke` entry passes here only because the evidence commit's
+   `src/engine` tree is the candidate's, so the run packs the record's archive. A publish run
+   that installed any other archive fails that entry; a validation run between releases, when
+   `src/engine` has moved on, reports it as one a publish would refuse and passes (S175).
 6. Push the tag at **the commit that carries the prepared record**, not at the candidate. The
    tagged commit's own `src/engine` tree must equal the candidate's: the publish run compares
    `git rev-parse <tagged>:src/engine` with `git rev-parse <candidate>:src/engine` and refuses
@@ -237,7 +241,11 @@ is the evidence**, the retained verdict of the run that passed against it
    version. What an entry needs beyond Node — PostgreSQL, Keycloak, the .NET edge — its hooks in
    `src/engine/scripts/consumers/` bring up and take down (S154). The `service-contract` job also
    runs the incompatible-pair negative: a copy of ServiceContract declaring another engine version
-   must refuse to build with `EngineVersionMismatch`. The `consumer-matrix` job turns the
+   must refuse to build with `EngineVersionMismatch`. The engine's own `consumer-smoke` entry binds
+   by digest like every other archive entry: the `release` job's Consumer stage hashes the exact
+   file it hands to `npm install`, before installing it, and publishes that SHA-256 as the job's
+   `installed` output, and the entry passes only when the job succeeded and that digest is the
+   record's `archiveSha256` (S175). The `consumer-matrix` job turns the
    results into one verdict — its summary table and the `consumer-matrix` artifact — and fails on
    a failed or missing required entry, or on a pair negative that did not pass while the record is
    prepared. The `publish` job needs that verdict; it is the only one
