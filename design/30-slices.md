@@ -1882,7 +1882,7 @@ Out of scope: A content entry that no longer adopts, which stays `invalid_state`
 
 ## S171 — The Demo Plays World-Graph
 
-Status: todo
+Status: done
 Delivers: The 2026-11-29 assessment's F5. `npm run demo` registers only story-graph and simulation,
           and passes every parameter as a string, so world-graph, the kind with the least played
           evidence, cannot be played from the repository's own harness at all. The demo registers

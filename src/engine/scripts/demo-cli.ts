@@ -5,7 +5,8 @@
  * the determinism guard nor the client-contract's "must not import a kind" rule
  * (`eslint.config.js`) applies to it. It drives the same `TextClient` + `SessionStore`
  * every automated test does — no projection or store shortcut, no contract change — and
- * exists purely so a human can play a committed campaign from a terminal.
+ * exists purely so a human can play a committed campaign from a terminal. What a typed line
+ * does lives in `demo-commands.ts` (S171), so a test drives it without a terminal.
  *
  * Run with `npm run demo` from `src/engine/`.
  */
@@ -13,89 +14,10 @@
 import * as readline from "node:readline";
 import { stdin as input, stdout as output } from "node:process";
 
-import { createEngine } from "../src/core/kernel/engine.js";
-import { createInMemorySessionStore } from "../src/core/session/store.js";
-import { buildValidatedContentRegistry } from "../src/core/validation/tiered.js";
-import type { ActionParams, KindRegistry } from "../src/core/kernel/types.js";
-import type { SessionStore } from "../src/core/session/types.js";
-import type { BuiltCampaign, ContentRegistry } from "../src/core/registry/types.js";
-
-import { storyGraphKind } from "../src/kinds/story-graph/kind.js";
-import { simulationKind } from "../src/kinds/simulation/kind.js";
-
-import { buildBulgariaBureaucracyCampaign, BULGARIA_BUREAUCRACY_CAMPAIGN_ID } from "../src/campaigns/bulgaria-bureaucracy.js";
-import { buildStableLifeCampaign } from "../src/campaigns/stable-life.js";
-import { resolveStableLifeRegistry, stableLifeBasePack, bulgariaCulturePack } from "../src/campaigns/stable-life-packs.js";
+import { BULGARIA_BUREAUCRACY_CAMPAIGN_ID } from "../src/campaigns/bulgaria-bureaucracy.js";
 import { BULGARIA_STABLE_LIFE_CAMPAIGN_ID } from "../src/campaigns/bulgaria-stable-life.js";
 
-import { TextClient } from "../src/clients/text/client.js";
-
-const KINDS: KindRegistry = { "story-graph": storyGraphKind, simulation: simulationKind } as KindRegistry;
-
-/** What this repository can still be played against. The published narrative moved to
- *  Adventures.Content with the breaking ownership release (W74c), so this harness plays the
- *  frozen Bureaucracy fixture (W74a) and the simulation kind's "Stable Life" — one campaign
- *  per kind that ships here, which is what a play-test harness for *the engine* needs. */
-const CAMPAIGN_BUILDERS: ReadonlyArray<() => ReturnType<typeof buildBulgariaBureaucracyCampaign>> = [
-  buildBulgariaBureaucracyCampaign,
-  buildStableLifeCampaign,
-];
-
-function clientFromRegistry(registry: ContentRegistry): TextClient {
-  const engine = createEngine({ kinds: KINDS, registry });
-  const store: SessionStore = createInMemorySessionStore({ engine, registry });
-  return new TextClient(store);
-}
-
-function buildClient(): TextClient {
-  const campaigns: BuiltCampaign[] = CAMPAIGN_BUILDERS.map((build) => {
-    const result = build();
-    if (!result.ok || !result.value) {
-      throw new Error(`demo-cli: a committed campaign failed to build — ${JSON.stringify(result.errors)}`);
-    }
-    return result.value;
-  });
-
-  const registryResult = buildValidatedContentRegistry(campaigns, KINDS);
-  if (!registryResult.ok || !registryResult.value) {
-    throw new Error(`demo-cli: committed content failed validation — ${JSON.stringify(registryResult.errors)}`);
-  }
-
-  return clientFromRegistry(registryResult.value);
-}
-
-/**
- * The Bulgarian resolution of "Stable Life" (W72), built the sanctioned way — fold the
- * ordered pack set, then validate (11 §3, `stable-life-packs.ts`'s own
- * `resolveStableLifeRegistry`) — rather than the flat campaign-array path `buildClient`
- * uses above. It shares `campaignId: "stable-life"` with the base pack's own campaign, so
- * it cannot sit in the same registry as `buildClient`'s: `resolvePacks` replaces a campaign
- * wholesale by id, one winner per id, never two entries for the same one.
- */
-function buildBulgarianResolutionClient(): TextClient {
-  const resolved = resolveStableLifeRegistry([stableLifeBasePack, bulgariaCulturePack], KINDS);
-  if (!resolved.ok || !resolved.value) {
-    throw new Error(`demo-cli: the Bulgarian resolution failed to build — ${JSON.stringify(resolved.errors)}`);
-  }
-  if (resolved.warnings.length > 0) {
-    console.warn(`demo-cli: Bulgarian resolution fold reported ${resolved.warnings.length} warning(s) — ${JSON.stringify(resolved.warnings)}`);
-  }
-
-  return clientFromRegistry(resolved.value);
-}
-
-/** `"key=value key2=value2"` → `ActionParams` — a manual-play convenience, not a parser
- *  the engine ever sees; malformed tokens (no `=`) are silently dropped. */
-function parseParams(tokens: readonly string[]): ActionParams | undefined {
-  if (tokens.length === 0) return undefined;
-  const params: Record<string, string> = {};
-  for (const token of tokens) {
-    const eq = token.indexOf("=");
-    if (eq === -1) continue;
-    params[token.slice(0, eq)] = token.slice(eq + 1);
-  }
-  return Object.keys(params).length > 0 ? params : undefined;
-}
+import { buildBulgarianResolutionClient, buildDemoClient, COMMAND_HELP, handleCommand, type DemoSession } from "./demo-commands.js";
 
 /**
  * Chained `readline/promises` `question()` calls drop lines that arrive faster than the
@@ -123,9 +45,9 @@ async function main(): Promise<void> {
 
     // Both resolutions are built and validated unconditionally, before the prompt below
     // even runs — matching this script's fail-fast behavior for every other committed
-    // campaign (`buildClient`, called next). Skipping whichever one the operator declines
+    // campaign (`buildDemoClient`, called next). Skipping whichever one the operator declines
     // would mean a broken commit only fails when someone happens to choose that path.
-    const baseClient = buildClient();
+    const baseClient = buildDemoClient();
     const bulgarianClient = buildBulgarianResolutionClient();
 
     // `stable-life` names two different games depending on which resolution is loaded (11
@@ -145,39 +67,18 @@ async function main(): Promise<void> {
     const seedInput = (await ask("Seed (blank for random): "))?.trim();
 
     const created = await client.createSession(seedInput ? { campaignId, seed: seedInput } : { campaignId });
-    let sessionId = created.value.sessionId;
-    console.log(`\nSession ${sessionId}\n`);
+    const session: DemoSession = { client, sessionId: created.value.sessionId };
+    console.log(`\nSession ${session.sessionId}\n`);
     console.log(created.text);
 
-    console.log('\nType an action id (optionally "id key=value ..."), or: view | save | load <id> | quit\n');
+    console.log(`\n${COMMAND_HELP}\n`);
 
     for (;;) {
       const line = await ask("> ");
       if (line === null) break;
-      const raw = line.trim();
-      if (!raw) continue;
-      if (raw === "quit" || raw === "exit") break;
-
-      if (raw === "view") {
-        console.log(`\n${(await client.getView(sessionId)).text}\n`);
-        continue;
-      }
-
-      if (raw === "save") {
-        console.log(`\n${(await client.saveGame(sessionId)).text}\n`);
-        continue;
-      }
-
-      if (raw.startsWith("load ")) {
-        const loaded = await client.loadGame(raw.slice("load ".length).trim());
-        sessionId = loaded.value.sessionId;
-        console.log(`\n${loaded.text}\n`);
-        continue;
-      }
-
-      const [actionId, ...paramTokens] = raw.split(/\s+/);
-      const result = await client.submitAction(sessionId, actionId!, parseParams(paramTokens));
-      console.log(`\n${result.text}\n`);
+      const outcome = await handleCommand(session, line);
+      if (outcome.quit) break;
+      if (outcome.text) console.log(`\n${outcome.text}\n`);
     }
   } finally {
     rl.close();
