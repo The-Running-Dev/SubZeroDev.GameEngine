@@ -24,7 +24,7 @@ Index page: [Core Specification](04-core.md).
 | 7.1 | [The Profile Store](core/the-session-store-and-the-platform-api/01-the-profile-store.md) | 15.4 | design/20-contract.md:1398-1636 |
 | 7.2 | [Host Persistence — The Record Store Beneath the Session Store](core/the-session-store-and-the-platform-api/02-host-persistence-the-record-store-beneath-the-session-store.md) | 11.8 | design/20-contract.md:1637-1825 |
 | 7.3 | [The Campaign Catalog](core/the-session-store-and-the-platform-api/03-the-campaign-catalog.md) | 5.9 | design/20-contract.md:1826-1926 |
-| 7.4 | [Session Lifecycle — Listing, Branching, Deleting](core/the-session-store-and-the-platform-api/04-session-lifecycle-listing-branching-deleting.md) | 26.1 | design/20-contract.md:1927-2297 |
+| 7.4 | [Session Lifecycle — Listing, Branching, Deleting](core/the-session-store-and-the-platform-api/04-session-lifecycle-listing-branching-deleting.md) | 26.2 | design/20-contract.md:1927-2297 |
 | 8 | [Randomness](core/08-randomness.md) | 4.5 | design/20-contract.md:2298-2377 |
 | 9 | [Projection](core/09-projection.md) | 4.7 | design/20-contract.md:2378-2459 |
 | 10 | [Content, Saves, Migration](core/10-content-saves-migration.md) | 22.9 | design/20-contract.md:2460-2842 |

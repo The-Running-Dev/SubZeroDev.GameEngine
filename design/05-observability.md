@@ -26,6 +26,8 @@
 
 ## 8. Core Events
 
+### 8.1 Session Events
+
 ## 9. Kind Events
 
 ## 10. Sinks
