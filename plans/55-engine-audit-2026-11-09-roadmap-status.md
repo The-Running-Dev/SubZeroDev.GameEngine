@@ -6,12 +6,14 @@ Source: the private Notes brief
 against `main` at `c84d6b2` (package 0.14.0). This plan checks the drafts against `main` at
 `4650b0c` (after S155) on 2026-12-01.
 
-**Status:** proposed. Nothing here is executed. Each open item below ends in a decision for the
-owner. Slices are not added to `design/30-slices.md` until one is approved.
+**Status:** executed through §3 step 4's D10, as of `main` at `96f7509` on 2026-12-03. S156–S168
+landed, with the follow-up fixes #682, #683, #686, #688 and #694. Nothing in the engine is owed.
+Two items wait on the owner: D13 (choose a consumer, kind and scenario) and D05 (record
+budgets). Sections 2 and 3 below are the plan as proposed on 2026-12-01, kept as written.
 
-D01–D13 are the audit's temporary identifiers. None of them was filed as a GitHub issue. The
-only open issue is still #234 (presentation, moving to SubZeroDev.Presentation), and the draft
-set says to leave it as it is.
+D01–D13 are the audit's temporary identifiers. None of them was filed as a GitHub issue. #234
+(presentation) moved on 2026-12-03 to SubZeroDev.Presentation#1, so this repository has no open
+issue.
 
 ## 1. Status by draft
 
@@ -22,14 +24,14 @@ set says to leave it as it is.
 | D03 Nested save validation | P1/P2 | **Done** | S145 (world-graph), S146 (simulation). Register: *checked their `kindState` at the top level only*, resolved |
 | D04 Registry owns its content | P2 | **Done** | S147. Register: *resolved for the default epoch*. The builders still return the host's objects unfrozen, which was out of scope |
 | D05 Operating limits | P2 | **Engine side done; open on the owner** | S148–S151 committed a baseline with `limitsEstablished: false`. The register entry stays open until the first consumer's owner records budgets and a supported configuration, or a bounded failed-target result |
-| D06 Profile writes across host instances | P2, conditional | **Not taken up; probably satisfied in Adventures** | See §2.2 |
-| D07 Durable content-epoch recovery | P2, conditional | **Mostly built in Adventures; the engine register is stale** | See §2.1 |
+| D06 Profile writes across host instances | P2, conditional | **Done** | S156 (register entry), S157 (the *ProfileStore* contract sentence). The two-instance test belongs in Adventures. See §2.2 |
+| D07 Durable content-epoch recovery | P2, conditional | **Engine side done** | S156 updated the register. The three items still unproven are Adventures-owned. See §2.1 |
 | D08 Consumer matrix before publication | P2 | **Done** | S152–S155. Register: *Found by the 2026-11-09 engine audit*. Evidence: `release/results/consumer-matrix-0.15.0.json` |
 | D09 Documentation claims | P3 | **Done** | #657. Decision log 2026-12-01: two of the three claims were already right; the dependency claim was corrected in three places |
-| D10 Capability evidence and next milestone | P2 | **Designed**, 2026-12-01: `10-design.md` *Documentation Front Door*; slices via `/agentkit:plan` | See §2.5. It overlaps the register's *documentation front door is too expensive* entry |
-| D11 Review policy for high-risk changes | P3 | **Not taken up** | See §2.4 |
-| D12 Pin mutable build inputs | P3 | **Not taken up** | See §2.3 |
-| D13 One real gameplay slice | P2, consumer-led | **Not taken up** | See §2.6 |
+| D10 Capability evidence and next milestone | P2 | **Done** | S161–S168, reconciled in #689. Review follow-ups #682, #683, #686, #688 and #694. See §2.5 |
+| D11 Review policy for high-risk changes | P3 | **Done** | S156 (decision log, 2026-12-01 *D11*), S160 (`strict_required_status_checks_policy` on). See §2.4 |
+| D12 Pin mutable build inputs | P3 | **Done** | S158 (actions pinned to commits, `.github/dependabot.yml`), S159 (docs base image pinned to a digest). See §2.3 |
+| D13 One real gameplay slice | P2, consumer-led | **Waiting on the owner** | No consumer, kind or scenario chosen. See §2.6 |
 
 The audit's proposed first milestone was D01–D04 with D05 measured alongside. That milestone is
 complete, and so is D08 after it. `design/30-slices.md` has no live slice after S155.
