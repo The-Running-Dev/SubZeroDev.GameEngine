@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: a44f773d3abc8834d2706961d637c403166d76d0db7d84c43cea9156ba4c6c19 -->
+<!-- design-digest: 3ad4dfedec9861ba520e0f995e70ab51dbf6bbe4c8efb7102fffaf2010c2b614 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -780,6 +780,17 @@ There are two different gates on a choice, and conflating them is the easiest mi
   telling the two apart.
 - `requirements` leaves the choice visible but unavailable and supplies a player-facing reason —
   the common case, and the Transparent Consequences principle in practice.
+
+A choice may also declare **parameters** — values the player supplies with it, each a whole
+number, a boolean or one of a fixed set of strings (S178). An integer's bounds are constants or
+the current value of a declared *visible* integer variable, read when the choice is submitted,
+so a bound moves with play. The values are checked before anything else happens: a key the
+choice does not declare is `unexpected_params`, and a missing, mistyped or out-of-range value is
+`invalid_param`, with nothing committed. A hidden choice declares nothing, so params cannot tell
+a secret path from a missing one. The `set_param` consequence writes a supplied value into a
+variable, clamped like any other write, and the view's `choiceParams` tells a client what each
+shown choice takes, bounds already resolved. A choice without parameters takes none, exactly as
+before.
 
 Debugging *why* a requirement failed goes through the `kind.story-graph.requirement.evaluated`
 event, not the rejection itself — `requirement_unmet` deliberately carries no detail, because the

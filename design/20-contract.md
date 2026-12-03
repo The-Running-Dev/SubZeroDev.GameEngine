@@ -593,9 +593,9 @@ type AdoptDecision<KState> =
 
 > **Why `advance` receives `params`.** `submitAction` writes `params` into the replay log
 > (§2), so anything they affect must be reachable from the kind — otherwise the log
-> carries data that provably cannot change replay. The story-graph kind declares no
-> parameters (an action *is* a choice id) and returns a `ValidationError` if a non-empty
-> `params` object arrives. Undocumented parameters are never silently ignored.
+> carries data that provably cannot change replay. A story-graph action is a
+> choice id, and a choice takes only the parameters it declares (03 §4, S178); any other key
+> returns a `ValidationError`. Undocumented parameters are never silently ignored.
 >
 > **This holds for every kind, and a kind's contract is its declaration.** Each kind's action
 > table (03 §8.2, 10 §4, 12 §6) names the keys each `actionId` accepts. `advance` rejects a
@@ -4027,9 +4027,20 @@ interface Choice {
   requirements?: Condition;    // show but disable, with a reason, if unmet
   requirementFailKey?: LocKey;
 
+  params?: ParamDecls;         // values the player supplies with this choice (below)
+
   effects?: Consequence[];     // §5 — typed operations, applied on selection
   goto: string;                // target node id — required, validated
 }
+
+type IntBound = number | { var: string };   // a constant, or a declared visible int's current value
+
+type ParamDecl =
+  | { type: "int"; min: IntBound; max: IntBound }
+  | { type: "bool" }
+  | { type: "enum"; values: string[] };
+
+type ParamDecls = Record<string, ParamDecl>;
 
 interface RandomTransition {
   weight: number;              // relative; positive integer — seeded weightedPick (04 §8)
@@ -4049,6 +4060,18 @@ Two gates, deliberately distinct:
 A `goto` may target the choice's own node — that is how the Bureaucracy loop works
 (§12). Cycles are legal here and are a Tier 2 warning, not an error (architecture §9).
 
+**`params` — declared, bounded values the player supplies with the choice (S178).** A choice
+that declares none takes none, which is every choice before S178. Each declared name is one
+value of one type: a whole number between `min` and `max` inclusive, a boolean, or one of an
+enum's `values`. An integer bound is a constant or `{ var }`, which reads that variable's
+current value when the choice is submitted — never cached, so a bound moves with its variable.
+A bound variable must be a declared, **visible** `int`: the view shows every resolved bound
+(§9), and refusals would reveal it to a client probing values anyway. A variable bound that has
+moved past the other bound leaves an empty range, and every value is then refused. Supplied
+values are checked before anything else happens (§8.2 step 0), and a choice's effects write one
+only through `set_param` (§5). The declaration types and the check are one rule, which S184's
+host-reported results reuse.
+
 ---
 
 ## 5. Consequences — Typed Effects
@@ -4062,7 +4085,8 @@ type Consequence =
   | { op: "set"; var: string; value: VarValue }
   | { op: "increment"; var: string; by: number }   // int only
   | { op: "decrement"; var: string; by: number }    // int only
-  | { op: "copy"; var: string; from: string };      // var ← from's current value
+  | { op: "copy"; var: string; from: string }       // var ← from's current value
+  | { op: "set_param"; var: string; param: string }; // var ← a declared parameter's value
 ```
 
 Validation checks: `var` is declared; the op suits its type (`increment`/`decrement`
@@ -4079,6 +4103,15 @@ clamps to `var`'s range like any other `int` write. It audits like any write —
 `consequence_applied` for `var` (§8.3); `from` is read, not touched. It exists for module
 bindings (§1.1), which compose into exactly these, and is open to authors for the same job
 inside one campaign.
+
+**`set_param`** writes the value the player supplied for one of the choice's declared
+`params` (§4). It is legal only in a choice's own effects — an auto node or random transition
+declares no parameters — and the parameter must be declared on that choice
+(`undeclared_param`). Every value the parameter admits must be one `var` can store
+(`invalid_consequence_value`): an `int` into an `int`, a `bool` into a `bool`, and an `enum`
+into an `enum` holding every one of its values. The value was checked against its declaration
+before any effect applied, and an `int` write then clamps to `var`'s static range like any
+other. It audits like `set`.
 
 > **Turn advance is automatic, not a consequence.** The **kind** increments the built-in
 > `turn` by 1 on every transition, including settle pass-throughs (§8.2). It cannot be
@@ -4234,13 +4267,19 @@ and the initial start node (§8.1).
 
 ```text
 submitChoice(state, choiceId, params):
-  0. reject if params is non-empty → unexpected_params (this kind takes none, 04 §3)
+  0. check params against the named choice's declarations (§4), before anything is
+     emitted or changed. Only a shown choice declares anything — a showWhen-hidden or
+     unknown choice declares nothing, so params never tell a hidden path from a missing one:
+     a. a key the choice does not declare → unexpected_params (04 §3)
+     b. a declared param missing, of the wrong type, not a finite integer, outside its
+        bounds as resolved now, or not one of its values → invalid_param
   1. resolve the current node (must be a ChoiceNode) and the named choice
   2. reject if the choice is unavailable: showWhen false, or requirements unmet
      → return ValidationError with the reason (§8.3), no state change, and a
        player-facing `messages` entry built from the same messageKey (§3)
   3. apply the choice's effects (typed consequences, §5), then clamp
-  4. the core appends `{ actionId: choiceId }` to the envelope's actionLog
+  4. the core appends `{ actionId: choiceId }`, with the params if any, to the
+     envelope's actionLog
   5. transition: turn += 1, enter(choice.goto)
   6. SETTLE (below)
   7. evaluate achievements; append any newly-satisfied to unlockedAchievements
@@ -4286,7 +4325,8 @@ rejected `AdvanceResult.error` during a turn.
 | Code | When |
 |---|---|
 | `not_a_choice_node` | an action arrived while the current node is not a `ChoiceNode` — should be unreachable after settle |
-| `unexpected_params` | a non-empty `params` object; this kind declares none |
+| `unexpected_params` | a `params` key the named choice does not declare (§4) — every key, for a choice declaring none or one hidden or unknown |
+| `invalid_param` | a declared parameter missing, of the wrong type, not a finite integer, outside its resolved bounds or not one of its values (§4, §8.2 step 0) |
 | `settle_guard_tripped` | `SETTLE_STEPS` exceeded — an auto/random cycle with no exit (§8.2) |
 
 **Validation codes — checked at registry build time, reported to the author.** These are
@@ -4300,8 +4340,10 @@ rule is the same one — every registered code owes a localized message (04 §12
 | `invalid_story_graph_content` | 1 | `Campaign.content` is not shaped like story-graph content (§11, the shape rule) — at `content`, or at `content.<field>` for one top-level container |
 | `invalid_kind` | 1 | `validateCampaign` was handed a campaign whose `kindId` is not `story-graph`, at `kindId` |
 | `dangling_reference` | 1 | a `goto`, `transition.goto` or `startNodeId` names no such node |
-| `undeclared_variable` | 1 | a consequence, condition or interpolation names an undeclared variable |
-| `invalid_consequence_value` | 1 | a consequence op or `set` value does not suit the variable's type or range |
+| `undeclared_variable` | 1 | a consequence, condition, interpolation or parameter bound names an undeclared variable |
+| `invalid_consequence_value` | 1 | a consequence op, `set` value or `set_param` parameter does not suit the variable's type or range |
+| `undeclared_param` | 1 | a `set_param` names a parameter its choice does not declare, or sits in an auto node's or random transition's effects (§5) |
+| `invalid_param_declaration` | 1 | a choice's `params` is not an object, or one declaration has an unknown type, a bound that is neither a whole number nor `{ var }` naming a visible `int`, constant bounds with `min` above `max`, or enum `values` that are empty, repeated or not strings (§4) |
 | `duplicate_id` | 1 | a node, choice, achievement or variable id is used twice |
 | `missing_label_key` | 1 | a `visible: true` variable has no `labelKey` |
 | `non_visible_variable_in_text` | 1 | text interpolates a hidden or undeclared variable |
@@ -4492,7 +4534,13 @@ interface StoryGraphView {
   stats: VisibleStat[];            // visible: true variables, with their labels
   unlockedAchievements: string[];  // unlocked — including hidden ones, from the moment they unlock (§7)
   ending?: { endingId: string; outcome: "win" | "loss" | "neutral" };
+  choiceParams?: Record<string, Record<string, ResolvedParamDecl>>; // choice id → its params (below)
 }
+
+type ResolvedParamDecl =           // a ParamDecl (§4) with every bound read from current state
+  | { type: "int"; min: number; max: number }
+  | { type: "bool" }
+  | { type: "enum"; values: string[] };
 
 interface VisibleStat {
   var: string;                    // the declared variable name
@@ -4535,6 +4583,14 @@ The choices a player may pick are the core's `AvailableAction[]` (04 §6), produ
 this kind's `availableActions`: `showWhen`-failing choices are **omitted entirely**, and
 a shown-but-ungated choice carries `available: false` with `reasonKey` =
 `requirementFailKey` (§4). There is no separate story-graph choice type.
+
+**`choiceParams` is where a client learns what to send (S178).** `AvailableAction` carries no
+parameter schema, so the view maps the id of each shown choice at the current node that
+declares parameters to those declarations, every bound resolved against current state. A
+requirement-gated choice is included, so a client can render its inputs disabled; a
+`showWhen`-hidden one is not. The field is absent when no shown choice declares any, and at an
+ending, so every campaign without parameters projects exactly what it did before. A resolved
+bound is a visible variable's value (§4), so this reveals nothing `stats` does not.
 
 **Excluded from the projection:** non-visible variables, `visitedCounts`, the action log,
 achievement conditions, and any hidden achievement not yet unlocked. A `showWhen`-hidden
@@ -4589,6 +4645,10 @@ Tiered as in the architecture §9.
   at least one transition — `weightedPick` throws otherwise (04 §8), so this is a
   load-time rule, not a runtime crash.
 - Every `copy` reads a declared variable assignable to its target (§5).
+- Every choice's `params` is well formed, and every `{ var }` bound names a declared visible
+  `int` (§4, `invalid_param_declaration`, `undeclared_variable`).
+- Every `set_param` names a parameter its own choice declares (`undeclared_param`), and every
+  value that parameter admits suits its variable (§5, `invalid_consequence_value`).
 - No authored id, alias or `LocKey` contains `:` (04 §17, *Composed ids*).
 - A composed campaign passes every check above **as composed** (§1.1): composition runs first
   and fails with its own six codes (§8.3) before any of these runs.

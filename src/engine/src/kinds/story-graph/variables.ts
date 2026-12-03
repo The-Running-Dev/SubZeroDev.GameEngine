@@ -28,6 +28,7 @@
 
 import type { LocKey } from "../../core/localization/types.js";
 import type { StateChange } from "../../core/kernel/reasons.js";
+import type { ActionParams } from "../../core/kernel/types.js";
 import type { ResolutionEmitter } from "../../core/observability/types.js";
 import { STORY_GRAPH_EVENTS } from "./events.js";
 
@@ -53,7 +54,8 @@ export type Consequence =
   | { op: "set"; var: string; value: VarValue }
   | { op: "increment"; var: string; by: number } // int only
   | { op: "decrement"; var: string; by: number } // int only
-  | { op: "copy"; var: string; from: string }; // var ← from's current value (03 §5)
+  | { op: "copy"; var: string; from: string } // var ← from's current value (03 §5)
+  | { op: "set_param"; var: string; param: string }; // var ← a declared, already-checked parameter (03 §5, S178)
 
 /**
  * Whether every value `from` can hold is one `to` accepts (03 §5, `copy`): the same
@@ -142,6 +144,7 @@ export function applyConsequences(
   variables: Readonly<Record<string, VarValue>>,
   consequences: readonly Consequence[],
   emit?: ResolutionEmitter,
+  params?: ActionParams,
 ): { variables: Record<string, VarValue>; changes: StateChange[] } {
   const next: Record<string, VarValue> = Object.create(null) as Record<string, VarValue>;
   for (const key of Object.keys(variables)) next[key] = variables[key] as VarValue;
@@ -175,6 +178,17 @@ export function applyConsequences(
           throw new Error(`story-graph variables: "${c.from}" is not assignable to "${c.var}"`);
         }
         const value = next[c.from] as VarValue;
+        checkSetValue(c.var, decl, value);
+        next[c.var] = value;
+        break;
+      }
+      case "set_param": {
+        // The value was checked against its declaration before anything ran (03 §8.2 step
+        // 0); this is the backstop for a caller that skipped that check.
+        if (params === undefined || !Object.hasOwn(params, c.param)) {
+          throw new Error(`story-graph variables: no value for parameter "${c.param}"`);
+        }
+        const value = params[c.param] as VarValue;
         checkSetValue(c.var, decl, value);
         next[c.var] = value;
         break;

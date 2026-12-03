@@ -2470,8 +2470,8 @@ stored artefact, which is exactly the hole
 > submission, not capture.** Every kind rejects a param key its contract does not declare for
 > that action, with its own `unexpected_params` (04 §3). A rejected action appends nothing to
 > the log (04 §4), and capture reads the log, so every logged action's params are declared by
-> construction. Capture copies them verbatim and filters nothing. For `story-graph`, which
-> declares none (03 §8.2), this reduces to *params are never captured at all*.
+> construction. Capture copies them verbatim and filters nothing. For a `story-graph` choice
+> that declares none (03 §4), this reduces to *no params are captured*.
 >
 > **Capture does not filter, because a filter breaks replay.** Dropping a key the kind read
 > changes the outcome, so the fixture would no longer reproduce the session it came from. A key
@@ -2490,7 +2490,7 @@ stored artefact, which is exactly the hole
 >
 > | Kind | How a logged string value is bounded |
 > |---|---|
-> | `story-graph` | Declares no params (03 §8.2) |
+> | `story-graph` | A string param is an `enum`, checked against its declared `values` before anything is applied (03 §4, §8.2 step 0) |
 > | `world-graph` | Every id is checked against content or state before anything is applied (12 §6) |
 > | `simulation` | `plan.add` checks `targetId` against its `actionType`'s domain and `choiceId` against the pending response, and refuses a miss with `unknown_target` (10 §4). It used to defer that check to `end_week`, which let a caller's text sit in the plan and the log |
 >
@@ -2794,7 +2794,7 @@ records only the fact that every operation this engine exports was exercised thr
 **The "Simulation kind" column is not a third client** — it is the same two clients
 (text, MCP), driven a second time against a kind whose actions carry declared `params`
 (`plan.add`'s `actionType`), the first kind for which that distinction is real
-(`story-graph` rejects any `params` — 03 §8.2). It exists to prove the checklist generalizes
+(`story-graph` took no `params` until S178 — 03 §4). It exists to prove the checklist generalizes
 past the one kind (`story-graph`) every other row above was proven against, not to add an
 eleventh operation.
 

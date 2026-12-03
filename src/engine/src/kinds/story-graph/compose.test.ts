@@ -256,6 +256,25 @@ describe("identifiers (04 §17)", () => {
     expect(Object.keys(composed.variables).sort()).toEqual(["bought", "cash", "haggle::deal", "haggle::price"]);
     expect(composed.achievements.map((a) => a.id)).toEqual(["haggle::bargainer"]);
   });
+
+  it("moves a choice parameter's variable bound into the alias with its variable (S178)", () => {
+    const content = haggleContent();
+    const start = content.nodes["start"]!;
+    if (start.kind !== "choice") throw new Error("fixture");
+    start.choices.push({
+      id: "offer",
+      labelKey: "haggle.accept",
+      params: { amount: { type: "int", min: 0, max: { var: "price" } } },
+      effects: [{ op: "set_param", var: "price", param: "amount" }],
+      goto: "accepted",
+    });
+    const composed = composedOf(registry([market(), haggle(content)]), "market");
+    const node = composed.nodes["haggle::start"]!;
+    if (node.kind !== "choice") throw new Error("expected a choice node");
+    const offer = node.choices.find((c) => c.id === "offer")!;
+    expect(offer.params).toEqual({ amount: { type: "int", min: 0, max: { var: "haggle::price" } } });
+    expect(offer.effects).toEqual([{ op: "set_param", var: "haggle::price", param: "amount" }]);
+  });
 });
 
 // ---------------------------------------------------------------------------

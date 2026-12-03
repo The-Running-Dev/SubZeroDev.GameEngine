@@ -23,6 +23,7 @@ import type { Node } from "./nodes.js";
 import type { VariableSchema, Consequence } from "./variables.js";
 import { isAssignable } from "./variables.js";
 import { validateConditionFields } from "./conditions.js";
+import { validateParamDecls, type ParamDecls } from "./params.js";
 import { interpolationScope, placeholderNames } from "./text.js";
 
 function error(code: string, path: string): ValidationError {
@@ -176,7 +177,11 @@ function validateRandomTransitions(content: StoryGraphCampaign): ValidationError
  * Decision 2). "In range" (03 §11) is read as "a valid enum member," not a numeric-range
  * check: `applyConsequences` clamps an out-of-range `set`, it never rejects one.
  */
-function validateConsequenceValue(schema: VariableSchema, consequence: Consequence): ValidationError | undefined {
+function validateConsequenceValue(
+  schema: VariableSchema,
+  consequence: Consequence,
+  params: ParamDecls | undefined,
+): ValidationError | undefined {
   // Object.hasOwn, not a truthy check: schema is content-controlled, so a var named
   // e.g. "toString" must not resolve an inherited Object.prototype value as if it were
   // declared — the same guard runtime's requireDecl (variables.ts) already uses.
@@ -197,6 +202,30 @@ function validateConsequenceValue(schema: VariableSchema, consequence: Consequen
     return isAssignable(decl, schema[consequence.from]!) ? undefined : error("invalid_consequence_value", consequence.var);
   }
 
+  if (consequence.op === "set_param") {
+    // 03 §5 (S178): the parameter is declared on this choice — an auto node or random
+    // transition declares none — and every value it admits is one the variable can store.
+    // A malformed declaration is `validateAllParamDecls`'s to report, once.
+    if (params === undefined || typeof params !== "object" || !Object.hasOwn(params, consequence.param)) {
+      return error("undeclared_param", consequence.param);
+    }
+    const param = params[consequence.param] as unknown as Record<string, unknown> | undefined;
+    if (typeof param !== "object" || param === null) return undefined;
+    switch (param.type) {
+      case "int":
+        return decl.type === "int" ? undefined : error("invalid_consequence_value", consequence.var);
+      case "bool":
+        return decl.type === "bool" ? undefined : error("invalid_consequence_value", consequence.var);
+      case "enum":
+        if (!Array.isArray(param.values)) return undefined;
+        return decl.type === "enum" && param.values.every((v) => typeof v === "string" && (decl.values?.includes(v) ?? false))
+          ? undefined
+          : error("invalid_consequence_value", consequence.var);
+      default:
+        return undefined;
+    }
+  }
+
   switch (decl.type) {
     case "bool":
       return typeof consequence.value === "boolean" ? undefined : error("invalid_consequence_value", consequence.var);
@@ -211,10 +240,14 @@ function validateConsequenceValue(schema: VariableSchema, consequence: Consequen
   }
 }
 
-function validateConsequences(schema: VariableSchema, consequences: readonly Consequence[] | undefined): ValidationError[] {
+function validateConsequences(
+  schema: VariableSchema,
+  consequences: readonly Consequence[] | undefined,
+  params?: ParamDecls,
+): ValidationError[] {
   const errors: ValidationError[] = [];
   for (const consequence of consequences ?? []) {
-    const e = validateConsequenceValue(schema, consequence);
+    const e = validateConsequenceValue(schema, consequence, params);
     if (e) errors.push(e);
   }
   return errors;
@@ -224,11 +257,24 @@ function validateAllConsequences(content: StoryGraphCampaign): ValidationError[]
   const errors: ValidationError[] = [];
   for (const node of Object.values(content.nodes)) {
     if (node.kind === "choice") {
-      for (const choice of node.choices) errors.push(...validateConsequences(content.variables, choice.effects));
+      for (const choice of node.choices) errors.push(...validateConsequences(content.variables, choice.effects, choice.params));
     } else if (node.kind === "auto") {
       errors.push(...validateConsequences(content.variables, node.effects));
     } else if (node.kind === "random") {
       for (const transition of node.transitions) errors.push(...validateConsequences(content.variables, transition.effects));
+    }
+  }
+  return errors;
+}
+
+/** Every choice's `params` block is well formed (03 §4, §11 — S178). */
+function validateAllParamDecls(content: StoryGraphCampaign): ValidationError[] {
+  const errors: ValidationError[] = [];
+  for (const node of Object.values(content.nodes)) {
+    if (node.kind !== "choice") continue;
+    for (const choice of node.choices) {
+      if (choice.params === undefined) continue;
+      errors.push(...validateParamDecls(choice.params, content.variables, `${node.id}.${choice.id}.params`));
     }
   }
   return errors;
@@ -403,6 +449,7 @@ function validateContent(content: StoryGraphCampaign, strings: ReadonlyMap<LocKe
     ...validateTextInterpolation(content, strings),
     ...validateRandomTransitions(content),
     ...validateAllConsequences(content),
+    ...validateAllParamDecls(content),
     ...validateAllConditions(content, nodeIds),
     ...validateIdentifiers(content),
     ...validateModuleInterface(content, nodeIds),

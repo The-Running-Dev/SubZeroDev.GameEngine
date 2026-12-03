@@ -2136,7 +2136,7 @@ Out of scope: Any engine change; the rest of the map; the arena; changing Hollow
 
 ## S178 — A Story-Graph Choice Can Take Declared, Bounded Parameters
 
-Status: todo
+Status: done
 Delivers: Issue #698, criterion 3's typed actions. Today every story-graph choice refuses any
           parameter. A choice may now declare the values a player supplies with it, each an
           integer, a boolean or one of a fixed set of strings, and an integer's bounds may be a

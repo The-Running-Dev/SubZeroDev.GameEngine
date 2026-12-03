@@ -12,6 +12,7 @@
 import type { LocKey } from "../../core/localization/types.js";
 import type { Condition } from "../../core/condition/types.js";
 import type { Consequence } from "./variables.js";
+import type { ParamDecls } from "./params.js";
 
 export interface Choice {
   id: string;
@@ -20,6 +21,9 @@ export interface Choice {
   showWhen?: Condition;
   requirements?: Condition;
   requirementFailKey?: LocKey;
+
+  /** Declared, bounded values the player supplies with this choice (03 §4, S178). */
+  params?: ParamDecls;
 
   effects?: Consequence[];
   goto: string;
