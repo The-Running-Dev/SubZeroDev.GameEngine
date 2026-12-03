@@ -13,7 +13,7 @@ slug: todo
 # TODO
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->54<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->55<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -1987,6 +1987,57 @@ Acceptance:
 Out of scope: Archive restore time, which a host measures around `ContentArchive.restore` because
               the archive holds no clock (register); `core.content.pinned`, which already records
               adoption refusals; checkpoint and event digests; dashboards.
+
+## S175 — The Packed Consumer Is Credited Only for the Archive It Installed
+
+Status: todo
+Delivers: Issue #700. Every archive entry of the consumer matrix names the digest it installed and
+          fails unless that is the record's, except the engine's own packed consumer, which the
+          verdict credits from the release job's success alone. In the v0.15.0 validation run that
+          job had packed a later engine than the candidate, so the row passed on an archive nobody
+          published. Now the packed consumer reports the SHA-256 of the archive it installed, and
+          the verdict credits it only when that digest is the record's. A validation run between
+          releases, whose engine has moved past the record's candidate, therefore fails this row:
+          that is what such a run proved. The retained v0.15.0 result names the publish run that
+          did install the published bytes.
+Touches: `consumer-smoke/install-engine.mjs`; `build/Invoke-EngineRelease.ps1` (Consumer and
+         Negatives); `.github/workflows/release-engine-package.yml` (the release job's outputs, the
+         `consumer-matrix` job); `src/engine/scripts/aggregate-consumers.mjs` and its tests;
+         `release/results/consumer-matrix-0.15.0.json`; `RELEASE.md`; `design/10-design.md`
+         07-replay §8; `design/90-decisions.md` (the D08 register entry); generated pages
+Depends on: none
+Acceptance:
+  - S175.1 The Consumer stage records the SHA-256 of the exact file it hands to `npm install`,
+    hashed from that file before the install, prints it in the run log and exposes it as a
+    release job output.
+  - S175.2 The aggregator receives that digest beside the release job's result. The
+    `consumer-smoke` entry passes only when the job succeeded and the digest equals the record's
+    `archiveSha256`; its detail names the digest it was credited for.
+  - S175.3 Unit tests over the aggregator: a matching digest passes the row; a different digest
+    fails it, naming both digests; an absent digest fails it as missing evidence, whatever the
+    release job's result. Each failing case rejects the verdict with exit 1. The counts of
+    passing and failing cases are stated.
+  - S175.4 The release job's Negatives stage gains a case that runs the aggregator against this
+    candidate's record with the installed digest replaced, and fails unless the aggregator exits
+    1 naming the `consumer-smoke` digest. The publish job already needs the verdict, so a
+    rejected row leaves publication unrun.
+  - S175.5 The slice's own validation run shows the `consumer-smoke` row failing, with the
+    record's digest and the run's installed digest both named, and publish not run.
+  - S175.6 The retained v0.15.0 result keeps run 46702173657, its note and
+    `releaseJobPackedArchiveSha256` `2dee41e1…` unchanged. Its `consumer-smoke` entry gains the
+    evidence of publish run
+    [45878037211](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/45878037211):
+    its URL and the digest `e3da18dd…` its Archive stage recorded before the smoke and re-checked
+    after it, equal to the record's. The entry's detail says the validation run's smoke installed
+    `2dee41e1…`, not the record's archive.
+  - S175.7 `RELEASE.md` and 07-replay §8 state that the packed consumer binds to the record's
+    archive by digest like every other archive entry, and that a validation run between releases
+    fails it. The D08 register entry names the publish run as the packed consumer's 0.15.0
+    evidence.
+  - S175.8 `engine / Result` and `docs / Build` pass.
+Out of scope: Checkpoint and event digests (#699); how companion entries bind; packing the
+              record's candidate instead of the checkout in a validation run; republishing
+              0.15.0; making `consumer-matrix` a required check.
 
 ## Landed
 
