@@ -13,7 +13,7 @@ slug: todo
 # TODO
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->56<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->63<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -2101,6 +2101,240 @@ Out of scope: Comparing bytes or digests across engine versions (07 §3.4); dige
               files or the determinism harness; digests in the save envelope; changing any
               `ReplayVerdict`; checkpoints in `EmittedRecord`s; recomputing checkpoints for
               records written before this slice.
+
+## S177 — Hollow Moon's First Route Is Characterized Before the Engine Owns It
+
+Status: todo
+Delivers: Issue #698, criterion 1. Before the engine takes over Hollow Moon's journey, the game's
+          own rules for its first route are written down as a transcript the engine must later
+          reproduce. A script runs Hollow Moon's `campaign.ts` at a pinned commit and records what
+          happens from Briarhaven, over the Old Road, into the Hanged Tollkeeper's secret encounter
+          and through the Debt-Fang reward, and what happens when a wave is lost. No engine code
+          changes, so this slice does not wait for the brief amendment the others wait for.
+Touches: `src/engine/scripts/characterize-hollow-moon.ts` and its test; the committed transcript
+         under `src/engine/fixtures/hollow-moon/`; `design/90-decisions.md`
+Depends on: none
+Acceptance:
+  - S177.1 The script takes the path of a Hollow Moon checkout, refuses unless its `HEAD` is the
+    pinned commit, and loads `outputs/moonstone-mvp/src/campaign.ts` with Node's own type
+    stripping. It adds no dependency and never writes to that checkout. The transcript records
+    the repository, the commit and the file's SHA-256.
+  - S177.2 The victory route, from a fresh journey: travel to `road`, resolve its one wave, begin
+    the `toll` secret, resolve its one wave. After every step the transcript holds the whole
+    journey state: location, visited set, pending encounter and wave, turn, health and maximum
+    health, level, experience, gold, inventory in order, equipment, cleared encounters, won
+    secrets, defeat flag and `rngSeed`. The rewards it must show: road 22 gold and 24 experience;
+    toll 28 gold and 30 experience, `arming`, the `debtfang` relic and a `potion`.
+  - S177.3 The refusals, each with the game's own message: travel while an encounter is pending;
+    travel to an unconnected location; beginning `toll` before the road is cleared; beginning it
+    again once it is won. A consumable used at full health, and one used after a wave below full
+    health, with the health it restores.
+  - S177.4 The defeat path: a road wave resolved at zero health sets the defeat flag, and every
+    later travel, secret and wave refuses.
+  - S177.5 The random stream: the route draws nothing, so `rngSeed` is still 73921 at the end of
+    both paths. The transcript also records the first eight values the game's generator produces
+    from 73921, so the cutover in S182 is measured rather than assumed.
+  - S177.6 A test runs the script against a stored copy of the transcript and fails on any
+    difference. A controlled edit to the copy, reverted before commit, is caught. The pull
+    request states the count of recorded steps and refusals.
+  - S177.7 `engine / Result` and `docs / Build` pass.
+Out of scope: Any engine change; the rest of the map; the arena; changing Hollow Moon.
+
+## S178 — A Story-Graph Choice Can Take Declared, Bounded Parameters
+
+Status: todo
+Blocked by: the owner's `/agentkit:brief` amendment of 00 §4 for a host-reported encounter result
+Delivers: Issue #698, criterion 3's typed actions. Today every story-graph choice refuses any
+          parameter. A choice may now declare the parameters it takes, each an integer, a boolean
+          or one of a fixed set of strings, and an integer's bounds may be a constant or the
+          current value of a declared variable. A new consequence writes a parameter's value into
+          a variable. This is what lets a host report "the wave ended with 63 health" and have the
+          engine, not the host, decide what that means. Every existing campaign declares no
+          parameters and plays exactly as before.
+Touches: `src/engine/src/kinds/story-graph/` (`campaign.ts`, `advance.ts`, `validate.ts`,
+         `view.ts`, `reasons.ts`) and their tests; `design/20-contract.md` 03 §4, §5, §8.2 step 0,
+         §8.3, §9 and §11 (the amendment lands in this slice's pull request); `design/10-design.md` if
+         the authoring section names choice shape; `design/90-decisions.md`; generated pages
+Depends on: none
+Acceptance:
+  - S178.1 `Choice` gains optional `params`: a map from name to `{ type: "int", min, max }`,
+    `{ type: "bool" }` or `{ type: "enum", values }`. An integer bound is a number or
+    `{ var }` naming a declared integer variable, read at submission.
+  - S178.2 Step 0 of `submitChoice` still refuses any key the choice does not declare with
+    `unexpected_params`. A declared parameter that is missing, of the wrong type, not finite,
+    not an integer, outside its bounds or not one of its values is refused with the new
+    additive code `invalid_param`, and nothing is committed.
+  - S178.3 A new consequence `{ op: "set_param", var, param }` writes a parameter's value; the
+    existing clamping to the variable's static bounds then applies as it does to every
+    consequence. A `set_param` naming an undeclared parameter, or a parameter whose type cannot
+    be stored in the variable, fails campaign validation with a named code.
+  - S178.4 The view projects each available choice's declared parameters with their bounds
+    resolved, because `AvailableAction` carries no parameter schema. A choice with none
+    projects nothing new, so every existing view and golden is byte-identical.
+  - S178.5 Tests: each refusal above, by code; a bound read from a variable moving with that
+    variable; replay of a logged parameterized choice reaching the same state. The pull request
+    states the counts.
+  - S178.6 `engine / Result` and `docs / Build` pass.
+Out of scope: Parameters on any other kind; comparing one variable with another in a `Condition`
+              (20-contract §18 stays closed); arithmetic consequences.
+
+## S179 — A Story-Graph Node Can Branch on State Without a Player Choice
+
+Status: todo
+Blocked by: the owner's `/agentkit:brief` amendment of 00 §4 for a host-reported encounter result
+Delivers: Issue #698, criterion 3's validation. A story-graph campaign can only branch where the
+          player chooses or on a random roll. A new branch node picks its first arm whose
+          condition holds, applies that arm's consequences and moves on, inside the same settle
+          that already follows `auto` nodes. This is how Hollow Moon decides, with no new
+          condition operator, whether a reported wave was the last, whether the player has
+          levelled up, and whether a healed value must be capped at the current maximum.
+Touches: `src/engine/src/kinds/story-graph/` (`nodes.ts`, `settle.ts`, `validate.ts`, `scene.ts`)
+         and their tests; `design/20-contract.md` 03 §3, §8.2 and §11 (the amendment lands in this
+         slice's pull request); `design/90-decisions.md`; generated pages
+Depends on: none
+Acceptance:
+  - S179.1 `BranchNode { type: "branch", branches: { when, effects?, goto }[], otherwise }`
+    joins `Node`. `when` is the existing `Condition`; `otherwise` is a required
+    `{ effects?, goto }`.
+  - S179.2 Settle resolves a branch node without a choice: the first arm whose `when` holds, or
+    `otherwise`, applies its consequences and moves to its `goto`. Each branch node counts
+    against `SETTLE_STEPS`, so a cycle of branches trips `settle_guard_tripped` as a cycle of
+    `auto` nodes does.
+  - S179.3 Validation rejects a branch node with no arms, and an arm or `otherwise` pointing at
+    an unknown node, each with a named code. Reachability analysis follows every arm.
+  - S179.4 Tests: arm order; `otherwise`; consequences applied before the next node settles; the
+    guard; every existing campaign's goldens unchanged. The pull request states the counts.
+  - S179.5 `engine / Result` and `docs / Build` pass.
+Out of scope: New `Condition` operators; branch nodes in any other kind.
+
+## S180 — A Choice Resolution Is Accepted Once per Run
+
+Status: todo
+Delivers: Issue #698, criterion 4. A host that reports a wave result may send it twice: a retry
+          after a timeout, a duplicate click, a reload mid-request. A choice may now declare that
+          it is keyed by a run, so the engine accepts one resolution per run and wave, and tells
+          the host which of three things a second submission is: the same result again, a result
+          for a run or wave that has moved on, or a different result for the same run and wave.
+          A run's id is a counter in the state, so it survives a save and reload, and a choice
+          that abandons the run moves it on.
+Touches: `src/engine/src/kinds/story-graph/` (`campaign.ts`, `state.ts`, `advance.ts`,
+         `validateState.ts`, `adopt.ts`, `reasons.ts`) and their tests; `design/20-contract.md`
+         03 §4, §8.1–§8.3 and §11 (the amendment lands in this slice's pull request);
+         `design/90-decisions.md`; generated pages
+Depends on: S178
+Acceptance:
+  - S180.1 `Choice` gains optional `receipt: { run, step }`, each naming a declared integer
+    parameter, and the campaign names the integer variables that hold the current run and step.
+    A receipt choice is offered with those two values projected as its parameters' only
+    accepted values.
+  - S180.2 A submission whose run and step equal the current ones resolves normally and records
+    a receipt of its parameters. One whose parameters equal the last receipt exactly is refused
+    with `already_accepted` and changes nothing, so a retry never grants a reward twice. One for
+    an earlier run or step is refused with `stale_result`; one for the current run and step with
+    different values, after a receipt, with `conflicting_result`. All three are additive codes.
+  - S180.3 `StoryGraphKindState` gains optional `receipt`, absent until the first receipt is
+    recorded, so every existing state, save and golden is byte-identical. `validateState`
+    checks it; content adoption carries it unchanged.
+  - S180.4 Tests: a retry after save and reload is `already_accepted`; a result after an
+    abandoning choice is `stale_result`; a second, different result is `conflicting_result`;
+    exactly one reward is applied in each case. Replay of a log containing a refused retry
+    reaches the same state as one without it. The pull request states the counts.
+  - S180.5 `engine / Result` and `docs / Build` pass.
+Out of scope: Receipts in other kinds; host-side retry policy; any clock or timeout in the engine.
+
+## S181 — Hollow Moon's Journey Is an Engine-Owned Story-Graph Campaign
+
+Status: todo
+Depends on: S177, S178, S179, S180
+Delivers: Issue #698, criteria 2, 3 and the replay half of 5. The engine ships a `hollow-moon`
+          story-graph campaign for the first route only: Briarhaven, the Old Road, the Hanged
+          Tollkeeper and the Debt-Fang reward. It keeps every authored id and every number from
+          the game: locations, secret, items, relic, gold, experience, health and the level curve.
+          The host runs the arena and reports each wave's remaining health; the engine decides
+          what that means and owns everything else. The campaign reproduces the S177 transcript.
+Touches: `src/engine/src/campaigns/hollow-moon.ts`, its registration and its string table, and
+         their tests; `src/engine/src/campaigns/replay-corpus.ts`; the demo client if it lists
+         campaigns; `design/20-contract.md` (the campaign's entry in the shipped-content list);
+         `design/10-design.md` (the campaign, and what the host reports); `design/90-decisions.md`;
+         generated pages
+Depends on: S177, S178, S179, S180
+Acceptance:
+  - S181.1 Kind `story-graph`, campaign id `hollow-moon`, versioned like every campaign. Its
+    variables hold location, visited flags, pending encounter and wave, health and maximum,
+    level, experience, gold, one count per item, equipment, cleared encounters, the won secret,
+    the journey turn, and the run and step S180 reads. Equipment and location are enums with the
+    game's ids.
+  - S181.2 Actions: travel to each connected location; begin the `toll` secret; resolve the
+    pending wave with `{ run, step, hp }`, `hp` bounded from 0 to the current maximum health;
+    abandon the pending wave, which keeps the encounter pending and starts a new run; use a
+    `potion`. Each is offered only where the game allows it, and refused with a reason code
+    where the game refuses it.
+  - S181.3 A resolution at zero health ends the journey at the `fallen` ending. A resolution of
+    the last wave applies gold, experience, levels, the reward, the relic and a `potion` in one
+    commit with the receipt. Defeating the Hanged Tollkeeper ends the pilot at the `debt-fang`
+    ending, because the rest of the map is not in this campaign.
+  - S181.4 A test plays the S177 victory route, refusals and defeat path through the session
+    store and compares every recorded value; every one matches, and the random stream is never
+    drawn.
+  - S181.5 A fixture added to the replay corpus plays the route with one retried and one
+    abandoned wave, and replays to the same canonical state.
+  - S181.6 `engine / Result` and `docs / Build` pass.
+Out of scope: The rest of the map, shops, rest, equipment changes and discoveries; the arena and
+              its inputs; changing Hollow Moon.
+
+## S182 — A Pre-Engine Hollow Moon Save Imports as a Recorded Baseline
+
+Status: todo
+Depends on: S181
+Delivers: Issue #698, criterion 5's import. A player who already has a journey saved by the game
+          before the engine owned it keeps it. The campaign's start offers one import choice whose
+          parameters carry the saved journey's values; it is logged like any action, so replay
+          reproduces the imported state from the seed and the log. The engine's random stream
+          starts fresh from the session seed: the game's own `rngSeed` is not carried, because the
+          route draws nothing from it. The translation from the game's save file to the import's
+          parameters is Hollow Moon's code, not the engine's.
+Touches: `src/engine/src/campaigns/hollow-moon.ts` and its tests; `design/10-design.md` (the
+         baseline and its replay eligibility); `design/90-decisions.md`; generated pages
+Depends on: S181
+Acceptance:
+  - S182.1 The import choice is offered only at the start, before any other action. Its
+    parameters cover every value in S181.1 that a game save can hold on the first route, each
+    bounded as S178 requires; a value outside the route, or an encounter pending outside it, is
+    refused with `invalid_param`.
+  - S182.2 An imported session replays from its log to the same canonical state, and is
+    replay-compatible exactly as a session that never imported is.
+  - S182.3 The decision record states the cutover: the game's `rngSeed` is discarded, the
+    engine's stream starts from the session seed, and no route behaviour changes, because S177
+    measured zero draws. Any later content that draws must start from the engine stream.
+  - S182.4 Tests: importing each S177 checkpoint of the victory route, then continuing, ends in
+    the same state as playing from the start; an out-of-route import is refused. The pull
+    request states the counts.
+  - S182.5 `engine / Result` and `docs / Build` pass.
+Out of scope: Reading the game's save file; saves from beyond the first route; a new public
+              interface for imports.
+
+## S183 — The Windows Pilot Has an Exact, Hashed Engine Candidate
+
+Status: todo
+Depends on: S181, S182
+Delivers: Issue #698, criterion 6. Hollow Moon's Windows pilot (HollowMoon #11) needs one exact
+          engine build to pin. The release workflow, in its validation mode that publishes
+          nothing, packs the candidate; a record states its archive SHA-256, engine version, the
+          `hollow-moon` campaign id and version, and the Hollow Moon revisions it was checked
+          against. Publishing the package is the owner's call and is not part of this slice.
+Touches: `release/` (the pilot record); the release workflow only if its validation mode cannot
+         already emit the digest; `RELEASE.md`; `design/90-decisions.md`
+Depends on: S181, S182
+Acceptance:
+  - S183.1 A validation run of the release workflow on the merged candidate packs it and reports
+    the archive's SHA-256; the record names that run.
+  - S183.2 The record holds the engine version, archive SHA-256, campaign id and version, the
+    S177 transcript's Hollow Moon commit, and each Hollow Moon revision the candidate was checked
+    against, with the result.
+  - S183.3 Nothing is published. If the owner then publishes, the published archive's digest is
+    compared with the record's, and a difference is stated, not overwritten.
+  - S183.4 `engine / Result` and `docs / Build` pass.
+Out of scope: Publishing; Hollow Moon's own adoption of the candidate (HollowMoon #11).
 
 ## Landed
 
