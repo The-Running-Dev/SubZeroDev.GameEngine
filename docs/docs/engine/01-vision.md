@@ -121,11 +121,31 @@ decision, is in [`02-architecture.md`](02-architecture.md).
 
 ## 4. What a Client Does
 
-Every client — human or AI — does exactly three things: request the current scene and
-state, present it, and submit the player's choice. It never computes an outcome, never
-holds authoritative state, and never contains game rules. An AI agent playing through
-MCP plays the identical game a human plays through a browser, because both go through
-the same API to the same engine.
+The engine owns the game: its state, its rules, and every consequence.
+
+Every client — browser, text, or MCP, human or AI — does exactly three things: request
+the current scene and state, present it, and submit the player's choice. A choice may
+carry values, but only values the campaign declares for it. A client never computes an
+outcome, never holds authoritative state, and never contains game rules. An AI agent
+playing through MCP plays the identical game a human plays through a browser, because
+both go through the same API to the same engine.
+
+**Host-reported results.** Some gameplay runs outside the engine, inside the application
+that hosts it — a live arena fight, for example. A campaign may explicitly declare that
+such an encounter ends in a bounded result, such as the health a player has left after a
+wave. Only the trusted host integration reports that result; it is a separate category
+of input, not a player choice, and no client can submit one.
+
+- The host reports what happened. The engine validates the report and decides what it
+  means and what happens next.
+- The engine accepts one result for the step currently waiting on it. A report that is
+  invalid, a duplicate, for a step that has moved on, or in conflict with one already
+  accepted is rejected and changes nothing.
+- Humans and AI agents stay on equal terms: the same ordered inputs produce the same
+  engine decisions for either. Where a live encounter needs a host result, both depend
+  on that same host. An AI has no path of its own to supply a result.
+- An accepted result and its values are recorded engine inputs, like choices. Replay
+  uses that record to reproduce the engine's state.
 
 ---
 

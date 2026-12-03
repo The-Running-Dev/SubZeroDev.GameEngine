@@ -219,6 +219,10 @@ platform. Jones is the next milestone, on a core this slice already proves.
       environment defaults to plain `node`, never `jsdom`.
 
 **Honest**
+
+The two boxes below prove the Bureaucracy arc through the text client and MCP. That arc
+accepts no host-reported result (Vision §4), so they are scoped to it.
+
 - [x] No game logic lives in either client — verified by the **API coverage checklist**
       ([`09-clients.md`](09-clients.md) §4): every `SessionStore` operation exercised by an
       automated test through the text client *and* through its MCP tool, one-to-one, with no
@@ -236,6 +240,11 @@ platform. Jones is the next milestone, on a core this slice already proves.
       IdSource, produce identical scene/view sequences through TextClient and
       McpTools"* (fixed for W19 to use a genuinely counting `IdSource`, not a constant —
       see `plans/26-w19-mvp-acceptance.md`, gap 2).
+
+A campaign that accepts host-reported results is honest only when its tests show both
+halves: no client — browser, text, or MCP — can submit such a result, and the engine
+validates each report and applies it once, rejecting an invalid, duplicate, stale, or
+conflicting one without changing anything. No campaign in the MVP accepts one.
 
 When every box is checked, the platform is proven. Depth (Jones) and breadth (more
 campaigns, more clients, hosting) build on a foundation that already works.

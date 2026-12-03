@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: bca1725c474269c396f01c80e479736b243569ff017b45ebf5f4fda3af2ebc7d -->
+<!-- design-digest: a44f773d3abc8834d2706961d637c403166d76d0db7d84c43cea9156ba4c6c19 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -63,7 +63,8 @@ The split is strict:
   no session and does no I/O.
 - A **client** presents projected DTOs and submits declared inputs. The moment it needs to compute
   an outcome, read raw state, or emulate a store operation that does not exist, the boundary has
-  broken — see [Clients](#clients).
+  broken — see [Clients](#clients). Only a trusted host, never a client, may report the result
+  of gameplay the engine does not run, and only where a campaign declares it.
 
 Whether something you're adding is a new kind or just a campaign has one test, stated in full in
 [Architecture](/docs/engine/architecture): a kind exists only when its resolution logic cannot be
@@ -678,6 +679,15 @@ locale, and cache the latest scene to redraw; it may never decide which actions 
 evaluate a condition itself, compute a consequence, string-match English to infer meaning, or
 retry a rejected action automatically. If removing the client and driving the store directly
 would change the game, the client is doing something it should not.
+
+A **host** is not a client. The brief ([Vision](/docs/engine/vision) §4) lets a campaign
+declare that an encounter played outside the engine, such as a live arena fight in the host
+application, ends in a bounded result that only the trusted host integration reports. That
+result is a separate category of input, not a player choice, and no client can submit it. The
+engine validates the report, accepts it once for the step waiting on it, rejects an invalid,
+duplicate, stale, or conflicting one, and records it with the inputs so replay reproduces the
+state. A human and an AI depend on the same host for it. No shipped campaign accepts a host
+result yet, and the contract has no type for one.
 
 ### Browser portability
 
