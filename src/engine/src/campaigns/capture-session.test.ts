@@ -33,6 +33,7 @@ import { buildStableLifeHousingCampaign } from "./stable-life-housing.js";
 import { buildStableLifePossessionsCampaign } from "./stable-life-possessions.js";
 import { buildStableLifeEventsCampaign } from "./stable-life-events.js";
 import { buildLongHorizonWinCampaign, buildLongHorizonLossCampaign } from "./long-horizon.js";
+import { buildHollowMoonCampaign } from "./hollow-moon.js";
 import { FIXTURES_DIR, fixtureNamesByPrefix, loadExpectedOutcome, loadFixture } from "./replay-corpus.js";
 import { readdirSync } from "node:fs";
 
@@ -83,6 +84,14 @@ function worldGraphMvp(): Composition {
   return { kinds, registry: validated([built.value], kinds) };
 }
 
+/** Hollow Moon's route, whose waves a host reports (S181). */
+function hollowMoon(): Composition {
+  const kinds = { "story-graph": storyGraphKind } as unknown as KindRegistry;
+  const built = buildHollowMoonCampaign();
+  if (!built.ok || !built.value) throw new Error("expected hollow-moon to build");
+  return { kinds, registry: validated([built.value], kinds) };
+}
+
 /** The five fixture campaigns `stable-life.replay.test.ts` composes. */
 function stableLife(): Composition {
   const kinds = { simulation: simulationKind } as unknown as KindRegistry;
@@ -108,7 +117,8 @@ const engineFor = (composition: Composition) =>
 
 /** Plays `fixture` through a session layer and captures the session it leaves. An adoption is
  *  the channel's offer, which the layer takes after an accepted action (16 §5.3) — so one the
- *  fixture records after an action is offered before that action is submitted. */
+ *  fixture records after an action is offered before that action is submitted. A host result is
+ *  reported through the layer, as a host would (S184). */
 async function playAndCapture(compose: () => Composition, fixture: ReplayFixture, everyAccepted = true): Promise<ReplayFixture> {
   const composition = compose();
   let offer: string | undefined;
@@ -119,7 +129,12 @@ async function playAndCapture(compose: () => Composition, fixture: ReplayFixture
   });
   const { sessionId } = await layer.createSession(fixture.config);
   for (const [index, submission] of fixture.submissions.entries()) {
-    if ("adopt" in submission || "result" in submission) continue;
+    if ("adopt" in submission) continue;
+    if ("result" in submission) {
+      const reported = await layer.reportResult(sessionId, submission.result);
+      if (everyAccepted) expect(reported.ok).toBe(true);
+      continue;
+    }
     const next = fixture.submissions[index + 1];
     if (next !== undefined && "adopt" in next) offer = next.adopt;
     const result = await layer.submitAction(sessionId, submission.actionId, submission.params);
@@ -166,6 +181,7 @@ const COMPOSITIONS: readonly (readonly [string, () => Composition])[] = [
   ["stable-life-", stableLife],
   ["long-horizon-", longHorizon],
   ["world-graph-mvp-", worldGraphMvp],
+  ["hollow-moon-", hollowMoon],
 ];
 const CORPUS = COMPOSITIONS.flatMap(([prefix, compose]) => fixtureNamesByPrefix(prefix, FIXTURES_DIR).map((name) => [name, compose] as const));
 
