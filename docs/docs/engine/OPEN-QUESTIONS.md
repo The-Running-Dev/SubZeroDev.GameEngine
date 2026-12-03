@@ -924,6 +924,55 @@ is host-owned:
   kind's slice at once can lose one fold. Only `simulation` declares `profileData`.
   **Revisit** when a host serves it from more than one instance.
 
+### Found by the 2026-11-29 and 2026-11-30 assessments
+
+Two private assessments, of `main` at `70b9c1c` (package 0.15.0), were matched against `main` at
+`760efb7` on 2026-12-03. What the engine owes became S169–S174. The items below were not sliced.
+
+**A branch may read a stale source.** `branchSession` reads its source cache-first, as capture did
+before S169. Two layers sharing one persistence can therefore branch from history older than what
+is stored. S169 fixes capture only, because the assessment reproduced it there. **Revisit** when a
+host branches sessions from more than one layer, or when S169's rule is next edited.
+
+**Durable adapter recovery is unproven (2026-11-30, experiment 3).** No test pins a backend, states
+when an acknowledged save is durable, or injects a fault before and after commit and checks that
+acknowledged saves and revisions survive, that a stale writer is refused, and that an unknown
+commit is handled explicitly. The engine ships only the in-memory adapter, so this is host-owned.
+**Revisit** when a host names a supported durable backend.
+
+**Parallel publication is unmeasured (2026-11-30, experiment 4).** Publishing work in parallel would
+need committed states and projections equal to serial execution at every boundary, under any
+completion order. No profile shows publication is a bottleneck, so nothing is planned.
+**Revisit** when profiling shows it is.
+
+**Authoring prefix reuse is unexplored (2026-11-30, experiment 5).** An author's check could reuse
+the execution of an unchanged prefix after a narrowly classified guard edit, if it matched uncached
+execution exactly and measured runtime and retained bytes. Acceptance fixtures would keep full
+execution. **Revisit** when an author's check is slow enough to matter.
+
+**Archive restore time is not recorded.** S174 emits session costs, but `ContentArchive.restore`
+holds no clock and no emitter, so a host times a restore around the call. **Revisit** when a host
+needs the engine to report it.
+
+**Hollow Moon asks for an engine-owned kind.** A 2026-11-29 integration proposal for the Hollow
+Moon game, approved for writing but not for implementation, makes the engine the authority for
+its journey and keeps the arena, input and presentation in the game. It needs a new kind, because
+the kind registry is closed and story-graph has no travel, equipment, pending encounter or typed
+result command. What it asks of the engine:
+
+- a kind that owns travel, encounter gating, wave checkpoints, progression and rewards, and
+  projects the journey;
+- actions to travel, begin a secret encounter, resolve a wave and use a consumable;
+- a wave resolution that is idempotent by a stable wave run id, so a retried completion grants a
+  reward exactly once;
+- replay that reproduces the consequences of recorded wave results, not the inputs or hits of a
+  fight, because the arena depends on frame timing;
+- a baseline for importing a save the game wrote before the engine owned its journey.
+
+Its first proof is one route through existing content, Briarhaven to Debt-Fang. A new kind is
+design-tier work. **Revisit** through `/agentkit:design` when the owner approves the
+implementation.
+
 ---
 
 ## 3. Judgement Calls to Revisit (Settled for the MVP)
