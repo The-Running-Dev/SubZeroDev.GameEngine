@@ -777,7 +777,7 @@ cannot collide and a reader always knows who emitted it.
 |---|---|---|
 | `core.*` | The core. **Reserved** — a kind may not emit into it | `core.action.rejected` |
 | `kind.<kindId>.*` | That kind, and only that kind | `kind.story-graph.settle.step` |
-| `session.*` | The session store, above the pure engine (04 §7) | `session.resume.miss` |
+| `session.*` | The session store, above the pure engine (04 §7); the records are in §8.1 | `session.save.written` |
 | `client.*` | Clients and the MCP adapter (04 §13) | `client.mcp.tool.called` |
 
 Names are **additive and never renamed**, on the same reasoning as reason codes (04 §12):
@@ -1033,6 +1033,34 @@ made — forensics attaches it deliberately instead (§11).
 `core.validation.completed` and `core.deserialize.rejected` are `scope: "system"` (§3) —
 the first runs before any game exists, the second on an envelope the engine has just
 refused to trust. Every other event in the table is `scope: "game"`.
+
+### 8.1 Session Events
+
+What the session store does above the pure engine — replay, persistence and capture — so an
+operator can see what a durable host's logs cost without reading game state (S174). Each is
+`scope: "system"`, leaves the store only through its boundary sink stamped like any other record
+(§6), and enters no `GameState`, save or fixture. None carries a seed, a profile id or player text
+(§3.2). Additive, like §8.
+
+| Name | Severity | When | Key `data` |
+|---|---|---|---|
+| `session.replay.completed` | `info` | `branchSession` replayed the retained prefix | `operation`, `entries`, `durationMs` |
+| `session.replay.refused` | `warn` | `branchSession` or `captureSession` refused before creating anything | `operation`; `reason` set |
+| `session.save.written` | `info` | `saveGame` published a save | `bytes` (UTF-8 length of the stored blob), `actionCount` |
+| `session.load.completed` | `info` | `loadGame` opened a session from a save | `replayCompatible` |
+| `session.capture.completed` | `info` | `captureSession` returned a fixture | `revision`, `entries`, `storedNewerThanCached` |
+
+`durationMs` is the difference between two readings of the store's `Clock` (06 §5.4), never
+`Date.now`, and is omitted when either reading is not ISO-8601 — a malformed host clock yields no
+duration rather than a wrong one. `storedNewerThanCached` is `true` only when a cached session
+existed and the durable record taken under the lock was newer (S169); with nothing cached it is
+`false`.
+
+A branch's replay records are attributed to the **source** session and attempt — the history being
+replayed is the source's — and share the branch command's one span, so the branch's own engine
+records sit under the same trace. A capture replays on a silent emitter (S139): the replay's own
+engine events are not emitted, and neither is `session.replay.completed`; a capture emits
+`session.capture.completed`, or `session.replay.refused` when it refuses.
 
 ---
 

@@ -1932,8 +1932,9 @@ Delivers: Experiment 2 of the 2026-11-30 research findings. Determinism is prove
           rule. A test-only checker reads an emitted trace and walks it against two small models:
           world-graph's stage invariant and the session lifecycle. It accepts a known-good trace
           and names the first transition a mutated one gets wrong.
-Touches: `src/engine/scripts/trace-check.ts` (new) and its test
-Depends on: none
+Touches: `src/engine/scripts/trace-check.ts` (new) and its test; `src/engine/src/core/kernel/engine.ts`
+         (`core.migration.applied` on a migrating load)
+Depends on: S174
 Acceptance:
   - S173.1 The checker takes a sequence of emitted records and returns either `ok` or the index,
     record name and rule of the first invalid transition. It lives under `scripts/`, so it is in no
@@ -1952,13 +1953,13 @@ Out of scope: A general model checker or TLA+; checking traces in production; ki
 
 ## S174 — A Host Can See What Replay and Persistence Cost
 
-Status: todo
+Status: done
 Delivers: Recommendation 4 of the 2026-11-29 assessment. A host running sessions durably has no
           record of how long a log has grown, what a replay or a save costs, or which version a
           capture took. The session layer emits `session.*` records for them, through the
           emitter it already stamps, so an operator can watch them without reading game state.
-Touches: `src/engine/src/core/session/store.ts` and its test; `design/10-design.md` 05 §8 and the
-         `session.*` row of §3.1; `design/90-decisions.md`; generated pages
+Touches: `src/engine/src/core/session/store.ts`, `events.ts` (new) and their tests;
+         `design/10-design.md` 05 §8 and the `session.*` row of §3.1; `design/90-decisions.md`; generated pages
 Depends on: S169, S170
 Acceptance:
   - S174.1 05 gains a *Session events* table, beside §8 *Core events*, with these records, each
@@ -1966,6 +1967,7 @@ Acceptance:
     - `session.replay.completed`: `operation`, `entries`, `durationMs`;
     - `session.replay.refused`: `operation`, `reason`;
     - `session.save.written`: `bytes`, `actionCount`;
+    - `session.load.completed`: `replayCompatible`;
     - `session.capture.completed`: `revision`, `entries`, and whether the stored record was newer
       than the cached one (S169).
   - S174.2 `durationMs` is the difference between two readings of the layer's `Clock`, never

@@ -32,6 +32,8 @@ import type { ValidationWarning } from "../validation/types.js";
 import type { Clock, RecordIdSource } from "../composition/types.js";
 import type { Emitter, EmittedRecord, EmittedRecordSink } from "../observability/types.js";
 import { defaultClock } from "../composition/defaults.js";
+import { emitSystemEvent } from "../observability/emitter.js";
+import { elapsedMs, SESSION_EVENTS } from "./events.js";
 import type {
   CampaignCatalog,
   CampaignProgress,
@@ -297,6 +299,12 @@ function branchInitialization(source: SessionRecord, kind: Kind<unknown> | undef
 
 /** A stored session's log, gated and ready to replay: what `branchSession` and
  *  `captureSession` share (§7.4; "Capturing a session"). */
+/** One command's trace and span ids (05 §6.1). */
+interface CommandSpan {
+  readonly traceId: string;
+  readonly spanId: string;
+}
+
 interface ReplayPlan {
   readonly sourceState: GameState;
   readonly retained: GameState["actionLog"];
@@ -757,22 +765,46 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
     return adoption.adopted ? adoption.state : state;
   }
 
-  async function withCommand<T>(
-    sessionId: string | undefined,
-    attempt: number,
-    fn: (decoratedEngine: Engine) => T | Promise<T>,
-  ): Promise<T> {
-    const traceId = mintId();
-    const spanId = mintId();
-    await Promise.resolve();
-    const decorator = buildDecorator(clock, recordSink, {
-      traceId,
-      spanId,
+  function newSpan(): CommandSpan {
+    return { traceId: mintId(), spanId: mintId() };
+  }
+
+  /** The stamping emitter for one command's span, attributed to `sessionId` (05 §6.1). */
+  function commandEmitter(span: CommandSpan, sessionId: string | undefined, attempt: number): Emitter {
+    return buildDecorator(clock, recordSink, {
+      ...span,
       attempt,
       ...(sessionId !== undefined ? { sessionId } : {}),
       ...(experiments !== undefined ? { experiments } : {}),
     });
-    return await fn(engine.withEmitter(decorator));
+  }
+
+  /**
+   * Runs `fn` against an engine decorated for one command. `emitter` is that same decorator,
+   * for the session events (05 §8.1) the layer emits itself. `span` lets a command that
+   * already emitted under a span (`branchSession`'s source records) keep it.
+   */
+  async function withCommand<T>(
+    sessionId: string | undefined,
+    attempt: number,
+    fn: (decoratedEngine: Engine, emitter: Emitter) => T | Promise<T>,
+    span: CommandSpan = newSpan(),
+  ): Promise<T> {
+    await Promise.resolve();
+    const decorator = commandEmitter(span, sessionId, attempt);
+    return await fn(engine.withEmitter(decorator), decorator);
+  }
+
+  /**
+   * `session.replay.refused` (05 §8.1) for a typed replay refusal, then the refusal itself,
+   * unchanged. Anything else — the defensive throws — passes through unrecorded.
+   */
+  function refusedReplay(emitter: Emitter, operation: string, error: unknown): never {
+    if (error instanceof SessionStoreErrorValue) {
+      const { name, severity } = SESSION_EVENTS.replayRefused;
+      emitSystemEvent(emitter, name, severity, { reason: error.code, data: { operation } });
+    }
+    throw error;
   }
 
   /**
@@ -1183,7 +1215,7 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
     async saveGame(sessionId: string): Promise<SaveHandle> {
       return holdSession(sessionId, async (record) => {
         return runExclusive(sessionLocks, sessionId, () =>
-          withCommand(sessionId, record.attemptCounter, async (decoratedEngine) => {
+          withCommand(sessionId, record.attemptCounter, async (decoratedEngine, emitter) => {
             const state = mustDeserialize(decoratedEngine, record.blob);
             // The epoch the state is on, so the envelope names the version a later load
             // resolves it from (16 §7) — the registry's only while the session never moved.
@@ -1197,10 +1229,11 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
             }
             const envelope = buildSaveEnvelope({ state, kind, campaign, replayCompatible: record.replayCompatible });
             const saveId = newSaveId(recordIds);
+            const blob = serializeSaveEnvelope(envelope);
             const save: SaveRecord = {
               saveId,
               campaignId: state.campaignId,
-              blob: serializeSaveEnvelope(envelope),
+              blob,
               savedAt: clock.now(),
               savedAtSeq: state.actionLog.length,
               audience: record.audience,
@@ -1212,6 +1245,9 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
             // instance, and no restart of this one, would ever find it.
             await writeSave(save);
             if (!options.persistence) saves.set(saveId, save);
+            emitSystemEvent(emitter, SESSION_EVENTS.saveWritten.name, SESSION_EVENTS.saveWritten.severity, {
+              data: { bytes: new TextEncoder().encode(blob).length, actionCount: state.actionLog.length },
+            });
             return { saveId, savedAtSeq: state.actionLog.length };
           }),
         );
@@ -1222,7 +1258,7 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
       const save = await getSave(saveId);
       const sessionId = newSessionId(recordIds);
 
-      return withCommand(sessionId, 0, async (decoratedEngine) => {
+      return withCommand(sessionId, 0, async (decoratedEngine, emitter) => {
         const resolution = resolveSaveEnvelope(save.blob, kinds, registry, (campaignId, version) => decoratedEngine.content.resolve(campaignId, version));
         if (!resolution.ok) {
           // No CommandResult channel on SaveHandle/SessionHandle to report this through —
@@ -1256,6 +1292,9 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
         record.blob = decoratedEngine.serialize(state);
         await writeSession(record);
         cacheSession(sessionId, record);
+        emitSystemEvent(emitter, SESSION_EVENTS.loadCompleted.name, SESSION_EVENTS.loadCompleted.severity, {
+          data: { replayCompatible: record.replayCompatible },
+        });
         return { sessionId, scene: decoratedEngine.scene(state) };
       });
     },
@@ -1304,13 +1343,32 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
       const source = await holdSession(sessionId, (record) =>
         runExclusive(sessionLocks, sessionId, () => Promise.resolve({ ...record })),
       );
-      const plan = planReplay("branchSession", source, atActionCount);
+      // One span for the whole command. The replay records describe the source's log, so they
+      // are attributed to the source session; the branch's own engine events to the branch.
+      const span = newSpan();
+      const sourceEmitter = commandEmitter(span, sessionId, source.attemptCounter);
+      let plan: ReplayPlan;
+      try {
+        plan = planReplay("branchSession", source, atActionCount);
+      } catch (error) {
+        refusedReplay(sourceEmitter, "branchSession", error);
+      }
       const { initialization } = plan;
 
       const branchSessionId = newSessionId(recordIds);
 
       return withCommand(branchSessionId, 0, async (decoratedEngine) => {
-        let state = replayPlan("branchSession", decoratedEngine, plan);
+        const started = clock.now();
+        let state: GameState;
+        try {
+          state = replayPlan("branchSession", decoratedEngine, plan);
+        } catch (error) {
+          refusedReplay(sourceEmitter, "branchSession", error);
+        }
+        const durationMs = elapsedMs(started, clock.now());
+        emitSystemEvent(sourceEmitter, SESSION_EVENTS.replayCompleted.name, SESSION_EVENTS.replayCompleted.severity, {
+          data: { operation: "branchSession", entries: plan.retained.length, ...(durationMs !== undefined ? { durationMs } : {}) },
+        });
 
         const now = clock.now();
         const record: SessionRecord = {
@@ -1332,14 +1390,15 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
         await writeSession(record);
         cacheSession(branchSessionId, record);
         return { sessionId: branchSessionId, scene: decoratedEngine.scene(state) };
-      });
+      }, span);
     },
 
     /**
      * 20-contract.md, "Capturing a session": a whole-log replay through `branchSession`'s
      * gates, on an engine whose emitter drops every event, that keeps the replayed input and
-     * discards the state. No record, cache entry, emitted record or content offer results
-     * (F1); the submissions are the log one to one (F2); nothing of the session's identity,
+     * discards the state. No record, cache entry or content offer results (F1), and of the
+     * emitted records only `session.capture.completed` (S174), or `session.replay.refused`
+     * for a refusal — none of the replay's own; the submissions are the log one to one (F2); nothing of the session's identity,
      * audience, timing or host reaches the fixture (F3). The replay's own `createGame` mints
      * a `gameId` that is overwritten and never read.
      *
@@ -1353,8 +1412,8 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
       // sees its outcome — the record a commit publishes in place, or the one a failure
       // leaves — never the attempt.
       const persistence = options.persistence;
-      const source = persistence
-        ? await runExclusive(sessionLocks, sessionId, async (): Promise<SessionRecord> => {
+      const { source, storedNewerThanCached } = persistence
+        ? await runExclusive(sessionLocks, sessionId, async (): Promise<{ source: SessionRecord; storedNewerThanCached: boolean }> => {
             const cached = sessions.get(sessionId);
             let stored: StoredSessionRecord | undefined;
             try {
@@ -1362,15 +1421,29 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
             } catch {
               throw new SessionStoreErrorValue("captureSession", "storage_failure");
             }
-            if (stored && (!cached || stored.revision > cached.revision)) return { ...stored };
-            if (cached) return { ...cached };
+            if (stored && (!cached || stored.revision > cached.revision)) {
+              return { source: { ...stored }, storedNewerThanCached: cached !== undefined };
+            }
+            if (cached) return { source: { ...cached }, storedNewerThanCached: false };
             throw new SessionStoreErrorValue("captureSession", "unknown_session", `session store: unknown sessionId "${sessionId}"`);
           })
         : await peekSession(sessionId, "captureSession").then((peeked) =>
-            runExclusive(sessionLocks, sessionId, () => Promise.resolve({ ...(sessions.get(sessionId) ?? peeked) })),
+            runExclusive(sessionLocks, sessionId, () =>
+              Promise.resolve({ source: { ...(sessions.get(sessionId) ?? peeked) }, storedNewerThanCached: false }),
+            ),
           );
-      const plan = planReplay("captureSession", source);
-      replayPlan("captureSession", engine.withEmitter({ emit: () => {} }), plan);
+      const emitter = commandEmitter(newSpan(), sessionId, source.attemptCounter);
+      let plan: ReplayPlan;
+      try {
+        plan = planReplay("captureSession", source);
+        // S139: the replay's own engine events go nowhere; only the capture's record is emitted.
+        replayPlan("captureSession", engine.withEmitter({ emit: () => {} }), plan);
+      } catch (error) {
+        refusedReplay(emitter, "captureSession", error);
+      }
+      emitSystemEvent(emitter, SESSION_EVENTS.captureCompleted.name, SESSION_EVENTS.captureCompleted.severity, {
+        data: { revision: source.revision, entries: plan.retained.length, storedNewerThanCached },
+      });
 
       const { sourceState, retained, startVersion, initialization } = plan;
       const submissions: Submission[] = retained.map((logged) =>

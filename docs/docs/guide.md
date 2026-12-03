@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 221675b260dc99cae7b00c5ba6f2292ae589428de9fab46e6348589936e16636 -->
+<!-- design-digest: 2d69f25e1b64f8ab9ce2d74b8f7e05d47585cc112981a4f1543d4dd6584ead3b -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -1317,6 +1317,12 @@ allowed to be able to do that.
 Never include unresolved caller action ids, player-authored or campaign-narrative text, or
 undeclared params in event data — an id that resolved to nothing is ordinary play, not a debugging
 fact worth a stream a hosted operator might read without a redaction pass.
+
+The session store adds its own `session.*` records for the work it does above the engine — a
+branch's replay and its duration, a refused replay with its reason, a save's size, a load's
+replay compatibility, and what a capture took — so an operator can see what a durable host costs
+without reading game state. They are system-scoped, carry no seed or profile id, and never enter a
+save or a fixture; a capture still replays silently and records only its own completion.
 
 ## Extensibility and ports
 

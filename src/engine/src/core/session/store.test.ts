@@ -3294,7 +3294,7 @@ describe("S139 — captureSession exports a session as a ReplayFixture, writing 
     }
   });
 
-  it("S139.4 — capture writes no record, emits nothing, asks no channel and leaves the row as it was", async () => {
+  it("S139.4 — capture writes no record, emits only its own record (S174.4), asks no channel and leaves the row as it was", async () => {
     const counted = countedRows();
     const sink = recordingSink();
     const channel = recordingChannel(undefined);
@@ -3309,7 +3309,8 @@ describe("S139 — captureSession exports a session as a ReplayFixture, writing 
     channel.offer = "2";
     await store.captureSession(sessionId, "quiet");
     expect(counted.puts).toBe(puts);
-    expect(sink.records.length).toBe(records);
+    // S174.4: the replay's own engine events stay silent; the capture's record is the one.
+    expect(sink.records.slice(records).map((r) => r.event.name)).toEqual(["session.capture.completed"]);
     expect(channel.calls.length).toBe(asked);
     expect(counted.rows.get(sessionId)).toEqual(row);
     // The capture's replay adopted nothing on the session's behalf.
@@ -3636,5 +3637,243 @@ describe("S169 — a capture is at least as new as the durable record when its l
     await store.submitAction(sessionId, "increment");
     expect((await store.captureSession(sessionId, "memory")).submissions).toEqual([{ actionId: "increment" }]);
     await expect(store.captureSession("missing", "x")).rejects.toMatchObject({ operation: "captureSession", code: "unknown_session" });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// S174 — the session events (10-design.md 05 §8.1)
+// ---------------------------------------------------------------------------
+
+describe("S174 — the session layer records what replay, persistence and capture did", () => {
+  function sinkOf(): EmittedRecordSink & { records: EmittedRecord[] } {
+    const records: EmittedRecord[] = [];
+    return { records, write: (record) => { records.push(record); } };
+  }
+  const named = (records: EmittedRecord[], name: string) => records.filter((r) => r.event.name === name);
+  const sessionRecords = (records: EmittedRecord[]) => records.filter((r) => r.event.name.startsWith("session."));
+
+  /** ISO readings `stepMs` apart, one per call. */
+  function steppingClock(stepMs: number): { now(): string } {
+    let ms = 0;
+    return {
+      now: () => {
+        const reading = `2026-12-03T10:00:${String(Math.floor(ms / 1000)).padStart(2, "0")}.${String(ms % 1000).padStart(3, "0")}Z`;
+        ms += stepMs;
+        return reading;
+      },
+    };
+  }
+
+  it("S174.1 / S174.3 — a branch emits session.replay.completed once, on the source session, in the branch's span", async () => {
+    const shared = makeSharedRows();
+    const sink = sinkOf();
+    const { store } = makeEpochStore({ persistence: shared.persistence, recordSink: sink, clock: steppingClock(7) });
+    const { sessionId } = await store.createSession({ campaignId: "test-campaign" });
+    await store.submitAction(sessionId, "increment");
+    await store.submitAction(sessionId, "increment");
+    const mark = sink.records.length;
+
+    const branch = await store.branchSession(sessionId, 2);
+
+    const emitted = sink.records.slice(mark);
+    const completed = named(emitted, "session.replay.completed");
+    expect(completed).toHaveLength(1);
+    const [record] = completed;
+    expect(record!.event.scope).toBe("system");
+    expect(record!.event.severity).toBe("info");
+    expect(record!.sessionId).toBe(sessionId);
+    expect(record!.attempt).toBe(shared.rows.get(sessionId)!.attemptCounter);
+    expect(record!.event.data).toEqual({ operation: "branchSession", entries: 2, durationMs: expect.any(Number) });
+    // Two readings of the stepping clock, however many the replay's own records took between.
+    const durationMs = record!.event.data!["durationMs"] as number;
+    expect(durationMs).toBeGreaterThan(0);
+    expect(durationMs % 7).toBe(0);
+    // The branch's own engine events share the command's span.
+    const branchOwn = emitted.filter((r) => r.sessionId === branch.sessionId);
+    expect(branchOwn.length).toBeGreaterThan(0);
+    for (const r of branchOwn) {
+      expect(r.traceId).toBe(record!.traceId);
+      expect(r.spanId).toBe(record!.spanId);
+    }
+    expect(named(emitted, "session.replay.refused")).toHaveLength(0);
+  });
+
+  it("S174.2 — a clock that does not read as ISO-8601 yields no durationMs rather than a wrong one", async () => {
+    const sink = sinkOf();
+    const { store } = makeEpochStore({ recordSink: sink, clock: { now: () => "tick" } });
+    const { sessionId } = await store.createSession({ campaignId: "test-campaign" });
+    await store.branchSession(sessionId, 0);
+    expect(named(sink.records, "session.replay.completed").map((r) => r.event.data)).toEqual([{ operation: "branchSession", entries: 0 }]);
+  });
+
+  it("S174.3 — a branch refused with history_not_replayable emits session.replay.refused with that reason, and nothing completes", async () => {
+    const shared = makeSharedRows();
+    const { sessionId } = await crossedSource(shared);
+    const refusing: Kind<TestKindState> = {
+      ...makeEpochKind(),
+      advance: (state) => ({ state, status: "active", changes: [], messages: [], error: { code: "unknown_action", messageKey: "core.reason.unknown_action" } }),
+    };
+    const sink = sinkOf();
+    const { store } = makeEpochStore({ kind: refusing, persistence: shared.persistence, recordSink: sink, recordIds: prefixedRecordIds("later") });
+
+    await expect(store.branchSession(sessionId, 3)).rejects.toMatchObject({ operation: "branchSession", code: "history_not_replayable" });
+
+    const refused = named(sink.records, "session.replay.refused");
+    expect(refused).toHaveLength(1);
+    expect(refused[0]!.event).toMatchObject({ scope: "system", severity: "warn", reason: "history_not_replayable", data: { operation: "branchSession" } });
+    expect(refused[0]!.sessionId).toBe(sessionId);
+    expect(named(sink.records, "session.replay.completed")).toHaveLength(0);
+  });
+
+  it("S174.3 — a gate refusal before any replay (invalid_fork_point) is recorded the same way", async () => {
+    const sink = sinkOf();
+    const { store } = makeEpochStore({ recordSink: sink });
+    const { sessionId } = await store.createSession({ campaignId: "test-campaign" });
+    const mark = sink.records.length;
+
+    await expect(store.branchSession(sessionId, 5)).rejects.toMatchObject({ code: "invalid_fork_point" });
+    expect(sink.records.slice(mark).map((r) => [r.event.name, r.event.reason, r.event.data])).toEqual([
+      ["session.replay.refused", "invalid_fork_point", { operation: "branchSession" }],
+    ]);
+  });
+
+  it("S174.1 / S174.3 — a save emits session.save.written once, with the blob's UTF-8 size and the log length", async () => {
+    const cas = makeCasPersistence();
+    const written: StoredSaveRecord[] = [];
+    const persistence = persistenceWith({
+      sessions: cas.persistence.sessions,
+      saves: { put: async (record) => { written.push({ ...record }); } },
+    });
+    const sink = sinkOf();
+    const { store } = makeEpochStore({ persistence, recordSink: sink });
+    const { sessionId } = await store.createSession({ campaignId: "test-campaign" });
+    await store.submitAction(sessionId, "increment");
+    await store.submitAction(sessionId, "increment");
+    const mark = sink.records.length;
+
+    await store.saveGame(sessionId);
+
+    const saved = named(sink.records.slice(mark), "session.save.written");
+    expect(saved).toHaveLength(1);
+    expect(saved[0]!.event).toMatchObject({ scope: "system", severity: "info" });
+    expect(saved[0]!.sessionId).toBe(sessionId);
+    expect(saved[0]!.event.data).toEqual({ bytes: new TextEncoder().encode(written[0]!.blob).length, actionCount: 2 });
+  });
+
+  it("S174.1 — a load emits session.load.completed once, on the new session, with replayCompatible", async () => {
+    const shared = makeSharedRows();
+    const { uncrossed, crossed } = await savesOnOldEpochs(shared);
+
+    const plainSink = sinkOf();
+    const plain = makeEpochStore({ persistence: shared.persistence, recordSink: plainSink, recordIds: prefixedRecordIds("plain") });
+    const loaded = await plain.store.loadGame(uncrossed);
+    const plainLoads = named(plainSink.records, "session.load.completed");
+    expect(plainLoads.map((r) => [r.sessionId, r.event.severity, r.event.data])).toEqual([[loaded.sessionId, "info", { replayCompatible: true }]]);
+
+    // A load that migrates marks the lineage non-replay-compatible (16 §3.5).
+    const migratingSink = sinkOf();
+    const migrating = makeEpochStore({
+      persistence: shared.persistence, initial: EPOCH_V4_MIGRATING, publish: [], recordSink: migratingSink, recordIds: prefixedRecordIds("later"),
+    });
+    await migrating.store.loadGame(crossed);
+    expect(named(migratingSink.records, "session.load.completed").map((r) => r.event.data)).toEqual([{ replayCompatible: false }]);
+  });
+
+  it("S174.1 / S174.4 — a capture emits only session.capture.completed, with the revision and the entries", async () => {
+    const shared = makeCasPersistence();
+    const sink = sinkOf();
+    const { store } = makeEpochStore({ persistence: shared.persistence, recordSink: sink });
+    const { sessionId } = await store.createSession({ campaignId: "test-campaign" });
+    await store.submitAction(sessionId, "increment");
+    const mark = sink.records.length;
+
+    await store.captureSession(sessionId, "x");
+
+    const emitted = sink.records.slice(mark);
+    expect(emitted.map((r) => r.event.name)).toEqual(["session.capture.completed"]);
+    expect(emitted[0]!.event).toMatchObject({ scope: "system", severity: "info" });
+    expect(emitted[0]!.sessionId).toBe(sessionId);
+    expect(emitted[0]!.event.data).toEqual({ revision: shared.rows.get(sessionId)!.revision, entries: 1, storedNewerThanCached: false });
+  });
+
+  it("S174.1 — storedNewerThanCached is true only when the capture took a stored record over a stale cached one (S169)", async () => {
+    const shared = makeCasPersistence();
+    const a = makeEpochStore({ persistence: shared.persistence, recordIds: prefixedRecordIds("a") });
+    const sink = sinkOf();
+    const b = makeEpochStore({ persistence: shared.persistence, recordSink: sink, recordIds: prefixedRecordIds("b") });
+    const { sessionId } = await a.store.createSession({ campaignId: "test-campaign" });
+    await a.store.submitAction(sessionId, "increment");
+
+    // Uncached in B: the stored record is taken, but there was no cached one to be newer than.
+    await b.store.captureSession(sessionId, "cold");
+    await b.store.getScene(sessionId);
+    await a.store.submitAction(sessionId, "increment");
+    await b.store.captureSession(sessionId, "stale");
+
+    expect(named(sink.records, "session.capture.completed").map((r) => r.event.data)).toEqual([
+      { revision: 1, entries: 1, storedNewerThanCached: false },
+      { revision: 2, entries: 2, storedNewerThanCached: true },
+    ]);
+  });
+
+  it("S174.3 — a refused capture emits session.replay.refused under captureSession, and no completion", async () => {
+    const shared = makeSharedRows();
+    const { sessionId } = await crossedSource(shared);
+    const refusing: Kind<TestKindState> = {
+      ...makeEpochKind(),
+      advance: (state) => ({ state, status: "active", changes: [], messages: [], error: { code: "unknown_action", messageKey: "core.reason.unknown_action" } }),
+    };
+    const sink = sinkOf();
+    const { store } = makeEpochStore({ kind: refusing, persistence: shared.persistence, recordSink: sink, recordIds: prefixedRecordIds("later") });
+
+    await expect(store.captureSession(sessionId, "x")).rejects.toMatchObject({ code: "history_not_replayable" });
+    expect(sink.records.map((r) => [r.event.name, r.event.reason, r.event.data])).toEqual([
+      ["session.replay.refused", "history_not_replayable", { operation: "captureSession" }],
+    ]);
+  });
+
+  it("S174.1 — no session record carries the seed, the profile id or player text (05 §3.2)", async () => {
+    const shared = makeSharedRows();
+    const sink = sinkOf();
+    const { store } = makeEpochStore({ persistence: shared.persistence, recordSink: sink });
+    const { sessionId } = await store.createSession({ campaignId: "test-campaign", seed: "seed-s174-secret", profileId: "profile-s174-secret" });
+    await store.submitAction(sessionId, "increment");
+    const { saveId } = await store.saveGame(sessionId);
+    await store.loadGame(saveId);
+    await store.branchSession(sessionId, 1);
+    await store.captureSession(sessionId, "x");
+
+    const session = sessionRecords(sink.records);
+    expect(new Set(session.map((r) => r.event.name))).toEqual(new Set([
+      "session.save.written", "session.load.completed", "session.replay.completed", "session.capture.completed",
+    ]));
+    const text = JSON.stringify(session.map((r) => r.event));
+    expect(text).not.toContain("seed-s174-secret");
+    expect(text).not.toContain("profile-s174-secret");
+    expect(text).not.toContain("counter=");
+  });
+
+  it("S174.2 — no session record enters a save or a fixture: both are identical with and without a sink", async () => {
+    async function run(recordSink?: EmittedRecordSink) {
+      const shared = makeSharedRows();
+      const blobs: string[] = [];
+      const persistence = persistenceWith({
+        sessions: shared.persistence.sessions,
+        saves: {
+          get: shared.persistence.saves.get,
+          put: async (record) => { blobs.push(record.blob); await shared.persistence.saves.put(record); },
+        },
+      });
+      const { store } = makeEpochStore({ persistence, clock: { now: () => "2026-12-03T00:00:00.000Z" }, ...(recordSink ? { recordSink } : {}) });
+      const { sessionId } = await store.createSession({ campaignId: "test-campaign", seed: "s174" });
+      await store.submitAction(sessionId, "increment");
+      await store.saveGame(sessionId);
+      const branch = await store.branchSession(sessionId, 1);
+      return { blobs, fixture: await store.captureSession(sessionId, "same"), branchRow: shared.rows.get(branch.sessionId)!.blob };
+    }
+    const sink = sinkOf();
+    const observed = await run(sink);
+    expect(sessionRecords(sink.records).length).toBeGreaterThan(0);
+    expect(observed).toEqual(await run());
   });
 });
