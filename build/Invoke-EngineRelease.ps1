@@ -290,8 +290,16 @@ switch ($Stage) {
             if ($smokeControl.Code -eq 2 -or ($smokeControl.Lines -match '^consumer-smoke: ')) {
                 throw "The consumer-smoke control was not credited (exit $($smokeControl.Code)), so its negative would prove nothing."
             }
-            Assert-Rejected 'a packed consumer that installed another archive' ($verdictArguments + @('--engine-archive', $otherDigest)) -Script $aggregator `
-                -Expect "consumer-smoke: the Consumer stage installed archive `"$otherDigest`", not the record's `"$recordDigest`""
+            $smokeMismatch = "the Consumer stage installed archive `"$otherDigest`", not the record's `"$recordDigest`""
+            Assert-Rejected 'a packed consumer that installed another archive' ($verdictArguments + @('--engine-archive', $otherDigest, '--mode', 'publish')) -Script $aggregator `
+                -Expect "consumer-smoke: $smokeMismatch"
+            # A validation run reports the same mismatch without failing on it, as the Matrix
+            # stage does, so pull requests between releases are not refused for it.
+            $smokeValidate = Invoke-Guard ($verdictArguments + @('--engine-archive', $otherDigest, '--mode', 'validate')) -Script $aggregator
+            if ($smokeValidate.Code -eq 2 -or ($smokeValidate.Lines -match '^consumer-smoke: ') -or -not ($smokeValidate.Lines -contains "would refuse in publish: consumer-smoke: $smokeMismatch")) {
+                throw "A validation run did not report the installed-archive mismatch as would-refuse (exit $($smokeValidate.Code))."
+            }
+            Add-Summary "- Validation reports, without failing: a packed consumer that installed another archive`n"
         } finally {
             Remove-Item -LiteralPath $preparedRecord -Force -ErrorAction SilentlyContinue
             if ($verdictOut) { Remove-Item -LiteralPath $verdictOut -Force -ErrorAction SilentlyContinue }

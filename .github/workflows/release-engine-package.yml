@@ -305,6 +305,8 @@ jobs:
 
   # One verdict from every result (S153.5). It runs whatever the consumer jobs did, because a
   # runner that crashed or was cancelled leaves no result, and a missing result fails the entry.
+  # A validation run reports an installed archive that is not the record's without failing on it,
+  # as the Matrix stage does; a publish run, or a mode never resolved, fails it (S175).
   consumer-matrix:
     name: consumer matrix verdict
     needs: [release, consumers]
@@ -344,12 +346,14 @@ jobs:
         env:
           ENGINE_JOB: ${{ needs.release.result }}
           ENGINE_ARCHIVE: ${{ needs.release.outputs.installed }}
+          MODE: ${{ needs.release.outputs.mode }}
         run: >-
           node scripts/aggregate-consumers.mjs
           --record ../../release/consumer-matrix.json
           --results "$RUNNER_TEMP/consumer-results"
           --engine-job "$ENGINE_JOB"
           --engine-archive "$ENGINE_ARCHIVE"
+          --mode "$MODE"
           --out "$RUNNER_TEMP/consumer-matrix/consumer-matrix.json"
           --summary "$GITHUB_STEP_SUMMARY"
           --negative "$RUNNER_TEMP/pair-negative/pair-negative.json"

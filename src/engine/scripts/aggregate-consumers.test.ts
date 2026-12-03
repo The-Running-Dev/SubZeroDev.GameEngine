@@ -34,7 +34,9 @@ afterAll(() => rmSync(workspace, { recursive: true, force: true }));
 
 type Entry = { id: string; status: string; detail: string; problems: string[] };
 type Aggregate = {
+  mode: string;
   verdict: string;
+  wouldRefuse: string[];
   entries: Entry[];
   problems: string[];
   archiveSha256: string;
@@ -172,6 +174,7 @@ function aggregate(
   {
     engineJob = "success",
     engineArchive = DIGEST,
+    mode,
     recordPath,
     recordValue = record(),
     engineVersion = "0.0.1",
@@ -180,6 +183,7 @@ function aggregate(
   }: {
     engineJob?: string;
     engineArchive?: string | null;
+    mode?: string | undefined;
     recordPath?: string;
     recordValue?: Record<string, unknown>;
     engineVersion?: string;
@@ -210,6 +214,7 @@ function aggregate(
       ...["--record", path, "--results", resultsDir, "--engine-job", engineJob, "--out", out, "--summary", summaryPath],
       ...["--engine-package", packagePath, "--negative", negativePath],
       ...(engineArchive === null ? [] : ["--engine-archive", engineArchive]),
+      ...(mode === undefined ? [] : ["--mode", mode]),
     ],
     { encoding: "utf8" },
   );
@@ -318,13 +323,57 @@ describe("aggregate-consumers", () => {
   it.each([
     ["omitted", null],
     ["empty", ""],
-  ])("fails the engine's own entry as missing evidence when the installed digest is %s, whatever the job", (_, engineArchive) => {
+  ])("fails the engine's own entry as missing evidence when the installed digest is %s, whatever the job or mode", (_, engineArchive) => {
     for (const engineJob of ["success", "failure"]) {
-      const { code, output, aggregate: result } = aggregate([alphaResult()], { engineArchive, engineJob });
-      expect(code).toBe(1);
-      expect(output).toContain("consumer-smoke: the release job's Consumer stage reported no installed archive digest");
-      expect(statusOf(result, "consumer-smoke")).toBe("failed");
+      for (const mode of [undefined, "publish", "validate"]) {
+        const { code, output, aggregate: result } = aggregate([alphaResult()], { engineArchive, engineJob, mode });
+        expect(code).toBe(1);
+        expect(output).toContain("consumer-smoke: the release job's Consumer stage reported no installed archive digest");
+        expect(statusOf(result, "consumer-smoke")).toBe("failed");
+      }
     }
+  });
+
+  it("fails an installed archive that is not the record's when --mode publish is explicit", () => {
+    const { code, aggregate: result } = aggregate([alphaResult()], { engineArchive: OTHER_DIGEST, mode: "publish" });
+    expect(code).toBe(1);
+    expect(result?.mode).toBe("publish");
+    expect(statusOf(result, "consumer-smoke")).toBe("failed");
+    expect(result?.wouldRefuse).toEqual([]);
+  });
+
+  it("reports, and does not fail, an installed archive that is not the record's in a validation run", () => {
+    const { code, output, aggregate: result, summary } = aggregate([alphaResult()], { engineArchive: OTHER_DIGEST, mode: "validate" });
+    const mismatch = `the Consumer stage installed archive "${OTHER_DIGEST}", not the record's "${DIGEST}"`;
+    expect(code).toBe(0);
+    expect(output).toContain("OK consumer matrix");
+    expect(output).toContain(`would refuse in publish: consumer-smoke: ${mismatch}`);
+    expect(result?.verdict).toBe("passed");
+    expect(result?.mode).toBe("validate");
+    expect(result?.problems).toEqual([]);
+    expect(result?.wouldRefuse).toEqual([`consumer-smoke: ${mismatch}`]);
+    expect(statusOf(result, "consumer-smoke")).toBe("would-refuse");
+    expect(summary).toContain("A publish would refuse:");
+  });
+
+  it("still fails a validation run whose release job failed, and does not also list it as a would-refuse", () => {
+    const { code, aggregate: result } = aggregate([alphaResult()], { engineArchive: OTHER_DIGEST, engineJob: "failure", mode: "validate" });
+    expect(code).toBe(1);
+    expect(statusOf(result, "consumer-smoke")).toBe("failed");
+    expect(result?.wouldRefuse).toEqual([]);
+  });
+
+  it("still fails a validation run's other entries, whatever the engine's own", () => {
+    const { code, aggregate: result } = aggregate([alphaResult({ archiveSha256: OTHER_DIGEST })], { engineArchive: OTHER_DIGEST, mode: "validate" });
+    expect(code).toBe(1);
+    expect(statusOf(result, "alpha")).toBe("failed");
+    expect(statusOf(result, "consumer-smoke")).toBe("would-refuse");
+  });
+
+  it("cannot be evaluated with an unknown --mode", () => {
+    const { code, output } = aggregate([alphaResult()], { mode: "dry-run" });
+    expect(code).toBe(2);
+    expect(output).toContain('--mode must be validate or publish, not "dry-run"');
   });
 
   it("fails a result for an entry the record does not name, and a second result for one it does", () => {

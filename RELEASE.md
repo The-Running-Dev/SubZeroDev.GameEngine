@@ -216,8 +216,9 @@ is the evidence**, the retained verdict of the run that passed against it
    `release/results/consumer-matrix-<version>.json` in the same evidence pull request. A failed
    entry goes back to step 2 for that consumer, never to a hand-gathered substitute. The
    engine's own `consumer-smoke` entry passes here only because the evidence commit's
-   `src/engine` tree is the candidate's, so the run packs the record's archive; a validation run
-   between releases, when `src/engine` has moved on, fails that entry by design (S175).
+   `src/engine` tree is the candidate's, so the run packs the record's archive. A publish run
+   that installed any other archive fails that entry; a validation run between releases, when
+   `src/engine` has moved on, reports it as one a publish would refuse and passes (S175).
 6. Push the tag at **the commit that carries the prepared record**, not at the candidate. The
    tagged commit's own `src/engine` tree must equal the candidate's: the publish run compares
    `git rev-parse <tagged>:src/engine` with `git rev-parse <candidate>:src/engine` and refuses

@@ -2244,8 +2244,10 @@ Not on every commit. The corpus grows without bound and most changes cannot affe
   the publish job — the only one holding `packages: write` — needs its verdict (S153, S154).
   The engine's own `consumer-smoke` entry binds by digest like every other archive entry: the
   release job's Consumer stage records the SHA-256 of the exact file it installs, and the
-  verdict credits the entry only when that is the record's `archiveSha256`, so a validation run
-  between releases, which packs a later `src/engine`, fails it (S175).
+  verdict credits the entry only when that is the record's `archiveSha256`. A publish run that
+  installed any other archive fails it; a validation run between releases, which packs a later
+  `src/engine`, reports it as one a publish would refuse and passes, as the matrix guard does
+  (S175).
 - **Never as a merge gate on documentation-only changes**, which is most of this
   repository's traffic today.
 

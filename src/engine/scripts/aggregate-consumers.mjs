@@ -15,9 +15,11 @@
  *     or the engine's own, none of which a runner produces;
  *   - the release job, which proves the engine's own entry in its Consumer stage, did not
  *     succeed, or the archive that stage installed is not the record's. The stage reports the
- *     SHA-256 of the file it handed to `npm install`, and a missing digest is missing evidence.
- *     So a validation run whose engine has moved past the record's candidate fails this entry
- *     (S175);
+ *     SHA-256 of the file it handed to `npm install`, and a missing digest is missing evidence
+ *     (S175). In `--mode validate` an installed archive that is not the record's is reported,
+ *     not failed: the entry reads `would-refuse` and the verdict holds, as the matrix guard's
+ *     validation does, so a merged candidate does not fail every later pull request until the
+ *     next release prepares its record. A failed release job or a missing digest still fails;
  *   - the record is prepared — it names the engine package's own version — and has a
  *     `service-contract` entry, but the incompatible-pair negative (`run-consumer.mjs
  *     negative`) did not pass, produced no result, or measured some other record (S154.5).
@@ -29,12 +31,15 @@
  * Usage:
  *   node scripts/aggregate-consumers.mjs --record <path> --results <dir> --engine-job <result>
  *                                        --out <file> [--engine-archive <sha256>]
+ *                                        [--mode validate|publish]
  *                                        [--summary <file>] [--negative <file>]
  *                                        [--engine-package <package.json>]
  *
  * `--engine-job` is the release job's result as the workflow reports it (`success`,
  * `failure`, `cancelled`, `skipped`). `--engine-archive` is the SHA-256 the release job's
- * Consumer stage installed; omitted or empty, there is none. `--results` is the directory the
+ * Consumer stage installed; omitted or empty, there is none. `--mode` is the release mode,
+ * `publish` when omitted or empty, so a caller that forgets it, or a release job that failed
+ * before it resolved its mode, gets the strict verdict. `--results` is the directory the
  * runners' result files were downloaded into; when it does not exist, there are no results. `--out` receives the
  * aggregate JSON (`consumer-matrix.json`); `--summary`, when given, has a markdown table
  * appended — the workflow passes `$GITHUB_STEP_SUMMARY`. `--negative` is the pair negative's
@@ -143,7 +148,7 @@ function bindingProblems(record, entry, result) {
   return problems;
 }
 
-function aggregate(record, results, engineJob, engineArchive, problems) {
+function aggregate(record, results, engineJob, engineArchive, mode, problems, wouldRefuse) {
   const byId = new Map();
   for (const { file, result } of results) {
     if (byId.has(result.id)) {
@@ -168,18 +173,24 @@ function aggregate(record, results, engineJob, engineArchive, problems) {
     if (consumer.id === ENGINE_CONSUMER_ID) {
       if (result !== null) entryProblems.push("a runner produced a result for the engine's own entry, which no runner runs");
       if (engineJob !== "success") entryProblems.push(`the release job, whose Consumer stage proves this entry, ended '${engineJob}'`);
+      let refusal = null;
       if (engineArchive === null) {
         entryProblems.push("the release job's Consumer stage reported no installed archive digest, so nothing binds it to the record's archive");
       } else if (engineArchive !== record.archiveSha256) {
-        entryProblems.push(`the Consumer stage installed archive ${JSON.stringify(engineArchive)}, not the record's ${JSON.stringify(record.archiveSha256)}`);
+        const mismatch = `the Consumer stage installed archive ${JSON.stringify(engineArchive)}, not the record's ${JSON.stringify(record.archiveSha256)}`;
+        if (mode === "publish") entryProblems.push(mismatch);
+        else refusal = mismatch;
       }
+      if (refusal !== null && entryProblems.length === 0) wouldRefuse.push(`${consumer.id}: ${refusal}`);
       return {
         ...base,
-        status: entryProblems.length === 0 ? "passed" : "failed",
+        status: entryProblems.length > 0 ? "failed" : refusal !== null ? "would-refuse" : "passed",
         detail:
-          entryProblems.length === 0
-            ? `proven by the release job's Consumer stage, which installed ${engineArchive} (release job: ${engineJob})`
-            : entryProblems[0],
+          entryProblems.length > 0
+            ? entryProblems[0]
+            : refusal !== null
+              ? `a publish would refuse this entry: ${refusal} (validation run)`
+              : `proven by the release job's Consumer stage, which installed ${engineArchive} (release job: ${engineJob})`,
         installedArchiveSha256: engineArchive,
         problems: entryProblems,
         result,
@@ -299,6 +310,9 @@ function summary(aggregateRecord) {
   ];
   const negative = aggregateRecord.pairNegative;
   lines.push("", `Pair negative: **${negative.status}** — ${cell(negative.detail)}`);
+  if (aggregateRecord.wouldRefuse.length > 0) {
+    lines.push("", "A publish would refuse:", "", ...aggregateRecord.wouldRefuse.map((line) => `- ${cell(line)}`));
+  }
   if (aggregateRecord.problems.length > 0) {
     lines.push("", "Problems:", "", ...aggregateRecord.problems.map((problem) => `- ${cell(problem)}`));
   }
@@ -313,7 +327,10 @@ function main(argv) {
   const problems = [];
   const results = readResults(resolve(required(options, "results")), problems);
   const engineArchive = typeof options["engine-archive"] === "string" && options["engine-archive"].length > 0 ? options["engine-archive"] : null;
-  const entries = aggregate(record, results, engineJob, engineArchive, problems);
+  const mode = typeof options.mode === "string" && options.mode.length > 0 ? options.mode : "publish";
+  if (mode !== "validate" && mode !== "publish") throw new Unevaluated(`--mode must be validate or publish, not ${JSON.stringify(mode)}`);
+  const wouldRefuse = [];
+  const entries = aggregate(record, results, engineJob, engineArchive, mode, problems, wouldRefuse);
   const engineVersion = readEngineVersion(
     resolve(typeof options["engine-package"] === "string" ? options["engine-package"] : join(HERE, "..", "package.json")),
   );
@@ -326,9 +343,11 @@ function main(argv) {
     version: record.version,
     candidate: record.candidate,
     archiveSha256: record.archiveSha256,
+    mode,
     verdict: problems.length === 0 ? "passed" : "failed",
     entries,
     pairNegative: negativeStanding,
+    wouldRefuse,
     problems,
   };
   mkdirSync(dirname(out), { recursive: true });
@@ -338,7 +357,13 @@ function main(argv) {
 
   return {
     code: problems.length === 0 ? EXIT_OK : EXIT_REJECTED,
-    lines: [problems.length === 0 ? "OK consumer matrix" : "REJECTED consumer matrix", ...problems, "", table],
+    lines: [
+      problems.length === 0 ? "OK consumer matrix" : "REJECTED consumer matrix",
+      ...problems,
+      ...wouldRefuse.map((line) => `would refuse in publish: ${line}`),
+      "",
+      table,
+    ],
   };
 }
 
