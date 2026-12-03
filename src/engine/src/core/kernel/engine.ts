@@ -342,12 +342,14 @@ function reportResult(host: ResolvedHost, state: GameState, report: ResultReport
   // The engine owns what it logs, as `submitAction` owns its params.
   const owned: ResultReport = { resultId: report.resultId, ticket: report.ticket, values: { ...report.values } };
 
-  if (state.status !== "active") return refuse("no_pending_result");
   const kind = host.kinds[state.kindId];
   if (!kind?.acceptResult) return refuse("no_pending_result");
   const epoch = resolveEpoch(host.archive, state.campaignId, state.campaignVersion);
   if (!epoch) return refuse("unknown_campaign");
 
+  // S185: a game that is not active is still asked, silently, so a retry of the result that
+  // ended it is told apart (`already_accepted`) — but nothing it would accept is committed.
+  const active = state.status === "active";
   const ctx = buildKindContext(
     epoch.registry,
     epoch.campaign,
@@ -355,12 +357,13 @@ function reportResult(host: ResolvedHost, state: GameState, report: ResultReport
     state.seed,
     { kind: "system", system: "result", seq },
     seq,
-    emitters,
+    active ? emitters : makeResolutionEmitters(nullEmitter, state.gameId, seq),
   );
   const result = kind.acceptResult(state.kindState, owned, ctx);
   if (result.error) {
     return { ok: false, errors: [result.error], warnings: [], changes: [], messages: result.messages };
   }
+  if (!active) return refuse("no_pending_result");
   if (result.status === "ended") {
     emitters.core.emit(CORE_EVENTS.gameEnded.name, CORE_EVENTS.gameEnded.severity);
   }

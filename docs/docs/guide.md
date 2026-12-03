@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: d03a84e64b1a5fceafc2cfb25f5f92562e030a25d90db80e06f10cb805c6aa01 -->
+<!-- design-digest: 008e78d197e666d17c30881e8c70eac5c79c64c76947c411fe5678122afc057e -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -851,6 +851,14 @@ text or MCP, human or AI — sees only which result is awaited (`awaitedResult` 
 has no way to send one: the session store and its MCP tools do not carry the operation, and the
 result id submitted as an action is refused like any action the scene does not offer. The
 authoring reachability check does not yet follow a result's destination.
+
+A host may send the same report twice — a retry after a timeout, or a reload mid-request — so
+the engine keeps a receipt of the last result it accepted, which survives a save and reload
+(S185). A report naming that result's ticket is answered from the receipt before anything else
+is checked, even once the result has ended the game: `already_accepted` when its values are the
+same, which is safe to ignore, and `conflicting_result` when they differ, which means the host
+disagrees with itself. Neither changes anything or is logged, so the reward is applied once and
+a session whose host retried replays exactly like one that did not.
 
 Only variables declared visible appear in the player view or in text interpolation.
 Relationships, money, and campaign-specific clocks are all ordinary typed variables — the kind

@@ -47,6 +47,9 @@ export const STORY_GRAPH_REASON_CODES = [
   "empty_branch",
   // S184 — an awaited host result must report something (03 §11)
   "empty_result_values",
+  // S185 — a report naming the ticket of the last accepted result (03 §8.2)
+  "already_accepted",
+  "conflicting_result",
   // campaign composition (03 §1.1) — raised by `composeContent`, before validation
   "include_not_module",
   "exit_unmapped",
@@ -83,6 +86,8 @@ const STORY_GRAPH_REASON_TEXT: Readonly<Record<StoryGraphReasonCode, string>> = 
   invalid_transition_weight: "This campaign's random event has an invalid or missing weight.",
   empty_branch: "This campaign has a branch with nothing to branch on.",
   empty_result_values: "This campaign waits on a result that reports nothing.",
+  already_accepted: "That result was already accepted.",
+  conflicting_result: "A different result was already accepted for this step.",
   include_not_module: "This campaign includes a campaign that can't be included.",
   exit_unmapped: "This campaign includes a campaign without mapping each of its exits.",
   binding_undeclared: "This campaign binds a variable that isn't declared for it.",

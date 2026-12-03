@@ -2282,7 +2282,7 @@ Out of scope: Remembering an accepted result for a retry (S185); host results in
 
 ## S185 — A Host Result Is Accepted Once, Even When the Host Retries
 
-Status: todo
+Status: done
 Delivers: Issue #698, criterion 4's duplicates. A host may send the same report twice: a retry
           after a timeout, or a reload mid-request. The engine remembers the last result it
           accepted, across a save and reload, and tells the host whether a second report is the

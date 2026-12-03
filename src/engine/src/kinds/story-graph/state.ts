@@ -9,6 +9,7 @@
  * of duplicating the event here. See `plans/18-w11-nodes-turn-and-settle.md`, Decision 2.
  */
 
+import type { ActionParams } from "../../core/kernel/types.js";
 import type { VarValue } from "./variables.js";
 
 export interface StoryGraphKindState {
@@ -21,6 +22,10 @@ export interface StoryGraphKindState {
   /** Transitions onto an awaiting node so far (S184); absent means 0, so a game that never
    *  awaits serializes exactly as it did before. A host report must name the current one. */
   ticket?: number;
+  /** The last host report accepted (S185): its ticket and the values it carried. Absent until
+   *  the first, so a game that never reports serializes as before. A report naming this ticket
+   *  again is told apart as a retry (`already_accepted`) or a conflict (`conflicting_result`). */
+  lastResult?: { ticket: number; values: ActionParams };
 }
 
 /**

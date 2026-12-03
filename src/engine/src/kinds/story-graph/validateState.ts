@@ -33,11 +33,18 @@ function hasType(value: unknown, type: VarType): boolean {
   }
 }
 
+function isLastResult(v: unknown, currentTicket: number): boolean {
+  if (!isPlainObject(v)) return false;
+  const { ticket, values } = v;
+  if (!isCount(ticket) || (ticket as number) > currentTicket) return false;
+  return isPlainObject(values) && Object.values(values).every((value) => ["string", "number", "boolean"].includes(typeof value));
+}
+
 export function validateStoryGraphState(kindState: unknown, campaign: Campaign): boolean {
   if (!isPlainObject(kindState)) return false;
   const content = storyGraphContent(campaign.content);
 
-  const { currentNodeId, variables, turn, visitedCounts, unlockedAchievements, endingId, ticket } = kindState;
+  const { currentNodeId, variables, turn, visitedCounts, unlockedAchievements, endingId, ticket, lastResult } = kindState;
   if (typeof currentNodeId !== "string" || !Object.hasOwn(content.nodes, currentNodeId)) return false;
   if (!isCount(turn)) return false;
   if (!isPlainObject(visitedCounts) || !Object.values(visitedCounts).every(isCount)) return false;
@@ -45,6 +52,8 @@ export function validateStoryGraphState(kindState: unknown, campaign: Campaign):
   if (endingId !== undefined && typeof endingId !== "string") return false;
   // S184: absent before the game first waits on a host result.
   if (ticket !== undefined && !isCount(ticket)) return false;
+  // S185: absent until the first accepted report, whose ticket the current one never trails.
+  if (lastResult !== undefined && !isLastResult(lastResult, typeof ticket === "number" ? ticket : 0)) return false;
 
   if (!isPlainObject(variables)) return false;
   for (const [name, decl] of Object.entries(content.variables)) {
