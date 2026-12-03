@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: f4d8b317e638c95b0164945ad4b98dc8dcc9ccd987017b321b3950c59e1d48bd -->
+<!-- design-digest: 46ff8a48d9077a411a35e979168313f86560702bd4b8e0418c1677626f12ba77 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -1156,6 +1156,8 @@ Missing or failed migration is loud and leaves the old record intact. An engine-
 by itself is provenance, not by itself a reason to reject a load. Any successful migration
 permanently marks the save lineage not replay-compatible, because the old action log may no
 longer regenerate its current state.
+`loadGame` records each migrator that ran as one `core.migration.applied` record, kind before
+campaign, ahead of the load's `session.load.completed`, which reports how many there were.
 
 A bare serialized `GameState` has no wrapper and no migration. `deserialize` still refuses one
 whose campaign or kind this host lacks, or whose kind is not its campaign's own. The content

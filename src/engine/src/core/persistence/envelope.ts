@@ -90,8 +90,15 @@ function isValidSaveEnvelopeShape(v: unknown): v is SaveEnvelope {
   return true;
 }
 
+/** One migrator that ran on a load, in dispatch order (05 §8, S173). */
+export interface AppliedMigration {
+  readonly migrator: "kind" | "campaign";
+  readonly fromVersion: string;
+  readonly toVersion: string;
+}
+
 export type SaveEnvelopeResolution =
-  | { ok: true; state: GameState; replayCompatible: boolean }
+  | { ok: true; state: GameState; replayCompatible: boolean; migrations: readonly AppliedMigration[] }
   | { ok: false; code: "invalid_state" | "unknown_campaign" | "unknown_kind" | "save_requires_migration" | "migration_failed" };
 
 /**
@@ -184,14 +191,14 @@ export function resolveSaveEnvelope(
   if (parsed.state.campaignVersion !== parsed.campaignVersion) return { ok: false, code: "invalid_state" };
 
   let kindState = parsed.state.kindState;
-  let migrated = false;
+  const migrations: AppliedMigration[] = [];
 
   if (parsed.kindVersion !== kind.version) {
     if (!kind.migrateState) return { ok: false, code: "save_requires_migration" };
     const result = invokeMigration(kind.migrateState.bind(kind), kindState, parsed.kindVersion);
     if (!result.ok || result.value === undefined) return { ok: false, code: "migration_failed" };
     kindState = result.value;
-    migrated = true;
+    migrations.push({ migrator: "kind", fromVersion: parsed.kindVersion, toVersion: kind.version });
   }
 
   if (parsed.campaignVersion !== campaign.version) {
@@ -199,8 +206,9 @@ export function resolveSaveEnvelope(
     const result = invokeMigration(campaign.migrateState.bind(campaign), kindState, parsed.campaignVersion);
     if (!result.ok || result.value === undefined) return { ok: false, code: "migration_failed" };
     kindState = result.value;
-    migrated = true;
+    migrations.push({ migrator: "campaign", fromVersion: parsed.campaignVersion, toVersion: campaign.version });
   }
+  const migrated = migrations.length > 0;
 
   // The kind judges the state it is about to run — after migration, so a save from an older
   // shape is judged in the shape this version reads. Refused unmigrated, the save itself is
@@ -219,5 +227,5 @@ export function resolveSaveEnvelope(
     ? [...log, { seq: log.length, system: "migration", from: parsed.state.campaignVersion, to: campaign.version } satisfies LoggedMigration]
     : log;
   const state: GameState = { ...parsed.state, kindState, campaignVersion: campaign.version, actionLog };
-  return { ok: true, state, replayCompatible: parsed.replayCompatible && !migrated };
+  return { ok: true, state, replayCompatible: parsed.replayCompatible && !migrated, migrations };
 }

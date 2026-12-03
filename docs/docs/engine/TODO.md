@@ -1926,14 +1926,14 @@ Out of scope: Durable adapter recovery (register, *Durable adapter recovery is u
 
 ## S173 — A Trace Checker Names the First Bad Step
 
-Status: todo
+Status: done
 Delivers: Experiment 2 of the 2026-11-30 research findings. Determinism is proven by replaying and
           comparing outcomes, which says that two runs differ but not where a run first broke a
           rule. A test-only checker reads an emitted trace and walks it against two small models:
           world-graph's stage invariant and the session lifecycle. It accepts a known-good trace
           and names the first transition a mutated one gets wrong.
-Touches: `src/engine/scripts/trace-check.ts` (new) and its test; `src/engine/src/core/kernel/engine.ts`
-         (`core.migration.applied` on a migrating load)
+Touches: `src/engine/scripts/trace-check.ts` (new) and its test; `src/engine/src/core/persistence/envelope.ts`
+         and `src/engine/src/core/session/store.ts` (`core.migration.applied` on a migrating load)
 Depends on: S174
 Acceptance:
   - S173.1 The checker takes a sequence of emitted records and returns either `ok` or the index,

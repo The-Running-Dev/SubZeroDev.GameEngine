@@ -4,12 +4,13 @@
  * Contract: `05-observability.md` §8. Severity is fixed per name, not per call site (§7),
  * so it's paired with the name here rather than chosen again at each emit call.
  *
- * Three entries have no emission call site yet, all deliberately:
+ * `migrationApplied` is emitted by the session store's `loadGame`, once per migrator the save
+ * envelope ran (S173): `Engine.migrateState` is a pass-through to deserialize, so the envelope,
+ * not the engine, is where a save is migrated.
+ *
+ * Two entries have no emission call site yet, both deliberately:
  * - `validationCompleted` fires at registry construction, which no builder exists for
  *   until W4/W5.
- * - `migrationApplied` fires when a save is migrated, and W3's `migrate` is a
- *   pass-through stub — no real migration mechanism exists yet
- *   (`plans/09-w3-pure-engine-kernel.md`, Decision 5).
  * - `serializeCompleted` was wired into `Engine.serialize` in an earlier draft of this
  *   unit and removed on review: `04-core.md` §4 commits `serialize(state): string` to a
  *   bare function of `state` alone, the same "no I/O" boundary that keeps a clock and an
