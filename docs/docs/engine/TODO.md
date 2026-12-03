@@ -2098,7 +2098,7 @@ Out of scope: Comparing bytes or digests across engine versions (07 §3.4); dige
 
 ## S177 — Hollow Moon's First Route Is Characterized Before the Engine Owns It
 
-Status: todo
+Status: done
 Delivers: Issue #698, criterion 1. Before the engine takes over Hollow Moon's journey, the game's
           own rules for its first route are written down as a transcript the engine must later
           reproduce. A script runs Hollow Moon's `campaign.ts` at a pinned commit and records what
