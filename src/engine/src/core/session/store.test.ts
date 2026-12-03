@@ -3768,7 +3768,8 @@ describe("S174 — the session layer records what replay, persistence and captur
     const plain = makeEpochStore({ persistence: shared.persistence, recordSink: plainSink, recordIds: prefixedRecordIds("plain") });
     const loaded = await plain.store.loadGame(uncrossed);
     const plainLoads = named(plainSink.records, "session.load.completed");
-    expect(plainLoads.map((r) => [r.sessionId, r.event.severity, r.event.data])).toEqual([[loaded.sessionId, "info", { replayCompatible: true }]]);
+    expect(plainLoads.map((r) => [r.sessionId, r.event.severity, r.event.data])).toEqual([[loaded.sessionId, "info", { replayCompatible: true, migrations: 0 }]]);
+    expect(named(plainSink.records, "core.migration.applied")).toEqual([]);
 
     // A load that migrates marks the lineage non-replay-compatible (16 §3.5).
     const migratingSink = sinkOf();
@@ -3776,7 +3777,43 @@ describe("S174 — the session layer records what replay, persistence and captur
       persistence: shared.persistence, initial: EPOCH_V4_MIGRATING, publish: [], recordSink: migratingSink, recordIds: prefixedRecordIds("later"),
     });
     await migrating.store.loadGame(crossed);
-    expect(named(migratingSink.records, "session.load.completed").map((r) => r.event.data)).toEqual([{ replayCompatible: false }]);
+    expect(named(migratingSink.records, "session.load.completed").map((r) => r.event.data)).toEqual([{ replayCompatible: false, migrations: 1 }]);
+  });
+
+  it("S173 — a migrating load emits one core.migration.applied per migrator, before session.load.completed, in its span", async () => {
+    const shared = makeSharedRows();
+    const { crossed } = await savesOnOldEpochs(shared);
+    const sink = sinkOf();
+    const { store } = makeEpochStore({
+      persistence: shared.persistence, initial: EPOCH_V4_MIGRATING, publish: [], recordSink: sink, recordIds: prefixedRecordIds("later"),
+    });
+    const loaded = await store.loadGame(crossed);
+
+    const names = sink.records.map((r) => r.event.name);
+    const applied = named(sink.records, "core.migration.applied");
+    // Only the campaign moved (v2 → v4); the kind's shape is current, so its migrator never ran.
+    expect(applied.map((r) => r.event.data)).toEqual([{ migrator: "campaign", fromVersion: "2", toVersion: "4" }]);
+    expect(applied[0]!.event).toMatchObject({ scope: "game", severity: "warn", ordinal: 0 });
+    expect(applied[0]!.sessionId).toBe(loaded.sessionId);
+    expect(names.indexOf("core.migration.applied")).toBeLessThan(names.indexOf("session.load.completed"));
+    const completed = named(sink.records, "session.load.completed")[0]!;
+    expect([applied[0]!.traceId, applied[0]!.spanId]).toEqual([completed.traceId, completed.spanId]);
+  });
+
+  it("S173 — a migrating load whose session write fails emits no core.migration.applied", async () => {
+    const shared = makeSharedRows();
+    const { crossed } = await savesOnOldEpochs(shared);
+    const failing = persistenceWith({
+      sessions: { get: shared.persistence.sessions.get, put: async () => { throw new Error("disk full"); } },
+      saves: shared.persistence.saves,
+    });
+    const sink = sinkOf();
+    const { store } = makeEpochStore({
+      persistence: failing, initial: EPOCH_V4_MIGRATING, publish: [], recordSink: sink, recordIds: prefixedRecordIds("later"),
+    });
+    await expect(store.loadGame(crossed)).rejects.toThrow();
+    expect(named(sink.records, "core.migration.applied")).toEqual([]);
+    expect(named(sink.records, "session.load.completed")).toEqual([]);
   });
 
   it("S174.1 / S174.4 — a capture emits only session.capture.completed, with the revision and the entries", async () => {

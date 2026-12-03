@@ -123,7 +123,7 @@ describe("buildSaveEnvelope / resolveSaveEnvelope — no mismatch", () => {
     const kind = makeKind("1.0.0");
     const registry = makeRegistry(makeCampaign("1.0.0"));
     const resolution = resolveSaveEnvelope(v1Blob(), makeKinds(kind), registry);
-    expect(resolution).toEqual({ ok: true, state: BASE_STATE, replayCompatible: true });
+    expect(resolution).toEqual({ ok: true, state: BASE_STATE, replayCompatible: true, migrations: [] });
   });
 
   it("stamps engineVersion and the current save-format/serialization constants", () => {
@@ -222,7 +222,10 @@ describe("resolveSaveEnvelope — kindVersion migration", () => {
     const falsyMigration = (): CommandResult<unknown> => ({ ok: true, value: 0, errors: [], warnings: [] });
     const kindV2Falsy = makeKind("2.0.0", falsyMigration);
     const resolution = resolveSaveEnvelope(v1Blob(), makeKinds(kindV2Falsy), makeRegistry(makeCampaign("1.0.0")));
-    expect(resolution).toEqual({ ok: true, state: { ...BASE_STATE, kindState: 0 }, replayCompatible: false });
+    expect(resolution).toEqual({
+      ok: true, state: { ...BASE_STATE, kindState: 0 }, replayCompatible: false,
+      migrations: [{ migrator: "kind", fromVersion: "1.0.0", toVersion: "2.0.0" }],
+    });
   });
 });
 
@@ -288,6 +291,11 @@ describe("resolveSaveEnvelope — both axes move at once: ordering", () => {
     if (!resolution.ok) throw new Error("expected success — campaignMigrateV1toV2 fails if oldField is still present, proving order");
     expect(resolution.state.kindState).toEqual({ counter: 3, renamedField: "legacy-value", currentNodeId: "new_node_id" });
     expect(resolution.replayCompatible).toBe(false);
+    // S173: each migrator that ran is reported, in dispatch order, with its own versions.
+    expect(resolution.migrations).toEqual([
+      { migrator: "kind", fromVersion: "1.0.0", toVersion: "2.0.0" },
+      { migrator: "campaign", fromVersion: "1.0.0", toVersion: "2.0.0" },
+    ]);
   });
 
   it("fails migration_failed if the campaign migration ran before the kind migration (regression guard)", () => {
@@ -301,7 +309,7 @@ describe("resolveSaveEnvelope — both axes move at once: ordering", () => {
 describe("resolveSaveEnvelope — replayCompatible is sticky", () => {
   it("stays false on a matching-version load if the envelope was already replayCompatible: false", () => {
     const resolution = resolveSaveEnvelope(v1Blob(false), makeKinds(makeKind("1.0.0")), makeRegistry(makeCampaign("1.0.0")));
-    expect(resolution).toEqual({ ok: true, state: BASE_STATE, replayCompatible: false });
+    expect(resolution).toEqual({ ok: true, state: BASE_STATE, replayCompatible: false, migrations: [] });
   });
 
   it("rejects as invalid_state if replayCompatible is flipped false → true in the stored blob — the checksum covers it too", () => {

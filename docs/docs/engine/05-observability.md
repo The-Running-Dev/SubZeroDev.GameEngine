@@ -384,7 +384,7 @@ The normative starter set. Additive: more may be added, none renamed (§3.1).
 | `core.serialize.completed` | `debug` | Canonical serialization ran | `bytes` |
 | `core.deserialize.rejected` | `error` | A malformed envelope, one that does not resolve against this host, or one whose `kindState` its kind refuses, was refused (04 §4, §10.2) | `reason` set |
 | `core.validation.completed` | `info` | Tiered validation ran (04 §11) | `tier`, `errors`, `warnings` |
-| `core.migration.applied` | `warn` | A save was migrated; `replayCompatible: false` (04 §10.2) | `fromVersion`, `toVersion` |
+| `core.migration.applied` | `warn` | `loadGame` migrated a save, once per migrator that ran, kind before campaign; `replayCompatible: false` (04 §10.2) | `migrator` (`"kind"` or `"campaign"`), `fromVersion`, `toVersion` |
 | `core.content.adopted` | `info` | `adoptContent` moved a session to another epoch (16 §5.4) | `fromVersion`, `toVersion` |
 | `core.content.pinned` | `info` | `adoptContent` refused; the session stays on its epoch (16 §5.4) | `fromVersion`, `toVersion`; `reason` set |
 
@@ -421,7 +421,7 @@ operator can see what a durable host's logs cost without reading game state (S17
 | `session.replay.completed` | `info` | `branchSession` replayed the retained prefix | `operation`, `entries`, `durationMs` |
 | `session.replay.refused` | `warn` | `branchSession` or `captureSession` refused before creating anything | `operation`; `reason` set |
 | `session.save.written` | `info` | `saveGame` published a save | `bytes` (UTF-8 length of the stored blob), `actionCount` |
-| `session.load.completed` | `info` | `loadGame` opened a session from a save | `replayCompatible` |
+| `session.load.completed` | `info` | `loadGame` opened a session from a save | `replayCompatible`, `migrations` (how many `core.migration.applied` the load emitted) |
 | `session.capture.completed` | `info` | `captureSession` returned a fixture | `revision`, `entries`, `storedNewerThanCached` |
 
 `durationMs` is the difference between two readings of the store's `Clock` (06 §5.4), never

@@ -26,6 +26,7 @@ import { simulationKind } from "../src/kinds/simulation/kind.js";
 import { worldGraphKind } from "../src/kinds/world-graph/kind.js";
 import type { Engine, GameState, KindRegistry } from "../src/core/kernel/types.js";
 import type { ContentRegistry } from "../src/core/registry/types.js";
+import { runIfMainModule } from "./run-if-main.js";
 
 const STORY_GRAPH_KINDS = { "story-graph": storyGraphKind } as unknown as KindRegistry;
 const SIMULATION_KINDS = { simulation: simulationKind } as unknown as KindRegistry;
@@ -116,7 +117,4 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exitCode = 1;
-});
+runIfMainModule(import.meta.url, main);
