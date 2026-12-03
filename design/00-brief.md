@@ -130,11 +130,31 @@ decision, is in [`02-architecture.md`](02-architecture.md).
 
 ## 4. What a Client Does
 
-Every client — human or AI — does exactly three things: request the current scene and
-state, present it, and submit the player's choice. It never computes an outcome, never
-holds authoritative state, and never contains game rules. An AI agent playing through
-MCP plays the identical game a human plays through a browser, because both go through
-the same API to the same engine.
+The engine owns the game: its state, its rules, and every consequence.
+
+Every client — browser, text, or MCP, human or AI — does exactly three things: request
+the current scene and state, present it, and submit the player's choice. A choice may
+carry values, but only values the campaign declares for it. A client never computes an
+outcome, never holds authoritative state, and never contains game rules. An AI agent
+playing through MCP plays the identical game a human plays through a browser, because
+both go through the same API to the same engine.
+
+**Host-reported results.** Some gameplay runs outside the engine, inside the application
+that hosts it — a live arena fight, for example. A campaign may explicitly declare that
+such an encounter ends in a bounded result, such as the health a player has left after a
+wave. Only the trusted host integration reports that result; it is a separate category
+of input, not a player choice, and no client can submit one.
+
+- The host reports what happened. The engine validates the report and decides what it
+  means and what happens next.
+- The engine accepts one result for the step currently waiting on it. A report that is
+  invalid, a duplicate, for a step that has moved on, or in conflict with one already
+  accepted is rejected and changes nothing.
+- Humans and AI agents stay on equal terms: the same ordered inputs produce the same
+  engine decisions for either. Where a live encounter needs a host result, both depend
+  on that same host. An AI has no path of its own to supply a result.
+- An accepted result and its values are recorded engine inputs, like choices. Replay
+  uses that record to reproduce the engine's state.
 
 ---
 
@@ -380,6 +400,10 @@ platform. Jones is the next milestone, on a core this slice already proves.
       environment defaults to plain `node`, never `jsdom`.
 
 **Honest**
+
+The two boxes below prove the Bureaucracy arc through the text client and MCP. That arc
+accepts no host-reported result (Vision §4), so they are scoped to it.
+
 - [x] No game logic lives in either client — verified by the **API coverage checklist**
       ([`09-clients.md`](09-clients.md) §4): every `SessionStore` operation exercised by an
       automated test through the text client *and* through its MCP tool, one-to-one, with no
@@ -397,6 +421,11 @@ platform. Jones is the next milestone, on a core this slice already proves.
       IdSource, produce identical scene/view sequences through TextClient and
       McpTools"* (fixed for W19 to use a genuinely counting `IdSource`, not a constant —
       see `plans/26-w19-mvp-acceptance.md`, gap 2).
+
+A campaign that accepts host-reported results is honest only when its tests show both
+halves: no client — browser, text, or MCP — can submit such a result, and the engine
+validates each report and applies it once, rejecting an invalid, duplicate, stale, or
+conflicting one without changing anything. No campaign in the MVP accepts one.
 
 When every box is checked, the platform is proven. Depth (Jones) and breadth (more
 campaigns, more clients, hosting) build on a foundation that already works.
