@@ -102,4 +102,16 @@
 
 ## S168 — The Working Instructions Fit Their Budgets
 
+## S169 — A Capture Sees What Another Store Committed
+
+## S170 — History This Build Refuses Has Its Own Refusal
+
+## S171 — The Demo Plays World-Graph
+
+## S172 — A Saved Session Continues Exactly Like a Live One
+
+## S173 — A Trace Checker Names the First Bad Step
+
+## S174 — A Host Can See What Replay and Persistence Cost
+
 ## Landed

@@ -22,4 +22,6 @@
 
 ### Found by the 2026-11-09 engine audit
 
+### Found by the 2026-11-29 and 2026-11-30 assessments
+
 ## 3. Judgement Calls to Revisit (Settled for the MVP)

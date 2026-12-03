@@ -934,6 +934,55 @@ is host-owned:
   kind's slice at once can lose one fold. Only `simulation` declares `profileData`.
   **Revisit** when a host serves it from more than one instance.
 
+### Found by the 2026-11-29 and 2026-11-30 assessments
+
+Two private assessments, of `main` at `70b9c1c` (package 0.15.0), were matched against `main` at
+`760efb7` on 2026-12-03. What the engine owes became S169–S174. The items below were not sliced.
+
+**A branch may read a stale source.** `branchSession` reads its source cache-first, as capture did
+before S169. Two layers sharing one persistence can therefore branch from history older than what
+is stored. S169 fixes capture only, because the assessment reproduced it there. **Revisit** when a
+host branches sessions from more than one layer, or when S169's rule is next edited.
+
+**Durable adapter recovery is unproven (2026-11-30, experiment 3).** No test pins a backend, states
+when an acknowledged save is durable, or injects a fault before and after commit and checks that
+acknowledged saves and revisions survive, that a stale writer is refused, and that an unknown
+commit is handled explicitly. The engine ships only the in-memory adapter, so this is host-owned.
+**Revisit** when a host names a supported durable backend.
+
+**Parallel publication is unmeasured (2026-11-30, experiment 4).** Publishing work in parallel would
+need committed states and projections equal to serial execution at every boundary, under any
+completion order. No profile shows publication is a bottleneck, so nothing is planned.
+**Revisit** when profiling shows it is.
+
+**Authoring prefix reuse is unexplored (2026-11-30, experiment 5).** An author's check could reuse
+the execution of an unchanged prefix after a narrowly classified guard edit, if it matched uncached
+execution exactly and measured runtime and retained bytes. Acceptance fixtures would keep full
+execution. **Revisit** when an author's check is slow enough to matter.
+
+**Archive restore time is not recorded.** S174 emits session costs, but `ContentArchive.restore`
+holds no clock and no emitter, so a host times a restore around the call. **Revisit** when a host
+needs the engine to report it.
+
+**Hollow Moon asks for an engine-owned kind.** A 2026-11-29 integration proposal for the Hollow
+Moon game, approved for writing but not for implementation, makes the engine the authority for
+its journey and keeps the arena, input and presentation in the game. It needs a new kind, because
+the kind registry is closed and story-graph has no travel, equipment, pending encounter or typed
+result command. What it asks of the engine:
+
+- a kind that owns travel, encounter gating, wave checkpoints, progression and rewards, and
+  projects the journey;
+- actions to travel, begin a secret encounter, resolve a wave and use a consumable;
+- a wave resolution that is idempotent by a stable wave run id, so a retried completion grants a
+  reward exactly once;
+- replay that reproduces the consequences of recorded wave results, not the inputs or hits of a
+  fight, because the arena depends on frame timing;
+- a baseline for importing a save the game wrote before the engine owned its journey.
+
+Its first proof is one route through existing content, Briarhaven to Debt-Fang. A new kind is
+design-tier work. **Revisit** through `/agentkit:design` when the owner approves the
+implementation.
+
 ---
 
 ## 3. Judgement Calls to Revisit (Settled for the MVP)
@@ -3479,3 +3528,9 @@ Context: the independent review of the S168 cut found rules held in two places, 
 Chosen: `CLAUDE.md` states that a pull request merges only through the kit's `tools/merge-pull-request.ts` as part of an assigned plan, and that auto-merge is never enabled. A review thread that a validated fix satisfies may be resolved by the agent; an ambiguous finding stays open and is reported; posting a reply still needs authorization. Branch protection on `main` requires exactly two checks, `engine / Result` and `docs / Build`, strict, read from the repository's protection settings; this corrects the S168 entry, which counted three required checks in its imported-rules record and left the disagreement with `CLAUDE.md` unreconciled: the count is two. The S168 entry is left as written. The repository notes drop the model-tier table and the `max` rule, which the kit's *Models* holds, and the staging rule, keeping only the near-miss. `invoke-done-housekeeping.ts` is the kit's delegated branch deletion; `invoke-housekeeping.ts` wraps it and is what `/agentkit:next` runs.
 Rejected: **Editing the S168 entry or annotating it in place.** Decision entries are append-only, so this entry carries the correction. The record's "The conventions above" is likewise left as written: it referred to `CLAUDE.md`'s Working Conventions, where the text stood before it moved. **Keeping the user as the merger.** The kit delegates the merge to its script, and the assignment that starts a plan already authorizes it.
 Reversibility: cheap. Wording in four files.
+
+### 2026-12-03 — S169–S174: two private assessments are sliced, and the owner settles capture freshness and legacy replay
+Context: the 2026-11-29 engine assessment and the 2026-11-30 research findings, held in private notes, were matched against `main` at `760efb7`. F1 (registry ownership) was done by S147, F4 (the replay gate's missing suites) by S143, and the World-Graph budgets and consumer exact-archive checks are done on the engine side by S148–S155. F2, F3 and F5, recommendation 4 and the first two research experiments were open.
+Chosen: six slices. S169 makes a capture read the stored record and take it when its `revision` is newer than the cached one; the owner chose this over documenting that capture is cache-first. It supersedes, for capture only, the S139 entry *capture reads the record without caching or pinning it*, whose cache-first order assumed one layer per persistence. S170 gives a logged action the kind now refuses its own code, `history_not_replayable`; the owner chose a new code over keeping `invalid_state` and documenting it, because a host cannot otherwise tell a lineage that can never be branched from a log written before a kind tightened its params. S171–S174 are the demo, the continuation parity test, the trace checker and the session diagnostics, all four of which the owner chose to slice. Experiments 3–5, a branch's stale read, archive restore time and the Hollow Moon kind request go to the register, *Found by the 2026-11-29 and 2026-11-30 assessments*.
+Rejected: **Documenting capture as cache-first.** The fixture would still omit committed history without saying so. **`invalid_state` with a detail field.** `SessionStoreError` carries `code` and `operation` only, and every client renders `code`; a field would be a second, unregistered vocabulary. **Slicing the Hollow Moon kind now.** A new kind is design-tier, and its implementation is not approved.
+Reversibility: cheap until S169 and S170 land. After S170, the code is a registered reason code, which is additive and never renamed.

@@ -13,7 +13,7 @@ slug: todo
 # TODO
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->48<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->54<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -45,6 +45,11 @@ S161–S168 build that audit's D10, the documentation front door
 partitioned into bounded topics, volatile facts are computed, and a checked capability map and
 audience pages are added. An outside author's check-play-replay journey runs against the published
 package, and the working instructions fit their budgets.
+S169–S174 come from two private assessments of the engine, of 2026-11-29 and 2026-11-30. S169
+makes a capture at least as new as the stored session, and S170 gives a log this build refuses
+its own refusal code. S171 lets the demo play world-graph. S172 proves a saved session continues
+exactly like a live one, S173 adds a test-only trace checker, and S174 emits what replay and
+persistence cost.
 
 > **Where a retired unit's full text is.** Every W unit's body — what it delivers, its numbered
 > acceptance criteria, its scope, and the programme prose that grouped units together — is in this
@@ -1805,6 +1810,181 @@ Acceptance:
     *designed, not built* line for the front door is updated, and the guide is restamped.
   - S168.5 `./build/Test-Documentation.ps1`, `engine / Result` and `docs / Build` pass.
 Out of scope: Rewording the rules that stay; the kit's shared files; D13; D05.
+
+## S169 — A Capture Sees What Another Store Committed
+
+Status: todo
+Delivers: The 2026-11-29 assessment's F2. Two session layers that share one persistence can
+          disagree about a session: a capture from a layer that has the session cached copies its
+          cached record, even when another layer has committed newer history since. The fixture
+          then silently omits actions the stored session holds. With persistence configured,
+          capture now reads the stored record under the session lock and takes whichever record
+          has the higher `revision`, so a capture is never older than what was durable when it
+          began.
+Touches: `src/engine/src/core/session/store.ts` and `store.test.ts`; `design/20-contract.md` §7.4
+         *Capturing a session*; `design/90-decisions.md`; generated pages
+Depends on: none
+Acceptance:
+  - S169.1 When the layer has persistence, `captureSession` reads the stored record inside
+    `runExclusive` on the session's lock. When the stored record's `revision` is higher than the
+    cached record's, the capture copies the stored record; otherwise it copies the cached one.
+    Without persistence, capture is unchanged.
+  - S169.2 Capture still writes no cache entry and does not refresh the LRU position (the S139
+    decision *capture reads the record without caching or pinning it*). A test shows a capture of
+    an uncached session leaves it uncached, and a capture that took the stored record leaves the
+    cached record as it was.
+  - S169.3 A persistence throw during that read is `storage_failure` under `"captureSession"`,
+    and a miss in both the cache and persistence is `unknown_session`, as today.
+  - S169.4 A test runs two layers over one persistence. Layer B loads the session, layer A
+    submits one more action and commits, and B's `captureSession` includes A's submission. With
+    S169.1 reverted, the same test fails, and the pull request shows the failure.
+  - S169.5 `20-contract.md` §7.4 *Capturing a session* states the freshness rule: a capture is at
+    least as new as the durable record when its lock was taken. A decision-log entry supersedes
+    the S139 cache-first read for capture only, naming the owner's 2026-12-03 choice.
+  - S169.6 `engine / Result` and `docs / Build` pass.
+Out of scope: `branchSession`'s source read, which is cache-first the same way (register, *A branch
+              may read a stale source*); `getSession` and `holdSession`; any change to `revision`.
+
+## S170 — History This Build Refuses Has Its Own Refusal
+
+Status: todo
+Delivers: The 2026-11-29 assessment's F3. A save written by an older package can load and continue
+          while `branchSession` and `captureSession` refuse it with `invalid_state`, the same code
+          they use for a migrated or non-replay-compatible session. The session still reads
+          `replayCompatible: true`, so a host cannot tell "this lineage cannot be branched" from
+          "this log carries an action the kind now refuses". That case gets its own code,
+          `history_not_replayable`, so a host can explain it and an operator can count it.
+Touches: `src/engine/src/core/session/store.ts`, `types.ts` and their tests; the reason-code list
+         and its `core.reason.*` string; a new save fixture under the committed save fixtures;
+         `design/20-contract.md` §7.2, §7.4 and §12; `design/90-decisions.md`; generated pages
+Depends on: S169
+Acceptance:
+  - S170.1 `SessionStoreErrorCode` and `BASE_REASON_CODES` gain `"history_not_replayable"`, in the
+    session lifecycle group beside `"invalid_fork_point"`, with a shipped
+    `core.reason.history_not_replayable` string. Registry construction rejects an override of it
+    like any other protected key.
+  - S170.2 `branchSession` raises `history_not_replayable` instead of `invalid_state` when an action
+    in the retained prefix is one the kind now refuses, and `captureSession` raises it when a logged
+    action is. Every other `invalid_state` row in the §7.4 table is unchanged.
+  - S170.3 A committed world-graph save, produced by the published `0.13.0` package with an action
+    that carries a key the kind no longer declares, loads and continues under this build. The pull
+    request names the command that produced it. A test shows the save loads, accepts a further
+    action, and reads `replayCompatible: true`.
+  - S170.4 On that save, `branchSession` and `captureSession` both raise `history_not_replayable`
+    and write nothing. With S170.2 reverted, the test fails on the code, and the pull request shows
+    it.
+  - S170.5 The §7.4 error-semantics table, the `SessionStoreErrorCode` union in §7.2 and
+    `BASE_REASON_CODES` in §12 carry the new code. A decision-log entry records the owner's
+    2026-12-03 choice and why the code is not `invalid_state` with a detail field.
+  - S170.6 `engine / Result` and `docs / Build` pass.
+Out of scope: A content entry that no longer adopts, which stays `invalid_state` (07 §6's
+              divergence, a separate cause); migrating such a log; changing what `continue` accepts.
+
+## S171 — The Demo Plays World-Graph
+
+Status: todo
+Delivers: The 2026-11-29 assessment's F5. `npm run demo` registers only story-graph and simulation,
+          and passes every parameter as a string, so world-graph, the kind with the least played
+          evidence, cannot be played from the repository's own harness at all. The demo registers
+          the world-graph reference campaign and parses typed parameters, and a test drives it.
+Touches: `src/engine/scripts/demo-cli.ts` and a new test beside it
+Depends on: none
+Acceptance:
+  - S171.1 The demo registers the world-graph kind and the `world-graph-mvp` campaign beside the
+    two it plays today, and lists it in its campaign menu.
+  - S171.2 `key=value` parameters parse a value as a number when it is a finite decimal, as a
+    boolean when it is `true` or `false`, and as a string otherwise. A malformed token is reported
+    to the player rather than dropped silently.
+  - S171.3 A test run by `npm test` drives the demo's command handling, not a terminal, through:
+    start `world-graph-mvp`, hire staff with typed parameters, advance ticks, save, load, and one
+    further action. Each step is accepted, and the loaded session's projection equals the saved
+    one's.
+  - S171.4 The two existing campaigns still play: the same test starts each and submits one
+    accepted action.
+  - S171.5 `engine / Result` and `docs / Build` pass.
+Out of scope: A world-graph text renderer beyond what `TextClient` already prints; new campaigns;
+              the browser client.
+
+## S172 — A Saved Session Continues Exactly Like a Live One
+
+Status: todo
+Delivers: Experiment 1 of the 2026-11-30 research findings. The store's tests show a session
+          survives a restart, but nothing compares a live session against the same session saved,
+          loaded into a fresh layer and continued, for every kind, through an action that draws
+          from the RNG. A test now does, so a field lost by save or load fails a test rather than
+          a player's run.
+Touches: `src/engine/src/core/session/continuation-parity.test.ts` (new); test fixtures only
+Depends on: none
+Acceptance:
+  - S172.1 For each of `story-graph`, `simulation` and `world-graph`, the test plays one campaign to
+    a midpoint, saves, loads the save into a second layer with no shared cache, and submits the
+    same suffix to the live session and the loaded one. The suffix includes at least one action
+    that draws from the RNG.
+  - S172.2 After the suffix, the two sessions' serialized state, projection and events, with
+    `gameId`, `seq` and timestamps normalized, are equal.
+  - S172.3 A committed save that needs migration loads, keeps its gameplay facts (the fields the
+    migration names), continues through one action, and reads `replayCompatible: false`.
+  - S172.4 Removing one field from what save writes, reverted before commit, fails S172.2 for at
+    least one kind, and the pull request shows the failure.
+  - S172.5 `engine / Result` and `docs / Build` pass.
+Out of scope: Durable adapter recovery (register, *Durable adapter recovery is unproven*); a
+              property-based search over suffixes; performance.
+
+## S173 — A Trace Checker Names the First Bad Step
+
+Status: todo
+Delivers: Experiment 2 of the 2026-11-30 research findings. Determinism is proven by replaying and
+          comparing outcomes, which says that two runs differ but not where a run first broke a
+          rule. A test-only checker reads an emitted trace and walks it against two small models:
+          world-graph's stage invariant and the session lifecycle. It accepts a known-good trace
+          and names the first transition a mutated one gets wrong.
+Touches: `src/engine/scripts/trace-check.ts` (new) and its test
+Depends on: none
+Acceptance:
+  - S173.1 The checker takes a sequence of emitted records and returns either `ok` or the index,
+    record name and rule of the first invalid transition. It lives under `scripts/`, so it is in no
+    package entry point and not in the packed archive.
+  - S173.2 The world-graph model checks that a stage never decreases and that a tick advance is
+    the only event that moves `tick`.
+  - S173.3 The session lifecycle model covers create, an accepted action, a rejected attempt that
+    changes nothing, save, load, a migration that marks the lineage non-replay-compatible, adoption
+    and end, and refuses an action after end.
+  - S173.4 Traces recorded from the committed replay fixtures check `ok`. For each model, a test
+    mutates one record of a good trace (a reordered pair, a dropped migration, an action after end)
+    and the checker names that record's index.
+  - S173.5 `engine / Result` and `docs / Build` pass.
+Out of scope: A general model checker or TLA+; checking traces in production; kinds other than
+              world-graph for kind invariants.
+
+## S174 — A Host Can See What Replay and Persistence Cost
+
+Status: todo
+Delivers: Recommendation 4 of the 2026-11-29 assessment. A host running sessions durably has no
+          record of how long a log has grown, what a replay or a save costs, or which version a
+          capture took. The session layer emits `session.*` records for them, through the
+          emitter it already stamps, so an operator can watch them without reading game state.
+Touches: `src/engine/src/core/session/store.ts` and its test; `design/10-design.md` 05 §8 and the
+         `session.*` row of §3.1; `design/90-decisions.md`; generated pages
+Depends on: S169, S170
+Acceptance:
+  - S174.1 05 gains a *Session events* table, beside §8 *Core events*, with these records, each
+    `scope: "system"`, and none carrying a seed, a profile id or player text (§3.2):
+    - `session.replay.completed`: `operation`, `entries`, `durationMs`;
+    - `session.replay.refused`: `operation`, `reason`;
+    - `session.save.written`: `bytes`, `actionCount`;
+    - `session.capture.completed`: `revision`, `entries`, and whether the stored record was newer
+      than the cached one (S169).
+  - S174.2 `durationMs` is the difference between two readings of the layer's `Clock`, never
+    `Date.now`, and no session record enters game state, a save or a fixture.
+  - S174.3 Tests show each record emitted once per operation with the listed fields, and a
+    `branchSession` refused with `history_not_replayable` emitting `session.replay.refused` with
+    that reason.
+  - S174.4 A capture still replays on a silent engine emitter (S139): the replay's own engine
+    events are not emitted, only `session.capture.completed`.
+  - S174.5 `engine / Result` and `docs / Build` pass.
+Out of scope: Archive restore time, which a host measures around `ContentArchive.restore` because
+              the archive holds no clock (register); `core.content.pinned`, which already records
+              adoption refusals; checkpoint and event digests; dashboards.
 
 ## Landed
 
