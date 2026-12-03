@@ -54,6 +54,7 @@ on:
       - "src/engine/scripts/verify-release.test.ts"
       - "src/engine/scripts/stage-license.mjs"
       - "build/Invoke-EngineRelease.ps1"
+      - "consumer-smoke/install-engine.mjs"
       - "build/Test-ReplayOracle.ps1"
       - "src/engine/scripts/verify-release-matrix.test.ts"
       - "src/engine/scripts/release-record.mjs"
