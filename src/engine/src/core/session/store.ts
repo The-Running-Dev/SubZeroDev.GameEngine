@@ -858,7 +858,9 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
    * `sessionId`'s record as it stands, without caching, pinning or refreshing it: the cached
    * record, else a read already in flight, else persistence read directly. Capture writes
    * nothing, a cache entry included (F1). Only a layer without persistence captures through
-   * it: with persistence, capture reads the durable record under the session's lock (S169).
+   * it: with persistence, capture reads the durable record under the session's lock (S169),
+   * so the persistence read below is not reached by capture today. It stays so the function
+   * keeps its stated read order for any caller.
    */
   async function peekSession(sessionId: string, operation: string): Promise<SessionRecord> {
     const cached = sessions.get(sessionId);

@@ -3606,7 +3606,10 @@ describe("S169 — a capture is at least as new as the durable record when its l
     // A row edited behind the layer's back at the same revision is not taken: only a newer
     // revision displaces the cache.
     const row = shared.rows.get(sessionId)!;
-    shared.rows.set(sessionId, { ...row, blob: row.blob.replace('"actionLog":[', '"actionLog":[{"seq":99,"actionId":"increment"},') });
+    const tampered = row.blob.replace('"actionLog":[', '"actionLog":[{"seq":99,"actionId":"increment"},');
+    // The edit must land, or the assertion below would pass whichever record was taken.
+    expect(tampered).not.toBe(row.blob);
+    shared.rows.set(sessionId, { ...row, blob: tampered });
 
     expect((await store.captureSession(sessionId, "cached")).submissions).toEqual([{ actionId: "increment" }]);
   });
