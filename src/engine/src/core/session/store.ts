@@ -1266,15 +1266,6 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
           // same reasoning as createSession's throw above (plan 14, Design item 1).
           throw new SessionStoreErrorValue("loadGame", resolution.code);
         }
-        // 05 §8: one `core.migration.applied` per migrator that ran, kind first, at the seq the
-        // migrated state stands on — emitted here because the envelope, not `Engine.migrateState`
-        // (a pass-through to deserialize), is where a save is migrated (S173).
-        const migrationEvents = makeResolutionEmitters(emitter, resolution.state.gameId, resolution.state.actionLog.length);
-        for (const migration of resolution.migrations) {
-          migrationEvents.core.emit(CORE_EVENTS.migrationApplied.name, CORE_EVENTS.migrationApplied.severity, {
-            data: { migrator: migration.migrator, fromVersion: migration.fromVersion, toVersion: migration.toVersion },
-          });
-        }
         // Re-validated through the engine's own deserialize — the same boundary check and
         // event emission every other state entering a session goes through, rather than
         // envelope.ts's own checks (necessarily narrower: they only need enough to compare
@@ -1302,6 +1293,16 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
         record.blob = decoratedEngine.serialize(state);
         await writeSession(record);
         cacheSession(sessionId, record);
+        // 05 §8: one `core.migration.applied` per migrator that ran, kind first, at the seq the
+        // migrated state stands on. Emitted here, not in `Engine.migrateState` (a pass-through to
+        // deserialize): the envelope is where a save is migrated. And only once the session is
+        // written, so a load that fails leaves no migration record of a session that never opened (S173).
+        const migrationEvents = makeResolutionEmitters(emitter, resolution.state.gameId, resolution.state.actionLog.length);
+        for (const migration of resolution.migrations) {
+          migrationEvents.core.emit(CORE_EVENTS.migrationApplied.name, CORE_EVENTS.migrationApplied.severity, {
+            data: { migrator: migration.migrator, fromVersion: migration.fromVersion, toVersion: migration.toVersion },
+          });
+        }
         emitSystemEvent(emitter, SESSION_EVENTS.loadCompleted.name, SESSION_EVENTS.loadCompleted.severity, {
           data: { replayCompatible: record.replayCompatible, migrations: resolution.migrations.length },
         });

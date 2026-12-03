@@ -3800,6 +3800,22 @@ describe("S174 — the session layer records what replay, persistence and captur
     expect([applied[0]!.traceId, applied[0]!.spanId]).toEqual([completed.traceId, completed.spanId]);
   });
 
+  it("S173 — a migrating load whose session write fails emits no core.migration.applied", async () => {
+    const shared = makeSharedRows();
+    const { crossed } = await savesOnOldEpochs(shared);
+    const failing = persistenceWith({
+      sessions: { get: shared.persistence.sessions.get, put: async () => { throw new Error("disk full"); } },
+      saves: shared.persistence.saves,
+    });
+    const sink = sinkOf();
+    const { store } = makeEpochStore({
+      persistence: failing, initial: EPOCH_V4_MIGRATING, publish: [], recordSink: sink, recordIds: prefixedRecordIds("later"),
+    });
+    await expect(store.loadGame(crossed)).rejects.toThrow();
+    expect(named(sink.records, "core.migration.applied")).toEqual([]);
+    expect(named(sink.records, "session.load.completed")).toEqual([]);
+  });
+
   it("S174.1 / S174.4 — a capture emits only session.capture.completed, with the revision and the entries", async () => {
     const shared = makeCasPersistence();
     const sink = sinkOf();

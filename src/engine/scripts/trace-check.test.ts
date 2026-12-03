@@ -211,6 +211,44 @@ describe("S173.3 — the session lifecycle model", () => {
   });
 });
 
+/** One hand-built record of session `s1`, game `g1`: the opening span unless `span` says otherwise. */
+function rec(name: string, seq: number | undefined, data?: Record<string, string | number | boolean>, span = "load"): EmittedRecord {
+  const event = seq === undefined
+    ? { name, severity: "info" as const, ordinal: 0, scope: "system" as const, ...(data ? { data } : {}) }
+    : { name, severity: "info" as const, ordinal: 0, scope: "game" as const, gameId: "g1", seq, ...(data ? { data } : {}) };
+  return { event, emittedAt: "2026-12-03T00:00:00Z", traceId: span, spanId: span, attempt: 0, sessionId: "s1" };
+}
+
+const migrated = (migrator: string, seq = 4) => rec("core.migration.applied", seq, { migrator, fromVersion: 1, toVersion: 2 });
+const loaded = (migrations: number) => rec("session.load.completed", undefined, { replayCompatible: migrations === 0, migrations });
+
+describe("S173.3 — a load's opening resolution, from hand-built records", () => {
+  it("counts an adoption inside a migrating load, so the next action stands one seq later", () => {
+    const records = [migrated("kind"), migrated("campaign"), rec("core.content.adopted", 4), loaded(2), rec("core.action.accepted", 5, undefined, "next")];
+    expect(checkSessionLifecycle(records)).toEqual({ ok: true });
+    const stale = [...records.slice(0, 4), rec("core.action.accepted", 4, undefined, "next")];
+    expect(checkSessionLifecycle(stale)).toEqual({ ok: false, index: 4, name: "core.action.accepted", rule: "accepted-at-current-seq" });
+  });
+
+  it("names a campaign migration recorded before the kind's", () => {
+    const records = [migrated("campaign"), migrated("kind"), loaded(2)];
+    expect(checkSessionLifecycle(records)).toEqual({ ok: false, index: 1, name: "core.migration.applied", rule: "migration-order" });
+  });
+
+  it("names one migrator recorded twice in one load", () => {
+    const records = [migrated("kind"), migrated("kind"), loaded(2)];
+    expect(checkSessionLifecycle(records)).toEqual({ ok: false, index: 1, name: "core.migration.applied", rule: "migration-order" });
+  });
+
+  it("passes a failed load that left only diagnostics", () => {
+    expect(checkSessionLifecycle([rec("core.content.pinned", 4)])).toEqual({ ok: true });
+  });
+
+  it("names a migration from a load that never opened the session", () => {
+    expect(checkSessionLifecycle([migrated("kind")])).toEqual({ ok: false, index: 0, name: "core.migration.applied", rule: "event-before-session" });
+  });
+});
+
 describe("S173.2 — the world-graph stage and tick model", () => {
   it("maps every world-graph event to a stage", () => {
     expect(Object.keys(WORLD_GRAPH_STAGES).sort()).toEqual(Object.keys(WORLD_GRAPH_EVENTS).sort());
@@ -246,6 +284,12 @@ describe("S173.2 — the world-graph stage and tick model", () => {
     const finalized = names(records).indexOf(WORLD_GRAPH_EVENTS.tickFinalized.name);
     const dropped = records.filter((_, index) => index !== finalized);
     const verdict = checkWorldGraphTicks(dropped);
-    expect(verdict.ok).toBe(false);
+    // With the finalize gone the batch never closes, so the next tick's first event runs the
+    // pipeline backwards inside the same batch: named there, not left to the batch's end.
+    expect(verdict).toMatchObject({ ok: false, rule: "stage-regressed" });
+    if (verdict.ok) return;
+    expect(verdict.index).toBeGreaterThanOrEqual(finalized);
+    expect(verdict.name).toBe(dropped[verdict.index]!.event.name);
+    expect(names(dropped.slice(finalized, verdict.index))).not.toContain(WORLD_GRAPH_EVENTS.batchEnded.name);
   });
 });

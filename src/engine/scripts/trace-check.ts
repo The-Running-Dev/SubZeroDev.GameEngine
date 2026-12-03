@@ -7,10 +7,12 @@
  *
  * Two models, each run per session (`EmittedRecord.sessionId`), over the records in emission order:
  *
- * - **Session lifecycle.** A session opens with `core.game.created` or `session.load.completed`,
- *   and only that opening resolution's own records (its span, its game) come before it. An accepted action, an adoption and a save each stand at the
- *   session's current seq; a refusal or a pin changes nothing. Every `core.migration.applied` of a
- *   load comes before its `session.load.completed`, in the same span, and their count is the one
+ * - **Session lifecycle.** A session opens with `core.game.created` or `session.load.completed`.
+ *   Only the opening resolution's own records (its span, its game) come before it, and they are
+ *   held to the same rules once it opens; a session that never opens holds no progress. An
+ *   accepted action, an adoption and a save each stand at the session's current seq; a refusal or
+ *   a pin changes nothing. Every `core.migration.applied` of a load comes before its
+ *   `session.load.completed`, in the same span, kind before campaign, and their count is the one
  *   the load reports — so a dropped migration is caught, and a migrated load is never
  *   replay-compatible. Nothing is accepted after `core.game.ended`.
  *
@@ -135,6 +137,17 @@ function earliest(verdicts: readonly TraceVerdict[]): TraceVerdict {
   return first;
 }
 
+/** Records that only a session that opened can emit; one that never opened must hold none. */
+const PROGRESS: ReadonlySet<string> = new Set([
+  "core.action.accepted",
+  "core.game.ended",
+  "core.migration.applied",
+  "session.save.written",
+]);
+
+/** The order a load runs its migrators in (04 §10.2): the kind's, then the campaign's. */
+const MIGRATOR_ORDER: readonly unknown[] = ["kind", "campaign"];
+
 function checkOneSession(entries: readonly [number, EmittedRecord][]): TraceVerdict {
   let phase: "none" | "active" | "ended" = "none";
   let gameId: string | undefined;
@@ -149,6 +162,39 @@ function checkOneSession(entries: readonly [number, EmittedRecord][]): TraceVerd
     return actual === seq;
   };
 
+  /** One record of an open session, against the rules; `undefined` when it is valid. */
+  const step = (index: number, record: EmittedRecord): TraceVerdict | undefined => {
+    const { name } = record.event;
+    switch (name) {
+      case "core.action.accepted":
+        if (phase === "ended") return fail(index, record, "action-after-end");
+        if (!atSeq(seqOf(record))) return fail(index, record, "accepted-at-current-seq");
+        seq = seqOf(record)! + 1;
+        return undefined;
+      case "core.content.adopted":
+        if (phase === "ended") return fail(index, record, "adoption-after-end");
+        if (!atSeq(seqOf(record))) return fail(index, record, "adopted-at-current-seq");
+        seq = seqOf(record)! + 1;
+        return undefined;
+      case "core.action.rejected":
+      case "core.content.pinned":
+        return atSeq(seqOf(record)) ? undefined : fail(index, record, "refusal-changes-nothing");
+      case "core.game.ended":
+        if (phase === "ended") return fail(index, record, "ended-twice");
+        phase = "ended";
+        return undefined;
+      case "session.save.written": {
+        const count = numberField(record, "actionCount");
+        if (count !== undefined && seq !== undefined && count !== seq) return fail(index, record, "save-at-current-seq");
+        if (count !== undefined && seq === undefined) seq = count;
+        return undefined;
+      }
+      default:
+        // A kind's events ride the resolution that emits them, at the seq it stands on.
+        return name.startsWith("kind.") && !atSeq(seqOf(record)) ? fail(index, record, "kind-event-at-current-seq") : undefined;
+    }
+  };
+
   /** The records before the opening one must be its own resolution's: in its span, of its game. */
   const strayBefore = (record: EmittedRecord): TraceVerdict => {
     for (const [index, early] of opening) {
@@ -156,6 +202,16 @@ function checkOneSession(entries: readonly [number, EmittedRecord][]): TraceVerd
       if (early.event.scope === "game" && record.event.scope === "game" && early.event.gameId !== record.event.gameId) {
         return fail(index, early, "foreign-game");
       }
+    }
+    return OK;
+  };
+
+  /** The opening resolution's other records, through the same rules, once the session is open. */
+  const replayOpening = (): TraceVerdict => {
+    for (const [index, early] of opening) {
+      if (early.event.name === "core.migration.applied") continue;
+      const verdict = step(index, early);
+      if (verdict) return verdict;
     }
     return OK;
   };
@@ -175,13 +231,12 @@ function checkOneSession(entries: readonly [number, EmittedRecord][]): TraceVerd
       if (!stray.ok) return stray;
       const migration = opening.find(([, early]) => early.event.name === "core.migration.applied");
       if (migration) return fail(migration[0], migration[1], "migration-outside-load");
-      // Kind events of the creating resolution stand at seq 0, the seq the game is created on.
-      seq = 0;
-      for (const [earlyIndex, early] of opening) {
-        if (early.event.name.startsWith("kind.") && !atSeq(seqOf(early))) return fail(earlyIndex, early, "kind-event-at-current-seq");
-      }
+      // The creating resolution's own records stand at seq 0, the seq the game is created on.
       phase = "active";
+      seq = 0;
       if (scope === "game") gameId = record.event.gameId;
+      const replayed = replayOpening();
+      if (!replayed.ok) return replayed;
       continue;
     }
     if (name === "session.load.completed") {
@@ -193,49 +248,31 @@ function checkOneSession(entries: readonly [number, EmittedRecord][]): TraceVerd
       if (applied.length > 0 && record.event.data?.["replayCompatible"] !== false) {
         return fail(index, record, "migration-not-replay-compatible");
       }
+      // One load's migrators run in order, each at most once, on the one state the load migrated.
+      let lastOrder = -1;
+      for (const [appliedIndex, early] of applied) {
+        const order = MIGRATOR_ORDER.indexOf(early.event.data?.["migrator"]);
+        if (order <= lastOrder || seqOf(early) !== seqOf(applied[0]![1])) return fail(appliedIndex, early, "migration-order");
+        lastOrder = order;
+        if (early.event.scope === "game") gameId = early.event.gameId;
+      }
       phase = "active";
       // A migration stands at the seq the migrated state does; with none, the next event says.
       seq = applied.length > 0 ? seqOf(applied[0]![1]) : undefined;
-      for (const [, early] of applied) if (early.event.scope === "game") gameId = early.event.gameId;
+      const replayed = replayOpening();
+      if (!replayed.ok) return replayed;
       continue;
     }
     if (phase === "none") {
       opening.push([index, record]);
       continue;
     }
-
-    switch (name) {
-      case "core.action.accepted":
-        if (phase === "ended") return fail(index, record, "action-after-end");
-        if (!atSeq(seqOf(record))) return fail(index, record, "accepted-at-current-seq");
-        seq = seqOf(record)! + 1;
-        break;
-      case "core.content.adopted":
-        if (phase === "ended") return fail(index, record, "adoption-after-end");
-        if (!atSeq(seqOf(record))) return fail(index, record, "adopted-at-current-seq");
-        seq = seqOf(record)! + 1;
-        break;
-      case "core.action.rejected":
-      case "core.content.pinned":
-        if (!atSeq(seqOf(record))) return fail(index, record, "refusal-changes-nothing");
-        break;
-      case "core.game.ended":
-        if (phase === "ended") return fail(index, record, "ended-twice");
-        phase = "ended";
-        break;
-      case "session.save.written": {
-        const count = numberField(record, "actionCount");
-        if (count !== undefined && seq !== undefined && count !== seq) return fail(index, record, "save-at-current-seq");
-        if (count !== undefined && seq === undefined) seq = count;
-        break;
-      }
-      default:
-        // A kind's events ride the resolution that emits them, at the seq it stands on.
-        if (name.startsWith("kind.") && !atSeq(seqOf(record))) return fail(index, record, "kind-event-at-current-seq");
-    }
+    const verdict = step(index, record);
+    if (verdict) return verdict;
   }
-  // A session that never opened emitted something no session owns.
-  if (phase === "none" && opening.length > 0) return fail(opening[0]![0], opening[0]![1], "event-before-session");
+  // A session that never opened — a command that failed — may leave diagnostics, never progress.
+  const progress = opening.find(([, early]) => PROGRESS.has(early.event.name));
+  if (phase === "none" && progress) return fail(progress[0], progress[1], "event-before-session");
   return OK;
 }
 
