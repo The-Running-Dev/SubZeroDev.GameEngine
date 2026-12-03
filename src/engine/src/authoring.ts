@@ -102,6 +102,8 @@ export type {
   Outcome,
   ReplayFixture,
   ReplayVerdict,
+  ResultDecision,
+  ResultSubmission,
   Submission,
 } from "./core/replay/types.js";
 export type { ReplayResult, ReplayRunnerContext } from "./core/replay/runner.js";

@@ -169,6 +169,26 @@ async function replayFixture(ctx: ReplayRunnerContext, fixture: ReplayFixture, t
       continue;
     }
 
+    if ("result" in submission) {
+      const reported: ActionResult = engine.reportResult(state, submission.result);
+      if (reported.ok && reported.value) {
+        const seq = reported.value.actionLog.length - 1;
+        decisions.push({ index, seq, resultId: submission.result.resultId, accepted: true });
+        if (tap) entries.set(seq, { index, checkpoint: checkpointOf(reported.value, tap.take()) });
+        else await upsertAchievements(ctx.profiles, ctx.profileId, state.campaignId, reported.changes);
+        state = reported.value;
+      } else {
+        decisions.push({
+          index,
+          seq: null,
+          resultId: submission.result.resultId,
+          accepted: false,
+          ...(reported.errors[0]?.code !== undefined ? { reason: reported.errors[0].code } : {}),
+        });
+      }
+      continue;
+    }
+
     const result: ActionResult = engine.submitAction(state, submission.actionId, submission.params);
 
     if (result.ok && result.value) {
@@ -249,6 +269,12 @@ export async function compareCheckpoints(ctx: ReplayRunnerContext, fixture: Repl
  * any one submission — reported at `submissions.length`, one past the last index, since
  * that is where the game's fate diverged even though no single action can be blamed.
  */
+function decisionId(decision: Decision): string {
+  if ("adopt" in decision) return `adopt:${decision.adopt}`;
+  if ("resultId" in decision) return `result:${decision.resultId}`;
+  return `action:${decision.actionId}`;
+}
+
 export function findDivergence(expected: Outcome, actual: Outcome): number | undefined {
   const length = Math.max(expected.decisions.length, actual.decisions.length);
   for (let i = 0; i < length; i++) {
@@ -257,10 +283,10 @@ export function findDivergence(expected: Outcome, actual: Outcome): number | und
     if (!e || !a || e.index !== a.index || e.seq !== a.seq || e.accepted !== a.accepted || e.reason !== a.reason) {
       return i;
     }
-    // An adoption where an action was recorded, or the other way round, diverges as surely
-    // as a different action id does.
-    const expectedId = "adopt" in e ? `adopt:${e.adopt}` : `action:${e.actionId}`;
-    const actualId = "adopt" in a ? `adopt:${a.adopt}` : `action:${a.actionId}`;
+    // An adoption or a host's result where an action was recorded, or any other swap,
+    // diverges as surely as a different action id does.
+    const expectedId = decisionId(e);
+    const actualId = decisionId(a);
     if (expectedId !== actualId) return i;
   }
 

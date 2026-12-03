@@ -80,8 +80,10 @@ function computeReachableIds(content: StoryGraphCampaign): ReadonlySet<string> {
     reachable.add(id);
 
     const node = content.nodes[id]!;
-    if (node.kind === "choice") for (const choice of node.choices) stack.push(choice.goto);
-    else if (node.kind === "auto") stack.push(node.goto);
+    if (node.kind === "choice") {
+      for (const choice of node.choices) stack.push(choice.goto);
+      if (node.awaits !== undefined) stack.push(node.awaits.goto);
+    } else if (node.kind === "auto") stack.push(node.goto);
     else if (node.kind === "random") for (const transition of node.transitions) stack.push(transition.goto);
     else if (node.kind === "branch") {
       for (const arm of node.branches) stack.push(arm.goto);
@@ -138,6 +140,7 @@ export function buildCampaignGraph(content: StoryGraphCampaign): CampaignGraph {
         choiceCount++;
         edges.push({ from: id, to: choice.goto, label: choice.id });
       }
+      if (node.awaits !== undefined) edges.push({ from: id, to: node.awaits.goto, label: `result ${node.awaits.result}` });
     } else if (node.kind === "auto") {
       edges.push({ from: id, to: node.goto, label: "" });
     } else if (node.kind === "random") {

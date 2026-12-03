@@ -25,6 +25,7 @@ import { storyGraphContent } from "./campaign.js";
 import { composeContent } from "./compose.js";
 import { STORY_GRAPH_EVENT_NAMES } from "./events.js";
 import { STORY_GRAPH_REASON_CODES, STORY_GRAPH_REASON_MESSAGES } from "./reasons.js";
+import { acceptResult, pendingResult } from "./result.js";
 import { availableActions, scene } from "./scene.js";
 import { initialState } from "./settle.js";
 import type { StoryGraphKindState } from "./state.js";
@@ -55,6 +56,8 @@ export const storyGraphKind: Kind<StoryGraphKindState> = {
   availableActions: (state, ctx): AvailableAction[] => availableActions(state, ctx),
   scene: (state, ctx): SceneBody => scene(state, ctx),
   advance: (state, actionId, params, ctx): AdvanceResult<StoryGraphKindState> => advance(state, actionId, params, ctx),
+  pendingResult: (state, campaign) => pendingResult(state, campaign),
+  acceptResult: (state, report, ctx): AdvanceResult<StoryGraphKindState> => acceptResult(state, report, ctx),
   project: (state, audience, ctx) => project(state, audience, ctx),
   validateCampaign: (campaign, strings) => validateCampaign(campaign, strings),
   validateState: (kindState, campaign) => validateStoryGraphState(kindState, campaign),

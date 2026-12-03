@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 8cc92047bb8edc32b6091aabf94dc0016ff45b7f13306379e2e29843f265cb7d -->
+<!-- design-digest: d03a84e64b1a5fceafc2cfb25f5f92562e030a25d90db80e06f10cb805c6aa01 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -833,6 +833,24 @@ and moves on. A campaign uses one to ask "was that the last wave?" or "has the p
 up?" right after a choice. Because it draws no random numbers, adding one never shifts another
 node's roll. Load-time reachability follows every arm, since it cannot know the state; the
 authoring reachability check follows only the arm each state it explores would take.
+
+A choice node may also **await a result only the host application can report** (S184) — the
+outcome of an encounter it ran itself, such as an arena wave. The node's `awaits` names the
+result and declares the values the host reports, written exactly as choice parameters are, with
+optional consequences (which may `set_param` from those values) and a destination. The player's
+choices stay offered while it waits. The host asks `SessionLayer.pendingResult` what is awaited,
+and gets the result id, a ticket and the declarations with their bounds resolved; it answers
+with `SessionLayer.reportResult`. A report for anything else is refused with nothing committed:
+`no_pending_result` when the node awaits nothing or another result, `stale_result` when its
+ticket is not the current one, and `invalid_result` when a value is missing, undeclared or out
+of bounds. The ticket goes up on every entry onto an awaiting node, so a late report for a wait
+the game has moved past is always `stale_result`. An accepted result is logged as its own entry
+type, with its own random stream, and replays like an action; a log that carries one is
+`formatVersion: 3`, so an older engine refuses it rather than misreading it. A client — browser,
+text or MCP, human or AI — sees only which result is awaited (`awaitedResult` in the view) and
+has no way to send one: the session store and its MCP tools do not carry the operation, and the
+result id submitted as an action is refused like any action the scene does not offer. The
+authoring reachability check does not yet follow a result's destination.
 
 Only variables declared visible appear in the player view or in text interpolation.
 Relationships, money, and campaign-specific clocks are all ordinary typed variables — the kind

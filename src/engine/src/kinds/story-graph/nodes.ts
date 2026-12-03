@@ -40,9 +40,23 @@ interface NodeBase {
   textKey: LocKey;
 }
 
+/**
+ * An encounter result the host application reports while a choice node waits (03 §3, S184).
+ * `values` are S178's declarations; `effects` may `set_param` from them. Only the host's
+ * `reportResult` can resolve it — a client sees which result is awaited, never a way to send it.
+ */
+export interface ResultAwait {
+  result: string;
+  values: ParamDecls;
+  effects?: Consequence[];
+  goto: string;
+}
+
 export interface ChoiceNode extends NodeBase {
   kind: "choice";
   choices: Choice[];
+  /** The host result this node also waits on, alongside its player choices (S184). */
+  awaits?: ResultAwait;
 }
 
 export interface RandomNode extends NodeBase {

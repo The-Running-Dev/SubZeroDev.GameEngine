@@ -59,7 +59,7 @@ export interface GameState {
   actionLog: LoggedEntry[];
 }
 
-export type LoggedEntry = LoggedAction | LoggedContent | LoggedMigration;
+export type LoggedEntry = LoggedAction | LoggedContent | LoggedMigration | LoggedResult;
 
 export interface LoggedAction {
   /** 0-based, monotonic across every entry type. A rejected action does not advance it. */
@@ -91,7 +91,41 @@ export interface LoggedMigration {
   to: string;
 }
 
+/** A result the trusted host reported and the kind accepted (S184). Replayed exactly like an
+ *  action: a log carrying one is `formatVersion: 3`. */
+export interface LoggedResult {
+  /** Consumes a seq, exactly like an action. */
+  seq: number;
+  system: "result";
+  report: ResultReport;
+}
+
 export type ActionParams = Readonly<Record<string, string | number | boolean>>;
+
+/**
+ * How an encounter the host ran itself ended (S184), reported through `SessionLayer` — never
+ * through `SessionStore`, so no client can submit one. `ticket` names the wait the report
+ * answers; `values` are judged against the declarations `PendingResult` carries.
+ */
+export interface ResultReport {
+  readonly resultId: string;
+  readonly ticket: number;
+  readonly values: ActionParams;
+}
+
+/** One declared value with every bound read (S184; the shape S178's choice parameters use). */
+export type ResolvedValueDecl =
+  | { readonly type: "int"; readonly min: number; readonly max: number }
+  | { readonly type: "bool" }
+  | { readonly type: "enum"; readonly values: readonly string[] };
+
+/** The result a state is waiting on: which one, the ticket a report must carry, and the
+ *  values it must supply. */
+export interface PendingResult {
+  readonly resultId: string;
+  readonly ticket: number;
+  readonly values: Readonly<Record<string, ResolvedValueDecl>>;
+}
 
 // ---------------------------------------------------------------------------
 // The Kind seam (§3)
@@ -249,6 +283,19 @@ export interface Kind<KState> {
    * is the state every kind is in until it declares this member.
    */
   readonly profileData?: KindProfileData;
+
+  /**
+   * The result `state` waits on, or null (S184). Optional: absent means the kind never waits
+   * on a host. Pure; reads only `state` and `campaign`.
+   */
+  pendingResult?(state: KState, campaign: Campaign): PendingResult | null;
+
+  /**
+   * Accepts or refuses a host's report (S184) with the same purity as `advance`: a refusal sets
+   * `error` (`no_pending_result`, `invalid_result` or `stale_result`) and leaves `state`
+   * unchanged. Optional: absent means every report is `no_pending_result`.
+   */
+  acceptResult?(state: KState, report: ResultReport, ctx: KindContext): AdvanceResult<KState>;
 
   /**
    * Merges included modules and pack attachments into a host campaign's content (04 §10.4).
@@ -417,6 +464,11 @@ export interface Engine {
    *  (16 §5.4). Never a rejection: a refusal is a value, so the session store can complete
    *  the command it rides on. */
   adoptContent(state: GameState, campaignVersion: string): AdoptionResult;
+  /** The result `state` waits on, or null — always null once the game is not active (S184). */
+  pendingResult(state: GameState): PendingResult | null;
+  /** Applies a trusted host's report, or refuses it, exactly as `submitAction` does an action;
+   *  an accepted report appends one `LoggedResult` (S184). */
+  reportResult(state: GameState, report: ResultReport): ActionResult;
   /** The same engine, with every event stamped for one command (05-observability.md
    *  §6.1). The session store builds a short-lived decorator per command and swaps it in
    *  here rather than the pure engine ever holding a clock or per-command context itself. */

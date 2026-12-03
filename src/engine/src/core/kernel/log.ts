@@ -7,14 +7,19 @@
  * which epoch the log started on — answered once rather than re-derived per caller.
  */
 
-import type { LoggedAction, LoggedContent, LoggedEntry, LoggedMigration } from "./types.js";
+import type { LoggedAction, LoggedContent, LoggedEntry, LoggedMigration, LoggedResult } from "./types.js";
 
 export function isLoggedAction(entry: LoggedEntry): entry is LoggedAction {
   return "actionId" in entry;
 }
 
 export function isEpochEntry(entry: LoggedEntry): entry is LoggedContent | LoggedMigration {
-  return "system" in entry;
+  return "system" in entry && entry.system !== "result";
+}
+
+/** A host's accepted report (S184) — play, like an action, never an epoch move. */
+export function isResultEntry(entry: LoggedEntry): entry is LoggedResult {
+  return "system" in entry && entry.system === "result";
 }
 
 /**

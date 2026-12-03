@@ -152,6 +152,11 @@ interface SessionLayer extends SessionStore {
   forget(sessionId: string): Promise<void>;
   /** Replays `sessionId`'s log and returns it as a `ReplayFixture` (08 §2.1); writes nothing. */
   captureSession(sessionId: string, name: string): Promise<ReplayFixture>;
+  /** The encounter result `sessionId`'s game waits on, or null (04 §4, S184). Reads only. */
+  pendingResult(sessionId: string): Promise<PendingResult | null>;
+  /** Commits a trusted host's report as `submitAction` commits an action, or refuses it and
+   *  writes nothing (04 §4, S184). */
+  reportResult(sessionId: string, report: ResultReport): Promise<SessionActionResult>;
 }
 
 function createSessionLayer(host: SessionHost): SessionLayer;
@@ -167,6 +172,16 @@ function createSessionLayer(host: SessionHost): SessionLayer;
 > seed never crosses the projection (04 §6), and a fixture is one. A client that could capture
 > could read every future draw in its own session. Consent, the trigger, storage, retention and the
 > capture-to-account mapping are the host's (08 §8). The layer only makes the fixture.
+>
+> **`reportResult` is on the layer because only the host ran the encounter (S184).** A result
+> is something no player chose: an arena wave the host application played out itself. If the
+> store carried it, every client could claim any outcome, and an AI client could win by
+> reporting. On the layer, the coverage checklist (09 §4) is unchanged and no MCP tool reaches
+> it. Which host is trusted stays the deployment's decision. `reportResult` shares
+> `submitAction`'s commit — the lock, the attempt counter, checkpoints, adoption at the
+> command, the write and the profile folds — so a result is one more command, not a second
+> commit path. `pendingResult` is beside it because a host has no other way to learn the
+> ticket.
 
 > **`sessions: SessionStore` is what this field used to be, and the change is the point.**
 > Handing the root a finished `SessionStore` and asking it to return one only made sense if

@@ -62,6 +62,14 @@ interface Engine {
    *  (`90-decisions.md`, 2026-10-09, S130). */
   adoptContent(state: GameState, campaignVersion: string): AdoptionResult;
 
+  /** The result `state` waits on, or null — always null once the game is not active, and for
+   *  a kind without `pendingResult` (S184). */
+  pendingResult(state: GameState): PendingResult | null;
+  /** A trusted host's report, accepted or refused exactly as `submitAction` does an action;
+   *  an accepted one appends one `LoggedResult` (§2, S184). Reached only through
+   *  `SessionLayer` (§7), never `SessionStore`. */
+  reportResult(state: GameState, report: ResultReport): ActionResult;
+
   /** The same engine, with every event stamped for one command
    *  ([`05-observability.md`](05-observability.md) §6.1). The session store builds a
    *  short-lived decorator per command and swaps it in here, rather than the pure engine
@@ -252,6 +260,17 @@ copy `params` once on entry, and both step 4's `advance` and step 6's `LoggedAct
 copy, so a caller mutating its own object afterwards cannot rewrite the replay spine.
 `ActionParams` is a flat record of primitives, so a shallow copy is the whole value.
 
+**`reportResult` is `submitAction` for a host (S184).** It runs the same loop with three
+differences. Before anything else, a report that is not `{ resultId: string, ticket:
+non-negative integer, values: flat record of primitives }` is `invalid_result`, and a game not
+`active`, or a kind without `acceptResult`, is `no_pending_result`. Step 2 draws from `{
+kind:"system", system:"result", seq }` — a host result rolls nothing the action stream would
+have rolled. Step 4 calls `kind.acceptResult(kindState, report, ctx)` and step 6 appends `{
+seq, system:"result", report }`, stamping `formatVersion: 3` (§2). A refusal emits nothing:
+`core.action.rejected` would name an action no client submitted. The engine owns the report it
+logs exactly as it owns `params`. `pendingResult` reads `kind.pendingResult` against the
+state's own epoch and draws nothing.
+
 **`deserialize` resolves a state against this host, or refuses it.** A shape-valid envelope
 is rejected with `unknown_campaign` when its `campaignId` is not in the registry, with
 `unknown_kind` when its `kindId` is not registered, and with `invalid_state` when both resolve
@@ -271,8 +290,10 @@ against whatever this host registered under the id (C22). Three `invalid_state` 
 the log: a `formatVersion: 1` state whose log carries an epoch entry, a `formatVersion: 2` state
 whose log carries none (`90-decisions.md`, 2026-10-09, S130), and a state whose last epoch
 entry's `to` is not its `campaignVersion` (C26). A migration entry's `from` is not resolved: it
-names an epoch this host could not run, which is why the migration happened. A `formatVersion` above `2` refuses as every
-unknown version does. This closes the gap an earlier revision recorded here as known and
+names an epoch this host could not run, which is why the migration happened. Since S184 the
+stamp must also agree with results: a state whose log carries a `LoggedResult` must be
+`formatVersion: 3`, and a `formatVersion: 3` state must carry one, or it is `invalid_state`. A
+`formatVersion` above `3` refuses as every unknown version does. This closes the gap an earlier revision recorded here as known and
 retained — a state serialized under one resolution and accepted under another
 (`90-decisions.md`, 2026-10-08).
 

@@ -128,6 +128,19 @@ interface Kind<KState> {
   readonly profileData?: KindProfileData;
 
   /**
+   * The result `state` waits on, or null (S184). Optional: absent means the kind never waits on
+   * a host. Pure; reads only `state` and the campaign it runs.
+   */
+  pendingResult?(state: KState, campaign: Campaign): PendingResult | null;
+
+  /**
+   * Accepts or refuses a trusted host's report (S184), with the purity of `advance`: a refusal
+   * sets `error` (`no_pending_result`, `invalid_result` or `stale_result`, §12) and returns
+   * `state` unchanged. Optional: absent means every report is `no_pending_result`.
+   */
+  acceptResult?(state: KState, report: ResultReport, ctx: KindContext): AdvanceResult<KState>;
+
+  /**
    * Merges included modules and pack attachments into a host campaign's content (§10.4).
    * Optional: a kind without it cannot host an include or receive an attachment, and a
    * campaign of that kind that declares either fails with `compose_unsupported`. Called by
@@ -141,6 +154,27 @@ interface Kind<KState> {
     attachments: readonly ComposedAttachment[],
   ): CommandResult<unknown>;
 }
+
+/** How an encounter the host ran itself ended (S184). Reported through `SessionLayer` (§7),
+ *  never `SessionStore`, so no client can submit one. */
+interface ResultReport {
+  readonly resultId: string;       // the result the state awaits
+  readonly ticket: number;         // the wait it answers — PendingResult.ticket
+  readonly values: ActionParams;   // judged against PendingResult.values
+}
+
+/** The result a state waits on: which one, the ticket a report must carry, and the values it
+ *  must supply, every bound read from the current state. */
+interface PendingResult {
+  readonly resultId: string;
+  readonly ticket: number;
+  readonly values: Readonly<Record<string, ResolvedValueDecl>>;
+}
+
+type ResolvedValueDecl =           // S178's resolved parameter shape (03 §9), shared
+  | { readonly type: "int"; readonly min: number; readonly max: number }
+  | { readonly type: "bool" }
+  | { readonly type: "enum"; readonly values: readonly string[] };
 
 /**
  * The kind-owned half of §7.1's cross-game data. Engine-owned code, never a host-supplied

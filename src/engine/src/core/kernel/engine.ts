@@ -24,14 +24,17 @@ import type {
   LoggedContent,
   LoggedEntry,
   LoggedMigration,
+  LoggedResult,
   NewGameConfig,
+  PendingResult,
   ProjectionContext,
   ResolutionArchive,
+  ResultReport,
   Scene,
 } from "./types.js";
 import { createResponseAliases, linkEngine, registryAuthoredKeys, runningCatalog, type ResponseAliases } from "./aliases.js";
 import type { CommandResult, OutcomeMessage, ReasonCode } from "./reasons.js";
-import { isEpochEntry } from "./log.js";
+import { isEpochEntry, isResultEntry } from "./log.js";
 import type { RngHandle, StreamId } from "../determinism/types.js";
 import { encodeStreamId, rngHandleFor } from "../determinism/rng.js";
 import type { Campaign, ContentRegistry } from "../registry/types.js";
@@ -294,6 +297,85 @@ function submitAction(
   return { ok: true, value: newState, errors: [], warnings: [], changes: result.changes, messages: result.messages };
 }
 
+// ---------------------------------------------------------------------------
+// Host-reported results (S184)
+// ---------------------------------------------------------------------------
+
+function isResultValue(value: unknown): value is string | number | boolean {
+  return typeof value === "string" || typeof value === "number" || typeof value === "boolean";
+}
+
+/** The report's own shape: what a host typed, before the kind judges what it means. */
+function isWellFormedReport(v: unknown): v is ResultReport {
+  if (!isPlainObject(v)) return false;
+  if (typeof v["resultId"] !== "string") return false;
+  if (typeof v["ticket"] !== "number" || !Number.isInteger(v["ticket"]) || v["ticket"] < 0) return false;
+  const values = v["values"];
+  return isPlainObject(values) && Object.values(values).every(isResultValue);
+}
+
+function pendingResult(host: ResolvedHost, state: GameState): PendingResult | null {
+  if (state.status !== "active") return null;
+  const kind = host.kinds[state.kindId];
+  if (!kind?.pendingResult) return null;
+  return kind.pendingResult(state.kindState, epochOf(host, state).campaign);
+}
+
+/**
+ * The host's counterpart of `submitAction` (S184): the same purity, the same commit, a
+ * `LoggedResult` in place of a `LoggedAction`. Refusals emit nothing — a report is not an
+ * action, and `core.action.rejected` would name an id no client submitted. An accepted report
+ * moves the log to `formatVersion: 3`.
+ */
+function reportResult(host: ResolvedHost, state: GameState, report: ResultReport): ActionResult {
+  const seq = state.actionLog.length;
+  const emitters = makeResolutionEmitters(host.emitter ?? nullEmitter, state.gameId, seq);
+  const refuse = (code: ReasonCode): ActionResult => ({
+    ok: false,
+    errors: [{ code, messageKey: `core.reason.${code}` }],
+    warnings: [],
+    changes: [],
+    messages: [],
+  });
+
+  if (!isWellFormedReport(report)) return refuse("invalid_result");
+  // The engine owns what it logs, as `submitAction` owns its params.
+  const owned: ResultReport = { resultId: report.resultId, ticket: report.ticket, values: { ...report.values } };
+
+  if (state.status !== "active") return refuse("no_pending_result");
+  const kind = host.kinds[state.kindId];
+  if (!kind?.acceptResult) return refuse("no_pending_result");
+  const epoch = resolveEpoch(host.archive, state.campaignId, state.campaignVersion);
+  if (!epoch) return refuse("unknown_campaign");
+
+  const ctx = buildKindContext(
+    epoch.registry,
+    epoch.campaign,
+    kind,
+    state.seed,
+    { kind: "system", system: "result", seq },
+    seq,
+    emitters,
+  );
+  const result = kind.acceptResult(state.kindState, owned, ctx);
+  if (result.error) {
+    return { ok: false, errors: [result.error], warnings: [], changes: [], messages: result.messages };
+  }
+  if (result.status === "ended") {
+    emitters.core.emit(CORE_EVENTS.gameEnded.name, CORE_EVENTS.gameEnded.severity);
+  }
+
+  const entry: LoggedResult = { seq, system: "result", report: owned };
+  const newState: GameState = {
+    ...state,
+    formatVersion: RESULT_FORMAT_VERSION,
+    kindState: result.state,
+    status: result.status,
+    actionLog: [...state.actionLog, entry],
+  };
+  return { ok: true, value: newState, errors: [], warnings: [], changes: result.changes, messages: result.messages };
+}
+
 /**
  * Runs the exact submission path while suppressing its observational channel. The caller may
  * inspect the prospective state to project a result, but must not persist it; this function
@@ -389,12 +471,19 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 }
 
 /**
- * The two envelope shapes (04 §2, §10.2; 16 §3.3). `2` exactly when the log carries an epoch
- * entry and `1` otherwise, so a game that never adopts serializes byte-identically to one
- * written before content epochs existed (C26).
+ * The three envelope shapes (04 §2, §10.2; 16 §3.3; S184). `3` exactly when the log carries a
+ * host's result, else `2` exactly when it carries an epoch entry, else `1` — so a game that
+ * never adopts and never waits on a host serializes byte-identically to one written before
+ * either existed (C26), and an engine that predates results refuses a log it would misread.
  */
 const UNEPOCHED_FORMAT_VERSION = 1;
 const EPOCHED_FORMAT_VERSION = 2;
+const RESULT_FORMAT_VERSION = 3;
+
+function formatVersionFor(actionLog: readonly LoggedEntry[]): number {
+  if (actionLog.some(isResultEntry)) return RESULT_FORMAT_VERSION;
+  return actionLog.some(isEpochEntry) ? EPOCHED_FORMAT_VERSION : UNEPOCHED_FORMAT_VERSION;
+}
 
 const VALID_KIND_IDS: readonly string[] = ["story-graph", "simulation", "world-graph"];
 const VALID_STATUSES: readonly string[] = ["active", "ended", "abandoned"];
@@ -418,13 +507,20 @@ function isValidEpochEntry(v: Record<string, unknown>): v is Record<string, unkn
   return typeof v["from"] === "string" && typeof v["to"] === "string";
 }
 
+/** A `LoggedResult` (S184): a report the kind accepted, no action and no epoch. */
+function isValidResultEntry(v: Record<string, unknown>): v is Record<string, unknown> & LoggedResult {
+  if ("actionId" in v || "params" in v || "from" in v || "to" in v) return false;
+  return isWellFormedReport(v["report"]);
+}
+
 function isValidLoggedEntry(v: unknown): v is LoggedEntry {
   if (!isPlainObject(v)) return false;
   // "0-based, monotonic" (kernel/types.ts) rules out negatives and fractions here; the
   // 0-based-monotonic-across-the-whole-log check lives in isValidActionLog below, since
   // it needs the array, not just one entry.
   if (typeof v["seq"] !== "number" || !Number.isInteger(v["seq"]) || v["seq"] < 0) return false;
-  return "system" in v ? isValidEpochEntry(v) : isValidLoggedAction(v);
+  if (!("system" in v)) return isValidLoggedAction(v);
+  return v["system"] === "result" ? isValidResultEntry(v) : isValidEpochEntry(v);
 }
 
 /**
@@ -439,17 +535,18 @@ function isValidActionLog(v: unknown): v is LoggedEntry[] {
 }
 
 /**
- * C26: `formatVersion` is `2` exactly when the log carries an epoch entry, and the last epoch
- * entry's `to` is `campaignVersion`. An older engine reads a `2` as an unknown version, which is
- * the right answer for it; this one reads both and refuses a stamp the log contradicts. A
+ * C26: `formatVersion` is the one `formatVersionFor` the log names, and the last epoch entry's
+ * `to`, if any, is `campaignVersion`. An older engine reads a `2` or `3` as an unknown version,
+ * which is the right answer for it; this one reads all three and refuses a stamp the log
+ * contradicts. A
  * migration entry's `from` is not resolved — it names an epoch this host could not run, which
  * is why the migration happened (04 §4).
  */
 function isConsistentEpochStamp(formatVersion: unknown, campaignVersion: string, actionLog: readonly LoggedEntry[]): boolean {
+  if (formatVersion !== formatVersionFor(actionLog)) return false;
   const epochs = actionLog.filter(isEpochEntry);
   const last = epochs[epochs.length - 1];
-  if (last === undefined) return formatVersion === UNEPOCHED_FORMAT_VERSION;
-  return formatVersion === EPOCHED_FORMAT_VERSION && last.to === campaignVersion;
+  return last === undefined || last.to === campaignVersion;
 }
 
 /**
@@ -462,7 +559,13 @@ function isConsistentEpochStamp(formatVersion: unknown, campaignVersion: string,
  *  same deep shape check `deserialize` runs, not a second, drifting reimplementation. */
 export function isValidGameStateShape(v: unknown): v is GameState {
   if (!isPlainObject(v)) return false;
-  if (v["formatVersion"] !== UNEPOCHED_FORMAT_VERSION && v["formatVersion"] !== EPOCHED_FORMAT_VERSION) return false;
+  if (
+    v["formatVersion"] !== UNEPOCHED_FORMAT_VERSION &&
+    v["formatVersion"] !== EPOCHED_FORMAT_VERSION &&
+    v["formatVersion"] !== RESULT_FORMAT_VERSION
+  ) {
+    return false;
+  }
   if (typeof v["gameId"] !== "string") return false;
   if (typeof v["kindId"] !== "string" || !VALID_KIND_IDS.includes(v["kindId"])) return false;
   if (typeof v["campaignId"] !== "string") return false;
@@ -640,12 +743,13 @@ function adoptContent(host: ResolvedHost, state: GameState, to: string): Adoptio
   if (!isAcceptedKindState(kind, decision.state, target.campaign)) return pinned("invalid_state");
 
   const entry: LoggedContent = { seq, system: "content", from: state.campaignVersion, to };
+  const actionLog = [...state.actionLog, entry];
   const adopted: GameState = {
     ...state,
-    formatVersion: EPOCHED_FORMAT_VERSION,
+    formatVersion: formatVersionFor(actionLog),
     campaignVersion: to,
     kindState: decision.state,
-    actionLog: [...state.actionLog, entry],
+    actionLog,
   };
   emitters.core.emit(CORE_EVENTS.contentAdopted.name, CORE_EVENTS.contentAdopted.severity, { data });
   return { adopted: true, state: adopted };
@@ -720,6 +824,8 @@ export function createEngine(host: EngineHost): Engine {
     deserialize: (data) => deserializeState(resolved, data),
     migrate: (data) => migrateState(resolved, data),
     adoptContent: (state, campaignVersion) => adoptContent(resolved, state, campaignVersion),
+    pendingResult: (state) => pendingResult(resolved, state),
+    reportResult: (state, report) => reportResult(resolved, state, report),
     // 05-observability.md §6.1: reconstructing over the new emitter is cheap and pure —
     // createEngine does no I/O, only the construction checks above, which are idempotent
     // over the same host. The resolved host carries the archive, so `content` survives.

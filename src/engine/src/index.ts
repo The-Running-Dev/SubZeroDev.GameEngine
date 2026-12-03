@@ -74,7 +74,9 @@ export type {
 export type { Engine, ResolutionArchive, AdoptionResult, AdoptDecision } from "./core/kernel/types.js";
 export type { EngineHost, SessionHost, SessionLayer } from "./core/composition/types.js";
 export type { IdSource, RecordIdSource, Clock, ExperimentSource } from "./core/composition/types.js";
-export type { GameState, GameStatus, LoggedEntry, LoggedAction, LoggedContent, LoggedMigration } from "./core/kernel/types.js";
+export type { GameState, GameStatus, LoggedEntry, LoggedAction, LoggedContent, LoggedMigration, LoggedResult } from "./core/kernel/types.js";
+// A host-reported encounter result (20-contract §3, S184): only `SessionLayer` accepts one.
+export type { PendingResult, ResolvedValueDecl, ResultReport } from "./core/kernel/types.js";
 export type { Kind, KindContext, KindOutcome, KindRegistry, KindProfileData, ProjectionContext } from "./core/kernel/types.js";
 export type { ActionParams, ActionResult, AvailableAction, Scene, SceneBody } from "./core/kernel/types.js";
 export type { PlayerView } from "./core/projection/types.js";
@@ -100,7 +102,7 @@ export type { Condition } from "./core/condition/types.js";
 export type { Emitter, EmittedRecord, EmittedRecordSink, EngineEvent } from "./core/observability/types.js";
 // What a host capturing sessions compiles against (20-contract §19, S140). The runner that
 // judges a fixture stays on `/authoring`.
-export type { ActionSubmission, AdoptionSubmission, ReplayFixture, Submission } from "./core/replay/types.js";
+export type { ActionSubmission, AdoptionSubmission, ReplayFixture, ResultSubmission, Submission } from "./core/replay/types.js";
 export type { WorldGraphCampaign, WorldGraphCampaignSource } from "./kinds/world-graph/content.js";
 export type { WorldGraphKindState, WorldGraphView } from "./kinds/world-graph/state.js";
 export type { WorldGraphOutcome } from "./kinds/world-graph/outcome.js";

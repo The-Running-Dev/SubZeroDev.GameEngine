@@ -61,7 +61,7 @@ interface ReplayFixture {
   readonly checkpoints?: readonly SessionCheckpoint[]; // a capture's live fingerprints — below, and §6
 }
 
-type Submission = ActionSubmission | AdoptionSubmission;
+type Submission = ActionSubmission | AdoptionSubmission | ResultSubmission;
 
 interface ActionSubmission {
   readonly actionId: string;
@@ -71,6 +71,11 @@ interface ActionSubmission {
 /** A recorded content adoption (16 §5.6) — only adoptions that happened are recorded. */
 interface AdoptionSubmission {
   readonly adopt: string;                 // the campaignVersion adopted
+}
+
+/** A trusted host's report (04 §4, S184), replayed through `reportResult`, never as an action. */
+interface ResultSubmission {
+  readonly result: ResultReport;
 }
 ```
 
@@ -159,7 +164,7 @@ interface Outcome {
   readonly terminal?: unknown;               // the kind's terminal identity — §3.3
 }
 
-type Decision = ActionDecision | AdoptionDecision;
+type Decision = ActionDecision | AdoptionDecision | ResultDecision;
 
 interface ActionDecision {
   readonly index: number;                    // 0-based position in submissions — §3.1
@@ -176,6 +181,14 @@ interface AdoptionDecision {
   readonly accepted: boolean;                // false: the kind now refuses — a divergence (16 §5.6)
   readonly reason?: ReasonCode;              // set iff refused
 }
+
+interface ResultDecision {                   // S184
+  readonly index: number;
+  readonly seq: number | null;               // the result entry's position, null if refused
+  readonly resultId: string;
+  readonly accepted: boolean;
+  readonly reason?: ReasonCode;              // set iff refused
+}
 ```
 
 **Every field is stable across versions by an existing decree, not by hope:**
@@ -186,8 +199,8 @@ interface AdoptionDecision {
   them the ideal cross-version vocabulary: the platform guarantees their meaning survives
   exactly as long as this oracle needs it to.
 - Achievement ids are stable published ids (04 §17), read as §3.2 describes.
-- `acceptedActions` is a count of accepted *actions*; an adoption is a log entry but not an
-  action, and appears only in `decisions`.
+- `acceptedActions` is a count of accepted *actions*; an adoption or a host's result is a log
+  entry but not an action, and appears only in `decisions`.
 
 ### 3.1 `index`, Because `seq` Is Not Unique
 

@@ -182,6 +182,10 @@ export const BASE_REASON_CODES = [
   "historical_string_collision",
   "epoch_unsupported",
   "campaign_version_unsupported",
+  // host-reported results (S184) — refusals of `Engine.reportResult`
+  "no_pending_result",
+  "invalid_result",
+  "stale_result",
 ] as const;
 
 export type BaseReasonCode = (typeof BASE_REASON_CODES)[number];
@@ -246,6 +250,9 @@ const CORE_REASON_TEXT: Readonly<Record<BaseReasonCode, string>> = {
   historical_string_collision: "This saved campaign uses a text key the engine has since reserved; its own text is kept.",
   epoch_unsupported: "This version of the campaign can't be played by this version of the game.",
   campaign_version_unsupported: "This version of the campaign isn't available here.",
+  no_pending_result: "The game isn't waiting for that result.",
+  invalid_result: "That result doesn't match what the game is waiting for.",
+  stale_result: "That result answers a wait the game has already moved past.",
 };
 
 /** `core.reason.<code>` → its shipped default-English message, for every base code. */

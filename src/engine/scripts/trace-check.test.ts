@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { createEngine } from "../src/core/kernel/engine.js";
-import { createInMemorySessionStore } from "../src/core/session/store.js";
+import { createSessionLayer } from "../src/core/session/store.js";
 import { buildValidatedContentRegistry } from "../src/core/validation/tiered.js";
 import { createContentArchive, type ContentArchive } from "../src/core/registry/archive.js";
 import type { KindRegistry } from "../src/core/kernel/types.js";
@@ -91,7 +91,7 @@ function makePersistence() {
 function openStore(composition: Composition, records: EmittedRecord[], persistence?: SessionPersistence) {
   const channel: { offer: string | undefined } = { offer: undefined };
   const engine = createEngine({ kinds: composition.kinds, registry: composition.registry, ...(composition.archive ? { archive: composition.archive } : {}) });
-  const store = createInMemorySessionStore({
+  const store = createSessionLayer({
     engine,
     registry: composition.registry,
     content: { current: () => channel.offer },
@@ -109,7 +109,8 @@ async function playFixture(fixture: ReplayFixture, composition: Composition, rec
     if ("adopt" in submission) continue;
     const next = fixture.submissions[index + 1];
     if (next !== undefined && "adopt" in next) channel.offer = next.adopt;
-    await store.submitAction(sessionId, submission.actionId, submission.params);
+    if ("result" in submission) await store.reportResult(sessionId, submission.result);
+    else await store.submitAction(sessionId, submission.actionId, submission.params);
   }
   return { store, sessionId };
 }

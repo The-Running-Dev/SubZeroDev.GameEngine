@@ -16,7 +16,7 @@ what `advance`, `serialize`, and the session store operate on.
 type KindId = "story-graph" | "simulation" | "world-graph";
 
 interface GameState {
-  formatVersion: number;         // the shape of THIS envelope — 1, or 2 once the log carries an epoch entry (§10.2)
+  formatVersion: number;         // the shape of THIS envelope — 1; 2 once the log carries an epoch entry (§10.2); 3 once it carries a result
   gameId: string;                // from the IdSource port (06 §5.1); opaque to the core
 
   kindId: KindId;
@@ -33,7 +33,7 @@ interface GameState {
 
 type GameStatus = "active" | "ended" | "abandoned";
 
-type LoggedEntry = LoggedAction | LoggedContent | LoggedMigration;
+type LoggedEntry = LoggedAction | LoggedContent | LoggedMigration | LoggedResult;
 
 interface LoggedAction {
   seq: number;                   // 0-based, monotonic across every entry type
@@ -54,6 +54,12 @@ interface LoggedMigration {      // a migrated load that changed campaignVersion
   from: string;                  // the campaignVersion the save was made under
   to: string;                    // the campaignVersion the migration restamped
 }
+
+interface LoggedResult {         // a result the trusted host reported and the kind accepted (§4, S184)
+  seq: number;                   // consumes a seq, exactly like an action
+  system: "result";
+  report: ResultReport;          // §4 — replayed through reportResult, exactly like an action
+}
 ```
 
 **The log records adoptions, and the starting epoch is derived from it.** A game that adopts new
@@ -67,6 +73,14 @@ version. A migrated log with no epoch entry stays without one; its record's
 `replayCompatible: false` is what keeps it from being replayed. `formatVersion` is `2` exactly
 on a state whose log carries an epoch entry, and `1` otherwise — a game that never adopts
 serializes byte-identically to one written before content epochs existed, migrated or not (C26).
+
+**A host's result is play, not an epoch move.** A `LoggedResult` is an accepted
+`Engine.reportResult` (§4), replayed by calling it again, so `{ seed, starting version,
+actionLog }` stays the whole replay input. It is never an epoch entry: it changes no
+`campaignVersion`. `formatVersion` is `3` exactly on a state whose log carries a result,
+whatever epoch entries it also carries, so an engine that predates results refuses such a state
+as an unknown version rather than misreading its log. A log without one serializes
+byte-identically to one written before S184.
 
 **What lives here vs in `kindState`.** The envelope holds everything a game has
 *regardless of kind*: identity, campaign reference, seed, status, and the action

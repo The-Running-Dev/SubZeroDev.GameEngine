@@ -2216,7 +2216,7 @@ Out of scope: Everything; see S184 and S185.
 
 ## S184 — A Trusted Host Reports an Encounter Result No Client Can Submit
 
-Status: todo
+Status: done
 Delivers: Issue #698, criterion 4, under the amended 00 §4. A campaign can stop at an encounter
           the application runs itself, such as an arena wave, and wait for that application to
           say how it ended. Only the application hosting the engine can report the result; a

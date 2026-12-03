@@ -18,6 +18,9 @@ export interface StoryGraphKindState {
   visitedCounts: Record<string, number>;
   unlockedAchievements: string[];
   endingId?: string;
+  /** Transitions onto an awaiting node so far (S184); absent means 0, so a game that never
+   *  awaits serializes exactly as it did before. A host report must name the current one. */
+  ticket?: number;
 }
 
 /**
