@@ -1907,7 +1907,7 @@ Out of scope: A world-graph text renderer beyond what `TextClient` already print
 
 ## S172 — A Saved Session Continues Exactly Like a Live One
 
-Status: todo
+Status: done
 Delivers: Experiment 1 of the 2026-11-30 research findings. The store's tests show a session
           survives a restart, but nothing compares a live session against the same session saved,
           loaded into a fresh layer and continued, for every kind, through an action that draws
