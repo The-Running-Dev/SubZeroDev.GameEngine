@@ -118,4 +118,18 @@
 
 ## S176 — A Captured Session Names the First Step Replay Stopped Matching
 
+## S177 — Hollow Moon's First Route Is Characterized Before the Engine Owns It
+
+## S178 — A Story-Graph Choice Can Take Declared, Bounded Parameters
+
+## S179 — A Story-Graph Node Can Branch on State Without a Player Choice
+
+## S180 — A Choice Resolution Is Accepted Once per Run
+
+## S181 — Hollow Moon's Journey Is an Engine-Owned Story-Graph Campaign
+
+## S182 — A Pre-Engine Hollow Moon Save Imports as a Recorded Baseline
+
+## S183 — The Windows Pilot Has an Exact, Hashed Engine Candidate
+
 ## Landed

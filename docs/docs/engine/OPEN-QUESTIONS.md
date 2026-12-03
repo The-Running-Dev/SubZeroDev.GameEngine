@@ -973,9 +973,9 @@ result command. What it asks of the engine:
   fight, because the arena depends on frame timing;
 - a baseline for importing a save the game wrote before the engine owned its journey.
 
-Its first proof is one route through existing content, Briarhaven to Debt-Fang. A new kind is
-design-tier work. **Revisit** through `/agentkit:design` when the owner approves the
-implementation.
+Its first proof is one route through existing content, Briarhaven to Debt-Fang. **Settled
+2026-12-03** by the Plan S177–S183 entry: the owner chose to extend story-graph rather than add a
+kind, and the work is sliced as S177–S183.
 
 ---
 
