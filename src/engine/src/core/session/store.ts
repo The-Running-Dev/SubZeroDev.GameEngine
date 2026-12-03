@@ -845,9 +845,9 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
       if (!result.ok || !result.value) {
         // Every entry was accepted once (04 §4 logs only an action that advanced the state),
         // but a kind can since have narrowed what it accepts — S136's undeclared-params
-        // refusal is the first case. The log then cannot be reproduced; refused like an
-        // adoption above, with nothing written yet.
-        throw new SessionStoreErrorValue(operation, "invalid_state");
+        // refusal is the first case. The log then cannot be reproduced. S170 gives it its own
+        // code, so a host can tell it from a corrupt record; nothing has been written yet.
+        throw new SessionStoreErrorValue(operation, "history_not_replayable");
       }
       state = result.value;
     }

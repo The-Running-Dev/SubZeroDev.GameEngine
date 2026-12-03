@@ -149,7 +149,8 @@ export type SessionStoreErrorCode =
   | "save_requires_migration"
   | "migration_failed"
   | "concurrent_modification"
-  | "invalid_fork_point";
+  | "invalid_fork_point"
+  | "history_not_replayable";
 
 /**
  * The one persistence failure a host may classify for callers: another writer changed

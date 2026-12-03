@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 9fb8b30196c342154827f87e803d1be9d7f5862618fca5ff828418e2a325437a -->
+<!-- design-digest: 221675b260dc99cae7b00c5ba6f2292ae589428de9fab46e6348589936e16636 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -489,8 +489,8 @@ Three things about a branch will bite you if you assume otherwise:
   the mechanism a branch depends on. It fails rather than diverging quietly.
 - **Nor can a prefix holding an action the kind now refuses.** A log from an older build may
   carry a param key the kind has since stopped accepting. Re-running that entry fails, so
-  branching through it raises `invalid_state` and writes nothing; a fork point before it still
-  branches.
+  branching or capturing through it raises `history_not_replayable` and writes nothing; the
+  session itself still loads and plays on, and a fork point before the entry still branches.
 - **The source is untouched** — not re-stamped, not re-serialized. A branch is a new record. Its
   `profileId` and `initialization` are inherited, so an anonymous session branches to an
   anonymous one, and a profiled one replays from the profile data it started with, never the

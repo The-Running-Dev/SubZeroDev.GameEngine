@@ -111,6 +111,15 @@ describe("buildContentRegistry", () => {
     expect(result.errors[0]?.code).toBe("protected_string_key");
   });
 
+  it("S170.1 — rejects a campaign overriding core.reason.history_not_replayable, which ships a message", () => {
+    expect(CORE_REASON_MESSAGES.get("core.reason.history_not_replayable")).toBeTypeOf("string");
+    const campaign = built(makeCampaign(), { "core.reason.history_not_replayable": "Restyled." });
+    const result = buildContentRegistry([campaign]);
+    expect(result.ok).toBe(false);
+    expect(result.errors[0]?.code).toBe("protected_string_key");
+    expect(result.errors[0]?.path).toBe("core.reason.history_not_replayable");
+  });
+
   it("merges kind-supplied reason messages alongside the core ones", () => {
     const kindMessages = new Map([["story-graph.reason.not_a_choice_node", "That action can't be taken right now."]]);
     const result = buildContentRegistry([], [kindMessages]);
