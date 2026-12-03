@@ -15,7 +15,7 @@ import { createCountingIds } from "../core/determinism/counting-ids.js";
 import { createContentArchive, type ContentArchive } from "../core/registry/archive.js";
 import { createInMemoryProfileStore } from "../core/session/profile-store.js";
 import { createSessionLayer } from "../core/session/store.js";
-import { runReplayFixture, type ReplayRunnerContext } from "../core/replay/runner.js";
+import { compareCheckpoints, runReplayFixture, type ReplayRunnerContext } from "../core/replay/runner.js";
 import { buildValidatedContentRegistry } from "../core/validation/tiered.js";
 import type { KindRegistry } from "../core/kernel/types.js";
 import type { BuiltCampaign, ContentRegistry } from "../core/registry/types.js";
@@ -27,7 +27,14 @@ import { worldGraphKind } from "../kinds/world-graph/kind.js";
 import { buildBulgariaBureaucracyCampaign } from "./bulgaria-bureaucracy.js";
 import { resolveStableLifeRegistry, stableLifeBasePack, bulgariaCulturePack } from "./stable-life-packs.js";
 import { buildWorldGraphMvpCampaign } from "./world-graph-mvp.js";
-import { FIXTURES_DIR, loadExpectedOutcome, loadFixture } from "./replay-corpus.js";
+import { buildStableLifeCampaign } from "./stable-life.js";
+import { buildStableLifeEffectsCampaign } from "./stable-life-effects.js";
+import { buildStableLifeHousingCampaign } from "./stable-life-housing.js";
+import { buildStableLifePossessionsCampaign } from "./stable-life-possessions.js";
+import { buildStableLifeEventsCampaign } from "./stable-life-events.js";
+import { buildLongHorizonWinCampaign, buildLongHorizonLossCampaign } from "./long-horizon.js";
+import { FIXTURES_DIR, fixtureNamesByPrefix, loadExpectedOutcome, loadFixture } from "./replay-corpus.js";
+import { readdirSync } from "node:fs";
 
 interface Composition {
   readonly kinds: KindRegistry;
@@ -76,13 +83,33 @@ function worldGraphMvp(): Composition {
   return { kinds, registry: validated([built.value], kinds) };
 }
 
+/** The five fixture campaigns `stable-life.replay.test.ts` composes. */
+function stableLife(): Composition {
+  const kinds = { simulation: simulationKind } as unknown as KindRegistry;
+  const built = [buildStableLifeCampaign(), buildStableLifeEffectsCampaign(), buildStableLifeHousingCampaign(), buildStableLifePossessionsCampaign(), buildStableLifeEventsCampaign()];
+  return { kinds, registry: validated(built.map((b) => {
+    if (!b.ok || !b.value) throw new Error("expected a Stable Life fixture campaign to build");
+    return b.value;
+  }), kinds) };
+}
+
+/** The two fixture campaigns `long-horizon.replay.test.ts` composes. */
+function longHorizon(): Composition {
+  const kinds = { simulation: simulationKind } as unknown as KindRegistry;
+  const built = [buildLongHorizonWinCampaign(), buildLongHorizonLossCampaign()];
+  return { kinds, registry: validated(built.map((b) => {
+    if (!b.ok || !b.value) throw new Error("expected a Long Horizon fixture campaign to build");
+    return b.value;
+  }), kinds) };
+}
+
 const engineFor = (composition: Composition) =>
   createEngine({ kinds: composition.kinds, registry: composition.registry, ids: createCountingIds(), ...(composition.archive ? { archive: composition.archive } : {}) });
 
 /** Plays `fixture` through a session layer and captures the session it leaves. An adoption is
  *  the channel's offer, which the layer takes after an accepted action (16 §5.3) — so one the
  *  fixture records after an action is offered before that action is submitted. */
-async function playAndCapture(compose: () => Composition, fixture: ReplayFixture): Promise<ReplayFixture> {
+async function playAndCapture(compose: () => Composition, fixture: ReplayFixture, everyAccepted = true): Promise<ReplayFixture> {
   const composition = compose();
   let offer: string | undefined;
   const layer = createSessionLayer({
@@ -95,7 +122,8 @@ async function playAndCapture(compose: () => Composition, fixture: ReplayFixture
     if ("adopt" in submission) continue;
     const next = fixture.submissions[index + 1];
     if (next !== undefined && "adopt" in next) offer = next.adopt;
-    expect((await layer.submitAction(sessionId, submission.actionId, submission.params)).ok).toBe(true);
+    const result = await layer.submitAction(sessionId, submission.actionId, submission.params);
+    if (everyAccepted) expect(result.ok).toBe(true);
   }
   return layer.captureSession(sessionId, fixture.name);
 }
@@ -129,4 +157,33 @@ describe("S139.1 — a captured session replays to the committed Outcome, per ki
     expect(captured.submissions).toEqual(committed.submissions);
     expect(await runReplayFixture(oracle(compose), captured, loadExpectedOutcome(name, FIXTURES_DIR))).toEqual({ kind: "match" });
   });
+});
+
+/** Every committed fixture, by the composition its own replay suite uses. */
+const COMPOSITIONS: readonly (readonly [string, () => Composition])[] = [
+  ["bureaucracy-", bureaucracy],
+  ["bulgaria-stable-life-", bulgarianStableLife],
+  ["stable-life-", stableLife],
+  ["long-horizon-", longHorizon],
+  ["world-graph-mvp-", worldGraphMvp],
+];
+const CORPUS = COMPOSITIONS.flatMap(([prefix, compose]) => fixtureNamesByPrefix(prefix, FIXTURES_DIR).map((name) => [name, compose] as const));
+
+describe("S176.3 — every committed fixture, played through the session layer, compares equal to its own replay", () => {
+  // Played twice through a session layer and replayed once: the long-horizon fixtures commit
+  // hundreds of entries, each a persisted write.
+  it("covers the whole committed corpus", () => {
+    const committed = readdirSync(FIXTURES_DIR).filter((f) => f.endsWith(".fixture.json")).map((f) => f.slice(0, -".fixture.json".length)).sort();
+    expect(CORPUS.map(([name]) => name).sort()).toEqual(committed);
+  });
+
+  it.each(CORPUS)("%s", async (name, compose) => {
+    const committed = loadFixture(name, FIXTURES_DIR);
+    const captured = await playAndCapture(compose, committed, false);
+    const entries = captured.submissions.length;
+
+    expect(captured.checkpoints?.map((c) => c.seq)).toEqual([...Array(entries).keys()]);
+    expect((await playAndCapture(compose, committed, false)).checkpoints).toEqual(captured.checkpoints);
+    expect(await compareCheckpoints(oracle(compose), captured)).toEqual({ kind: "equal", compared: entries, skipped: 0 });
+  }, 120_000);
 });

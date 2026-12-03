@@ -35,6 +35,7 @@ const AUTHORING_VALUE_EXPORTS = [
   "buildSimulationCampaign",
   "buildStoryGraphCampaign",
   "checkCampaignReachability",
+  "compareCheckpoints",
   "createAdventureSource",
   "createPlaytest",
   "createReplayContext",
@@ -62,6 +63,7 @@ const AUTHORING_TYPE_EXPORTS = [
   "BuiltCampaign",
   "Campaign",
   "CampaignCheckReport",
+  "CheckpointComparison",
   "ChoiceNodeSource",
   "ChoiceRequirementCheck",
   "ChoiceSource",
@@ -105,6 +107,7 @@ const AUTHORING_TYPE_EXPORTS = [
   "ReplayRunnerContext",
   "ReplayVerdict",
   "ScenarioDefinitionSource",
+  "SessionCheckpoint",
   "SimulationAchievementDefinitionSource",
   "SimulationActionLabelKeysSource",
   "SimulationCampaignSource",
@@ -319,12 +322,13 @@ describe("the runtime root publishes no narrative campaign (W74c)", () => {
 });
 
 describe("a capturing host compiles against the root alone; the runner stays on /authoring (S140)", () => {
-  const CAPTURE_TYPES = ["ActionSubmission", "AdoptionSubmission", "ReplayFixture", "Submission"];
+  const CAPTURE_TYPES = ["ActionSubmission", "AdoptionSubmission", "ReplayFixture", "SessionCheckpoint", "Submission"];
   const RECORD_TYPES = ["EmittedRecord", "EmittedRecordSink"];
-  const RUNNER_VALUES = ["buildReplayOutcome", "createReplayContext", "findDivergence", "runReplayFixture"];
+  const RUNNER_VALUES = ["buildReplayOutcome", "compareCheckpoints", "createReplayContext", "findDivergence", "runReplayFixture"];
   const RUNNER_TYPES = [
     "ActionDecision",
     "AdoptionDecision",
+    "CheckpointComparison",
     "Decision",
     "Outcome",
     "ReplayResult",

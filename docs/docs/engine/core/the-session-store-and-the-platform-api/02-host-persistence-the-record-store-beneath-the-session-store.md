@@ -26,11 +26,20 @@ interface StoredSessionRecord {
   updatedAt: string;
   profileId?: string;            // §7.1 — round-trips here, never through SaveEnvelope
   initialization?: SessionInitialization; // absent → written before the field existed: unknown
+  checkpoints?: readonly SessionCheckpoint[]; // one per entry committed live, in log order; absent → none recorded
 }
 
 /** What `createSession` handed `initialState` beyond `{ campaignId, seed }` (§7.1). */
 interface SessionInitialization {
   kindProfileData?: unknown;     // absent inside a present wrapper → recorded, and there was none
+}
+
+/** One committed log entry's fingerprint, taken where the entry committed (below). */
+interface SessionCheckpoint {
+  readonly seq: number;          // the entry's actionLog index
+  readonly engineVersion: string; // the ENGINE_VERSION that committed it
+  readonly state: string;        // "sha-256:" over the canonical state the entry produced, gameId normalized
+  readonly events: string;       // "sha-256:" over the EngineEvents its resolution emitted, in order, gameId normalized
 }
 
 interface StoredSaveRecord {
@@ -89,6 +98,25 @@ missing field says the record predates this field, so its creation input is unkn
 missing `kindProfileData` as "none" would branch a profiled game as an anonymous one. The field
 sits on the record and not in `GameState`, because it is host input like `profileId`.
 `serialize()` output, `GameState.formatVersion` and every fixture are unchanged by it.
+
+**`checkpoints` records what each entry produced where it was produced.** Every log entry the
+store commits appends one in the same write: an accepted `submitAction`, an adoption that commits
+in an action's own write (its own checkpoint, after the action's), and one `resumeSession`,
+`loadGame` or `branchSession` commits. A rejected attempt, a preview and a read append nothing.
+`state` is `"sha-256:" + sha256Hex(canonicalize(state))` over the state the entry produced, and
+`events` the same over the `EngineEvent`s that entry's own resolution emitted, in emission order;
+both replace `gameId` with `""` first, since a replay pins a different one (§7.4). These are
+engine events, not the clock-stamped `EmittedRecord`s a host sink receives (05 §6), so no
+timestamp, span or attempt enters either digest. The recipe is `portable/digest.ts`'s, from
+`subzerodev-data-json`. An entry whose events cannot be canonicalized (a non-finite number in a
+kind's event data) gets no checkpoint, and its commit is never refused for that.
+
+**Checkpoints are history, so only a live commit writes one.** `branchSession` copies its
+source's for the entries it retains. `loadGame` starts with none, because the save envelope does
+not carry them (§10.2). A record written before this field, or by an adapter that drops it, has
+none or only some. Every reader takes what is there: no operation refuses for a missing
+checkpoint, and none is ever recomputed. An adapter stores the field and returns it unchanged.
+A checkpoint is comparable only under the `engineVersion` that took it (07 §3.4).
 
 **Omitted → in-memory, which is the MVP default.** Without `persistence` the store's own maps
 are the storage. With it, the store caches sessions and consults `persistence` only on a miss,

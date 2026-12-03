@@ -57,6 +57,7 @@ interface ReplayFixture {          // 07 §2, unchanged
   readonly campaignVersion: string;       // the starting epoch (16 §5.6)
   readonly capturedUnder: string;         // engine version
   readonly submissions: readonly Submission[];
+  readonly checkpoints?: readonly SessionCheckpoint[]; // as the session recorded them — below
 }
 ```
 
@@ -83,6 +84,14 @@ only, carries no entry.
 the profile as it is now. A record that predates that field is refused where `branchSession`
 refuses it (04 §7.4), because the creation input is lost.
 
+**A captured session carries the checkpoints it recorded while it was played.** Each is an
+entry's `seq`, the engine version that committed it, and two digests: one of the state that entry
+produced and one of the engine events it emitted (04 §7.2). Capture copies the record's
+checkpoints for the entries it retains and takes none of its own, since its replay could only
+agree with itself. A session with none — loaded from a save, or recorded before the field existed
+— is captured without them. Capture never refuses for a missing checkpoint. They are what lets
+07 §6.1 name the first entry a replay stopped matching.
+
 ### 2.1 The capture operation
 
 **Capture is one engine operation, `SessionLayer.captureSession(sessionId, name)`, and it returns
@@ -97,7 +106,7 @@ MCP tool, and the client contract's one-to-one coverage (09) is unchanged.
 | 1. Hold | The session is read on its own queue, after every queued command settles, exactly as `branchSession` reads its source | `unknown_session` |
 | 2. Admit | The same gates as branching: `replayCompatible`, no migration entry, an `initialization` where the kind has profile data, every epoch the log names still held | `invalid_state`, `unknown_campaign` |
 | 3. Replay | The whole log is replayed from `{campaignId, seed, kindProfileData}` at the starting epoch, every action and adoption in order | `history_not_replayable` — an action the kind now refuses; `invalid_state` — a content entry that no longer adopts |
-| 4. Build | `config`, `campaignVersion`, `capturedUnder` (the running `ENGINE_VERSION`), and one submission per log entry, with the caller's `name` | — |
+| 4. Build | `config`, `campaignVersion`, `capturedUnder` (the running `ENGINE_VERSION`), one submission per log entry, and the retained entries' recorded `checkpoints` when there are any, with the caller's `name` | — |
 
 **Steps 1–3 are `branchSession`'s, shared rather than copied.** The two operations make the same
 claim — *this log reproduces this session* — and two copies of the refusals would drift, which is
@@ -131,7 +140,9 @@ Three rules, and the second is the one that makes the first honest.
 
 **3.1 No identity.** `profileId`, `sessionId`, account identifiers, addresses, and host
 metadata are never written into a fixture. They live on the session store's own record
-(04 §7) and stay there. A fixture names a *campaign* and a *seed*, never a person.
+(04 §7) and stay there. A fixture names a *campaign* and a *seed*, never a person. A
+checkpoint adds none: its digests are taken with `gameId` normalized away, and it carries only
+`seq` and an engine version besides.
 
 **3.2 Only declared params.** `ActionParams` is
 `Readonly<Record<string, string | number | boolean>>` (04 §7) — **arbitrary caller-supplied
@@ -174,7 +185,9 @@ stored artefact, which is exactly the hole
 
 **3.3 No timing.** No wall-clock, no durations, no inter-action intervals. They are not
 replay inputs (04 §2 keeps clocks out of `GameState` entirely), and timing is behavioural
-data with no compensating value here.
+data with no compensating value here. Checkpoints are no exception. Their `events` digest covers
+engine events, not the stamped records a host sink receives (05 §6), so no timestamp, span or
+attempt counter enters it.
 
 ---
 
@@ -195,6 +208,12 @@ There is no clever way out of this, and the document does not pretend otherwise:
 - A fixture is never attached to a public issue, a shared log stream, or anything an
   operator can read casually. That is a wiring rule, like the sink-selection rule in
   05 §10.
+
+**A checkpoint discloses nothing the fixture does not already reveal.** Each digest is of state
+and events that the fixture's own seed and submissions reproduce exactly, so anyone holding the
+fixture can compute every checkpoint in it. Holding the checkpoints without the fixture reveals
+less, since a digest cannot be reversed. They change none of the rules above: a fixture that
+carries them is personal data until promotion, like one that does not.
 
 **A per-session overlay's version is as sensitive as the seed.** A host that serves one player
 a private resolution (16 §4.2) makes that `ResolutionId` an identifier of the player's content,

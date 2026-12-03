@@ -18,7 +18,10 @@ import type { ProfileStore } from "../session/types.js";
 import { createInMemoryProfileStore } from "../session/profile-store.js";
 import { upsertAchievements } from "../session/store.js";
 import { canonicalize as canonicalStringify } from "subzerodev-data-json";
-import type { Decision, Outcome, ReplayFixture, ReplayVerdict } from "./types.js";
+import { checkpointOf, createEventTap, type EventTap } from "../session/checkpoints.js";
+import type { SessionCheckpoint } from "../session/types.js";
+import { ENGINE_VERSION } from "../../version.js";
+import type { CheckpointComparison, Decision, Outcome, ReplayFixture, ReplayVerdict } from "./types.js";
 
 export interface ReplayRunnerContext {
   readonly engine: Engine;
@@ -85,6 +88,34 @@ function resolveCampaign(
  * back once at the end (07 §3.2).
  */
 export async function buildReplayOutcome(ctx: ReplayRunnerContext, fixture: ReplayFixture): Promise<ReplayResult> {
+  const result = await replayFixture(ctx, fixture);
+  return result.kind === "unrunnable" ? result : { kind: "outcome", outcome: result.outcome };
+}
+
+/** What one accepted submission committed, for `compareCheckpoints`. */
+interface ReplayedEntry {
+  readonly index: number;
+  readonly checkpoint: SessionCheckpoint | undefined;
+}
+
+type ReplayRun =
+  | {
+      readonly kind: "outcome";
+      readonly outcome: Outcome;
+      /** By `seq`: the entry each accepted submission committed. Filled only with a `tap`. */
+      readonly entries: ReadonlyMap<number, ReplayedEntry>;
+      /** By `seq`: the first submission that tried to commit there, accepted or not. */
+      readonly firstAttempts: ReadonlyMap<number, number>;
+    }
+  | { readonly kind: "unrunnable"; readonly reason: "campaign_withdrawn" | "campaign_version_missing" };
+
+/**
+ * `buildReplayOutcome`'s replay. With a `tap`, the engine is rebound to it and each accepted
+ * submission's checkpoint is taken over exactly the events its own resolution emitted — the
+ * session layer's recipe (20-contract.md §7.2) — and achievements are left out of
+ * `ctx.profiles`, so a comparison never changes the context a verdict reads.
+ */
+async function replayFixture(ctx: ReplayRunnerContext, fixture: ReplayFixture, tap?: EventTap): Promise<ReplayRun> {
   // Runtime backstop, not just the type: a fixture built from untyped data (JSON, an `as`
   // cast) could still smuggle a missing seed past the compiler, same as
   // `core/determinism/harness.ts`'s `runFixture` — `typeof !== "string"` rather than an
@@ -100,7 +131,8 @@ export async function buildReplayOutcome(ctx: ReplayRunnerContext, fixture: Repl
 
   // The fixture's `campaignVersion` is the *starting* epoch (07 §2), not necessarily the
   // registry's current one.
-  const created = ctx.engine.createGame(fixture.config, fixture.campaignVersion);
+  const engine = tap ? ctx.engine.withEmitter(tap) : ctx.engine;
+  const created = engine.createGame(fixture.config, fixture.campaignVersion);
   if (!created.ok || !created.value) {
     // A fixture that passed the campaign/version check but still fails to start is a
     // broken fixture or a broken engine, not a divergence this oracle exists to report —
@@ -110,8 +142,13 @@ export async function buildReplayOutcome(ctx: ReplayRunnerContext, fixture: Repl
 
   let state: GameState = created.value;
   const decisions: Decision[] = [];
+  const entries = new Map<number, ReplayedEntry>();
+  const firstAttempts = new Map<number, number>();
 
   for (const [index, submission] of fixture.submissions.entries()) {
+    const at = state.actionLog.length;
+    if (!firstAttempts.has(at)) firstAttempts.set(at, index);
+    tap?.take();
     if ("adopt" in submission) {
       // Capture records only adoptions that happened (16 §5.6). One naming the version the
       // game is already on would append no content entry — `adoptContent`'s step 0 — so it
@@ -121,8 +158,9 @@ export async function buildReplayOutcome(ctx: ReplayRunnerContext, fixture: Repl
           `buildReplayOutcome "${fixture.name}": submission ${index} adopts "${submission.adopt}", the version the game is already on`,
         );
       }
-      const adoption = ctx.engine.adoptContent(state, submission.adopt);
+      const adoption = engine.adoptContent(state, submission.adopt);
       if (adoption.adopted) {
+        if (tap) entries.set(at, { index, checkpoint: checkpointOf(adoption.state, tap.take()) });
         decisions.push({ index, seq: adoption.state.actionLog.length - 1, adopt: submission.adopt, accepted: true });
         state = adoption.state;
       } else {
@@ -131,13 +169,14 @@ export async function buildReplayOutcome(ctx: ReplayRunnerContext, fixture: Repl
       continue;
     }
 
-    const result: ActionResult = ctx.engine.submitAction(state, submission.actionId, submission.params);
+    const result: ActionResult = engine.submitAction(state, submission.actionId, submission.params);
 
     if (result.ok && result.value) {
       const seq = result.value.actionLog.length - 1;
       decisions.push({ index, seq, actionId: submission.actionId, accepted: true });
 
-      await upsertAchievements(ctx.profiles, ctx.profileId, state.campaignId, result.changes);
+      if (tap) entries.set(seq, { index, checkpoint: checkpointOf(result.value, tap.take()) });
+      else await upsertAchievements(ctx.profiles, ctx.profileId, state.campaignId, result.changes);
       state = result.value;
     } else {
       decisions.push({
@@ -167,7 +206,40 @@ export async function buildReplayOutcome(ctx: ReplayRunnerContext, fixture: Repl
     achievements,
     terminal,
   };
-  return { kind: "outcome", outcome };
+  return { kind: "outcome", outcome, entries, firstAttempts };
+}
+
+/**
+ * Replays `fixture` and checks each checkpoint it carries from this `ENGINE_VERSION` against
+ * the replayed entry at the same `seq` (07 §6, S176). A diagnostic beside the verdict, never a
+ * second oracle: it names where the run stopped matching, while `runReplayFixture` alone says
+ * whether it diverged. Runs on `ctx.engine` rebound to an emitter of its own, so the replay's
+ * events reach no host sink, and writes nothing to `ctx.profiles`.
+ */
+export async function compareCheckpoints(ctx: ReplayRunnerContext, fixture: ReplayFixture): Promise<CheckpointComparison> {
+  const recorded = fixture.checkpoints ?? [];
+  const current = recorded.filter((checkpoint) => checkpoint.engineVersion === ENGINE_VERSION).sort((a, b) => a.seq - b.seq);
+  const skipped = recorded.length - current.length;
+  if (current.length === 0) return { kind: "not_comparable", skipped };
+
+  const run = await replayFixture(ctx, fixture, createEventTap());
+  if (run.kind === "unrunnable") return run;
+
+  for (const expected of current) {
+    const replayed = run.entries.get(expected.seq);
+    const actual = replayed?.checkpoint;
+    const index = replayed?.index ?? run.firstAttempts.get(expected.seq) ?? fixture.submissions.length;
+    if (!actual) {
+      return { kind: "differs", index, seq: expected.seq, digest: "state", expected: expected.state, actual: null };
+    }
+    if (actual.state !== expected.state) {
+      return { kind: "differs", index, seq: expected.seq, digest: "state", expected: expected.state, actual: actual.state };
+    }
+    if (actual.events !== expected.events) {
+      return { kind: "differs", index, seq: expected.seq, digest: "events", expected: expected.events, actual: actual.events };
+    }
+  }
+  return { kind: "equal", compared: current.length, skipped };
 }
 
 /**

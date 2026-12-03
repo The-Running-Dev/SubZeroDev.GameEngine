@@ -3245,6 +3245,13 @@ describe("S139 — captureSession exports a session as a ReplayFixture, writing 
       campaignVersion: "1",
       capturedUnder: ENGINE_VERSION,
       submissions: [{ actionId: "increment" }, { adopt: "2" }, { actionId: "increment" }],
+      // S176.3: one checkpoint per retained entry, the adoption's included, in log order.
+      checkpoints: [0, 1, 2].map((seq) => ({
+        seq,
+        engineVersion: ENGINE_VERSION,
+        state: expect.stringMatching(/^sha-256:[0-9a-f]{64}$/),
+        events: expect.stringMatching(/^sha-256:[0-9a-f]{64}$/),
+      })),
     });
     // An entry with no params carries no params key at all.
     expect("params" in fixture.submissions[0]!).toBe(false);
@@ -3286,9 +3293,13 @@ describe("S139 — captureSession exports a session as a ReplayFixture, writing 
     await store.submitAction(sessionId, "increment");
 
     const fixture = await store.captureSession(sessionId, "private");
-    expect(Object.keys(fixture).sort()).toEqual(["campaignVersion", "capturedUnder", "config", "name", "submissions"]);
+    expect(Object.keys(fixture).sort()).toEqual(["campaignVersion", "capturedUnder", "checkpoints", "config", "name", "submissions"]);
     expect(Object.keys(fixture.config).sort()).toEqual(["campaignId", "seed"]);
-    const json = JSON.stringify(fixture);
+    // S176.2: a checkpoint is a position, a version and two digests — nothing else to leak.
+    // The digests themselves are hex, so they stay out of the substring check below.
+    const { checkpoints, ...rest } = fixture;
+    expect(checkpoints!.map((checkpoint) => Object.keys(checkpoint).sort())).toEqual([["engineVersion", "events", "seq", "state"]]);
+    const json = JSON.stringify(rest);
     for (const leak of ["host-marker", "profile-marker", '"ai"', "2031", "sessionId", "profileId", "audience"]) {
       expect(json).not.toContain(leak);
     }

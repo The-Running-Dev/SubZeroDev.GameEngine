@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 93c70a23d20318868304312e2a3cb07b397a25ac2fc8a585e0a2baaa37b6e435 -->
+<!-- design-digest: bca1725c474269c396f01c80e479736b243569ff017b45ebf5f4fda3af2ebc7d -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -1281,6 +1281,12 @@ carries the seed. It holds the session like a command, replays the whole log thr
 that hold and takes it when it is newer than the cached one, so a capture never misses history
 another host has committed. The `name` is the host's and must not identify
 anyone. A capture triggered by a fault takes the logged history, not the call that faulted.
+The session record keeps a checkpoint for every entry it commits live — digests of the state and
+the engine events that entry produced, under the engine version that produced them — and a
+capture copies them rather than taking its own, since its replay could only agree with itself.
+`compareCheckpoints` on `/authoring` replays such a fixture and names the first entry whose
+digest no longer matches; it is a diagnostic beside the verdict, which never reads checkpoints,
+and it skips any taken under another engine version.
 Capture happens only
 for an explicit report or an error-severity event, never as background collection. A session that
 is not replay-compatible is refused, because its log no longer regenerates its state — every

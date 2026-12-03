@@ -16,7 +16,7 @@ export {
 } from "./campaigns/adventure-builder.js";
 export { toPortable } from "./portable/format.js";
 export { digestPortableCampaign, digestManifestResolution } from "./portable/digest.js";
-export { buildReplayOutcome, createReplayContext, findDivergence, runReplayFixture } from "./core/replay/runner.js";
+export { buildReplayOutcome, compareCheckpoints, createReplayContext, findDivergence, runReplayFixture } from "./core/replay/runner.js";
 export { checkCampaignReachability, reportHasFailures } from "./authoring/reachability.js";
 export { createPlaytest } from "./authoring/playtest.js";
 
@@ -97,6 +97,7 @@ export type {
   ActionSubmission,
   AdoptionDecision,
   AdoptionSubmission,
+  CheckpointComparison,
   Decision,
   Outcome,
   ReplayFixture,
@@ -104,3 +105,4 @@ export type {
   Submission,
 } from "./core/replay/types.js";
 export type { ReplayResult, ReplayRunnerContext } from "./core/replay/runner.js";
+export type { SessionCheckpoint } from "./core/session/types.js";

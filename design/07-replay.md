@@ -26,6 +26,8 @@
 
 ## 6. The Runner and Its Verdicts
 
+### 6.1 Where a Captured Session Stopped Matching
+
 ## 7. Intended Change Versus Regression
 
 ## 8. Where This Runs

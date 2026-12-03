@@ -11,6 +11,7 @@
 
 import type { ActionParams, GameStatus, NewGameConfig } from "../kernel/types.js";
 import type { ReasonCode } from "../kernel/reasons.js";
+import type { SessionCheckpoint } from "../session/types.js";
 
 /**
  * One attempted action, whether or not the engine accepted it. `04 §4`'s `actionLog` omits
@@ -47,6 +48,12 @@ export interface ReplayFixture {
    *  was captured or last regenerated. */
   readonly capturedUnder: string;
   readonly submissions: readonly Submission[];
+  /**
+   * The captured session's checkpoints for its retained entries, in log order, as they were
+   * recorded live (20-contract.md §7.4, S176). Absent when the session recorded none; some
+   * entries may lack one. Read only by `compareCheckpoints`, never by the verdict.
+   */
+  readonly checkpoints?: readonly SessionCheckpoint[];
 }
 
 /**
@@ -106,4 +113,26 @@ export type ReplayVerdict =
       readonly expected: Outcome;
       readonly actual: Outcome;
     }
+  | { readonly kind: "unrunnable"; readonly reason: "campaign_withdrawn" | "campaign_version_missing" };
+
+/**
+ * `compareCheckpoints`' answer (07 §6, S176): a diagnostic beside the verdict, never a second
+ * oracle. `differs` names the first recorded entry, in log order, whose replayed digest is not
+ * the recorded one — `state` checked before `events` — and the submission `index` that made
+ * it, or that first tried to; `actual: null` when the replay committed no such entry, `index`
+ * then being `submissions.length` if nothing tried. Checkpoints taken under another
+ * `engineVersion` are never compared and are counted in `skipped`; `not_comparable` means none
+ * was taken under this one, and nothing was replayed.
+ */
+export type CheckpointComparison =
+  | { readonly kind: "equal"; readonly compared: number; readonly skipped: number }
+  | {
+      readonly kind: "differs";
+      readonly index: number;
+      readonly seq: number;
+      readonly digest: "state" | "events";
+      readonly expected: string;
+      readonly actual: string | null;
+    }
+  | { readonly kind: "not_comparable"; readonly skipped: number }
   | { readonly kind: "unrunnable"; readonly reason: "campaign_withdrawn" | "campaign_version_missing" };

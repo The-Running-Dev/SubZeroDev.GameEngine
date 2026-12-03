@@ -2039,7 +2039,7 @@ Out of scope: Checkpoint and event digests (#699); how companion entries bind; p
 
 ## S176 — A Captured Session Names the First Step Replay Stopped Matching
 
-Status: todo
+Status: done
 Delivers: Issue #699, adopted for captures (owner, 2026-12-03). The `Outcome` oracle says whether a
           fixture still plays the same, across versions. It cannot say where a replay stopped
           matching what was played, and capture cannot either: it rebuilds the fixture by

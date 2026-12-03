@@ -237,6 +237,13 @@ writing a session from it:
 | `campaignVersion` | the starting epoch, as `branchSession` resolves it (16 §5.6) |
 | `capturedUnder` | the running `ENGINE_VERSION` |
 | `submissions` | one per log entry, in order: an action entry becomes `{ actionId, params }` copied verbatim, a content entry becomes an `AdoptionSubmission` to its `to` |
+| `checkpoints` | the record's checkpoints for the entries retained, in log order, copied as recorded (§7.2). Omitted when the record holds none |
+
+**Capture copies checkpoints; it never takes them.** Its replay rebuilds the state from the log,
+so a digest of that replay would agree with any later replay by construction and could name
+nothing. The fixture therefore carries what the session recorded live, and only that. A record
+with none, or with checkpoints for only some entries, captures as before with what it holds:
+capture never refuses for a missing checkpoint.
 
 **A capture is at least as new as the durable record when its lock was taken.** With persistence,
 capture reads the stored record under the session's lock and takes it when its `revision` is
