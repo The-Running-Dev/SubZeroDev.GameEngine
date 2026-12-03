@@ -116,4 +116,6 @@
 
 ## S175 — The Packed Consumer Is Credited Only for the Archive It Installed
 
+## S176 — A Captured Session Names the First Step Replay Stopped Matching
+
 ## Landed
