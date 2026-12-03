@@ -13,7 +13,7 @@ slug: todo
 # TODO
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->55<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->56<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -2042,6 +2042,65 @@ Acceptance:
 Out of scope: Checkpoint and event digests (#699); how companion entries bind; packing the
               record's candidate instead of the checkout in a validation run; republishing
               0.15.0; making `consumer-matrix` a required check.
+
+## S176 — A Captured Session Names the First Step Replay Stopped Matching
+
+Status: todo
+Delivers: Issue #699, adopted for captures (owner, 2026-12-03). The `Outcome` oracle says whether a
+          fixture still plays the same, across versions. It cannot say where a replay stopped
+          matching what was played, and capture cannot either: it rebuilds the fixture by
+          replaying the log, so any fingerprint it took would already be replay output. The session
+          layer now records, as each log entry commits, a digest of the state it produced and of
+          the engine events it emitted, on the stored session record. Capture copies them into
+          the fixture, and an `/authoring` comparison replays the fixture on the same engine
+          version and names the first entry whose state or events differ. The verdict is unchanged.
+Touches: `src/engine/src/core/session/store.ts` and `types.ts` (record the digests on every
+         committed log entry; copy them on capture and branch); `src/engine/src/core/replay/types.ts`
+         and `runner.ts` (the optional fixture field and the comparison) and their tests; the
+         `/authoring` entry point; `design/20-contract.md` §7.2 (`StoredSessionRecord`), §7.4
+         (*Capturing a session*) and the replay runner's shapes (the amendment lands in this
+         slice's pull request, as S169's and S170's did); `design/10-design.md` 07 §2, §3.4 and §6
+         and 08 §2–§4; `design/90-decisions.md`; generated pages
+Depends on: none
+Acceptance:
+  - S176.1 Every committed log entry (an accepted action, and an adoption, including one that
+    commits in an action's own write) appends one checkpoint to the stored session record:
+    `seq`, the `ENGINE_VERSION` that committed it, `state` and `events`. A rejected attempt, a
+    preview and a read append nothing.
+  - S176.2 `state` is `sha-256:` over the canonical serialization of the state the entry
+    produced, with `gameId` normalized. `events` is `sha-256:` over the canonical encoding of the
+    engine events that entry's resolution emitted, in emission order, with `gameId` normalized:
+    `EngineEvent`s, not stamped `EmittedRecord`s, so no host timestamp, span or attempt enters
+    either digest. The encoding reuses `subzerodev-data-json`'s `canonicalize` and `sha256Hex`,
+    the recipe `portable/digest.ts` already uses.
+  - S176.3 `captureSession` copies the checkpoints of the entries it retains into the fixture's
+    optional `checkpoints` field, in log order. A record with none, or one whose checkpoints
+    begin after its first entry (written before this slice, or by an adapter that dropped the
+    field), captures as before with only what it holds; capture never refuses for a missing
+    checkpoint. `branchSession` copies the source's checkpoints up to the fork point. A session
+    made by `loadGame` starts with none, because the save envelope does not change.
+  - S176.4 The `/authoring` comparison replays a fixture and compares each checkpoint whose
+    engine version equals the running `ENGINE_VERSION`. It returns `equal`, `differs` with the
+    submission `index`, `seq`, which digest (`state` or `events`) and both values, or
+    `not_comparable` when no checkpoint was recorded under this version. Checkpoints from another
+    version are counted as skipped, never compared: 07 §3.4 still holds across versions.
+    `runReplayFixture`'s verdict ignores checkpoints entirely.
+  - S176.5 Tests: two identical runs of each committed replay fixture's session, through the
+    store, record equal checkpoints, and the comparison reads `equal`. A controlled mutation,
+    reverted before commit, that changes one RNG draw's use in one kind names that entry with
+    `state`. A mutation that changes only an emitted event's data names that entry with
+    `events`. A fixture whose checkpoints carry another version reads `not_comparable`. A record
+    with no checkpoints captures without the field. The pull request states each count.
+  - S176.6 08 states what a checkpoint discloses: a digest of state the fixture's own seed and
+    submissions already reproduce, so it adds nothing a fixture does not already reveal; it
+    carries no timing and no identity, and a fixture stays personal data until promotion (08 §4,
+    §7). 07 says how to run the comparison and read each result, and that it is a diagnostic
+    beside the verdict, not a second oracle.
+  - S176.7 `engine / Result` and `docs / Build` pass.
+Out of scope: Comparing bytes or digests across engine versions (07 §3.4); digests in golden
+              files or the determinism harness; digests in the save envelope; changing any
+              `ReplayVerdict`; checkpoints in `EmittedRecord`s; recomputing checkpoints for
+              records written before this slice.
 
 ## Landed
 
