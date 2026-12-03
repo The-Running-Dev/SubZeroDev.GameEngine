@@ -82,6 +82,21 @@ export interface SessionInitialization {
   kindProfileData?: unknown;
 }
 
+/**
+ * §7.2. One committed log entry's fingerprint, taken where the entry was committed. Both digests
+ * are `"sha-256:" + SHA-256(canonical JSON)` with `gameId` normalized, so a replay that pins a
+ * different id still compares; `events` covers the `EngineEvent`s that entry's resolution emitted,
+ * never the clock-stamped `EmittedRecord`s. A digest is only comparable under the
+ * `engineVersion` it was taken by.
+ */
+export interface SessionCheckpoint {
+  /** The committed entry's `actionLog` index. */
+  readonly seq: number;
+  readonly engineVersion: string;
+  readonly state: string;
+  readonly events: string;
+}
+
 /** Host-owned records. They deliberately live outside GameState and are never replayed. */
 export interface StoredSessionRecord {
   sessionId: string;
@@ -99,6 +114,9 @@ export interface StoredSessionRecord {
   profileId?: string;
   /** Absent → written before this field existed, so the original initialization is unknown. */
   initialization?: SessionInitialization;
+  /** One per committed entry this record's sessions committed, in log order. Absent → none was
+   *  recorded: the record predates the field, was made by `loadGame`, or an adapter dropped it. */
+  checkpoints?: readonly SessionCheckpoint[];
 }
 
 export interface StoredSaveRecord {

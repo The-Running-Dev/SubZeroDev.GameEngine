@@ -26,13 +26,15 @@ and is an exception noted here rather than moved.
 `/authoring`** (design/30-slices.md, S140). The same rule applies to replay. A host that calls
 `SessionLayer.captureSession` (§7.4, *Capturing a session*) receives a `ReplayFixture`, which
 holds `Submission` values (`ActionSubmission` or `AdoptionSubmission`). The root exports those
-four types, and `/authoring` keeps exporting them. `createSessionLayer`'s `recordSink` port
+four types, and `/authoring` keeps exporting them. `SessionCheckpoint` (§7.2), which a fixture's
+optional `checkpoints` and a `StoredSessionRecord` both carry, is exported from both surfaces.
+`createSessionLayer`'s `recordSink` port
 (`10-design.md` 06 §4) is the host's to supply, so `EmittedRecord` and `EmittedRecordSink` join
 `Emitter` and `EngineEvent` at the root. The runner and its vocabulary stay on `/authoring`
 only, because judging a fixture is a corpus pipeline's job and not a running host's:
-- `runReplayFixture`, `buildReplayOutcome` and `findDivergence`;
+- `runReplayFixture`, `buildReplayOutcome`, `findDivergence` and `compareCheckpoints`;
 - `Outcome`, `Decision`, `ActionDecision` and `AdoptionDecision`;
-- `ReplayVerdict`, `ReplayResult` and `ReplayRunnerContext`.
+- `ReplayVerdict`, `ReplayResult`, `ReplayRunnerContext` and `CheckpointComparison`.
 
 `/authoring` builds the runner's context in one call:
 
@@ -66,6 +68,16 @@ type ReplayResult =
 
 function buildReplayOutcome(ctx: ReplayRunnerContext, fixture: ReplayFixture): Promise<ReplayResult>;
 function findDivergence(expected: Outcome, actual: Outcome): number | undefined;
+
+type CheckpointComparison =
+  | { readonly kind: "equal"; readonly compared: number; readonly skipped: number }
+  | { readonly kind: "differs"; readonly index: number; readonly seq: number;
+      readonly digest: "state" | "events"; readonly expected: string; readonly actual: string | null }
+  | { readonly kind: "not_comparable"; readonly skipped: number }
+  | { readonly kind: "unrunnable";
+      readonly reason: "campaign_withdrawn" | "campaign_version_missing" };
+
+function compareCheckpoints(ctx: ReplayRunnerContext, fixture: ReplayFixture): Promise<CheckpointComparison>;
 ```
 
 - `buildReplayOutcome` throws on a fixture with no string `config.seed`, on an adoption naming the
@@ -75,6 +87,17 @@ function findDivergence(expected: Outcome, actual: Outcome): number | undefined;
   `Decision` matches but `finalStatus`, `acceptedActions`, `achievements` or `terminal` differ, it
   returns `expected.decisions.length`; `undefined` means a match. `runReplayFixture` is these two
   composed, and its `ReplayVerdict` `at` is that value.
+- `compareCheckpoints` is a diagnostic beside the verdict, never a second oracle (07 §6). It
+  compares only the fixture's checkpoints whose `engineVersion` is the running `ENGINE_VERSION`
+  and counts the rest as `skipped`. With none left it returns `not_comparable` and replays
+  nothing. Otherwise it replays the fixture on `ctx.engine` rebound to an emitter of its own,
+  takes each committed entry's checkpoint by §7.2's recipe, and walks the recorded ones in log
+  order. `differs` names the first whose `state` (checked first) or `events` digest is not the
+  recorded one: its `seq`, and the submission `index` that committed it. When the replay
+  committed no entry at that `seq`, `actual` is `null` and `index` is the first submission that
+  tried to commit there, or `submissions.length` if none did. It shares `buildReplayOutcome`'s
+  `unrunnable` gates and throws where it throws, writes nothing to `ctx.profiles`, and changes no
+  `ReplayVerdict`: `runReplayFixture` never reads `checkpoints`.
 
 **`registry` is the host's current publication.** It is the registry that 07 §6 reads
 withdrawal from. It is not `engine.content.resolve(campaignId, fixture.campaignVersion)`: a

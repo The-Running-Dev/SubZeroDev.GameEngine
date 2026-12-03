@@ -51,10 +51,12 @@ import type {
   SessionStore,
   SessionPersistence,
   StoredSaveRecord,
+  SessionCheckpoint,
   SessionInitialization,
   StoredSessionRecord,
   TerminalRecord,
 } from "./types.js";
+import { checkpointOf, createEventTap, type EventTap } from "./checkpoints.js";
 import {
   SESSION_PERSISTENCE_CONFLICT,
   SessionStoreError as SessionStoreErrorValue,
@@ -84,6 +86,9 @@ interface SessionRecord {
    *  save, load and branch of the lineage so a branch replays the original input. Absent →
    *  the record predates the field, and the original is unknown. */
   initialization?: SessionInitialization;
+  /** One per entry this lineage committed live (20-contract.md §7.2, S176), in log order. Absent
+   *  → none recorded yet: a new session, a `loadGame`, or a record that predates the field. */
+  checkpoints?: readonly SessionCheckpoint[];
   /** False once this lineage has passed through a migrated `loadGame` — sticky forward,
    *  never reset (04 §10.2: a migrated save is no longer byte-replayable). Stamped into
    *  the next `SaveEnvelope` this session's `saveGame` produces. */
@@ -707,7 +712,7 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
    * still holds the unchanged object, and offers its stale revision, so the adapter refuses it
    * rather than accepting a successor of the refused write.
    */
-  async function commitSession(record: SessionRecord, next: Pick<SessionRecord, "blob" | "updatedAt" | "revision">): Promise<void> {
+  async function commitSession(record: SessionRecord, next: Pick<SessionRecord, "blob" | "updatedAt" | "revision" | "checkpoints">): Promise<void> {
     const candidate: SessionRecord = { ...record, ...next };
     try {
       await writeSession(candidate);
@@ -782,18 +787,57 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
 
   /**
    * Runs `fn` against an engine decorated for one command. `emitter` is that same decorator,
-   * for the session events (05 §8.1) the layer emits itself. `span` lets a command that
-   * already emitted under a span (`branchSession`'s source records) keep it.
+   * for the session events (05 §8.1) the layer emits itself. `tap` sits between the engine and
+   * the decorator and holds what the engine emitted, for a checkpoint (§7.2); the layer's own
+   * events bypass it. `span` lets a command that already emitted under a span
+   * (`branchSession`'s source records) keep it.
    */
   async function withCommand<T>(
     sessionId: string | undefined,
     attempt: number,
-    fn: (decoratedEngine: Engine, emitter: Emitter) => T | Promise<T>,
+    fn: (decoratedEngine: Engine, emitter: Emitter, tap: EventTap) => T | Promise<T>,
     span: CommandSpan = newSpan(),
   ): Promise<T> {
     await Promise.resolve();
     const decorator = commandEmitter(span, sessionId, attempt);
-    return await fn(engine.withEmitter(decorator), decorator);
+    const tap = createEventTap(decorator);
+    return await fn(engine.withEmitter(tap), decorator, tap);
+  }
+
+  /**
+   * `record`'s checkpoints with `added` appended (§7.2). An entry `checkpointOf` could not
+   * digest is skipped, never refused.
+   */
+  function withCheckpoints(
+    existing: readonly SessionCheckpoint[] | undefined,
+    ...added: (SessionCheckpoint | undefined)[]
+  ): readonly SessionCheckpoint[] {
+    return [...(existing ?? []), ...added.filter((checkpoint): checkpoint is SessionCheckpoint => checkpoint !== undefined)];
+  }
+
+  /** `source`'s checkpoints for the entries `plan` retains, in log order, each copied. */
+  function retainedCheckpoints(source: SessionRecord, plan: ReplayPlan): SessionCheckpoint[] {
+    return (source.checkpoints ?? [])
+      .filter((checkpoint) => checkpoint.seq < plan.retained.length)
+      .map((checkpoint) => ({ ...checkpoint }))
+      .sort((a, b) => a.seq - b.seq);
+  }
+
+  /**
+   * `adoptOffered`, and the adoption's checkpoint when it adopted. `tap` is emptied first, so
+   * the checkpoint covers the adoption's own events only.
+   */
+  function adoptWithCheckpoint(
+    decoratedEngine: Engine,
+    tap: EventTap,
+    state: GameState,
+    record: SessionRecord,
+  ): { state: GameState; checkpoint?: SessionCheckpoint } {
+    tap.take();
+    const adopted = adoptOffered(decoratedEngine, state, record);
+    if (adopted === state) return { state };
+    const checkpoint = checkpointOf(adopted, tap.take());
+    return checkpoint ? { state: adopted, checkpoint } : { state: adopted };
   }
 
   /**
@@ -1078,9 +1122,9 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
     async resumeSession(sessionId: string): Promise<Scene> {
       return holdSession(sessionId, async (record) => {
         return runExclusive(sessionLocks, sessionId, () =>
-          withCommand(sessionId, record.attemptCounter, async (decoratedEngine) => {
+          withCommand(sessionId, record.attemptCounter, async (decoratedEngine, _emitter, tap) => {
             const state = mustDeserialize(decoratedEngine, record.blob);
-            const adopted = adoptOffered(decoratedEngine, state, record);
+            const { state: adopted, checkpoint } = adoptWithCheckpoint(decoratedEngine, tap, state, record);
             if (adopted === state) return decoratedEngine.scene(state);
 
             // 16 §5.3: its own write, at revision + 1. Adoption never fails a command, so a
@@ -1092,6 +1136,7 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
                 blob: decoratedEngine.serialize(adopted),
                 updatedAt: clock.now(),
                 revision: record.revision + 1,
+                checkpoints: withCheckpoints(record.checkpoints, checkpoint),
               });
             } catch (error) {
               if (!(error instanceof SessionStoreErrorValue)) throw error;
@@ -1114,21 +1159,25 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
           record.attemptCounter += 1;
           const attempt = record.attemptCounter;
 
-          return withCommand(sessionId, attempt, async (decoratedEngine) => {
+          return withCommand(sessionId, attempt, async (decoratedEngine, _emitter, tap) => {
             const state = mustDeserialize(decoratedEngine, record.blob);
+            tap.take();
             const result = decoratedEngine.submitAction(state, actionId, params);
 
             if (result.ok && result.value) {
               const newState = result.value;
+              // §7.2: the action's checkpoint, over only what its own resolution emitted.
+              const actionCheckpoint = checkpointOf(newState, tap.take());
               // 16 §5.3: after the action commits, in the action's own write. The player
               // resolved what they were shown; the next scene is the first drawn from the
               // adopted content, and the messages stay the old epoch's.
-              const committed = adoptOffered(decoratedEngine, newState, record);
+              const { state: committed, checkpoint: adoptionCheckpoint } = adoptWithCheckpoint(decoratedEngine, tap, newState, record);
               try {
                 await commitSession(record, {
                   blob: decoratedEngine.serialize(committed),
                   updatedAt: clock.now(),
                   revision: record.revision + 1,
+                  checkpoints: withCheckpoints(record.checkpoints, actionCheckpoint, adoptionCheckpoint),
                 });
               } catch (error) {
                 // The counter incremented above is part of `StoredSessionRecord`, so leaving it
@@ -1259,7 +1308,7 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
       const save = await getSave(saveId);
       const sessionId = newSessionId(recordIds);
 
-      return withCommand(sessionId, 0, async (decoratedEngine, emitter) => {
+      return withCommand(sessionId, 0, async (decoratedEngine, emitter, tap) => {
         const resolution = resolveSaveEnvelope(save.blob, kinds, registry, (campaignId, version) => decoratedEngine.content.resolve(campaignId, version));
         if (!resolution.ok) {
           // No CommandResult channel on SaveHandle/SessionHandle to report this through —
@@ -1288,8 +1337,11 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
           ...(save.profileId !== undefined ? { profileId: save.profileId } : {}),
           ...(save.initialization !== undefined ? { initialization: save.initialization } : {}),
         };
-        // 16 §5.3: the adoption point, persisted in the new session's first write.
-        const state = adoptOffered(decoratedEngine, loaded, record);
+        // 16 §5.3: the adoption point, persisted in the new session's first write. §7.2: a
+        // loaded session starts with no checkpoints, since the saved one's are not carried; an
+        // adoption made here is committed live, so it records its own.
+        const { state, checkpoint } = adoptWithCheckpoint(decoratedEngine, tap, loaded, record);
+        if (checkpoint) record.checkpoints = [checkpoint];
         record.blob = decoratedEngine.serialize(state);
         await writeSession(record);
         cacheSession(sessionId, record);
@@ -1368,7 +1420,7 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
 
       const branchSessionId = newSessionId(recordIds);
 
-      return withCommand(branchSessionId, 0, async (decoratedEngine) => {
+      return withCommand(branchSessionId, 0, async (decoratedEngine, _emitter, tap) => {
         const started = clock.now();
         let state: GameState;
         try {
@@ -1396,7 +1448,11 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
         };
         // 16 §5.3: the branch's own adoption point, persisted in its first write. A branch
         // taken before an adoption starts on the old epoch and is offered the new one here.
-        state = adoptOffered(decoratedEngine, state, record);
+        // §7.2: the source's checkpoints up to the fork, then this adoption's own, if any.
+        const adoption = adoptWithCheckpoint(decoratedEngine, tap, state, record);
+        state = adoption.state;
+        const checkpoints = withCheckpoints(retainedCheckpoints(source, plan), adoption.checkpoint);
+        if (checkpoints.length > 0) record.checkpoints = checkpoints;
         record.blob = decoratedEngine.serialize(state);
         await writeSession(record);
         cacheSession(branchSessionId, record);
@@ -1462,6 +1518,8 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
           ? { actionId: logged.actionId, ...(logged.params !== undefined ? { params: structuredClone(logged.params) } : {}) }
           : { adopt: logged.to },
       );
+      // §7.4: the retained entries' checkpoints, as recorded. None, or some, never refuses.
+      const checkpoints = retainedCheckpoints(source, plan);
       return {
         name,
         config: {
@@ -1472,6 +1530,7 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
         campaignVersion: startVersion,
         capturedUnder: ENGINE_VERSION,
         submissions,
+        ...(checkpoints.length > 0 ? { checkpoints } : {}),
       };
     },
   };

@@ -1654,11 +1654,20 @@ interface StoredSessionRecord {
   updatedAt: string;
   profileId?: string;            // §7.1 — round-trips here, never through SaveEnvelope
   initialization?: SessionInitialization; // absent → written before the field existed: unknown
+  checkpoints?: readonly SessionCheckpoint[]; // one per entry committed live, in log order; absent → none recorded
 }
 
 /** What `createSession` handed `initialState` beyond `{ campaignId, seed }` (§7.1). */
 interface SessionInitialization {
   kindProfileData?: unknown;     // absent inside a present wrapper → recorded, and there was none
+}
+
+/** One committed log entry's fingerprint, taken where the entry committed (below). */
+interface SessionCheckpoint {
+  readonly seq: number;          // the entry's actionLog index
+  readonly engineVersion: string; // the ENGINE_VERSION that committed it
+  readonly state: string;        // "sha-256:" over the canonical state the entry produced, gameId normalized
+  readonly events: string;       // "sha-256:" over the EngineEvents its resolution emitted, in order, gameId normalized
 }
 
 interface StoredSaveRecord {
@@ -1717,6 +1726,25 @@ missing field says the record predates this field, so its creation input is unkn
 missing `kindProfileData` as "none" would branch a profiled game as an anonymous one. The field
 sits on the record and not in `GameState`, because it is host input like `profileId`.
 `serialize()` output, `GameState.formatVersion` and every fixture are unchanged by it.
+
+**`checkpoints` records what each entry produced where it was produced.** Every log entry the
+store commits appends one in the same write: an accepted `submitAction`, an adoption that commits
+in an action's own write (its own checkpoint, after the action's), and one `resumeSession`,
+`loadGame` or `branchSession` commits. A rejected attempt, a preview and a read append nothing.
+`state` is `"sha-256:" + sha256Hex(canonicalize(state))` over the state the entry produced, and
+`events` the same over the `EngineEvent`s that entry's own resolution emitted, in emission order;
+both replace `gameId` with `""` first, since a replay pins a different one (§7.4). These are
+engine events, not the clock-stamped `EmittedRecord`s a host sink receives (05 §6), so no
+timestamp, span or attempt enters either digest. The recipe is `portable/digest.ts`'s, from
+`subzerodev-data-json`. An entry whose events cannot be canonicalized (a non-finite number in a
+kind's event data) gets no checkpoint, and its commit is never refused for that.
+
+**Checkpoints are history, so only a live commit writes one.** `branchSession` copies its
+source's for the entries it retains. `loadGame` starts with none, because the save envelope does
+not carry them (§10.2). A record written before this field, or by an adapter that drops it, has
+none or only some. Every reader takes what is there: no operation refuses for a missing
+checkpoint, and none is ever recomputed. An adapter stores the field and returns it unchanged.
+A checkpoint is comparable only under the `engineVersion` that took it (07 §3.4).
 
 **Omitted → in-memory, which is the MVP default.** Without `persistence` the store's own maps
 are the storage. With it, the store caches sessions and consults `persistence` only on a miss,
@@ -2155,6 +2183,13 @@ writing a session from it:
 | `campaignVersion` | the starting epoch, as `branchSession` resolves it (16 §5.6) |
 | `capturedUnder` | the running `ENGINE_VERSION` |
 | `submissions` | one per log entry, in order: an action entry becomes `{ actionId, params }` copied verbatim, a content entry becomes an `AdoptionSubmission` to its `to` |
+| `checkpoints` | the record's checkpoints for the entries retained, in log order, copied as recorded (§7.2). Omitted when the record holds none |
+
+**Capture copies checkpoints; it never takes them.** Its replay rebuilds the state from the log,
+so a digest of that replay would agree with any later replay by construction and could name
+nothing. The fixture therefore carries what the session recorded live, and only that. A record
+with none, or with checkpoints for only some entries, captures as before with what it holds:
+capture never refuses for a missing checkpoint.
 
 **A capture is at least as new as the durable record when its lock was taken.** With persistence,
 capture reads the stored record under the session's lock and takes it when its `revision` is
@@ -3358,13 +3393,15 @@ and is an exception noted here rather than moved.
 `/authoring`** (design/30-slices.md, S140). The same rule applies to replay. A host that calls
 `SessionLayer.captureSession` (§7.4, *Capturing a session*) receives a `ReplayFixture`, which
 holds `Submission` values (`ActionSubmission` or `AdoptionSubmission`). The root exports those
-four types, and `/authoring` keeps exporting them. `createSessionLayer`'s `recordSink` port
+four types, and `/authoring` keeps exporting them. `SessionCheckpoint` (§7.2), which a fixture's
+optional `checkpoints` and a `StoredSessionRecord` both carry, is exported from both surfaces.
+`createSessionLayer`'s `recordSink` port
 (`10-design.md` 06 §4) is the host's to supply, so `EmittedRecord` and `EmittedRecordSink` join
 `Emitter` and `EngineEvent` at the root. The runner and its vocabulary stay on `/authoring`
 only, because judging a fixture is a corpus pipeline's job and not a running host's:
-- `runReplayFixture`, `buildReplayOutcome` and `findDivergence`;
+- `runReplayFixture`, `buildReplayOutcome`, `findDivergence` and `compareCheckpoints`;
 - `Outcome`, `Decision`, `ActionDecision` and `AdoptionDecision`;
-- `ReplayVerdict`, `ReplayResult` and `ReplayRunnerContext`.
+- `ReplayVerdict`, `ReplayResult`, `ReplayRunnerContext` and `CheckpointComparison`.
 
 `/authoring` builds the runner's context in one call:
 
@@ -3398,6 +3435,16 @@ type ReplayResult =
 
 function buildReplayOutcome(ctx: ReplayRunnerContext, fixture: ReplayFixture): Promise<ReplayResult>;
 function findDivergence(expected: Outcome, actual: Outcome): number | undefined;
+
+type CheckpointComparison =
+  | { readonly kind: "equal"; readonly compared: number; readonly skipped: number }
+  | { readonly kind: "differs"; readonly index: number; readonly seq: number;
+      readonly digest: "state" | "events"; readonly expected: string; readonly actual: string | null }
+  | { readonly kind: "not_comparable"; readonly skipped: number }
+  | { readonly kind: "unrunnable";
+      readonly reason: "campaign_withdrawn" | "campaign_version_missing" };
+
+function compareCheckpoints(ctx: ReplayRunnerContext, fixture: ReplayFixture): Promise<CheckpointComparison>;
 ```
 
 - `buildReplayOutcome` throws on a fixture with no string `config.seed`, on an adoption naming the
@@ -3407,6 +3454,17 @@ function findDivergence(expected: Outcome, actual: Outcome): number | undefined;
   `Decision` matches but `finalStatus`, `acceptedActions`, `achievements` or `terminal` differ, it
   returns `expected.decisions.length`; `undefined` means a match. `runReplayFixture` is these two
   composed, and its `ReplayVerdict` `at` is that value.
+- `compareCheckpoints` is a diagnostic beside the verdict, never a second oracle (07 §6). It
+  compares only the fixture's checkpoints whose `engineVersion` is the running `ENGINE_VERSION`
+  and counts the rest as `skipped`. With none left it returns `not_comparable` and replays
+  nothing. Otherwise it replays the fixture on `ctx.engine` rebound to an emitter of its own,
+  takes each committed entry's checkpoint by §7.2's recipe, and walks the recorded ones in log
+  order. `differs` names the first whose `state` (checked first) or `events` digest is not the
+  recorded one: its `seq`, and the submission `index` that committed it. When the replay
+  committed no entry at that `seq`, `actual` is `null` and `index` is the first submission that
+  tried to commit there, or `submissions.length` if none did. It shares `buildReplayOutcome`'s
+  `unrunnable` gates and throws where it throws, writes nothing to `ctx.profiles`, and changes no
+  `ReplayVerdict`: `runReplayFixture` never reads `checkpoints`.
 
 **`registry` is the host's current publication.** It is the registry that 07 §6 reads
 withdrawal from. It is not `engine.content.resolve(campaignId, fixture.campaignVersion)`: a

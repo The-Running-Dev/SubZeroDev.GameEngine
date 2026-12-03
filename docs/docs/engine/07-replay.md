@@ -58,6 +58,7 @@ interface ReplayFixture {
   readonly campaignVersion: string;       // the STARTING epoch, not in NewGameConfig — below
   readonly capturedUnder: string;         // the engine version that recorded the outcome
   readonly submissions: readonly Submission[];   // every attempt, accepted or not — §2.1
+  readonly checkpoints?: readonly SessionCheckpoint[]; // a capture's live fingerprints — below, and §6
 }
 
 type Submission = ActionSubmission | AdoptionSubmission;
@@ -81,6 +82,13 @@ migration ([`04-core.md`](04-core.md) §17). Nothing here is engine internals.
 > `AdoptionSubmission` at its position, and `campaignVersion` is the epoch before the first.
 > A fixture with no adoption — every fixture written before content epochs — reads exactly as
 > it always did, because `ActionSubmission` is the old `Submission` unchanged.
+
+> **`checkpoints` is the one field that is not input, and the verdict never reads it.** A
+> session records, as each log entry commits, a digest of the state that entry produced and of
+> the engine events it emitted (04 §7.2). `captureSession` copies them into the fixture (08 §2);
+> no other source writes the field, and a hand-written or regenerated fixture omits it. They are
+> evidence of what was played, kept so §6's comparison can name the first entry a replay stopped
+> matching. They are not part of "the same outcome" (§3), and §3.4 keeps them out of `Outcome`.
 
 > **Why this is not `PlaythroughFixture` (04 §14).** Two fields that document needs and the
 > determinism harness does not.
@@ -272,6 +280,10 @@ maintenance.
   and retirable (05 §3.1), so the stream is *designed* to change. Comparing it would report
   intended additions as regressions.
 - **`serialize()` bytes.** The whole reason this document exists (§1).
+- **Checkpoint digests.** A fixture's `checkpoints` (§2) are digests of state and of the event
+  stream, so they inherit both objections above, and a digest from one engine version says
+  nothing about another. They are compared only by §6's diagnostic, only under the engine version
+  that took them, and never by the verdict.
 
 ---
 
@@ -386,6 +398,31 @@ engine versions that disagree rather than only the one running.
 **A rejected action does not stop the replay.** The runner submits every logged action and
 records each `Decision`, because the interesting signal is often that a *later* action
 recovered or did not. Stopping at the first rejection would discard it.
+
+### 6.1 Where a Captured Session Stopped Matching
+
+The verdict says whether a fixture still plays the same. It cannot say where a replay first
+departed from what was played. A changed random draw can alter state many entries before any
+`Decision` differs, and a change to an event's data alters no `Decision` at all. A captured
+fixture carries the checkpoints its session recorded live (§2), and `/authoring`'s
+`compareCheckpoints(ctx, fixture)` (20-contract §19) replays the fixture and checks them, entry
+by entry:
+
+- `equal` — every checkpoint taken under this engine version matched; `compared` counts them,
+  and `skipped` counts those from other versions.
+- `differs` — the first entry, in log order, whose replayed digest is not the recorded one:
+  `seq`, the submission `index` that committed it, and which digest (`state` is checked before
+  `events`) with both values. `actual: null` means the replay never committed that entry.
+  Start reading at `index`: the cause is in that entry's resolution, not later.
+- `not_comparable` — no checkpoint was taken under this engine version, so nothing was
+  replayed. Re-capture under this build to compare.
+- `unrunnable` — the runner's own gates refused, as the verdict would.
+
+**It is a diagnostic beside the verdict, not a second oracle.** Run it on the same build that
+captured the session, after the verdict, to locate a divergence or to explain a `match` whose
+events moved. It never changes a `ReplayVerdict`. The committed corpus (§4) carries no checkpoints
+today, and a promoted capture's would be skipped by every later engine version rather than
+compared, so §3.4 holds across versions.
 
 ---
 
