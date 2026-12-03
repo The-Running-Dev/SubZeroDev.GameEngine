@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 6669475cc625ec3071ea23a53a16bfa8d785646aba9e5a47c80461d33046d779 -->
+<!-- design-digest: 9fb8b30196c342154827f87e803d1be9d7f5862618fca5ff828418e2a325437a -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -1275,7 +1275,9 @@ undeclared key, or an id the game never issued, never reaches the log, because t
 it at submission, and filtering one at capture would change what the fixture replays. The host
 calls `SessionLayer.captureSession(sessionId, name)`. It is not an MCP tool, because the fixture
 carries the seed. It holds the session like a command, replays the whole log through
-`branchSession`'s checks, and writes nothing. The `name` is the host's and must not identify
+`branchSession`'s checks, and writes nothing. With persistence it reads the stored record under
+that hold and takes it when it is newer than the cached one, so a capture never misses history
+another host has committed. The `name` is the host's and must not identify
 anyone. A capture triggered by a fault takes the logged history, not the call that faulted.
 Capture happens only
 for an explicit report or an error-severity event, never as background collection. A session that

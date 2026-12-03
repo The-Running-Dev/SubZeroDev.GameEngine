@@ -236,6 +236,14 @@ writing a session from it:
 | `capturedUnder` | the running `ENGINE_VERSION` |
 | `submissions` | one per log entry, in order: an action entry becomes `{ actionId, params }` copied verbatim, a content entry becomes an `AdoptionSubmission` to its `to` |
 
+**A capture is at least as new as the durable record when its lock was taken.** With persistence,
+capture reads the stored record under the session's lock and takes it when its `revision` is
+higher than the cached record's; otherwise it takes the cached one. A layer sharing persistence
+with another therefore cannot capture a session without the other's committed submissions.
+Without persistence the cache is the only record. Either way capture caches nothing and leaves the
+cached record as it was. A throw from that read is `storage_failure`, and a session neither the
+cache nor persistence holds is `unknown_session`, both under `"captureSession"`.
+
 Every refusal is `branchSession`'s, for the same reason, and none is new. The replay and its gates
 are one implementation shared by both operations, not two that agree. `invalid_fork_point` cannot
 arise, since capture takes no fork point. A fault-triggered capture is still a capture of the log,
