@@ -13,7 +13,7 @@ slug: todo
 # TODO
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->63<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->65<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -2143,14 +2143,13 @@ Out of scope: Any engine change; the rest of the map; the arena; changing Hollow
 ## S178 — A Story-Graph Choice Can Take Declared, Bounded Parameters
 
 Status: todo
-Blocked by: the owner's `/agentkit:brief` amendment of 00 §4 for a host-reported encounter result
 Delivers: Issue #698, criterion 3's typed actions. Today every story-graph choice refuses any
-          parameter. A choice may now declare the parameters it takes, each an integer, a boolean
-          or one of a fixed set of strings, and an integer's bounds may be a constant or the
-          current value of a declared variable. A new consequence writes a parameter's value into
-          a variable. This is what lets a host report "the wave ended with 63 health" and have the
-          engine, not the host, decide what that means. Every existing campaign declares no
-          parameters and plays exactly as before.
+          parameter. A choice may now declare the values a player supplies with it, each an
+          integer, a boolean or one of a fixed set of strings, and an integer's bounds may be a
+          constant or the current value of a declared variable. A new consequence writes a
+          supplied value into a variable. The same declarations later describe the bounded result
+          a trusted host reports (S184), so a player's values and a host's are checked by one
+          rule. Every existing campaign declares no parameters and plays exactly as before.
 Touches: `src/engine/src/kinds/story-graph/` (`campaign.ts`, `advance.ts`, `validate.ts`,
          `view.ts`, `reasons.ts`) and their tests; `design/20-contract.md` 03 §4, §5, §8.2 step 0,
          §8.3, §9 and §11 (the amendment lands in this slice's pull request); `design/10-design.md` if
@@ -2181,7 +2180,6 @@ Out of scope: Parameters on any other kind; comparing one variable with another 
 ## S179 — A Story-Graph Node Can Branch on State Without a Player Choice
 
 Status: todo
-Blocked by: the owner's `/agentkit:brief` amendment of 00 §4 for a host-reported encounter result
 Delivers: Issue #698, criterion 3's validation. A story-graph campaign can only branch where the
           player chooses or on a random roll. A new branch node picks its first arm whose
           condition holds, applies that arm's consequences and moves on, inside the same settle
@@ -2209,76 +2207,143 @@ Out of scope: New `Condition` operators; branch nodes in any other kind.
 
 ## S180 — A Choice Resolution Is Accepted Once per Run
 
+Status: dropped (2026-12-03, host-only results; replaced by S184 and S185)
+Delivers: Superseded before it started. It keyed a once-only receipt on a choice every client is
+          offered, so an MCP agent could have supplied its own wave result, which the amended
+          00 §4 rules out. S184 carries the result through an input only the host holds, and S185
+          accepts it once. Its criteria S180.1–S180.5 are retired with it.
+Out of scope: Everything; see S184 and S185.
+
+## S184 — A Trusted Host Reports an Encounter Result No Client Can Submit
+
 Status: todo
-Delivers: Issue #698, criterion 4. A host that reports a wave result may send it twice: a retry
-          after a timeout, a duplicate click, a reload mid-request. A choice may now declare that
-          it is keyed by a run, so the engine accepts one resolution per run and wave, and tells
-          the host which of three things a second submission is: the same result again, a result
-          for a run or wave that has moved on, or a different result for the same run and wave.
-          A run's id is a counter in the state, so it survives a save and reload, and a choice
-          that abandons the run moves it on.
-Touches: `src/engine/src/kinds/story-graph/` (`campaign.ts`, `state.ts`, `advance.ts`,
-         `validateState.ts`, `adopt.ts`, `reasons.ts`) and their tests; `design/20-contract.md`
-         03 §4, §8.1–§8.3 and §11 (the amendment lands in this slice's pull request);
-         `design/90-decisions.md`; generated pages
+Delivers: Issue #698, criterion 4, under the amended 00 §4. A campaign can stop at an encounter
+          the application runs itself, such as an arena wave, and wait for that application to
+          say how it ended. Only the application hosting the engine can report the result; a
+          browser, text or MCP client, human or AI, has no way to submit one. The engine checks
+          the result against the bounds the campaign declares, decides what it means, and
+          records it so replay reproduces the game.
+Touches: `src/engine/src/core/kernel/` (`types.ts`, `log.ts`, `engine.ts`, `reasons.ts`),
+         `src/engine/src/core/persistence/envelope.ts`, `src/engine/src/core/session/`
+         (`types.ts`, `store.ts`, `checkpoints.ts`), `src/engine/src/core/replay/runner.ts`,
+         `src/engine/src/core/determinism/harness.ts`, `src/engine/src/index.ts`,
+         `src/engine/src/kinds/story-graph/` (`nodes.ts`, `campaign.ts`, `state.ts`,
+         `settle.ts`, `advance.ts`, `validate.ts`, `validateState.ts`, `view.ts`, `reasons.ts`,
+         `kind.ts`) and their tests; `design/20-contract.md` §2, §3, §4, §10.2, §12 and 03 §3,
+         §8, §9 and §11, and `design/10-design.md`'s session-layer block (the amendment lands in
+         this slice's pull request); `design/90-decisions.md`; generated pages
 Depends on: S178
 Acceptance:
-  - S180.1 `Choice` gains optional `receipt: { run, step }`, each naming a declared integer
-    parameter, and the campaign names the integer variables that hold the current run and step.
-    A receipt choice is offered with those two values projected as its parameters' only
-    accepted values.
-  - S180.2 A submission whose run and step equal the current ones resolves normally and records
-    a receipt of its parameters. One whose parameters equal the last receipt exactly is refused
-    with `already_accepted` and changes nothing, so a retry never grants a reward twice. One for
-    an earlier run or step is refused with `stale_result`; one for the current run and step with
-    different values, after a receipt, with `conflicting_result`. All three are additive codes.
-  - S180.3 `StoryGraphKindState` gains optional `receipt`, absent until the first receipt is
-    recorded, so every existing state, save and golden is byte-identical. `validateState`
-    checks it; content adoption carries it unchanged.
-  - S180.4 Tests: a retry after save and reload is `already_accepted`; a result after an
-    abandoning choice is `stale_result`; a second, different result is `conflicting_result`;
-    exactly one reward is applied in each case. Replay of a log containing a refused retry
-    reaches the same state as one without it. The pull request states the counts.
-  - S180.5 `engine / Result` and `docs / Build` pass.
-Out of scope: Receipts in other kinds; host-side retry policy; any clock or timeout in the engine.
+  - S184.1 The contract gains `ResultReport { resultId, ticket, values }` and
+    `PendingResult { resultId, ticket, values }`, whose `values` are S178's declarations with
+    their bounds resolved. `LoggedResult { seq, system: "result", report }` joins `LoggedEntry`.
+    `Kind` gains optional `pendingResult(state)` and `acceptResult(state, report, ctx)`, the
+    latter returning an `AdvanceResult`. `Engine` gains `pendingResult(state)` and
+    `reportResult(state, report)`, the latter returning an `ActionResult`. `SessionLayer` gains
+    `pendingResult(sessionId)` and `reportResult(sessionId, report)`. `SessionStore` gains
+    nothing, so no MCP tool can reach a report and the coverage checklist (09 §4) is unchanged.
+  - S184.2 A story-graph choice node may declare `awaits: { result, values, effects?, goto }`,
+    with `values` written as S178's declarations and `effects` able to `set_param` from them.
+    Validation rejects an `awaits` with no values, one whose `goto` names an unknown node, and a
+    `set_param` naming a value it does not declare, each with a named code. Reachability
+    follows `goto`.
+  - S184.3 Every transition onto an awaiting node, including a choice that leads from the node
+    back to itself, adds one to a ticket in kind state. `pendingResult` returns the result id,
+    the current ticket and the resolved declarations, or null when the current node awaits
+    nothing. The node's player choices stay offered while it waits, and its view shows which
+    result it awaits.
+  - S184.4 A report naming the awaited result and the current ticket, with values inside the
+    declarations, applies `effects`, moves to `goto`, settles, and appends one `LoggedResult`
+    in the same commit. Each refusal changes nothing and logs nothing: a node that awaits
+    nothing, or awaits a different result, is `no_pending_result`; a value missing, undeclared,
+    of the wrong type or out of bounds is `invalid_result`; any other ticket is
+    `stale_result`. A kind without `acceptResult` refuses with `no_pending_result`. All three
+    codes are additive.
+  - S184.5 No client path reaches a report. Submitting the result id as an action, with or
+    without values, is refused as an action the scene does not offer, with the existing code,
+    and a test enumerating every `SessionStore` member finds none that calls `acceptResult`.
+  - S184.6 Replay, serialization, branching, capture, checkpoints and the determinism harness
+    carry `LoggedResult`: a session with accepted reports replays from its seed and log to the
+    same canonical state and the same checkpoint digests. A state whose log carries a result is
+    `formatVersion: 3`, which an engine that predates this slice refuses rather than misreads.
+    A log without one serializes byte-identically, so every existing golden, save and fixture
+    is unchanged.
+  - S184.7 Tests: each refusal by code; a report for a ticket a player choice has moved on is
+    `stale_result`; a resumed session accepts the report it was waiting on; replay of a log
+    with results. The pull request states the counts.
+  - S184.8 `engine / Result` and `docs / Build` pass.
+Out of scope: Remembering an accepted result for a retry (S185); host results in other kinds;
+              what makes a host trusted, which stays a host's deployment decision; the arena.
+
+## S185 — A Host Result Is Accepted Once, Even When the Host Retries
+
+Status: todo
+Delivers: Issue #698, criterion 4's duplicates. A host may send the same report twice: a retry
+          after a timeout, or a reload mid-request. The engine remembers the last result it
+          accepted, across a save and reload, and tells the host whether a second report is the
+          same result again, which is safe to ignore, or a different result for a step already
+          settled, which is a host defect. Either way the result is applied once.
+Touches: `src/engine/src/kinds/story-graph/` (`state.ts`, `advance.ts`, `validateState.ts`,
+         `adopt.ts`, `reasons.ts`) and their tests; `design/20-contract.md` 03 §8.1, §8.3 and §11
+         (the amendment lands in this slice's pull request); `design/90-decisions.md`; generated
+         pages
+Depends on: S184
+Acceptance:
+  - S185.1 `StoryGraphKindState` gains optional `lastResult: { ticket, values }`, written in the
+    commit that accepts a report and absent until the first one, so every existing state, save
+    and golden is byte-identical. `validateState` checks its shape and that its ticket is not
+    ahead of the current one; content adoption carries it unchanged.
+  - S185.2 A report whose ticket equals `lastResult.ticket` is refused before any other check:
+    with equal values as `already_accepted`, with different values as `conflicting_result`.
+    Both change nothing and log nothing, and both codes are additive.
+  - S185.3 Tests: a retry after a save and reload is `already_accepted`; a different result for
+    the accepted ticket is `conflicting_result`; a report for a ticket abandoned without a result
+    stays `stale_result`; the reward is applied exactly once in each case; a session whose host
+    retried replays to the same state as one that did not. The pull request states the counts.
+  - S185.4 `engine / Result` and `docs / Build` pass.
+Out of scope: Host retry policy; any clock or timeout in the engine; remembering more than the
+              last accepted result; receipts in other kinds.
 
 ## S181 — Hollow Moon's Journey Is an Engine-Owned Story-Graph Campaign
 
 Status: todo
-Depends on: S177, S178, S179, S180
 Delivers: Issue #698, criteria 2, 3 and the replay half of 5. The engine ships a `hollow-moon`
           story-graph campaign for the first route only: Briarhaven, the Old Road, the Hanged
           Tollkeeper and the Debt-Fang reward. It keeps every authored id and every number from
           the game: locations, secret, items, relic, gold, experience, health and the level curve.
-          The host runs the arena and reports each wave's remaining health; the engine decides
-          what that means and owns everything else. The campaign reproduces the S177 transcript.
+          The application runs the arena and reports each wave's remaining health through the
+          input only it holds; the engine decides what that means and owns everything else. The
+          campaign reproduces the S177 transcript.
 Touches: `src/engine/src/campaigns/hollow-moon.ts`, its registration and its string table, and
          their tests; `src/engine/src/campaigns/replay-corpus.ts`; the demo client if it lists
          campaigns; `design/20-contract.md` (the campaign's entry in the shipped-content list);
          `design/10-design.md` (the campaign, and what the host reports); `design/90-decisions.md`;
          generated pages
-Depends on: S177, S178, S179, S180
+Depends on: S177, S178, S179, S184, S185
 Acceptance:
-  - S181.1 Kind `story-graph`, campaign id `hollow-moon`, versioned like every campaign. Its
-    variables hold location, visited flags, pending encounter and wave, health and maximum,
-    level, experience, gold, one count per item, equipment, cleared encounters, the won secret,
-    the journey turn, and the run and step S180 reads. Equipment and location are enums with the
-    game's ids.
-  - S181.2 Actions: travel to each connected location; begin the `toll` secret; resolve the
-    pending wave with `{ run, step, hp }`, `hp` bounded from 0 to the current maximum health;
-    abandon the pending wave, which keeps the encounter pending and starts a new run; use a
-    `potion`. Each is offered only where the game allows it, and refused with a reason code
-    where the game refuses it.
-  - S181.3 A resolution at zero health ends the journey at the `fallen` ending. A resolution of
-    the last wave applies gold, experience, levels, the reward, the relic and a `potion` in one
-    commit with the receipt. Defeating the Hanged Tollkeeper ends the pilot at the `debt-fang`
-    ending, because the rest of the map is not in this campaign.
-  - S181.4 A test plays the S177 victory route, refusals and defeat path through the session
-    store and compares every recorded value; every one matches, and the random stream is never
-    drawn.
   - S181.5 A fixture added to the replay corpus plays the route with one retried and one
     abandoned wave, and replays to the same canonical state.
   - S181.6 `engine / Result` and `docs / Build` pass.
+  - S181.7 Kind `story-graph`, campaign id `hollow-moon`, versioned like every campaign. Its
+    variables hold location, visited flags, pending encounter and wave, health and maximum,
+    level, experience, gold, one count per item, equipment, cleared encounters, the won secret
+    and the journey turn. Equipment and location are enums with the game's ids. No variable
+    holds a run or step: the ticket S184 keeps is the engine's.
+  - S181.8 Player actions: travel to each connected location; begin the `toll` secret; abandon
+    the pending wave, which keeps the encounter pending and re-enters its awaiting node, so the
+    wave is owed under a new ticket; use a `potion`. Each is offered only where the game allows
+    it, and refused with a reason code where the game refuses it. No player action resolves a
+    wave: a pending wave is an awaiting node whose result `wave` declares `hp` from 0 to the
+    current maximum health, and only `reportResult` supplies it.
+  - S181.9 A wave reported at zero health ends the journey at the `fallen` ending. A report for
+    the last wave applies gold, experience, levels, the reward, the relic and a `potion` in the
+    commit that accepts it. Defeating the Hanged Tollkeeper ends the pilot at the `debt-fang`
+    ending, because the rest of the map is not in this campaign.
+  - S181.10 A test plays the S177 victory route, refusals and defeat path through the session
+    layer, each player step as an action and each wave as a report, and compares every recorded
+    value; every one matches, and the random stream is never drawn. The one difference is
+    `wave-after-death`, which the game resolves and the engine refuses with `no_pending_result`
+    because the journey has ended; the pull request states it.
 Out of scope: The rest of the map, shops, rest, equipment changes and discoveries; the arena and
               its inputs; changing Hollow Moon.
 
@@ -2298,7 +2363,7 @@ Touches: `src/engine/src/campaigns/hollow-moon.ts` and its tests; `design/10-des
 Depends on: S181
 Acceptance:
   - S182.1 The import choice is offered only at the start, before any other action. Its
-    parameters cover every value in S181.1 that a game save can hold on the first route, each
+    parameters cover every value in S181.7 that a game save can hold on the first route, each
     bounded as S178 requires; a value outside the route, or an encounter pending outside it, is
     refused with `invalid_param`.
   - S182.2 An imported session replays from its log to the same canonical state, and is

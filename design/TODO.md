@@ -126,6 +126,10 @@
 
 ## S180 — A Choice Resolution Is Accepted Once per Run
 
+## S184 — A Trusted Host Reports an Encounter Result No Client Can Submit
+
+## S185 — A Host Result Is Accepted Once, Even When the Host Retries
+
 ## S181 — Hollow Moon's Journey Is an Engine-Owned Story-Graph Campaign
 
 ## S182 — A Pre-Engine Hollow Moon Save Imports as a Recorded Baseline
