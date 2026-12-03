@@ -2179,7 +2179,7 @@ Out of scope: Parameters on any other kind; comparing one variable with another 
 
 ## S179 — A Story-Graph Node Can Branch on State Without a Player Choice
 
-Status: todo
+Status: done
 Delivers: Issue #698, criterion 3's validation. A story-graph campaign can only branch where the
           player chooses or on a random roll. A new branch node picks its first arm whose
           condition holds, applies that arm's consequences and moves on, inside the same settle

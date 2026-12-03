@@ -191,6 +191,20 @@ function checkStoryGraphContent(campaignId: string, hasIncludes: boolean, conten
       continue;
     }
 
+    if (node.kind === "branch") {
+      // A branch is decided by the state, not by a roll or a player: follow only the arm this
+      // state takes, exactly as settle does (S179).
+      const context = toConditionContext(state);
+      const arm = node.branches.find((b) => evaluateStoryGraphCondition(b.when, context)) ?? node.otherwise;
+      const applied = applyConsequences(content.variables, state.variables, arm.effects ?? []);
+      queue.push({
+        state: enter({ ...state, variables: applied.variables, turn: state.turn + 1 }, arm.goto),
+        chainSteps: chainSteps + 1,
+        afterChoice,
+      });
+      continue;
+    }
+
     if (node.kind === "random") {
       for (const transition of node.transitions) {
         const applied = applyConsequences(content.variables, state.variables, transition.effects ?? []);

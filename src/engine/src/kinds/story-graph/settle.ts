@@ -19,6 +19,7 @@ import { STORY_GRAPH_EVENTS } from "./events.js";
 import { requireNode, type Node } from "./nodes.js";
 import { storyGraphContent } from "./campaign.js";
 import { enter, type StoryGraphKindState } from "./state.js";
+import { evaluateStoryGraphCondition, toConditionContext } from "./conditions.js";
 
 /** Default per 03 §8.2 — no unit before this one exposes a way to configure it. */
 export const SETTLE_STEPS = 64;
@@ -53,7 +54,7 @@ export interface SettleResult {
 }
 
 /**
- * Resolves `auto`/`random` pass-throughs from `state.currentNodeId` until landing on a
+ * Resolves `auto`/`branch`/`random` pass-throughs from `state.currentNodeId` until landing on a
  * `choice` or `ending` node. Guarded by `SETTLE_STEPS`; a trip emits
  * `kind.story-graph.settle.guard_tripped` and throws — see plan 18, Decision 3 for why
  * this is not a `ValidationError`.
@@ -86,6 +87,17 @@ export function settle(
     if (node.kind === "ending") {
       emit.emit(STORY_GRAPH_EVENTS.endingReached.name, STORY_GRAPH_EVENTS.endingReached.severity, { data: { endingId: node.endingId } });
       return { state: { ...state, endingId: node.endingId }, status: "ended", changes };
+    }
+
+    if (node.kind === "branch") {
+      // The first arm whose condition holds against the state as it stands, or `otherwise`
+      // (03 §8.2, S179). No roll: a branch is a pure function of state.
+      const context = toConditionContext(state);
+      const arm = node.branches.find((b) => evaluateStoryGraphCondition(b.when, context)) ?? node.otherwise;
+      const applied = applyConsequences(schema, state.variables, arm.effects ?? [], emit);
+      changes.push(...applied.changes);
+      state = enterAndEmit(nodes, { ...state, variables: applied.variables, turn: state.turn + 1 }, arm.goto, emit);
+      continue;
     }
 
     if (node.kind === "auto") {

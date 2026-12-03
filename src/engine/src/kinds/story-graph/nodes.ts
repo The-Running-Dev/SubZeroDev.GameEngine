@@ -56,13 +56,30 @@ export interface AutoNode extends NodeBase {
   goto: string;
 }
 
+/** One arm of a `branch` node: taken when `when` holds and no earlier arm's does (03 §3, S179). */
+export interface BranchArm {
+  when: Condition;
+  effects?: Consequence[];
+  goto: string;
+}
+
+/**
+ * Picks its first arm whose `when` holds, or `otherwise`, during settle, with no player
+ * choice and no roll (03 §3, §8.2, S179).
+ */
+export interface BranchNode extends NodeBase {
+  kind: "branch";
+  branches: BranchArm[];
+  otherwise: { effects?: Consequence[]; goto: string };
+}
+
 export interface EndingNode extends NodeBase {
   kind: "ending";
   endingId: string;
   outcome?: "win" | "loss" | "neutral";
 }
 
-export type Node = ChoiceNode | RandomNode | AutoNode | EndingNode;
+export type Node = ChoiceNode | RandomNode | AutoNode | BranchNode | EndingNode;
 
 /**
  * `nodes` is content-controlled (authored, potentially parsed from JSON/YAML), so

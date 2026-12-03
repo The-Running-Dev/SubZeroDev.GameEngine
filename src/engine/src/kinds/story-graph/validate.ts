@@ -19,7 +19,7 @@ import type { Campaign } from "../../core/registry/types.js";
 import type { LocKey } from "../../core/localization/types.js";
 import type { ValidationError, ValidationResult, ValidationWarning } from "../../core/validation/types.js";
 import { storyGraphContent, storyGraphShapeErrors, type StoryGraphCampaign } from "./campaign.js";
-import type { Node } from "./nodes.js";
+import type { BranchNode, Node } from "./nodes.js";
 import type { VariableSchema, Consequence } from "./variables.js";
 import { isAssignable } from "./variables.js";
 import { validateConditionFields } from "./conditions.js";
@@ -47,7 +47,12 @@ function requireLocKey(strings: ReadonlyMap<LocKey, string>, key: LocKey): Valid
 // Tier 1
 // ---------------------------------------------------------------------------
 
-/** `startNodeId` and every `goto`/`RandomTransition.goto` resolve to a real node. */
+/** Every `goto` a branch node can take, in arm order with `otherwise` last (S179). */
+function branchTargets(node: BranchNode): string[] {
+  return [...node.branches.map((arm) => arm.goto), node.otherwise.goto];
+}
+
+/** `startNodeId` and every `goto`/`RandomTransition.goto`/branch arm resolve to a real node. */
 function validateReferences(content: StoryGraphCampaign, nodeIds: ReadonlySet<string>): ValidationError[] {
   const errors: ValidationError[] = [];
   if (!nodeIds.has(content.startNodeId)) {
@@ -64,6 +69,10 @@ function validateReferences(content: StoryGraphCampaign, nodeIds: ReadonlySet<st
     } else if (node.kind === "random") {
       for (const transition of node.transitions) {
         if (!nodeIds.has(transition.goto)) errors.push(error("dangling_reference", transition.goto));
+      }
+    } else if (node.kind === "branch") {
+      for (const target of branchTargets(node)) {
+        if (!nodeIds.has(target)) errors.push(error("dangling_reference", target));
       }
     }
   }
@@ -171,6 +180,15 @@ function validateRandomTransitions(content: StoryGraphCampaign): ValidationError
   return errors;
 }
 
+/** Every `branch` node has at least one arm — one with none is an `auto` node misnamed (S179). */
+function validateBranchArms(content: StoryGraphCampaign): ValidationError[] {
+  const errors: ValidationError[] = [];
+  for (const [nodeId, node] of Object.entries(content.nodes)) {
+    if (node.kind === "branch" && node.branches.length === 0) errors.push(error("empty_branch", nodeId));
+  }
+  return errors;
+}
+
 /**
  * A parallel, non-throwing version of `variables.ts`'s `checkSetValue`/`requireInt` —
  * validation collects every error, those throw fast-fail at runtime (plan 21,
@@ -262,6 +280,9 @@ function validateAllConsequences(content: StoryGraphCampaign): ValidationError[]
       errors.push(...validateConsequences(content.variables, node.effects));
     } else if (node.kind === "random") {
       for (const transition of node.transitions) errors.push(...validateConsequences(content.variables, transition.effects));
+    } else if (node.kind === "branch") {
+      for (const arm of node.branches) errors.push(...validateConsequences(content.variables, arm.effects));
+      errors.push(...validateConsequences(content.variables, node.otherwise.effects));
     }
   }
   return errors;
@@ -284,6 +305,10 @@ function validateAllParamDecls(content: StoryGraphCampaign): ValidationError[] {
 function validateAllConditions(content: StoryGraphCampaign, nodeIds: ReadonlySet<string>): ValidationError[] {
   const errors: ValidationError[] = [];
   for (const node of Object.values(content.nodes)) {
+    if (node.kind === "branch") {
+      for (const arm of node.branches) errors.push(...validateConditionFields(arm.when, content.variables, nodeIds));
+      continue;
+    }
     if (node.kind !== "choice") continue;
     for (const choice of node.choices) {
       if (choice.showWhen) errors.push(...validateConditionFields(choice.showWhen, content.variables, nodeIds));
@@ -359,6 +384,7 @@ function computeReachable(nodes: Record<string, Node>, startNodeId: string): Set
     if (node.kind === "choice") for (const choice of node.choices) stack.push(choice.goto);
     else if (node.kind === "auto") stack.push(node.goto);
     else if (node.kind === "random") for (const transition of node.transitions) stack.push(transition.goto);
+    else if (node.kind === "branch") stack.push(...branchTargets(node));
   }
 
   return reachable;
@@ -380,6 +406,7 @@ function computeCanEscape(nodes: Record<string, Node>): Set<string> {
     if (node.kind === "choice") for (const choice of node.choices) addEdge(id, choice.goto);
     else if (node.kind === "auto") addEdge(id, node.goto);
     else if (node.kind === "random") for (const transition of node.transitions) addEdge(id, transition.goto);
+    else if (node.kind === "branch") for (const target of branchTargets(node)) addEdge(id, target);
 
     if (node.kind === "choice" || node.kind === "ending") {
       canEscape.add(id);
@@ -448,6 +475,7 @@ function validateContent(content: StoryGraphCampaign, strings: ReadonlyMap<LocKe
     ...validateLocKeys(content, strings),
     ...validateTextInterpolation(content, strings),
     ...validateRandomTransitions(content),
+    ...validateBranchArms(content),
     ...validateAllConsequences(content),
     ...validateAllParamDecls(content),
     ...validateAllConditions(content, nodeIds),
