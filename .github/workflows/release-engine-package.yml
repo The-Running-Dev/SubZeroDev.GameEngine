@@ -83,6 +83,7 @@ jobs:
       tag: ${{ steps.mode.outputs.tag }}
       tarball: ${{ steps.pack.outputs.tarball }}
       digest: ${{ steps.archive.outputs.digest }}
+      installed: ${{ steps.consumer.outputs.installed }}
       consumers: ${{ steps.consumers.outputs.consumers }}
     steps:
       # Full history and every tag: the Replay stage compares against the newest published `v*`
@@ -178,6 +179,7 @@ jobs:
           echo "Consumer entries a runner owns: $consumers"
 
       - name: Verify packed consumer against that archive
+        id: consumer
         env:
           TARBALL: ${{ steps.pack.outputs.tarball }}
         run: pwsh -NoProfile -File ./build/Invoke-EngineRelease.ps1 -Stage Consumer
@@ -340,11 +342,13 @@ jobs:
         working-directory: src/engine
         env:
           ENGINE_JOB: ${{ needs.release.result }}
+          ENGINE_ARCHIVE: ${{ needs.release.outputs.installed }}
         run: >-
           node scripts/aggregate-consumers.mjs
           --record ../../release/consumer-matrix.json
           --results "$RUNNER_TEMP/consumer-results"
           --engine-job "$ENGINE_JOB"
+          --engine-archive "$ENGINE_ARCHIVE"
           --out "$RUNNER_TEMP/consumer-matrix/consumer-matrix.json"
           --summary "$GITHUB_STEP_SUMMARY"
           --negative "$RUNNER_TEMP/pair-negative/pair-negative.json"

@@ -171,6 +171,7 @@ function aggregate(
   results: Record<string, unknown>[] | null,
   {
     engineJob = "success",
+    engineArchive = DIGEST,
     recordPath,
     recordValue = record(),
     engineVersion = "0.0.1",
@@ -178,6 +179,7 @@ function aggregate(
     negative,
   }: {
     engineJob?: string;
+    engineArchive?: string | null;
     recordPath?: string;
     recordValue?: Record<string, unknown>;
     engineVersion?: string;
@@ -207,6 +209,7 @@ function aggregate(
       SCRIPT,
       ...["--record", path, "--results", resultsDir, "--engine-job", engineJob, "--out", out, "--summary", summaryPath],
       ...["--engine-package", packagePath, "--negative", negativePath],
+      ...(engineArchive === null ? [] : ["--engine-archive", engineArchive]),
     ],
     { encoding: "utf8" },
   );
@@ -296,6 +299,32 @@ describe("aggregate-consumers", () => {
     expect(code).toBe(1);
     expect(output).toContain("consumer-smoke: the release job, whose Consumer stage proves this entry, ended 'failure'");
     expect(statusOf(result, "consumer-smoke")).toBe("failed");
+  });
+
+  it("credits the engine's own entry only for the archive the Consumer stage installed", () => {
+    const { aggregate: result } = aggregate([alphaResult()]);
+    const smoke = result?.entries.find((entry) => entry.id === "consumer-smoke");
+    expect(smoke?.status).toBe("passed");
+    expect(smoke?.detail).toContain(`installed ${DIGEST}`);
+  });
+
+  it("fails the engine's own entry when the Consumer stage installed a different archive, naming both", () => {
+    const { code, output, aggregate: result } = aggregate([alphaResult()], { engineArchive: OTHER_DIGEST });
+    expect(code).toBe(1);
+    expect(output).toContain(`consumer-smoke: the Consumer stage installed archive "${OTHER_DIGEST}", not the record's "${DIGEST}"`);
+    expect(statusOf(result, "consumer-smoke")).toBe("failed");
+  });
+
+  it.each([
+    ["omitted", null],
+    ["empty", ""],
+  ])("fails the engine's own entry as missing evidence when the installed digest is %s, whatever the job", (_, engineArchive) => {
+    for (const engineJob of ["success", "failure"]) {
+      const { code, output, aggregate: result } = aggregate([alphaResult()], { engineArchive, engineJob });
+      expect(code).toBe(1);
+      expect(output).toContain("consumer-smoke: the release job's Consumer stage reported no installed archive digest");
+      expect(statusOf(result, "consumer-smoke")).toBe("failed");
+    }
   });
 
   it("fails a result for an entry the record does not name, and a second result for one it does", () => {
@@ -394,7 +423,9 @@ describe("aggregate-consumers", () => {
   });
 
   it("fails the committed record when its companions and its pair negative produced no results", () => {
-    const { code, output, aggregate: result } = aggregate([], { recordPath: COMMITTED_RECORD, enginePackage: ENGINE_PACKAGE });
+    const committed = JSON.parse(readFileSync(COMMITTED_RECORD, "utf8")) as { archiveSha256: string };
+    const options = { recordPath: COMMITTED_RECORD, enginePackage: ENGINE_PACKAGE, engineArchive: committed.archiveSha256 };
+    const { code, output, aggregate: result } = aggregate([], options);
     expect(code).toBe(1);
     expect(result?.entries.map((entry) => [entry.id, entry.status])).toEqual([
       ["consumer-smoke", "passed"],

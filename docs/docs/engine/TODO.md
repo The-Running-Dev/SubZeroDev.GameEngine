@@ -1984,7 +1984,7 @@ Out of scope: Archive restore time, which a host measures around `ContentArchive
 
 ## S175 — The Packed Consumer Is Credited Only for the Archive It Installed
 
-Status: todo
+Status: done
 Delivers: Issue #700. Every archive entry of the consumer matrix names the digest it installed and
           fails unless that is the record's, except the engine's own packed consumer, which the
           verdict credits from the release job's success alone. In the v0.15.0 validation run that

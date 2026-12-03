@@ -892,8 +892,12 @@ the publish job needs the verdict (decision log, 2026-12-01). The evidence is th
 `release/results/consumer-matrix-0.15.0.json`, from
 [run 46702173657](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/46702173657):
 five of five required entries and the pair negative passed. That run validated an already-published
-`0.15.0`, and its `consumer-smoke` packed a later `src/engine` than the candidate's; the file says
-so. The first release cut under the new order proves its own candidate.
+`0.15.0`, and its `consumer-smoke` installed a later `src/engine` than the candidate's (archive
+`2dee41e1…`); the file says so. The `consumer-smoke` evidence for `0.15.0` is instead the tag's
+[publish run 45878037211](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/45878037211),
+whose Consumer stage installed the archive recorded as `e3da18dd…` before the smoke and
+re-checked after it — the record's digest (S175, which now makes the verdict bind that entry by
+digest). The first release cut under the new order proves its own candidate.
 
 **Nothing requires a durable `ProfileStore` to merge concurrent writes (D06).** The port loads and
 saves a whole `PlayerProfile` (`20-contract.md`, *ProfileStore*). It says nothing about more than
