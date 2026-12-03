@@ -3524,3 +3524,116 @@ describe("S139 — captureSession exports a session as a ReplayFixture, writing 
     expect([onLayer, onStore]).toEqual([true, false]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// S169 — captureSession reads the durable record under the session lock
+// (20-contract.md, "Capturing a session")
+// ---------------------------------------------------------------------------
+
+describe("S169 — a capture is at least as new as the durable record when its lock was taken", () => {
+  /** CAS rows whose `get` can be made to throw, with every read counted. */
+  function faultyRows() {
+    const cas = makeCasPersistence();
+    let failReads = false;
+    const persistence: SessionPersistence = {
+      ...cas.persistence,
+      sessions: {
+        ...cas.persistence.sessions,
+        get: async (sessionId) => {
+          if (failReads) throw new Error("disk unreadable");
+          return cas.persistence.sessions.get(sessionId);
+        },
+      },
+    };
+    return { cas, persistence, failReads: () => { failReads = true; } };
+  }
+
+  it("S169.4 — another layer's committed submission reaches a capture taken where the session was cached stale", async () => {
+    const shared = makeCasPersistence();
+    const a = makeEpochStore({ persistence: shared.persistence, recordIds: prefixedRecordIds("a") });
+    const b = makeEpochStore({ persistence: shared.persistence, recordIds: prefixedRecordIds("b") });
+    const { sessionId } = await a.store.createSession({ campaignId: "test-campaign" });
+    expect((await a.store.submitAction(sessionId, "increment")).ok).toBe(true);
+
+    // B loads the session, so its cache now holds revision 1.
+    expect((await b.store.getScene(sessionId)).body.text).toBe("counter=1");
+    // A commits one more action; B's cached record is now behind the stored one.
+    expect((await a.store.submitAction(sessionId, "increment")).ok).toBe(true);
+    expect(shared.rows.get(sessionId)!.revision).toBe(2);
+
+    const fixture = await b.store.captureSession(sessionId, "fresh");
+    expect(fixture.submissions).toEqual([{ actionId: "increment" }, { actionId: "increment" }]);
+  });
+
+  it("S169.2 — a capture that took the stored record leaves the cached record as it was, and writes nothing", async () => {
+    const shared = makeSharedRows();
+    const a = makeEpochStore({ persistence: shared.persistence, recordIds: prefixedRecordIds("a") });
+    const b = makeEpochStore({ persistence: shared.persistence, recordIds: prefixedRecordIds("b") });
+    const { sessionId } = await a.store.createSession({ campaignId: "test-campaign" });
+    await a.store.submitAction(sessionId, "increment");
+    await b.store.getScene(sessionId);
+    await a.store.submitAction(sessionId, "increment");
+    const row = { ...shared.rows.get(sessionId)! };
+    const puts = shared.sessionPuts;
+
+    expect((await b.store.captureSession(sessionId, "fresh")).submissions).toHaveLength(2);
+    // B still answers from its own, older cache entry: the capture neither replaced nor evicted it.
+    expect((await b.store.getScene(sessionId)).body.text).toBe("counter=1");
+    expect(shared.sessionPuts).toBe(puts);
+    expect(shared.rows.get(sessionId)).toEqual(row);
+  });
+
+  it("S169.2 — a capture of an uncached session leaves it uncached, reading the durable record once", async () => {
+    const shared = makeCasPersistence();
+    const a = makeEpochStore({ persistence: shared.persistence, recordIds: prefixedRecordIds("a") });
+    const { sessionId } = await a.store.createSession({ campaignId: "test-campaign" });
+    await a.store.submitAction(sessionId, "increment");
+    const b = makeEpochStore({ persistence: shared.persistence, recordIds: prefixedRecordIds("b") });
+
+    const reads = shared.reads;
+    expect((await b.store.captureSession(sessionId, "cold")).submissions).toEqual([{ actionId: "increment" }]);
+    expect(shared.reads).toBe(reads + 1);
+    // The next read of the session goes to persistence again: the capture cached nothing.
+    await b.store.getScene(sessionId);
+    expect(shared.reads).toBe(reads + 2);
+  });
+
+  it("S169.1 — a cached record at the stored revision is the one captured", async () => {
+    const shared = makeCasPersistence();
+    const { store } = makeEpochStore({ persistence: shared.persistence });
+    const { sessionId } = await store.createSession({ campaignId: "test-campaign" });
+    await store.submitAction(sessionId, "increment");
+    // A row edited behind the layer's back at the same revision is not taken: only a newer
+    // revision displaces the cache.
+    const row = shared.rows.get(sessionId)!;
+    const tampered = row.blob.replace('"actionLog":[', '"actionLog":[{"seq":99,"actionId":"increment"},');
+    // The edit must land, or the assertion below would pass whichever record was taken.
+    expect(tampered).not.toBe(row.blob);
+    shared.rows.set(sessionId, { ...row, blob: tampered });
+
+    expect((await store.captureSession(sessionId, "cached")).submissions).toEqual([{ actionId: "increment" }]);
+  });
+
+  it("S169.3 — a persistence throw during the locked read is storage_failure under captureSession", async () => {
+    const rows = faultyRows();
+    const { store } = makeEpochStore({ persistence: rows.persistence });
+    const { sessionId } = await store.createSession({ campaignId: "test-campaign" });
+    rows.failReads();
+
+    await expect(store.captureSession(sessionId, "x")).rejects.toMatchObject({ operation: "captureSession", code: "storage_failure" });
+  });
+
+  it("S169.3 — an id neither the cache nor persistence answers is unknown_session", async () => {
+    const shared = makeCasPersistence();
+    const { store } = makeEpochStore({ persistence: shared.persistence });
+    await expect(store.captureSession("missing", "x")).rejects.toMatchObject({ operation: "captureSession", code: "unknown_session" });
+  });
+
+  it("S169.1 — without persistence, capture reads the cache as before", async () => {
+    const { store } = makeEpochStore({});
+    const { sessionId } = await store.createSession({ campaignId: "test-campaign" });
+    await store.submitAction(sessionId, "increment");
+    expect((await store.captureSession(sessionId, "memory")).submissions).toEqual([{ actionId: "increment" }]);
+    await expect(store.captureSession("missing", "x")).rejects.toMatchObject({ operation: "captureSession", code: "unknown_session" });
+  });
+});

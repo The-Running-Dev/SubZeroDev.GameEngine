@@ -1807,7 +1807,7 @@ Out of scope: Rewording the rules that stay; the kit's shared files; D13; D05.
 
 ## S169 — A Capture Sees What Another Store Committed
 
-Status: todo
+Status: done
 Delivers: The 2026-11-29 assessment's F2. Two session layers that share one persistence can
           disagree about a session: a capture from a layer that has the session cached copies its
           cached record, even when another layer has committed newer history since. The fixture

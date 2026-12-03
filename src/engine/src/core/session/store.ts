@@ -857,7 +857,10 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
   /**
    * `sessionId`'s record as it stands, without caching, pinning or refreshing it: the cached
    * record, else a read already in flight, else persistence read directly. Capture writes
-   * nothing, a cache entry included (F1).
+   * nothing, a cache entry included (F1). Only a layer without persistence captures through
+   * it: with persistence, capture reads the durable record under the session's lock (S169),
+   * so the persistence read below is not reached by capture today. It stays so the function
+   * keeps its stated read order for any caller.
    */
   async function peekSession(sessionId: string, operation: string): Promise<SessionRecord> {
     const cached = sessions.get(sessionId);
@@ -1339,13 +1342,33 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
      * (F1); the submissions are the log one to one (F2); nothing of the session's identity,
      * audience, timing or host reaches the fixture (F3). The replay's own `createGame` mints
      * a `gameId` that is overwritten and never read.
+     *
+     * Freshness (S169): a capture is at least as new as the durable record when its lock was
+     * taken. With persistence, the stored record is read under the session's lock and taken
+     * when its `revision` is higher than the cached one's, so another host's committed
+     * submission is not lost to a stale cache entry. Either way nothing is cached.
      */
     async captureSession(sessionId: string, name: string): Promise<ReplayFixture> {
-      const peeked = await peekSession(sessionId, "captureSession");
       // Queued behind every command already holding the session, so a capture during a write
       // sees its outcome — the record a commit publishes in place, or the one a failure
       // leaves — never the attempt.
-      const source = await runExclusive(sessionLocks, sessionId, () => Promise.resolve({ ...(sessions.get(sessionId) ?? peeked) }));
+      const persistence = options.persistence;
+      const source = persistence
+        ? await runExclusive(sessionLocks, sessionId, async (): Promise<SessionRecord> => {
+            const cached = sessions.get(sessionId);
+            let stored: StoredSessionRecord | undefined;
+            try {
+              stored = await persistence.sessions.get(sessionId);
+            } catch {
+              throw new SessionStoreErrorValue("captureSession", "storage_failure");
+            }
+            if (stored && (!cached || stored.revision > cached.revision)) return { ...stored };
+            if (cached) return { ...cached };
+            throw new SessionStoreErrorValue("captureSession", "unknown_session", `session store: unknown sessionId "${sessionId}"`);
+          })
+        : await peekSession(sessionId, "captureSession").then((peeked) =>
+            runExclusive(sessionLocks, sessionId, () => Promise.resolve({ ...(sessions.get(sessionId) ?? peeked) })),
+          );
       const plan = planReplay("captureSession", source);
       replayPlan("captureSession", engine.withEmitter({ emit: () => {} }), plan);
 
