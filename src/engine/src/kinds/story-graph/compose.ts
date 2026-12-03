@@ -213,6 +213,18 @@ function mergeInclude(
             ...prefixEffects(choice.effects, p),
             goto: p(choice.goto),
           })),
+          // The result id stays the host's own name, unprefixed: the host reports by it, and
+          // the current node and ticket already tell two includes of one module apart (S184).
+          ...(node.awaits !== undefined
+            ? {
+                awaits: {
+                  ...node.awaits,
+                  values: prefixParams(node.awaits.values, p).params ?? node.awaits.values,
+                  ...prefixEffects(node.awaits.effects, p),
+                  goto: p(node.awaits.goto),
+                },
+              }
+            : {}),
         };
         break;
       case "random":

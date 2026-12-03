@@ -15,7 +15,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Engine, GameState } from "../core/kernel/types.js";
-import type { ActionSubmission, Outcome, ReplayFixture, Submission } from "../core/replay/types.js";
+import type { ActionSubmission, AdoptionSubmission, Outcome, ReplayFixture, Submission } from "../core/replay/types.js";
 
 export const FIXTURES_DIR = fileURLToPath(new URL("../../fixtures/replay/", import.meta.url));
 
@@ -94,6 +94,14 @@ export function statesThatFailToDeserialize(engine: Engine, fixture: ReplayFixtu
   let state = created.value;
   check(state, -1);
   for (const [index, submission] of fixture.submissions.entries()) {
+    if ("result" in submission) {
+      const reported = engine.reportResult(state, submission.result);
+      if (reported.ok && reported.value) {
+        state = reported.value;
+        check(state, index);
+      }
+      continue;
+    }
     if (isAdoption(submission)) {
       const adoption = engine.adoptContent(state, submission.adopt);
       if (adoption.adopted) {
@@ -112,7 +120,7 @@ export function statesThatFailToDeserialize(engine: Engine, fixture: ReplayFixtu
 }
 
 /** S135: a recorded content adoption rather than an action (07 §2). */
-export function isAdoption(submission: Submission): submission is Exclude<Submission, ActionSubmission> {
+export function isAdoption(submission: Submission): submission is AdoptionSubmission {
   return "adopt" in submission;
 }
 
@@ -122,6 +130,7 @@ export function isAdoption(submission: Submission): submission is Exclude<Submis
 export function actionSubmissions(fixture: ReplayFixture): readonly ActionSubmission[] {
   return fixture.submissions.map((submission, index) => {
     if (isAdoption(submission)) throw new Error(`fixture "${fixture.name}": submission ${index} is an adoption, which this suite does not replay`);
+    if ("result" in submission) throw new Error(`fixture "${fixture.name}": submission ${index} is a host's result, which this suite does not replay`);
     return submission;
   });
 }

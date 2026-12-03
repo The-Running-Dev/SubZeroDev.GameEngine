@@ -28,7 +28,8 @@ export const SETTLE_STEPS = 64;
  * `enter` plus the `node.entered` event (03 §8.4) — shared by `initialState` (the start
  * node), `settle` (every pass-through), and `advance.ts` (a choice's own transition, 03
  * §8.2 step 5 — the identical "enter, count, emit" primitive), so "every entry counts"
- * holds everywhere without duplicating the event logic. See plan 18, Decision 2.
+ * holds everywhere without duplicating the event logic. See plan 18, Decision 2. It is also
+ * where an awaiting node's ticket moves (S184), for the same reason.
  */
 export function enterAndEmit(
   nodes: Record<string, Node>,
@@ -36,8 +37,11 @@ export function enterAndEmit(
   nodeId: string,
   emit: ResolutionEmitter,
 ): StoryGraphKindState {
-  const next = enter(state, nodeId);
+  const entered = enter(state, nodeId);
   const node = requireNode(nodes, nodeId);
+  // S184: every transition onto an awaiting node — the start node, a self-loop, a result's
+  // own `goto` — issues a fresh ticket, so a report for an earlier wait is told apart.
+  const next = node.kind === "choice" && node.awaits !== undefined ? { ...entered, ticket: (entered.ticket ?? 0) + 1 } : entered;
   emit.emit(STORY_GRAPH_EVENTS.nodeEntered.name, STORY_GRAPH_EVENTS.nodeEntered.severity, {
     data: { nodeId, nodeKind: node.kind, visitCount: next.visitedCounts[nodeId]! },
   });

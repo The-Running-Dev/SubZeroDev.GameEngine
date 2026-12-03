@@ -106,6 +106,8 @@ const AUTHORING_TYPE_EXPORTS = [
   "ReplayResult",
   "ReplayRunnerContext",
   "ReplayVerdict",
+  "ResultDecision",
+  "ResultSubmission",
   "ScenarioDefinitionSource",
   "SessionCheckpoint",
   "SimulationAchievementDefinitionSource",
@@ -322,7 +324,7 @@ describe("the runtime root publishes no narrative campaign (W74c)", () => {
 });
 
 describe("a capturing host compiles against the root alone; the runner stays on /authoring (S140)", () => {
-  const CAPTURE_TYPES = ["ActionSubmission", "AdoptionSubmission", "ReplayFixture", "SessionCheckpoint", "Submission"];
+  const CAPTURE_TYPES = ["ActionSubmission", "AdoptionSubmission", "ReplayFixture", "ResultSubmission", "SessionCheckpoint", "Submission"];
   const RECORD_TYPES = ["EmittedRecord", "EmittedRecordSink"];
   const RUNNER_VALUES = ["buildReplayOutcome", "compareCheckpoints", "createReplayContext", "findDivergence", "runReplayFixture"];
   const RUNNER_TYPES = [
@@ -334,6 +336,7 @@ describe("a capturing host compiles against the root alone; the runner stays on 
     "ReplayResult",
     "ReplayRunnerContext",
     "ReplayVerdict",
+    "ResultDecision",
   ];
 
   it("S140.1 — the root exports the fixture, submission and record-sink types", () => {

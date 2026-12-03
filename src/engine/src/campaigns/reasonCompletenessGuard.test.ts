@@ -93,7 +93,10 @@ function replayAndCollect(engine: Engine, fixture: ReplayFixture): { reasons: Se
     // rather than a message, so there is nothing here for it to contribute. This engine holds
     // one epoch, so the actions after it play on the starting one.
     if (isAdoption(submission)) continue;
-    const result = engine.submitAction(state, submission.actionId, submission.params);
+    const result =
+      "result" in submission
+        ? engine.reportResult(state, submission.result)
+        : engine.submitAction(state, submission.actionId, submission.params);
     for (const change of result.changes) if (change.visible) reasons.add(change.reason);
     for (const error of result.errors) codes.add(error.code);
     if (result.ok && result.value) state = result.value;

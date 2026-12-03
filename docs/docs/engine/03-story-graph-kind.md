@@ -199,6 +199,14 @@ interface NodeBase {
 interface ChoiceNode extends NodeBase {
   kind: "choice";
   choices: Choice[];           // the player picks one
+  awaits?: ResultAwait;        // a host result this node also waits on (S184, §4)
+}
+
+interface ResultAwait {
+  result: string;              // the result id the host reports — ResultReport.resultId (04 §3)
+  values: ParamDecls;          // §4's declarations; at least one (empty_result_values)
+  effects?: Consequence[];     // may set_param from `values` (§5)
+  goto: string;
 }
 
 interface RandomNode extends NodeBase {
@@ -304,6 +312,17 @@ values are checked before anything else happens (§8.2 step 0), and a choice's e
 only through `set_param` (§5). The declaration types and the check are one rule, which S184's
 host-reported results reuse.
 
+**`awaits` — a result only the host can report (S184).** A choice node may also wait on an
+encounter the host application ran outside the engine — a fight, a wave, a minigame. `result`
+names it, and `values` declares what the host reports, with exactly §4's `ParamDecls`: the same
+types, the same `{ var }` bounds read when the report arrives, the same check. The host learns
+what is awaited, with the current ticket and every bound resolved, from `Engine.pendingResult`
+(04 §4), and answers through `Engine.reportResult`; the result's `effects` may `set_param` from
+the reported values, and its `goto` is taken like a choice's. The node's player choices stay
+available alongside it — a wait is not a lock — and whichever arrives first moves the game on.
+A client is told which result is awaited (§9) but has no way to send one: `reportResult` is not
+on the client-facing store (04 §7.4), and no `AvailableAction` names it.
+
 ---
 
 ## 5. Consequences — Typed Effects
@@ -337,8 +356,9 @@ bindings (§1.1), which compose into exactly these, and is open to authors for t
 inside one campaign.
 
 **`set_param`** writes the value the player supplied for one of the choice's declared
-`params` (§4). It is legal only in a choice's own effects — an auto node, random transition or
-branch arm declares no parameters — and the parameter must be declared on that choice
+`params` (§4), or the host reported for one of an `awaits` block's `values`. It is legal only in
+a choice's own effects or an `awaits` block's — an auto node, random transition or branch arm
+declares no parameters — and the parameter must be declared on that choice or that `awaits`
 (`undeclared_param`). Every value the parameter admits must be one `var` can store
 (`invalid_consequence_value`): an `int` into an `int`, a `bool` into a `bool`, and an `enum`
 into an `enum` holding every one of its values. The value was checked against its declaration
@@ -446,6 +466,7 @@ interface StoryGraphKindState {
   visitedCounts: Record<string, number>;   // nodeId → times entered (every entry; §8.2)
   unlockedAchievements: string[];
   endingId?: string;                        // set when an EndingNode is reached
+  ticket?: number;                          // entries onto an awaiting node so far (S184); absent = 0
 }
 ```
 
@@ -456,6 +477,13 @@ interface StoryGraphKindState {
   carries the `choiceId` as its `actionId`. There is no separate `LoggedChoice`.
 - **`turn`** stays here because a "turn" is kind-specific — a node transition in this
   kind, a week in the simulation kind.
+- **`ticket`** counts entries onto a node that `awaits` a result (§3), and a host report must
+  name the current one (§8.2). It is bumped on **every** such entry — the start node, a
+  self-loop, a choice's or a result's own `goto` — so two waits on the same node are told
+  apart even when nothing else in state differs. It is absent until the first, so a campaign
+  that never awaits serializes exactly as it did before S184. It is kind state rather than the
+  envelope's because a wait is this kind's concept; the envelope's `actionLog` already records
+  every accepted result (04 §2).
 
 `variables` and `visitedCounts` are subject to the core's sorted-iteration rule
 ([`04-core.md`](04-core.md) §8 / games/04 §2.2) — a `Record` iterated in a
@@ -463,7 +491,7 @@ state-affecting way is sorted first, or a save/load round trip can diverge.
 
 **`validateState` (04 §3) checks this interface against its campaign.** Every field is present
 with its type — `turn` and each visit count a non-negative integer, `endingId` absent or a
-string — `currentNodeId` names a node the campaign has, and every variable the campaign
+string, `ticket` absent or a non-negative integer — `currentNodeId` names a node the campaign has, and every variable the campaign
 declares is present with its declared `VarType`. A variable the campaign does not declare is
 tolerated *at load*: nothing reads it, and the save is the record — refusing it strands the
 player on a campaign that later dropped a variable.
@@ -495,7 +523,8 @@ and no multi-action week (the model that led the simulation kind to drop `execut
 
 Throughout, **enter(nodeId)** sets `currentNodeId = nodeId` **and** does
 `visitedCounts[nodeId] += 1` — so *every* entry counts, including settle pass-throughs
-and the initial start node (§8.1).
+and the initial start node (§8.1). When the node `awaits` a result, it also does
+`ticket += 1` (§8.1).
 
 ```text
 submitChoice(state, choiceId, params):
@@ -540,6 +569,28 @@ settle(state):
      Tier 2 validation warns on such cycles, the guard is the runtime backstop)
 ```
 
+**A host's result** — `Kind.acceptResult` (04 §3), reached only through `Engine.reportResult`:
+
+```text
+acceptResult(state, report):
+  checks, in this order, each refusing with no state change and nothing emitted:
+  1. the game has not ended, the current node awaits a result, and its `result` is
+     report.resultId                                  → else no_pending_result (04 §12)
+  2. report.ticket is the current ticket (§8.1)       → else stale_result
+  3. report.values against the awaits' `values`, as §8.2 step 0 checks params: no key it
+     does not declare, every declared value present, typed and in bounds as resolved now
+                                                      → else invalid_result
+  4. apply the awaits' effects, set_param reading report.values, then clamp
+  5. the core appends `{ result: report }` to the envelope's log (04 §2)
+  6. transition: turn += 1, enter(awaits.goto)
+  7. SETTLE, then achievements — §8.2 steps 6–8, exactly as a choice
+```
+
+The order is the point: a report for a wait the game has moved past is `stale_result` whatever
+values it carries, so a host retrying a late report learns it is late, not that its values were
+wrong. Any random node the settle reaches draws from the result's own stream,
+`system:"result"` at its log position (04 §8), never a player action's.
+
 `createGame` **enters** `startNodeId` (so `visitedCounts[startNodeId]` becomes 1) and
 runs `settle` once — drawing any start random transitions from the `system:"start"` RNG
 stream (04 §4, §8) — so the first scene the player sees is already a choice or an ending.
@@ -574,16 +625,17 @@ rule is the same one — every registered code owes a localized message (04 §12
 |---|---|---|
 | `invalid_story_graph_content` | 1 | `Campaign.content` is not shaped like story-graph content (§11, the shape rule) — at `content`, or at `content.<field>` for one top-level container |
 | `invalid_kind` | 1 | `validateCampaign` was handed a campaign whose `kindId` is not `story-graph`, at `kindId` |
-| `dangling_reference` | 1 | a `goto`, `transition.goto`, branch arm or `otherwise` `goto`, or `startNodeId` names no such node |
+| `dangling_reference` | 1 | a `goto`, `transition.goto`, branch arm, `otherwise` or `awaits` `goto`, or `startNodeId` names no such node |
 | `undeclared_variable` | 1 | a consequence, condition, interpolation or parameter bound names an undeclared variable |
 | `invalid_consequence_value` | 1 | a consequence op, `set` value or `set_param` parameter does not suit the variable's type or range |
-| `undeclared_param` | 1 | a `set_param` names a parameter its choice does not declare, or sits in an auto node's, random transition's or branch arm's effects (§5) |
-| `invalid_param_declaration` | 1 | a choice's `params` is not an object, or one declaration has an unknown type, a bound that is neither a whole number nor `{ var }` naming a visible `int`, constant bounds with `min` above `max`, or enum `values` that are empty, repeated or not strings (§4) |
+| `undeclared_param` | 1 | a `set_param` names a parameter its choice or `awaits` does not declare, or sits in an auto node's, random transition's or branch arm's effects (§5) |
+| `invalid_param_declaration` | 1 | a choice's `params` or an `awaits` block's `values` is not an object, or one declaration has an unknown type, a bound that is neither a whole number nor `{ var }` naming a visible `int`, constant bounds with `min` above `max`, or enum `values` that are empty, repeated or not strings (§4) |
 | `duplicate_id` | 1 | a node, choice, achievement or variable id is used twice |
 | `missing_label_key` | 1 | a `visible: true` variable has no `labelKey` |
 | `non_visible_variable_in_text` | 1 | text interpolates a hidden or undeclared variable |
 | `invalid_transition_weight` | 1 | a `RandomTransition.weight` is not a positive integer, or a `random` node has no transitions |
 | `empty_branch` | 1 | a `branch` node has no arms — it would always take `otherwise`, an `auto` node misnamed (§3), at the node id |
+| `empty_result_values` | 1 | an `awaits` block declares no `values` — a result that reports nothing (§3), at `<node>.awaits.values` |
 | `unknown_condition_field` | 1 | a `Condition` reads a field this kind does not define (04 §18) |
 | `include_not_module` | 1 | an included campaign declares no `module` (§1.1), or its content reads the `ending` field |
 | `exit_unmapped` | 1 | an include's `exits` misses one of the module's `endingId`s, or names one it does not have |
@@ -627,7 +679,10 @@ already names.
 
 Reused from the base set: `unknown_action` (no such choice id on the current node),
 `requirement_unmet` (shown but gated — carries `requirementFailKey` as its message),
-`session_ended` (an action against an ended game).
+`session_ended` (an action against an ended game), and S184's `no_pending_result`,
+`stale_result` and `invalid_result` (§8.2, a host's result) — base rather than kind-owned
+because `Engine.reportResult` raises two of them itself, before any kind is asked:
+`invalid_result` for a malformed report and `no_pending_result` for a game that is not active.
 
 > **A hidden choice is `unknown_action`, not `action_not_available`.** Submitting a choice
 > whose `showWhen` fails returns exactly what a nonexistent choice id returns. The two
@@ -771,6 +826,7 @@ interface StoryGraphView {
   unlockedAchievements: string[];  // unlocked — including hidden ones, from the moment they unlock (§7)
   ending?: { endingId: string; outcome: "win" | "loss" | "neutral" };
   choiceParams?: Record<string, Record<string, ResolvedParamDecl>>; // choice id → its params (below)
+  awaitedResult?: string;          // the result id the current node awaits (S184, below)
 }
 
 type ResolvedParamDecl =           // a ParamDecl (§4) with every bound read from current state
@@ -827,6 +883,12 @@ requirement-gated choice is included, so a client can render its inputs disabled
 `showWhen`-hidden one is not. The field is absent when no shown choice declares any, and at an
 ending, so every campaign without parameters projects exactly what it did before. A resolved
 bound is a visible variable's value (§4), so this reveals nothing `stats` does not.
+
+**`awaitedResult` names what the game is waiting on, and nothing more (S184).** It is the
+current node's `awaits.result`, absent when the node awaits none and at an ending. A client can
+say "waiting for the wave to end"; it is never told the ticket or the bounds, which are the
+host's through `Engine.pendingResult` (04 §4), because a client has no way to report a result
+and no use for them.
 
 **Excluded from the projection:** non-visible variables, `visitedCounts`, the action log,
 achievement conditions, and any hidden achievement not yet unlocked. A `showWhen`-hidden
@@ -887,6 +949,9 @@ Tiered as in the architecture §9.
   `int` (§4, `invalid_param_declaration`, `undeclared_variable`).
 - Every `set_param` names a parameter its own choice declares (`undeclared_param`), and every
   value that parameter admits suits its variable (§5, `invalid_consequence_value`).
+- Every `awaits` block declares at least one value (`empty_result_values`), its `values` are
+  well formed as a choice's `params` are (`invalid_param_declaration`), its `goto` resolves
+  (`dangling_reference`), and its `set_param`s name its own `values` (S184).
 - No authored id, alias or `LocKey` contains `:` (04 §17, *Composed ids*).
 - A composed campaign passes every check above **as composed** (§1.1): composition runs first
   and fails with its own six codes (§8.3) before any of these runs.
@@ -894,7 +959,7 @@ Tiered as in the architecture §9.
 **Tier 2 — load-time, warning:**
 
 - Unreachable nodes — no path from `startNodeId` reaches them (the source's "detect dead
-  branches").
+  branches"). An `awaits` block's `goto` is a path, as a choice's is.
 - A `choice`/`auto`/`branch`/`random` cycle with no exit to a choice or ending (would trip the
   settle guard at runtime). Tier 2 reads content, not state, so it follows **every** arm of a
   branch and its `otherwise`: a node behind an arm no state satisfies is not reported here.
@@ -907,6 +972,9 @@ Tiered as in the architecture §9.
 state can satisfy; an ending no path reaches. The search follows only the arm each state it
 explores takes, as settle does, so an ending behind an arm no reachable state satisfies is
 reported here.
+It does not follow an `awaits` block's `goto` (S184): the search has no host to ask for the
+reported values, so a node reachable only through a result is reported unreachable here, a
+false positive Tier 2 does not share (`90-decisions.md`, the open register).
 
 ---
 

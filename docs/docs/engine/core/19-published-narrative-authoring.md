@@ -25,15 +25,15 @@ and is an exception noted here rather than moved.
 **What a capturing host compiles against is at the root too; the runner stays on
 `/authoring`** (design/30-slices.md, S140). The same rule applies to replay. A host that calls
 `SessionLayer.captureSession` (§7.4, *Capturing a session*) receives a `ReplayFixture`, which
-holds `Submission` values (`ActionSubmission` or `AdoptionSubmission`). The root exports those
-four types, and `/authoring` keeps exporting them. `SessionCheckpoint` (§7.2), which a fixture's
+holds `Submission` values (`ActionSubmission`, `AdoptionSubmission` or, since S184,
+`ResultSubmission`). The root exports those five types, and `/authoring` keeps exporting them. `SessionCheckpoint` (§7.2), which a fixture's
 optional `checkpoints` and a `StoredSessionRecord` both carry, is exported from both surfaces.
 `createSessionLayer`'s `recordSink` port
 (`10-design.md` 06 §4) is the host's to supply, so `EmittedRecord` and `EmittedRecordSink` join
 `Emitter` and `EngineEvent` at the root. The runner and its vocabulary stay on `/authoring`
 only, because judging a fixture is a corpus pipeline's job and not a running host's:
 - `runReplayFixture`, `buildReplayOutcome`, `findDivergence` and `compareCheckpoints`;
-- `Outcome`, `Decision`, `ActionDecision` and `AdoptionDecision`;
+- `Outcome`, `Decision`, `ActionDecision`, `AdoptionDecision` and `ResultDecision`;
 - `ReplayVerdict`, `ReplayResult`, `ReplayRunnerContext` and `CheckpointComparison`.
 
 `/authoring` builds the runner's context in one call:

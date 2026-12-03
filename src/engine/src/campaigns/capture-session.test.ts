@@ -119,7 +119,7 @@ async function playAndCapture(compose: () => Composition, fixture: ReplayFixture
   });
   const { sessionId } = await layer.createSession(fixture.config);
   for (const [index, submission] of fixture.submissions.entries()) {
-    if ("adopt" in submission) continue;
+    if ("adopt" in submission || "result" in submission) continue;
     const next = fixture.submissions[index + 1];
     if (next !== undefined && "adopt" in next) offer = next.adopt;
     const result = await layer.submitAction(sessionId, submission.actionId, submission.params);

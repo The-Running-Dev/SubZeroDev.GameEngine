@@ -12,16 +12,19 @@
 
 import type {
   ActionParams,
+  ActionResult,
   Engine,
   GameState,
   Kind,
   NewGameConfig,
+  PendingResult,
+  ResultReport,
   Scene,
 } from "../kernel/types.js";
 import type { OutcomeMessage, StateChange } from "../kernel/reasons.js";
 import type { Campaign, ContentRegistry } from "../registry/types.js";
 import type { ContentChannel, ContentScope } from "../registry/archive.js";
-import { isEpochEntry, isLoggedAction, startingCampaignVersion } from "../kernel/log.js";
+import { isEpochEntry, isLoggedAction, isResultEntry, startingCampaignVersion } from "../kernel/log.js";
 import { buildSaveEnvelope, resolveSaveEnvelope, serializeSaveEnvelope } from "../persistence/envelope.js";
 import { canonicalize as canonicalStringify } from "subzerodev-data-json";
 import { ENGINE_VERSION } from "../../version.js";
@@ -910,6 +913,14 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
     }
     let state: GameState = { ...created.value, gameId: sourceState.gameId };
     for (const logged of retained) {
+      if (isResultEntry(logged)) {
+        // S184: a host's report replays like an action — accepted once, so a refusal now means
+        // the kind has since narrowed what it accepts.
+        const reported = replayEngine.reportResult(state, logged.report);
+        if (!reported.ok || !reported.value) throw new SessionStoreErrorValue(operation, "history_not_replayable");
+        state = reported.value;
+        continue;
+      }
       if (!isLoggedAction(logged)) {
         // 16 §5.6: a recorded adoption must adopt again. One the kind now refuses means the
         // log cannot be reproduced, and nothing has been written yet.
@@ -959,6 +970,102 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
     }
     if (!stored) throw new SessionStoreErrorValue(operation, "unknown_session", `session store: unknown sessionId "${sessionId}"`);
     return { ...stored };
+  }
+
+  /**
+   * One committed command — a player action or a host-reported result (S184) — under the
+   * session lock: the attempt counter, the checkpoints, content adoption, the write, and the
+   * profile upserts, all identical whichever entry point `dispatch` calls.
+   */
+  async function commitCommand(
+    sessionId: string,
+    dispatch: (decoratedEngine: Engine, state: GameState) => ActionResult,
+  ): Promise<SessionActionResult> {
+    return holdSession(sessionId, async (record) => {
+
+      return runExclusive(sessionLocks, sessionId, () => {
+        // Increments before dispatch, including for a submission that goes on to be
+        // rejected — plan 14 Decision 4. `attempt: 1` on the first submission, not `0`.
+        // Deferred to inside the lock so two same-session submissions still attempt in
+        // the order they acquire it, not the order they were called.
+        record.attemptCounter += 1;
+        const attempt = record.attemptCounter;
+
+        return withCommand(sessionId, attempt, async (decoratedEngine, _emitter, tap) => {
+          const state = mustDeserialize(decoratedEngine, record.blob);
+          tap.take();
+          const result = dispatch(decoratedEngine, state);
+
+          if (result.ok && result.value) {
+            const newState = result.value;
+            // §7.2: the action's checkpoint, over only what its own resolution emitted.
+            const actionCheckpoint = checkpointOf(newState, tap.take());
+            // 16 §5.3: after the action commits, in the action's own write. The player
+            // resolved what they were shown; the next scene is the first drawn from the
+            // adopted content, and the messages stay the old epoch's.
+            const { state: committed, checkpoint: adoptionCheckpoint } = adoptWithCheckpoint(decoratedEngine, tap, newState, record);
+            try {
+              await commitSession(record, {
+                blob: decoratedEngine.serialize(committed),
+                updatedAt: clock.now(),
+                revision: record.revision + 1,
+                checkpoints: withCheckpoints(record.checkpoints, actionCheckpoint, adoptionCheckpoint),
+              });
+            } catch (error) {
+              // The counter incremented above is part of `StoredSessionRecord`, so leaving it
+              // raised keeps the cache one attempt ahead of a record persistence never took,
+              // and `getSession` is cache-first.
+              record.attemptCounter = attempt - 1;
+              throw error;
+            }
+
+            // "After a successful action" (04 §7.1) — never on rejection, and never
+            // before the engine call above has already returned (plan 15 Decision 3).
+            // Locked per-profileId (not just per-session): two different sessions can
+            // share a profileId, and the upsert itself is a load-modify-save that would
+            // otherwise race across them. Caught, not propagated: a throwing/rejecting
+            // ProfileStore must degrade to a warning, the same as an explicit
+            // profile_write_failed — it must never abort a command whose game action has
+            // already advanced and been persisted.
+            const { profiles } = options;
+            let profileWarnings: ValidationWarning[] = [];
+            if (profiles && record.profileId) {
+              const profileId = record.profileId;
+              try {
+                profileWarnings = await runExclusive(profileLocks, profileId, async () => {
+                  const achievementWarnings = await upsertAchievements(profiles, profileId, state.campaignId, result.changes);
+                  const kind = kinds[state.kindId];
+                  // The epoch the action resolved on, which is the registry's only while the
+                  // session has never been on another (16 §5.2).
+                  const campaign = decoratedEngine.content.resolve(state.campaignId, state.campaignVersion)?.campaigns.get(state.campaignId)
+                    ?? registry.campaigns.get(state.campaignId)!;
+                  const kindDataWarnings = await upsertKindProfileData(profiles, profileId, kind, campaign, result.changes);
+                  // "After an action whose AdvanceResult.status is ended" (04 §7.1) — the
+                  // same write as the achievement and kind-data upserts, on the same lock.
+                  if (newState.status !== "ended") return [...achievementWarnings, ...kindDataWarnings];
+                  const terminalId = kind.outcome(newState.kindState).terminalId;
+                  const terminalWarnings = await upsertTerminals(profiles, profileId, state.campaignId, terminalId);
+                  return [...achievementWarnings, ...kindDataWarnings, ...terminalWarnings];
+                });
+              } catch {
+                profileWarnings = [{ code: "profile_write_failed", messageKey: "core.reason.profile_write_failed", path: profileId }];
+              }
+            }
+
+            return toPlayerResult({
+              ok: true,
+              scene: decoratedEngine.scene(committed),
+              errors: result.errors,
+              warnings: [...result.warnings, ...profileWarnings],
+              changes: result.changes,
+              messages: result.messages,
+            }, aliases);
+          }
+
+          return toPlayerResult({ ok: false, errors: result.errors, warnings: result.warnings, changes: result.changes, messages: result.messages }, aliases);
+        });
+      });
+    });
   }
 
   return {
@@ -1149,91 +1256,18 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
     },
 
     async submitAction(sessionId: string, actionId: string, params?: ActionParams): Promise<SessionActionResult> {
-      return holdSession(sessionId, async (record) => {
+      return commitCommand(sessionId, (decoratedEngine, state) => decoratedEngine.submitAction(state, actionId, params));
+    },
 
-        return runExclusive(sessionLocks, sessionId, () => {
-          // Increments before dispatch, including for a submission that goes on to be
-          // rejected — plan 14 Decision 4. `attempt: 1` on the first submission, not `0`.
-          // Deferred to inside the lock so two same-session submissions still attempt in
-          // the order they acquire it, not the order they were called.
-          record.attemptCounter += 1;
-          const attempt = record.attemptCounter;
+    async pendingResult(sessionId: string): Promise<PendingResult | null> {
+      return holdSession(sessionId, async (record) =>
+        runExclusive(sessionLocks, sessionId, async () => engine.pendingResult(mustDeserialize(engine, record.blob))),
+      );
+    },
 
-          return withCommand(sessionId, attempt, async (decoratedEngine, _emitter, tap) => {
-            const state = mustDeserialize(decoratedEngine, record.blob);
-            tap.take();
-            const result = decoratedEngine.submitAction(state, actionId, params);
-
-            if (result.ok && result.value) {
-              const newState = result.value;
-              // §7.2: the action's checkpoint, over only what its own resolution emitted.
-              const actionCheckpoint = checkpointOf(newState, tap.take());
-              // 16 §5.3: after the action commits, in the action's own write. The player
-              // resolved what they were shown; the next scene is the first drawn from the
-              // adopted content, and the messages stay the old epoch's.
-              const { state: committed, checkpoint: adoptionCheckpoint } = adoptWithCheckpoint(decoratedEngine, tap, newState, record);
-              try {
-                await commitSession(record, {
-                  blob: decoratedEngine.serialize(committed),
-                  updatedAt: clock.now(),
-                  revision: record.revision + 1,
-                  checkpoints: withCheckpoints(record.checkpoints, actionCheckpoint, adoptionCheckpoint),
-                });
-              } catch (error) {
-                // The counter incremented above is part of `StoredSessionRecord`, so leaving it
-                // raised keeps the cache one attempt ahead of a record persistence never took,
-                // and `getSession` is cache-first.
-                record.attemptCounter = attempt - 1;
-                throw error;
-              }
-
-              // "After a successful action" (04 §7.1) — never on rejection, and never
-              // before the engine call above has already returned (plan 15 Decision 3).
-              // Locked per-profileId (not just per-session): two different sessions can
-              // share a profileId, and the upsert itself is a load-modify-save that would
-              // otherwise race across them. Caught, not propagated: a throwing/rejecting
-              // ProfileStore must degrade to a warning, the same as an explicit
-              // profile_write_failed — it must never abort a command whose game action has
-              // already advanced and been persisted.
-              const { profiles } = options;
-              let profileWarnings: ValidationWarning[] = [];
-              if (profiles && record.profileId) {
-                const profileId = record.profileId;
-                try {
-                  profileWarnings = await runExclusive(profileLocks, profileId, async () => {
-                    const achievementWarnings = await upsertAchievements(profiles, profileId, state.campaignId, result.changes);
-                    const kind = kinds[state.kindId];
-                    // The epoch the action resolved on, which is the registry's only while the
-                    // session has never been on another (16 §5.2).
-                    const campaign = decoratedEngine.content.resolve(state.campaignId, state.campaignVersion)?.campaigns.get(state.campaignId)
-                      ?? registry.campaigns.get(state.campaignId)!;
-                    const kindDataWarnings = await upsertKindProfileData(profiles, profileId, kind, campaign, result.changes);
-                    // "After an action whose AdvanceResult.status is ended" (04 §7.1) — the
-                    // same write as the achievement and kind-data upserts, on the same lock.
-                    if (newState.status !== "ended") return [...achievementWarnings, ...kindDataWarnings];
-                    const terminalId = kind.outcome(newState.kindState).terminalId;
-                    const terminalWarnings = await upsertTerminals(profiles, profileId, state.campaignId, terminalId);
-                    return [...achievementWarnings, ...kindDataWarnings, ...terminalWarnings];
-                  });
-                } catch {
-                  profileWarnings = [{ code: "profile_write_failed", messageKey: "core.reason.profile_write_failed", path: profileId }];
-                }
-              }
-
-              return toPlayerResult({
-                ok: true,
-                scene: decoratedEngine.scene(committed),
-                errors: result.errors,
-                warnings: [...result.warnings, ...profileWarnings],
-                changes: result.changes,
-                messages: result.messages,
-              }, aliases);
-            }
-
-            return toPlayerResult({ ok: false, errors: result.errors, warnings: result.warnings, changes: result.changes, messages: result.messages }, aliases);
-          });
-        });
-      });
+    async reportResult(sessionId: string, report: ResultReport): Promise<SessionActionResult> {
+      // S184: the host-only input. Not on `SessionStore`, so no client surface reaches it.
+      return commitCommand(sessionId, (decoratedEngine, state) => decoratedEngine.reportResult(state, report));
     },
 
     async previewAction(sessionId: string, actionId: string, params?: ActionParams): Promise<SessionActionResult> {
@@ -1516,7 +1550,9 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
       const submissions: Submission[] = retained.map((logged) =>
         isLoggedAction(logged)
           ? { actionId: logged.actionId, ...(logged.params !== undefined ? { params: structuredClone(logged.params) } : {}) }
-          : { adopt: logged.to },
+          : isResultEntry(logged)
+            ? { result: structuredClone(logged.report) }
+            : { adopt: logged.to },
       );
       // §7.4: the retained entries' checkpoints, as recorded. None, or some, never refuses.
       const checkpoints = retainedCheckpoints(source, plan);

@@ -40,6 +40,12 @@ export interface StoryGraphView {
    * campaign without parameters projects exactly what it did before.
    */
   choiceParams?: Record<string, Record<string, ResolvedParamDecl>>;
+  /**
+   * The result id the current node waits on the host to report (S184), absent when it waits
+   * on none. A client is told what it is waiting for, never how to send it: the ticket and
+   * the bounds are the host's, through `pendingResult`.
+   */
+  awaitedResult?: string;
 }
 
 /**
@@ -113,5 +119,6 @@ export function project(
     unlockedAchievements: state.unlockedAchievements,
     ...(ending ? { ending } : {}),
     ...(Object.keys(choiceParams).length > 0 ? { choiceParams } : {}),
+    ...(state.endingId === undefined && node.kind === "choice" && node.awaits !== undefined ? { awaitedResult: node.awaits.result } : {}),
   };
 }

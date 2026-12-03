@@ -9,7 +9,7 @@
  * action — accepted or not — rather than only the ones that made it into `actionLog`.
  */
 
-import type { ActionParams, GameStatus, NewGameConfig } from "../kernel/types.js";
+import type { ActionParams, GameStatus, NewGameConfig, ResultReport } from "../kernel/types.js";
 import type { ReasonCode } from "../kernel/reasons.js";
 import type { SessionCheckpoint } from "../session/types.js";
 
@@ -31,7 +31,12 @@ export interface AdoptionSubmission {
   readonly adopt: string;
 }
 
-export type Submission = ActionSubmission | AdoptionSubmission;
+/** A host's report (S184), replayed through `Engine.reportResult` — never as an action. */
+export interface ResultSubmission {
+  readonly result: ResultReport;
+}
+
+export type Submission = ActionSubmission | AdoptionSubmission | ResultSubmission;
 
 export interface ReplayFixture {
   readonly name: string;
@@ -84,7 +89,17 @@ export interface AdoptionDecision {
   readonly reason?: ReasonCode;
 }
 
-export type Decision = ActionDecision | AdoptionDecision;
+export interface ResultDecision {
+  readonly index: number;
+  /** The result entry's log position, or `null` if the report was refused. */
+  readonly seq: number | null;
+  readonly resultId: string;
+  readonly accepted: boolean;
+  /** Set iff refused (04 §12). */
+  readonly reason?: ReasonCode;
+}
+
+export type Decision = ActionDecision | AdoptionDecision | ResultDecision;
 
 /**
  * The deliberately small, cross-version-stable projection the oracle actually compares.

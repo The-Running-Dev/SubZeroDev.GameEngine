@@ -221,6 +221,8 @@ pinning from an engine that ignores `gameId` altogether.
 interface SessionLayer extends SessionStore {   // 06 §4 — host-only, never handed to a client
   forget(sessionId: string): Promise<void>;
   captureSession(sessionId: string, name: string): Promise<ReplayFixture>;
+  pendingResult(sessionId: string): Promise<PendingResult | null>;               // §4, S184
+  reportResult(sessionId: string, report: ResultReport): Promise<SessionActionResult>; // §4, S184
 }
 ```
 
@@ -236,7 +238,7 @@ writing a session from it:
 | `config` | `{ campaignId, seed }`, plus `kindProfileData` from the record's `initialization` where it is present (§7.2). Nothing else: no `audience`, no `profileId`, no `sessionId` |
 | `campaignVersion` | the starting epoch, as `branchSession` resolves it (16 §5.6) |
 | `capturedUnder` | the running `ENGINE_VERSION` |
-| `submissions` | one per log entry, in order: an action entry becomes `{ actionId, params }` copied verbatim, a content entry becomes an `AdoptionSubmission` to its `to` |
+| `submissions` | one per log entry, in order: an action entry becomes `{ actionId, params }` copied verbatim, a content entry becomes an `AdoptionSubmission` to its `to`, a result entry becomes a `ResultSubmission` carrying its report (S184) |
 | `checkpoints` | the record's checkpoints for the entries retained, in log order, copied as recorded (§7.2). Omitted when the record holds none |
 
 **Capture copies checkpoints; it never takes them.** Its replay rebuilds the state from the log,

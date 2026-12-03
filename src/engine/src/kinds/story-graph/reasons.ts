@@ -45,6 +45,8 @@ export const STORY_GRAPH_REASON_CODES = [
   "invalid_transition_weight",
   // S179 — a branch node needs at least one arm (03 §11)
   "empty_branch",
+  // S184 — an awaited host result must report something (03 §11)
+  "empty_result_values",
   // campaign composition (03 §1.1) — raised by `composeContent`, before validation
   "include_not_module",
   "exit_unmapped",
@@ -80,6 +82,7 @@ const STORY_GRAPH_REASON_TEXT: Readonly<Record<StoryGraphReasonCode, string>> = 
   non_visible_variable_in_text: "This campaign's text refers to a hidden or undeclared variable.",
   invalid_transition_weight: "This campaign's random event has an invalid or missing weight.",
   empty_branch: "This campaign has a branch with nothing to branch on.",
+  empty_result_values: "This campaign waits on a result that reports nothing.",
   include_not_module: "This campaign includes a campaign that can't be included.",
   exit_unmapped: "This campaign includes a campaign without mapping each of its exits.",
   binding_undeclared: "This campaign binds a variable that isn't declared for it.",

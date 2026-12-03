@@ -50,12 +50,14 @@ It is exactly:
 
 Substreams (games/04-engine-specification.md §3.2) mean adding a draw in one place never renumbers another, and
 a rival kind's draws never perturb the player's. The MVP uses the `action` stream for
-play plus **two** `system` streams; the machinery for more is already there.
+play plus **two** `system` streams, and S184 adds a third; the machinery for more is already
+there.
 
 | Stream | Derived for | Why it is its own stream |
 |---|---|---|
 | `action:${seq}` | `submitAction` (§4) | The play spine — one stream per resolution |
 | `system:start:0` | `createGame`'s initial `settle` (§4) | A start-of-game draw must not collide with the first action's, which shares `seq: 0` |
+| `system:result:${seq}` | `reportResult` (§4, S184) | A host's result occupies a log position as an action does, but its draws must not be the ones a player action at that position would have rolled — a result arriving instead of a choice would otherwise replay the choice's dice |
 | `system:view:${seq}` | the read-only calls — `scene`, `availableActions`, `view` (§6, §9) | A kind that ever drew randomness while *rendering* would otherwise share a stream with the next `submitAction` at the same `seq`, and rendering twice would then change the game |
 
 > **The `view` stream is normative even though nothing draws on it today.** No shipped kind

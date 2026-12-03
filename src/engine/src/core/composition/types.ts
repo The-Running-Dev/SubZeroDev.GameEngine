@@ -13,9 +13,9 @@
 
 import type { ContentRegistry } from "../registry/types.js";
 import type { ContentChannel } from "../registry/archive.js";
-import type { Engine, KindRegistry, ResolutionArchive } from "../kernel/types.js";
+import type { Engine, KindRegistry, PendingResult, ResolutionArchive, ResultReport } from "../kernel/types.js";
 import type { Emitter } from "../observability/types.js";
-import type { ProfileStore, SessionPersistence, SessionStore } from "../session/types.js";
+import type { ProfileStore, SessionActionResult, SessionPersistence, SessionStore } from "../session/types.js";
 import type { EmittedRecordSink } from "../observability/types.js";
 import type { ReplayFixture } from "../replay/types.js";
 
@@ -126,4 +126,12 @@ export interface SessionLayer extends SessionStore {
    *  `name`: a replay through `branchSession`'s gates, refused under `"captureSession"` where a
    *  branch would be, that writes, caches and emits nothing. */
   captureSession(sessionId: string, name: string): Promise<ReplayFixture>;
+  /** S184. The encounter result `sessionId`'s game is waiting on, or `null` when it waits on
+   *  none or the session's game has ended. Reads only. */
+  pendingResult(sessionId: string): Promise<PendingResult | null>;
+  /** S184, the host-only input. Commits `report` as `submitAction` commits an action — same
+   *  lock, attempt counter, checkpoints, adoption and profile writes — or refuses it with
+   *  `no_pending_result`, `stale_result` or `invalid_result` and writes nothing. On
+   *  `SessionLayer` alone, so a host that hands clients the `SessionStore` keeps it from them. */
+  reportResult(sessionId: string, report: ResultReport): Promise<SessionActionResult>;
 }

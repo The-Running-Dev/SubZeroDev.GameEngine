@@ -11,7 +11,7 @@
  */
 
 import type { Engine, GameState, LoggedEntry, NewGameConfig } from "../kernel/types.js";
-import { isLoggedAction, startingCampaignVersion } from "../kernel/log.js";
+import { isLoggedAction, isResultEntry, startingCampaignVersion } from "../kernel/log.js";
 
 export interface PlaythroughFixture {
   name: string;
@@ -90,6 +90,15 @@ function replayEntry(engine: Engine, name: string, state: GameState, logged: Log
     if (!result.ok || !result.value) {
       throw new Error(
         `runFixture "${name}": submitAction("${logged.actionId}") rejected — ${result.errors[0]?.code ?? "unknown"}`,
+      );
+    }
+    return result.value;
+  }
+  if (isResultEntry(logged)) {
+    const result = engine.reportResult(state, logged.report);
+    if (!result.ok || !result.value) {
+      throw new Error(
+        `runFixture "${name}": reportResult("${logged.report.resultId}") refused — ${result.errors[0]?.code ?? "unknown"}`,
       );
     }
     return result.value;

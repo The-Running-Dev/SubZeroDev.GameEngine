@@ -977,6 +977,16 @@ Its first proof is one route through existing content, Briarhaven to Debt-Fang. 
 2026-12-03** by the Plan S177–S183 entry: the owner chose to extend story-graph rather than add a
 kind, and the work is sliced as S177–S183.
 
+### Found by S184
+
+**The authoring search does not follow a host result.** The Tier 3 search in
+`src/authoring/reachability.ts` explores choices, random transitions and branch arms, but not an
+`awaits` block's `goto`, because it has no host to supply the reported values. A node reachable
+only through a result is therefore reported unreachable there, and `playtest` cannot reach it.
+Tier 2 and the campaign graph follow the edge. **Revisit** when a campaign gates content behind a
+result only (Hollow Moon's S181 route will), by exploring each `awaits` with values drawn from
+its resolved declarations' bounds.
+
 ---
 
 ## 3. Judgement Calls to Revisit (Settled for the MVP)

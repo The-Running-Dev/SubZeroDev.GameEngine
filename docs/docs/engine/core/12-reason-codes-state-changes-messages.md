@@ -51,6 +51,8 @@ const BASE_REASON_CODES = [
   // durable epochs (§4; 16 §4.3, §5.1, §7) — publish, restore and the host's catalog
   "content_provenance_missing", "historical_string_collision", "epoch_unsupported",
   "campaign_version_unsupported",
+  // host-reported results (S184) — refusals of `Engine.reportResult`
+  "no_pending_result", "invalid_result", "stale_result",
 ] as const;
 ```
 
@@ -60,7 +62,8 @@ const BASE_REASON_CODES = [
 > assembly's three, the core's own Tier-1 four, the profile store's five, the save
 > boundary's two, host persistence's four, session lifecycle's one, the audit vocabulary's
 > one, content-pack resolution's six, campaign composition's seven, content epochs' four, and
-> durable epochs' four. That is the intended
+> durable epochs' four, and host-reported results' three (S184: the refusals of
+> `Engine.reportResult`, which only a host reaches). That is the intended
 > shape: a code is registered when a real caller produces it, not pre-declared from this list.
 > `campaign_version_unsupported` is the one base code the engine does not itself produce: a
 > host answers it (409) when a request names a version whose restore was `unsupported` (§4),

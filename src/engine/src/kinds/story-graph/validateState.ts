@@ -37,12 +37,14 @@ export function validateStoryGraphState(kindState: unknown, campaign: Campaign):
   if (!isPlainObject(kindState)) return false;
   const content = storyGraphContent(campaign.content);
 
-  const { currentNodeId, variables, turn, visitedCounts, unlockedAchievements, endingId } = kindState;
+  const { currentNodeId, variables, turn, visitedCounts, unlockedAchievements, endingId, ticket } = kindState;
   if (typeof currentNodeId !== "string" || !Object.hasOwn(content.nodes, currentNodeId)) return false;
   if (!isCount(turn)) return false;
   if (!isPlainObject(visitedCounts) || !Object.values(visitedCounts).every(isCount)) return false;
   if (!Array.isArray(unlockedAchievements) || !unlockedAchievements.every((id) => typeof id === "string")) return false;
   if (endingId !== undefined && typeof endingId !== "string") return false;
+  // S184: absent before the game first waits on a host result.
+  if (ticket !== undefined && !isCount(ticket)) return false;
 
   if (!isPlainObject(variables)) return false;
   for (const [name, decl] of Object.entries(content.variables)) {
