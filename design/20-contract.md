@@ -526,8 +526,10 @@ interface Kind<KState> {
 
   /**
    * Accepts or refuses a trusted host's report (S184), with the purity of `advance`: a refusal
-   * sets `error` (`no_pending_result`, `invalid_result` or `stale_result`, §12) and returns
-   * `state` unchanged. Optional: absent means every report is `no_pending_result`.
+   * sets `error` (`no_pending_result`, `invalid_result` or `stale_result`, §12, or a kind's own
+   * code — story-graph's S185 receipt codes) and returns `state` unchanged. Called for a game
+   * that is not `active` too, so a kind can recognise a retry of the result that ended it.
+   * Optional: absent means every report is `no_pending_result`.
    */
   acceptResult?(state: KState, report: ResultReport, ctx: KindContext): AdvanceResult<KState>;
 
@@ -1048,8 +1050,11 @@ copy, so a caller mutating its own object afterwards cannot rewrite the replay s
 
 **`reportResult` is `submitAction` for a host (S184).** It runs the same loop with three
 differences. Before anything else, a report that is not `{ resultId: string, ticket:
-non-negative integer, values: flat record of primitives }` is `invalid_result`, and a game not
-`active`, or a kind without `acceptResult`, is `no_pending_result`. Step 2 draws from `{
+non-negative integer, values: flat record of primitives }` is `invalid_result`, and a kind
+without `acceptResult` is `no_pending_result`. A game not `active` is still asked, with emitters
+that record nothing, and its refusal stands; whatever the kind would accept there is
+`no_pending_result` (S185), so a retry of the result that ended a game is told it was already
+accepted rather than that nothing is awaited. Step 2 draws from `{
 kind:"system", system:"result", seq }` — a host result rolls nothing the action stream would
 have rolled. Step 4 calls `kind.acceptResult(kindState, report, ctx)` and step 6 appends `{
 seq, system:"result", report }`, stamping `formatVersion: 3` (§2). A refusal emits nothing:
@@ -4325,6 +4330,7 @@ interface StoryGraphKindState {
   unlockedAchievements: string[];
   endingId?: string;                        // set when an EndingNode is reached
   ticket?: number;                          // entries onto an awaiting node so far (S184); absent = 0
+  lastResult?: { ticket: number; values: ActionParams }; // the last report accepted (S185); absent until one
 }
 ```
 
@@ -4342,6 +4348,12 @@ interface StoryGraphKindState {
   that never awaits serializes exactly as it did before S184. It is kind state rather than the
   envelope's because a wait is this kind's concept; the envelope's `actionLog` already records
   every accepted result (04 §2).
+- **`lastResult`** is the receipt for the last report this kind accepted: its ticket and its
+  values, copied when the accepting commit writes them (S185). It is what lets a host retry
+  safely — a report naming the same ticket is answered from it before any other check (§8.2).
+  Only the last is kept: a ticket can be accepted once, and every earlier ticket is already
+  `stale_result`. It is absent until the first acceptance, so a state that never received a
+  result serializes exactly as it did before S185, and content adoption carries it unchanged.
 
 `variables` and `visitedCounts` are subject to the core's sorted-iteration rule
 ([`04-core.md`](04-core.md) §8 / games/04 §2.2) — a `Record` iterated in a
@@ -4349,7 +4361,9 @@ state-affecting way is sorted first, or a save/load round trip can diverge.
 
 **`validateState` (04 §3) checks this interface against its campaign.** Every field is present
 with its type — `turn` and each visit count a non-negative integer, `endingId` absent or a
-string, `ticket` absent or a non-negative integer — `currentNodeId` names a node the campaign has, and every variable the campaign
+string, `ticket` absent or a non-negative integer, `lastResult` absent or a plain object whose
+`ticket` is a non-negative integer no greater than the current ticket and whose `values` is a
+plain object of strings, numbers and booleans — `currentNodeId` names a node the campaign has, and every variable the campaign
 declares is present with its declared `VarType`. A variable the campaign does not declare is
 tolerated *at load*: nothing reads it, and the save is the record — refusing it strands the
 player on a campaign that later dropped a variable.
@@ -4432,13 +4446,17 @@ settle(state):
 ```text
 acceptResult(state, report):
   checks, in this order, each refusing with no state change and nothing emitted:
+  0. report.ticket is lastResult.ticket (§8.1), whatever the game's status or the
+     report's resultId → already_accepted when report.values has exactly lastResult's
+     keys with equal values, else conflicting_result
   1. the game has not ended, the current node awaits a result, and its `result` is
      report.resultId                                  → else no_pending_result (04 §12)
   2. report.ticket is the current ticket (§8.1)       → else stale_result
   3. report.values against the awaits' `values`, as §8.2 step 0 checks params: no key it
      does not declare, every declared value present, typed and in bounds as resolved now
                                                       → else invalid_result
-  4. apply the awaits' effects, set_param reading report.values, then clamp
+  4. apply the awaits' effects, set_param reading report.values, then clamp, and set
+     lastResult to { ticket: report.ticket, values: a copy of report.values }
   5. the core appends `{ result: report }` to the envelope's log (04 §2)
   6. transition: turn += 1, enter(awaits.goto)
   7. SETTLE, then achievements — §8.2 steps 6–8, exactly as a choice
@@ -4448,6 +4466,14 @@ The order is the point: a report for a wait the game has moved past is `stale_re
 values it carries, so a host retrying a late report learns it is late, not that its values were
 wrong. Any random node the settle reaches draws from the result's own stream,
 `system:"result"` at its log position (04 §8), never a player action's.
+
+Step 0 comes first for the same reason (S185): a host that retries a report the engine already
+accepted — after a timeout, or a reload mid-request — must learn that, not that the wait is
+over, which every later check would say. Equal values mean the retry is safe to drop; different
+values for an accepted ticket mean the host disagrees with itself, a host defect. Neither
+changes state or logs anything, so the reward is applied once and a session whose host retried
+replays to the state of one that did not. `resultId` is not compared: the ticket alone names the
+wait, and a retry that changed it is still a report for a settled step.
 
 `createGame` **enters** `startNodeId` (so `visitedCounts[startNodeId]` becomes 1) and
 runs `settle` once — drawing any start random transitions from the `system:"start"` RNG
@@ -4471,6 +4497,8 @@ rejected `AdvanceResult.error` during a turn.
 | `not_a_choice_node` | an action arrived while the current node is not a `ChoiceNode` — should be unreachable after settle |
 | `unexpected_params` | a `params` key the named choice does not declare (§4) — every key, for a choice declaring none or one hidden or unknown |
 | `invalid_param` | a declared parameter missing, of the wrong type, not a finite integer, outside its resolved bounds or not one of its values (§4, §8.2 step 0) |
+| `already_accepted` | a host's report names the ticket of the last accepted result, with the same values (§8.2 step 0) — a retry, safe to ignore |
+| `conflicting_result` | a host's report names the ticket of the last accepted result with different values (§8.2 step 0) — a host defect |
 | `settle_guard_tripped` | `SETTLE_STEPS` exceeded — an auto/branch/random cycle with no exit (§8.2) |
 
 **Validation codes — checked at registry build time, reported to the author.** These are
@@ -4539,8 +4567,10 @@ Reused from the base set: `unknown_action` (no such choice id on the current nod
 `requirement_unmet` (shown but gated — carries `requirementFailKey` as its message),
 `session_ended` (an action against an ended game), and S184's `no_pending_result`,
 `stale_result` and `invalid_result` (§8.2, a host's result) — base rather than kind-owned
-because `Engine.reportResult` raises two of them itself, before any kind is asked:
-`invalid_result` for a malformed report and `no_pending_result` for a game that is not active.
+because `Engine.reportResult` raises two of them itself: `invalid_result` for a malformed
+report, before any kind is asked, and `no_pending_result` for a game that is not active, once
+the kind has had the chance to answer with a receipt. S185's `already_accepted` and
+`conflicting_result` are kind-owned, because only this kind keeps a receipt to compare against.
 
 > **A hidden choice is `unknown_action`, not `action_not_available`.** Submitting a choice
 > whose `showWhen` fails returns exactly what a nonexistent choice id returns. The two

@@ -10,9 +10,13 @@
  * `goto`, settle, achievements. A refusal mutates nothing, and the checks run in a fixed
  * order: the awaited id, then the ticket, then the values — so a report for a wait the game
  * has moved past is `stale_result` whatever it carries.
+ *
+ * S185 puts one check before all three: a report naming the ticket of the last accepted result
+ * is a retry (`already_accepted`, the same values) or a host defect (`conflicting_result`,
+ * different ones). Either way nothing is applied twice.
  */
 
-import type { AdvanceResult, KindContext, PendingResult, ResultReport } from "../../core/kernel/types.js";
+import type { ActionParams, AdvanceResult, KindContext, PendingResult, ResultReport } from "../../core/kernel/types.js";
 import type { Campaign } from "../../core/registry/types.js";
 import { applyConsequences } from "./variables.js";
 import { requireNode, type ResultAwait } from "./nodes.js";
@@ -36,9 +40,19 @@ export function pendingResult(state: StoryGraphKindState, campaign: Campaign): P
   return { resultId: awaits.result, ticket: state.ticket ?? 0, values: resolveParams(awaits.values, state.variables) };
 }
 
-function refused(state: StoryGraphKindState, code: "no_pending_result" | "stale_result" | "invalid_result"): AdvanceResult<StoryGraphKindState> {
-  const messageKey = `core.reason.${code}`;
+type ResultRefusal = "no_pending_result" | "stale_result" | "invalid_result" | "already_accepted" | "conflicting_result";
+
+function refused(state: StoryGraphKindState, code: ResultRefusal): AdvanceResult<StoryGraphKindState> {
+  // The first three are base codes the engine also raises; the receipt pair is this kind's (S185).
+  const owner = code === "already_accepted" || code === "conflicting_result" ? "story-graph" : "core";
+  const messageKey = `${owner}.reason.${code}`;
   return { state, status: "active", changes: [], messages: [{ key: messageKey, visible: true }], error: { code, messageKey } };
+}
+
+/** The same keys with the same values: what a retry of an accepted report carries. */
+function sameValues(a: ActionParams, b: ActionParams): boolean {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && b[key] === a[key]);
 }
 
 /** `Kind.acceptResult` — resolves `report` against the wait it names, or refuses it unchanged. */
@@ -47,6 +61,11 @@ export function acceptResult(
   report: ResultReport,
   ctx: KindContext,
 ): AdvanceResult<StoryGraphKindState> {
+  const last = state.lastResult;
+  if (last !== undefined && report.ticket === last.ticket) {
+    return refused(state, sameValues(last.values, report.values) ? "already_accepted" : "conflicting_result");
+  }
+
   const content = storyGraphContent(ctx.campaign.content);
   const awaits = awaitingAt(content, state);
 
@@ -67,7 +86,11 @@ export function acceptResult(
   const achieved = evaluateAchievements(content.achievements, settled.state, ctx.emit);
 
   return {
-    state: { ...settled.state, unlockedAchievements: achieved.unlockedAchievements },
+    state: {
+      ...settled.state,
+      unlockedAchievements: achieved.unlockedAchievements,
+      lastResult: { ticket: report.ticket, values: { ...report.values } },
+    },
     status: settled.status,
     changes: [...applied.changes, ...settled.changes, ...achieved.changes],
     messages: [],

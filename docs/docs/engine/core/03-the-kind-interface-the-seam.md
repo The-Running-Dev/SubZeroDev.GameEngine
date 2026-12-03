@@ -135,8 +135,10 @@ interface Kind<KState> {
 
   /**
    * Accepts or refuses a trusted host's report (S184), with the purity of `advance`: a refusal
-   * sets `error` (`no_pending_result`, `invalid_result` or `stale_result`, §12) and returns
-   * `state` unchanged. Optional: absent means every report is `no_pending_result`.
+   * sets `error` (`no_pending_result`, `invalid_result` or `stale_result`, §12, or a kind's own
+   * code — story-graph's S185 receipt codes) and returns `state` unchanged. Called for a game
+   * that is not `active` too, so a kind can recognise a retry of the result that ended it.
+   * Optional: absent means every report is `no_pending_result`.
    */
   acceptResult?(state: KState, report: ResultReport, ctx: KindContext): AdvanceResult<KState>;
 

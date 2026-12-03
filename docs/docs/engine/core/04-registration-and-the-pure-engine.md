@@ -262,8 +262,11 @@ copy, so a caller mutating its own object afterwards cannot rewrite the replay s
 
 **`reportResult` is `submitAction` for a host (S184).** It runs the same loop with three
 differences. Before anything else, a report that is not `{ resultId: string, ticket:
-non-negative integer, values: flat record of primitives }` is `invalid_result`, and a game not
-`active`, or a kind without `acceptResult`, is `no_pending_result`. Step 2 draws from `{
+non-negative integer, values: flat record of primitives }` is `invalid_result`, and a kind
+without `acceptResult` is `no_pending_result`. A game not `active` is still asked, with emitters
+that record nothing, and its refusal stands; whatever the kind would accept there is
+`no_pending_result` (S185), so a retry of the result that ended a game is told it was already
+accepted rather than that nothing is awaited. Step 2 draws from `{
 kind:"system", system:"result", seq }` — a host result rolls nothing the action stream would
 have rolled. Step 4 calls `kind.acceptResult(kindState, report, ctx)` and step 6 appends `{
 seq, system:"result", report }`, stamping `formatVersion: 3` (§2). A refusal emits nothing:

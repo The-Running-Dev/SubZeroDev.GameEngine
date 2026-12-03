@@ -14,7 +14,7 @@ describe("STORY_GRAPH_REASON_MESSAGES", () => {
     expect(STORY_GRAPH_REASON_MESSAGES.size).toBe(STORY_GRAPH_REASON_CODES.length);
   });
 
-  it("declares the runtime codes (03 §8.3, W10's unknown_condition_field), W14's Tier 1/2 validation codes, W120's composition codes, S178's parameter codes, S179's empty_branch, S184's empty_result_values, and the audit code", () => {
+  it("declares the runtime codes (03 §8.3, W10's unknown_condition_field), W14's Tier 1/2 validation codes, W120's composition codes, S178's parameter codes, S179's empty_branch, S184's empty_result_values, S185's receipt codes, and the audit code", () => {
     expect([...STORY_GRAPH_REASON_CODES]).toEqual([
       "not_a_choice_node",
       "unexpected_params",
@@ -32,6 +32,8 @@ describe("STORY_GRAPH_REASON_MESSAGES", () => {
       "invalid_transition_weight",
       "empty_branch",
       "empty_result_values",
+      "already_accepted",
+      "conflicting_result",
       "include_not_module",
       "exit_unmapped",
       "binding_undeclared",
