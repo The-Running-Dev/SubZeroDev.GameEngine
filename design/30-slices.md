@@ -2272,6 +2272,11 @@ Acceptance:
     `stale_result`; a resumed session accepts the report it was waiting on; replay of a log
     with results. The pull request states the counts.
   - S184.8 `engine / Result` and `docs / Build` pass.
+  - S184.9 A campaign's start node may itself await a result. The first state then carries
+    ticket 1, and `pendingResult` returns it before any action. A start node that awaits
+    nothing leaves the ticket at 0. A test covers a report accepted at the start node, and the
+    same report refused with `no_pending_result` once a player action has moved the session
+    off that node.
 Out of scope: Remembering an accepted result for a retry (S185); host results in other kinds;
               what makes a host trusted, which stays a host's deployment decision; the arena.
 
@@ -2350,33 +2355,42 @@ Out of scope: The rest of the map, shops, rest, equipment changes and discoverie
 ## S182 — A Pre-Engine Hollow Moon Save Imports as a Recorded Baseline
 
 Status: todo
-Depends on: S181
 Delivers: Issue #698, criterion 5's import. A player who already has a journey saved by the game
-          before the engine owned it keeps it. The campaign's start offers one import choice whose
-          parameters carry the saved journey's values; it is logged like any action, so replay
+          before the engine owned it keeps it. Hollow Moon reads that save and reports the
+          journey's values through the same host-only input that reports a wave, so no browser,
+          text or MCP client can hand itself an imported journey. The report is logged, so replay
           reproduces the imported state from the seed and the log. The engine's random stream
           starts fresh from the session seed: the game's own `rngSeed` is not carried, because the
-          route draws nothing from it. The translation from the game's save file to the import's
-          parameters is Hollow Moon's code, not the engine's.
+          route draws nothing from it. Translating the game's save file into the report is Hollow
+          Moon's code, not the engine's.
 Touches: `src/engine/src/campaigns/hollow-moon.ts` and its tests; `design/10-design.md` (the
-         baseline and its replay eligibility); `design/90-decisions.md`; generated pages
-Depends on: S181
+         baseline, what the host reports, and its replay eligibility); `design/90-decisions.md`;
+         generated pages
+Depends on: S181, S184, S185
 Acceptance:
-  - S182.1 The import choice is offered only at the start, before any other action. Its
-    parameters cover every value in S181.7 that a game save can hold on the first route, each
-    bounded as S178 requires; a value outside the route, or an encounter pending outside it, is
-    refused with `invalid_param`.
   - S182.2 An imported session replays from its log to the same canonical state, and is
     replay-compatible exactly as a session that never imported is.
   - S182.3 The decision record states the cutover: the game's `rngSeed` is discarded, the
     engine's stream starts from the session seed, and no route behaviour changes, because S177
     measured zero draws. Any later content that draws must start from the engine stream.
-  - S182.4 Tests: importing each S177 checkpoint of the victory route, then continuing, ends in
-    the same state as playing from the start; an out-of-route import is refused. The pull
-    request states the counts.
   - S182.5 `engine / Result` and `docs / Build` pass.
+  - S182.6 A new session's start node awaits result `import` (S184.9). Its values cover every
+    value in S181.7 that a game save can hold on the first route, each bounded as S178 requires
+    and limited to the route's ids, so a location or pending encounter outside the route is out
+    of bounds and refused with `invalid_result`. The import stays pending only until a player
+    action moves the session off the start node. A session that never imports plays exactly as
+    S181 ships it, with no extra step, so S181.10 passes unchanged.
+  - S182.7 After an accepted import the session continues from the imported location, health,
+    level, experience, gold, items, equipment and cleared encounters. An imported pending wave is
+    owed under a new ticket, and the host reports it as it reports any wave.
+  - S182.8 Tests: importing each S177 checkpoint of the victory route, then continuing, ends with
+    the same journey variables as playing from the start; an out-of-route import is
+    `invalid_result`; an import after the session has left the start node is
+    `no_pending_result`; a client submitting the import as an action is refused as S184.5
+    requires; a retried import is `already_accepted`, applied once. The pull request states the
+    counts.
 Out of scope: Reading the game's save file; saves from beyond the first route; a new public
-              interface for imports.
+              interface for imports, since the import is an S184 result.
 
 ## S183 — The Windows Pilot Has an Exact, Hashed Engine Candidate
 
