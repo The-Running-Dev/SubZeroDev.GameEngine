@@ -1,0 +1,821 @@
+{
+  "format": "hollow-moon-characterization/1",
+  "source": {
+    "repository": "AbsoluteZeroDev/SubZeroDev.HollowMoon",
+    "commit": "05932437b8d51254ae9faf4ffdc7ab53010092c1",
+    "path": "outputs/moonstone-mvp/src/campaign.ts",
+    "sha256": "1d1cd1b98e28fbc4f955de74249cae970bee64926a770fb9483f29521d871dd3"
+  },
+  "lcg": {
+    "seed": 73921,
+    "next": [
+      3798172460,
+      822879387,
+      600150334,
+      4100196229,
+      1014977312,
+      673508351,
+      138250578,
+      2504497289
+    ]
+  },
+  "paths": [
+    {
+      "id": "victory",
+      "from": null,
+      "steps": [
+        {
+          "id": "victory.0",
+          "call": "fresh",
+          "args": [],
+          "result": null,
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {},
+            "player": {
+              "hp": 110,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 0,
+              "gold": 25,
+              "weapon": "sword",
+              "armor": "leather"
+            },
+            "currentLocationId": "town",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [],
+            "visited": [
+              "town"
+            ],
+            "bossDefeated": false,
+            "turn": 0,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0
+          }
+        },
+        {
+          "id": "victory.1",
+          "call": "travel",
+          "args": [
+            "road"
+          ],
+          "result": "A lone raider watches the western road. A good place to learn your blade.",
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {},
+            "player": {
+              "hp": 110,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 0,
+              "gold": 25,
+              "weapon": "sword",
+              "armor": "leather"
+            },
+            "currentLocationId": "road",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [],
+            "visited": [
+              "town",
+              "road"
+            ],
+            "bossDefeated": false,
+            "turn": 1,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "road",
+              "wave": 0
+            },
+            "dead": false,
+            "seconds": 0
+          }
+        },
+        {
+          "id": "victory.2",
+          "call": "resolveWave",
+          "args": [
+            50
+          ],
+          "result": {
+            "outcome": "victory",
+            "loot": "+22 gold · +24 XP · Red draught"
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {},
+            "player": {
+              "hp": 50,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 24,
+              "gold": 47,
+              "weapon": "sword",
+              "armor": "leather"
+            },
+            "currentLocationId": "road",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road"
+            ],
+            "visited": [
+              "town",
+              "road"
+            ],
+            "bossDefeated": false,
+            "turn": 1,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0
+          }
+        },
+        {
+          "id": "victory.3",
+          "call": "beginSecret",
+          "args": [
+            "toll"
+          ],
+          "result": "The Chained Collector bows over his blade before a long tithe thrust. A debt cut follows, then a raised shield demands the iron levy. Sidestep the thrust and levy: the latter devours a held guard. Answer his slow recovery.",
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {},
+            "player": {
+              "hp": 50,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 24,
+              "gold": 47,
+              "weapon": "sword",
+              "armor": "leather"
+            },
+            "currentLocationId": "road",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road"
+            ],
+            "visited": [
+              "town",
+              "road"
+            ],
+            "bossDefeated": false,
+            "turn": 2,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "road",
+              "wave": 0,
+              "secret": "toll"
+            },
+            "dead": false,
+            "seconds": 0
+          }
+        },
+        {
+          "id": "victory.4",
+          "call": "resolveWave",
+          "args": [
+            80
+          ],
+          "result": {
+            "outcome": "victory",
+            "loot": "+28 gold · +30 XP · Red draught · Arming sword<br>Relic claimed: Debt-Fang — +7 damage. Parry to charge your next confirmed hit with +10 damage for 4 seconds. Hooked crossguard and blood-red blade runes."
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {},
+            "player": {
+              "hp": 80,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 54,
+              "gold": 75,
+              "weapon": "sword",
+              "armor": "leather"
+            },
+            "currentLocationId": "road",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road"
+            ],
+            "visited": [
+              "town",
+              "road"
+            ],
+            "bossDefeated": false,
+            "turn": 2,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "travel-while-pending",
+      "from": "victory.1",
+      "steps": [
+        {
+          "id": "travel-while-pending.0",
+          "call": "travel",
+          "args": [
+            "town"
+          ],
+          "result": "Finish the current encounter first.",
+          "refused": true,
+          "state": {
+            "version": 1,
+            "discoveries": {},
+            "player": {
+              "hp": 110,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 0,
+              "gold": 25,
+              "weapon": "sword",
+              "armor": "leather"
+            },
+            "currentLocationId": "road",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [],
+            "visited": [
+              "town",
+              "road"
+            ],
+            "bossDefeated": false,
+            "turn": 1,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "road",
+              "wave": 0
+            },
+            "dead": false,
+            "seconds": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "unconnected-destination",
+      "from": "victory.0",
+      "steps": [
+        {
+          "id": "unconnected-destination.0",
+          "call": "travel",
+          "args": [
+            "forest"
+          ],
+          "result": "Choose a connected destination.",
+          "refused": true,
+          "state": {
+            "version": 1,
+            "discoveries": {},
+            "player": {
+              "hp": 110,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 0,
+              "gold": 25,
+              "weapon": "sword",
+              "armor": "leather"
+            },
+            "currentLocationId": "town",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [],
+            "visited": [
+              "town"
+            ],
+            "bossDefeated": false,
+            "turn": 0,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "toll-before-road-cleared",
+      "from": "victory.1",
+      "steps": [
+        {
+          "id": "toll-before-road-cleared.0",
+          "call": "beginSecret",
+          "args": [
+            "toll"
+          ],
+          "result": "This hidden path is not open yet.",
+          "refused": true,
+          "state": {
+            "version": 1,
+            "discoveries": {},
+            "player": {
+              "hp": 110,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 0,
+              "gold": 25,
+              "weapon": "sword",
+              "armor": "leather"
+            },
+            "currentLocationId": "road",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [],
+            "visited": [
+              "town",
+              "road"
+            ],
+            "bossDefeated": false,
+            "turn": 1,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "road",
+              "wave": 0
+            },
+            "dead": false,
+            "seconds": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "toll-after-won",
+      "from": "victory.4",
+      "steps": [
+        {
+          "id": "toll-after-won.0",
+          "call": "beginSecret",
+          "args": [
+            "toll"
+          ],
+          "result": "This secret has already been laid to rest.",
+          "refused": true,
+          "state": {
+            "version": 1,
+            "discoveries": {},
+            "player": {
+              "hp": 80,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 54,
+              "gold": 75,
+              "weapon": "sword",
+              "armor": "leather"
+            },
+            "currentLocationId": "road",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road"
+            ],
+            "visited": [
+              "town",
+              "road"
+            ],
+            "bossDefeated": false,
+            "turn": 2,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "potion-at-full-health",
+      "from": "victory.0",
+      "steps": [
+        {
+          "id": "potion-at-full-health.0",
+          "call": "consume",
+          "args": [
+            "potion"
+          ],
+          "result": false,
+          "refused": true,
+          "state": {
+            "version": 1,
+            "discoveries": {},
+            "player": {
+              "hp": 110,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 0,
+              "gold": 25,
+              "weapon": "sword",
+              "armor": "leather"
+            },
+            "currentLocationId": "town",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [],
+            "visited": [
+              "town"
+            ],
+            "bossDefeated": false,
+            "turn": 0,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "potion-after-wave",
+      "from": "victory.2",
+      "steps": [
+        {
+          "id": "potion-after-wave.0",
+          "call": "consume",
+          "args": [
+            "potion"
+          ],
+          "result": true,
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {},
+            "player": {
+              "hp": 95,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 24,
+              "gold": 47,
+              "weapon": "sword",
+              "armor": "leather"
+            },
+            "currentLocationId": "road",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road"
+            ],
+            "visited": [
+              "town",
+              "road"
+            ],
+            "bossDefeated": false,
+            "turn": 1,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "defeat",
+      "from": null,
+      "steps": [
+        {
+          "id": "defeat.0",
+          "call": "fresh",
+          "args": [],
+          "result": null,
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {},
+            "player": {
+              "hp": 110,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 0,
+              "gold": 25,
+              "weapon": "sword",
+              "armor": "leather"
+            },
+            "currentLocationId": "town",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [],
+            "visited": [
+              "town"
+            ],
+            "bossDefeated": false,
+            "turn": 0,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0
+          }
+        },
+        {
+          "id": "defeat.1",
+          "call": "travel",
+          "args": [
+            "road"
+          ],
+          "result": "A lone raider watches the western road. A good place to learn your blade.",
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {},
+            "player": {
+              "hp": 110,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 0,
+              "gold": 25,
+              "weapon": "sword",
+              "armor": "leather"
+            },
+            "currentLocationId": "road",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [],
+            "visited": [
+              "town",
+              "road"
+            ],
+            "bossDefeated": false,
+            "turn": 1,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "road",
+              "wave": 0
+            },
+            "dead": false,
+            "seconds": 0
+          }
+        },
+        {
+          "id": "defeat.2",
+          "call": "resolveWave",
+          "args": [
+            0
+          ],
+          "result": {
+            "outcome": "death",
+            "loot": ""
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {},
+            "player": {
+              "hp": 0,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 0,
+              "gold": 25,
+              "weapon": "sword",
+              "armor": "leather"
+            },
+            "currentLocationId": "road",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [],
+            "visited": [
+              "town",
+              "road"
+            ],
+            "bossDefeated": false,
+            "turn": 1,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "road",
+              "wave": 0
+            },
+            "dead": true,
+            "seconds": 0
+          }
+        },
+        {
+          "id": "defeat.3",
+          "call": "travel",
+          "args": [
+            "town"
+          ],
+          "result": "Finish the current encounter first.",
+          "refused": true,
+          "state": {
+            "version": 1,
+            "discoveries": {},
+            "player": {
+              "hp": 0,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 0,
+              "gold": 25,
+              "weapon": "sword",
+              "armor": "leather"
+            },
+            "currentLocationId": "road",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [],
+            "visited": [
+              "town",
+              "road"
+            ],
+            "bossDefeated": false,
+            "turn": 1,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "road",
+              "wave": 0
+            },
+            "dead": true,
+            "seconds": 0
+          }
+        },
+        {
+          "id": "defeat.4",
+          "call": "beginSecret",
+          "args": [
+            "toll"
+          ],
+          "result": "This hidden path is not open yet.",
+          "refused": true,
+          "state": {
+            "version": 1,
+            "discoveries": {},
+            "player": {
+              "hp": 0,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 0,
+              "gold": 25,
+              "weapon": "sword",
+              "armor": "leather"
+            },
+            "currentLocationId": "road",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [],
+            "visited": [
+              "town",
+              "road"
+            ],
+            "bossDefeated": false,
+            "turn": 1,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "road",
+              "wave": 0
+            },
+            "dead": true,
+            "seconds": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "wave-after-death",
+      "from": "defeat.4",
+      "steps": [
+        {
+          "id": "wave-after-death.0",
+          "call": "resolveWave",
+          "args": [
+            50
+          ],
+          "result": {
+            "outcome": "victory",
+            "loot": "+22 gold · +24 XP · Red draught"
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {},
+            "player": {
+              "hp": 50,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 24,
+              "gold": 47,
+              "weapon": "sword",
+              "armor": "leather"
+            },
+            "currentLocationId": "road",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road"
+            ],
+            "visited": [
+              "town",
+              "road"
+            ],
+            "bossDefeated": false,
+            "turn": 1,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": true,
+            "seconds": 0
+          },
+          "note": "resolveWave does not check dead; the game's own client never calls it after a death, because loading a dead save shows the death screen"
+        }
+      ]
+    }
+  ],
+  "counts": {
+    "steps": 17,
+    "refusals": 7
+  }
+}
