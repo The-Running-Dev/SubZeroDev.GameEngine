@@ -191,7 +191,7 @@ refused the same way; the entry implies the flag, and makes the refusal readable
 where it exists. Failing here is the sticky-forward rule doing its
 job: the alternative is a branch that silently diverges from the game it claims to continue.
 
-**A retained action the kind now refuses is refused the same way.** A kind narrows what it
+**A retained action the kind now refuses is refused too, under its own code.** A kind narrows what it
 accepts without a `kindVersion` bump when no valid save changes (§3's declaration; 90-decisions,
 2026-11-01), so a log written by an older build can still hold an entry carrying an undeclared
 key, or — for `simulation` — naming an id the kind never issued (10 §4, `unknown_target`).
@@ -246,7 +246,7 @@ Without persistence the cache is the only record. Either way capture caches noth
 cached record as it was. A throw from that read is `storage_failure`, and a session neither the
 cache nor persistence holds is `unknown_session`, both under `"captureSession"`.
 
-Every refusal is `branchSession`'s, for the same reason, and none is new. The replay and its gates
+Every refusal is `branchSession`'s, for the same reason; capture adds none of its own. The replay and its gates
 are one implementation shared by both operations, not two that agree. `invalid_fork_point` cannot
 arise, since capture takes no fork point. A fault-triggered capture is still a capture of the log,
 so the submission that faulted is not in it (08 §5).
