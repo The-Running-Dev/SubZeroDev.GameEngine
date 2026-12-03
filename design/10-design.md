@@ -1051,16 +1051,18 @@ operator can see what a durable host's logs cost without reading game state (S17
 | `session.capture.completed` | `info` | `captureSession` returned a fixture | `revision`, `entries`, `storedNewerThanCached` |
 
 `durationMs` is the difference between two readings of the store's `Clock` (06 §5.4), never
-`Date.now`, and is omitted when either reading is not ISO-8601 — a malformed host clock yields no
-duration rather than a wrong one. `storedNewerThanCached` is `true` only when a cached session
+`Date.now`, and is omitted when either reading is not ISO-8601 or the second is earlier than the
+first — a malformed or adjusted host clock yields no duration rather than a wrong one. `storedNewerThanCached` is `true` only when a cached session
 existed and the durable record taken under the lock was newer (S169); with nothing cached it is
 `false`.
 
 A branch's replay records are attributed to the **source** session and attempt — the history being
 replayed is the source's — and share the branch command's one span, so the branch's own engine
-records sit under the same trace. A capture replays on a silent emitter (S139): the replay's own
-engine events are not emitted, and neither is `session.replay.completed`; a capture emits
-`session.capture.completed`, or `session.replay.refused` when it refuses.
+records sit under the same trace. `session.replay.completed` records the replay, not the branch:
+it is emitted before the branch row is written, so a branch whose write then fails with
+`storage_failure` has a completed replay and no session. A capture replays on a silent emitter
+(S139): the replay's own engine events are not emitted, and neither is `session.replay.completed`;
+a capture emits `session.capture.completed`, or `session.replay.refused` when it refuses.
 
 ---
 

@@ -35,6 +35,11 @@ function daysFromCivil(year: number, month: number, day: number): number {
   return era * 146097 + dayOfEra - 719468;
 }
 
+function daysInMonth(year: number, month: number): number {
+  if (month === 2) return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 29 : 28;
+  return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31;
+}
+
 /**
  * One `Clock.now()` reading (06 §5.4: ISO-8601) as milliseconds since the epoch, or `undefined`
  * when it is not ISO-8601 with a date, a time and a zone. Parsed by hand: the determinism guard
@@ -49,21 +54,27 @@ export function isoToEpochMs(reading: string): number | undefined {
   const hour = Number(h);
   const minute = Number(mi);
   const second = s === undefined ? 0 : Number(s);
-  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 60) return undefined;
+  const year = Number(y);
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) return undefined;
+  if (hour > 23 || minute > 59 || second > 60) return undefined;
   const millis = fraction === undefined ? 0 : Number(fraction.slice(0, 3).padEnd(3, "0"));
   let offsetMinutes = 0;
   if (zone !== "Z") {
     const digits = zone!.slice(1).replace(":", "");
-    offsetMinutes = (Number(digits.slice(0, 2)) * 60 + Number(digits.slice(2))) * (zone!.startsWith("-") ? -1 : 1);
+    const offsetHours = Number(digits.slice(0, 2));
+    const offsetMins = Number(digits.slice(2));
+    if (digits.length !== 4 || offsetHours > 23 || offsetMins > 59) return undefined;
+    offsetMinutes = (offsetHours * 60 + offsetMins) * (zone!.startsWith("-") ? -1 : 1);
   }
-  const days = daysFromCivil(Number(y), month, day);
+  const days = daysFromCivil(year, month, day);
   return ((days * 24 + hour) * 60 + minute - offsetMinutes) * 60_000 + second * 1000 + millis;
 }
 
 /** `end - start` in milliseconds, for two readings of the same `Clock`; `undefined` when
- *  either is not ISO-8601, so a malformed host clock yields no duration rather than a wrong one. */
+ *  either is not ISO-8601, or the clock stepped backwards, so a malformed or adjusted host clock
+ *  yields no duration rather than a wrong one. */
 export function elapsedMs(start: string, end: string): number | undefined {
   const from = isoToEpochMs(start);
   const to = isoToEpochMs(end);
-  return from === undefined || to === undefined ? undefined : to - from;
+  return from === undefined || to === undefined || to < from ? undefined : to - from;
 }

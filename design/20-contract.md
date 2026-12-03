@@ -2269,8 +2269,8 @@ delegated to an adapter, which is the point of drawing the seam at `SessionPersi
   `config` has no key outside `{ campaignId, seed, kindProfileData }`. *Enforced by code;
   a widening is a contract amendment to 08 §3.1.*
 - **F4.** Two captures of the same unchanged session under the same build with the same `name`
-  return equal fixtures. *Enforced by code — capture reads nothing a clock or `IdSource`
-  supplies.*
+  return equal fixtures. *Enforced by code — nothing a clock or `IdSource` supplies reaches the
+  fixture; the clock and trace ids stamp only the emitted `session.*` record (05 §8.1).*
 - **A1.** No lifecycle operation reads or writes a `Kind`, and none appears in
   `{ seed, actionLog }`. *Enforced by instruction and by the determinism harness (§14) — a
   lifecycle operation that perturbed replay would fail an existing fixture.*

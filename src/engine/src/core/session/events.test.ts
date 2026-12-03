@@ -29,6 +29,11 @@ describe("S174.2 — durations come from two Clock readings, parsed without Date
     "2026-12-03T24:00:00Z",
     "2026-12-03T10:60:00Z",
     "2026-12-03 10:00:00Z",
+    "2026-02-29T10:00:00Z",
+    "2026-04-31T10:00:00Z",
+    "2026-12-03T10:00:00+24:00",
+    "2026-12-03T10:00:00+02:60",
+    "2026-12-03T10:00:00+0200:",
   ])("%j is not a reading", (reading) => {
     expect(isoToEpochMs(reading)).toBeUndefined();
   });
@@ -38,6 +43,12 @@ describe("S174.2 — durations come from two Clock readings, parsed without Date
     expect(elapsedMs("2026-12-03T12:00:00+02:00", "2026-12-03T10:00:00.040Z")).toBe(40);
     expect(elapsedMs("2026-12-03T10:00:00.000Z", "tick")).toBeUndefined();
     expect(elapsedMs("tick", "2026-12-03T10:00:00.000Z")).toBeUndefined();
+  });
+
+  it("elapsedMs is undefined when the clock stepped backwards, and zero for equal readings", () => {
+    expect(elapsedMs("2026-12-03T10:00:01.000Z", "2026-12-03T10:00:00.000Z")).toBeUndefined();
+    expect(elapsedMs("2026-12-03T10:00:00.000Z", "2026-12-03T10:00:00.000Z")).toBe(0);
+    expect(isoToEpochMs("2024-02-29T00:00:00Z")).toBe(1_709_164_800_000);
   });
 
   it("every session event is a session.* name with a fixed severity", () => {

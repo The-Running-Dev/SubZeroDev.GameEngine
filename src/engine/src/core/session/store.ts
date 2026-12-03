@@ -297,14 +297,14 @@ function branchInitialization(source: SessionRecord, kind: Kind<unknown> | undef
   throw new SessionStoreErrorValue(operation, "invalid_state");
 }
 
-/** A stored session's log, gated and ready to replay: what `branchSession` and
- *  `captureSession` share (§7.4; "Capturing a session"). */
 /** One command's trace and span ids (05 §6.1). */
 interface CommandSpan {
   readonly traceId: string;
   readonly spanId: string;
 }
 
+/** A stored session's log, gated and ready to replay: what `branchSession` and
+ *  `captureSession` share (§7.4; "Capturing a session"). */
 interface ReplayPlan {
   readonly sourceState: GameState;
   readonly retained: GameState["actionLog"];
