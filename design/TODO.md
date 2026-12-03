@@ -114,4 +114,6 @@
 
 ## S174 — A Host Can See What Replay and Persistence Cost
 
+## S175 — The Packed Consumer Is Credited Only for the Archive It Installed
+
 ## Landed
