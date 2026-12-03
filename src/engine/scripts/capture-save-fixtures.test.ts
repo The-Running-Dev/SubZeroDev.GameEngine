@@ -22,7 +22,7 @@ import { TextClient } from "../src/clients/text/client.js";
 import { actionSubmissions, loadFixture } from "../src/campaigns/replay-corpus.js";
 import { SessionStoreError } from "../src/core/session/types.js";
 import type { SaveRecordStore, SessionRecordStore, StoredSaveRecord, StoredSessionRecord } from "../src/core/session/types.js";
-import { SAVE_FIXTURES, buildRegistry } from "./capture-save-fixtures.js";
+import { SAVE_FIXTURES, buildRegistry, type SaveFixtureEntry } from "./capture-save-fixtures.js";
 
 const FIXED_IDS = { newGameId: () => "fixed-game-id", newSeed: () => "fixed-seed" };
 
@@ -113,10 +113,9 @@ describe("W104.3 — representative saves load through a real SessionStore", () 
 
 /** Stores over one set of rows, loading the named committed save; `open()` is a later process
  *  reading what an earlier one wrote. */
-function rowsOverSave(name: string): { open: () => ReturnType<typeof createInMemorySessionStore>; layer: () => SessionLayer; rows: Map<string, StoredSessionRecord>; puts: () => number; engine: ReturnType<typeof createEngine> } {
-  const entry = SAVE_FIXTURES.find((candidate) => candidate.name === name)!;
-  const blob = loadSaveBlob(entry.name);
-  const { kinds, registry } = buildRegistry(entry.kindId);
+function rowsOverSave(name: string, kindId: SaveFixtureEntry["kindId"] = SAVE_FIXTURES.find((candidate) => candidate.name === name)!.kindId): { open: () => ReturnType<typeof createInMemorySessionStore>; layer: () => SessionLayer; rows: Map<string, StoredSessionRecord>; puts: () => number; engine: ReturnType<typeof createEngine> } {
+  const blob = loadSaveBlob(name);
+  const { kinds, registry } = buildRegistry(kindId);
   const rows = new Map<string, StoredSessionRecord>();
   const saves = saveRecordStoreWith(blob, (JSON.parse(blob) as { campaignId: string }).campaignId);
   let puts = 0;
@@ -138,7 +137,8 @@ function rowsOverSave(name: string): { open: () => ReturnType<typeof createInMem
  * what the kind accepts without touching state shape, so `kindVersion` stays `1.1.0` and a save
  * written before the change must still load, stay `replayCompatible`, re-run, and play on
  * (S136.7). The one log it cannot re-run is one that already carries an undeclared key, and
- * `branchSession` must say so with a typed `invalid_state`, writing nothing (S136.8).
+ * `branchSession` must say so with a typed refusal, writing nothing (S136.8). S170 names that
+ * refusal `history_not_replayable`; it was `invalid_state` until then.
  */
 describe("S136 — simulation saves under acceptance-is-declaration", () => {
   const entry = SAVE_FIXTURES.find((candidate) => candidate.name === "simulation-active")!;
@@ -156,7 +156,7 @@ describe("S136 — simulation saves under acceptance-is-declaration", () => {
     expect((await store.submitAction(loaded.sessionId, "plan.add", { actionType: "rest" })).ok).toBe(true);
   });
 
-  it("S136.8 — branchSession over a retained action the kind now refuses throws invalid_state, writing nothing", async () => {
+  it("S136.8 — branchSession over a retained action the kind now refuses throws history_not_replayable, writing nothing", async () => {
     const { open, rows, puts, engine } = rowsOverSimulationSave();
     const loaded = await open().loadGame("w104");
 
@@ -172,7 +172,7 @@ describe("S136 — simulation saves under acceptance-is-declaration", () => {
     const before = puts();
     const store = open();
 
-    await expect(store.branchSession(loaded.sessionId, 2)).rejects.toMatchObject({ operation: "branchSession", code: "invalid_state" });
+    await expect(store.branchSession(loaded.sessionId, 2)).rejects.toMatchObject({ operation: "branchSession", code: "history_not_replayable" });
     expect(puts()).toBe(before);
     // A fork before the refused entry retains none of it, and still branches.
     await expect(store.branchSession(loaded.sessionId, 0)).resolves.toBeDefined();
@@ -180,7 +180,7 @@ describe("S136 — simulation saves under acceptance-is-declaration", () => {
 
   // S138 narrows `plan.add` again, to ids the game issued, still without touching state shape.
   // S136.7 above is S138.10's first half unchanged: the same 1.1.0 save re-runs whole.
-  it("S138.10 — branchSession over a retained targetId the game never issued throws invalid_state, writing nothing", async () => {
+  it("S138.10 — branchSession over a retained targetId the game never issued throws history_not_replayable, writing nothing", async () => {
     const { open, rows, puts, engine } = rowsOverSimulationSave();
     const loaded = await open().loadGame("w104");
 
@@ -195,7 +195,7 @@ describe("S136 — simulation saves under acceptance-is-declaration", () => {
     const before = puts();
     const store = open();
 
-    await expect(store.branchSession(loaded.sessionId, 2)).rejects.toMatchObject({ operation: "branchSession", code: "invalid_state" });
+    await expect(store.branchSession(loaded.sessionId, 2)).rejects.toMatchObject({ operation: "branchSession", code: "history_not_replayable" });
     expect(puts()).toBe(before);
     await expect(store.branchSession(loaded.sessionId, 0)).resolves.toBeDefined();
   });
@@ -207,7 +207,7 @@ describe("S136 — simulation saves under acceptance-is-declaration", () => {
     ["a `targetId` the game never issued", (params) => ({ ...params, targetId: "never-issued" })],
   ];
 
-  it.each(refusedLogs)("S139.6 — captureSession over %s throws invalid_state, writing nothing", async (_label, tamper) => {
+  it.each(refusedLogs)("S139.6 — captureSession over %s throws history_not_replayable, writing nothing", async (_label, tamper) => {
     const { open, rows, puts, engine, layer } = rowsOverSimulationSave();
     const loaded = await open().loadGame("w104");
 
@@ -221,7 +221,7 @@ describe("S136 — simulation saves under acceptance-is-declaration", () => {
     rows.set(loaded.sessionId, { ...row, blob: engine.serialize(tampered) });
     const before = puts();
 
-    await expect(layer().captureSession(loaded.sessionId, "tampered")).rejects.toMatchObject({ operation: "captureSession", code: "invalid_state" });
+    await expect(layer().captureSession(loaded.sessionId, "tampered")).rejects.toMatchObject({ operation: "captureSession", code: "history_not_replayable" });
     expect(puts()).toBe(before);
   });
 });
@@ -242,5 +242,44 @@ describe("S137 — world-graph saves under acceptance-is-declaration", () => {
     expect(rows.get(loaded.sessionId)!.replayCompatible).toBe(true);
     await expect(store.branchSession(loaded.sessionId, parsed.state.actionLog.length)).resolves.toBeDefined();
     expect((await store.submitAction(loaded.sessionId, "advance_ticks", { ticks: 1 })).ok).toBe(true);
+  });
+});
+
+/**
+ * S170 — a save written by the published 0.13.0 package, before S137, whose log carries a
+ * `hire_staff` key world-graph does not declare (`shift`). Produced once by that package, not by
+ * `capture-save-fixtures.ts`, so it is not in `SAVE_FIXTURES`; the producer command is in the
+ * pull request that committed it. The save loads and plays on, because loading re-runs nothing.
+ * Branching and capturing re-run the log, and refuse with `history_not_replayable`.
+ */
+describe("S170 — a 0.13.0 world-graph save carrying an undeclared key", () => {
+  const name = "world-graph-0.13.0-undeclared-key";
+  const overSave = () => rowsOverSave(name, "world-graph");
+
+  it("is the published package's save, and its log holds the undeclared key", () => {
+    const parsed = JSON.parse(loadSaveBlob(name)) as { engineVersion: string; state: { actionLog: { actionId?: string; params?: Record<string, unknown> }[] } };
+    expect(parsed.engineVersion).toBe("0.13.0");
+    expect(parsed.state.actionLog.find((entry) => entry.actionId === "hire_staff")?.params).toMatchObject({ shift: "night" });
+  });
+
+  it("S170.3 — loads replayCompatible and accepts a further action", async () => {
+    const { open, rows } = overSave();
+    const store = open();
+
+    const loaded = await store.loadGame("w104");
+    expect(rows.get(loaded.sessionId)!.replayCompatible).toBe(true);
+    expect((await store.submitAction(loaded.sessionId, "advance_ticks", { ticks: 1 })).ok).toBe(true);
+    expect(rows.get(loaded.sessionId)!.replayCompatible).toBe(true);
+  });
+
+  it("S170.4 — branchSession and captureSession over it throw history_not_replayable, writing nothing", async () => {
+    const { open, layer, rows, puts } = overSave();
+    const loaded = await open().loadGame("w104");
+    const length = (JSON.parse(rows.get(loaded.sessionId)!.blob) as { actionLog: unknown[] }).actionLog.length;
+    const before = puts();
+
+    await expect(open().branchSession(loaded.sessionId, length)).rejects.toMatchObject({ operation: "branchSession", code: "history_not_replayable" });
+    await expect(layer().captureSession(loaded.sessionId, "s170")).rejects.toMatchObject({ operation: "captureSession", code: "history_not_replayable" });
+    expect(puts()).toBe(before);
   });
 });

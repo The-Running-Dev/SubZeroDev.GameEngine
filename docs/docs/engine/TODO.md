@@ -1841,7 +1841,7 @@ Out of scope: `branchSession`'s source read, which is cache-first the same way (
 
 ## S170 — History This Build Refuses Has Its Own Refusal
 
-Status: todo
+Status: done
 Delivers: The 2026-11-29 assessment's F3. A save written by an older package can load and continue
           while `branchSession` and `captureSession` refuse it with `invalid_state`, the same code
           they use for a migrated or non-replay-compatible session. The session still reads

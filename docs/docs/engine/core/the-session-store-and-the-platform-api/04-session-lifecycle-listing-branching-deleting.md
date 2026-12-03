@@ -195,8 +195,10 @@ job: the alternative is a branch that silently diverges from the game it claims 
 accepts without a `kindVersion` bump when no valid save changes (§3's declaration; 90-decisions,
 2026-11-01), so a log written by an older build can still hold an entry carrying an undeclared
 key, or — for `simulation` — naming an id the kind never issued (10 §4, `unknown_target`).
-Re-running it rejects that entry; the store raises `invalid_state` and writes nothing. A
-fork point before the entry retains none of it, and branches.
+Re-running it rejects that entry; the store raises `history_not_replayable` and writes nothing.
+The code is its own (S170) so a host can tell a log written before a kind narrowed its params
+from a lineage that can never be branched; the session itself still loads, continues and reads
+`replayCompatible: true`. A fork point before the entry retains none of it, and branches.
 
 #### Reproducing a stored session from its log
 
@@ -278,8 +280,8 @@ the one thing it must never be able to do.
 #### Error semantics
 
 Every code is a registered `ReasonCode` with a shipped `core.reason.*` string (§12), raised as
-`SessionStoreError` (§7.2). One code is new; the rest are the existing vocabulary doing what it
-already does.
+`SessionStoreError` (§7.2). Two codes are new, `invalid_fork_point` and
+`history_not_replayable` (S170); the rest are the existing vocabulary doing what it already does.
 
 | Raised by | Code | When | Retryable | Caller does |
 |---|---|---|---|---|
@@ -291,18 +293,21 @@ already does.
 | `branchSession` | `invalid_fork_point` | `atActionCount` outside `[0, actionLog.length]` | No | **new** — correct the count |
 | `branchSession` | `invalid_state` | the source is `replayCompatible: false`, or its log carries a migration entry | No | branching this lineage is impossible, not delayed |
 | `branchSession` | `invalid_state` | the source record predates `initialization`, has a `profileId`, and its kind declares `profileData` | No | the creation input is lost; branching this lineage is impossible |
-| `branchSession` | `invalid_state` | an action in the retained prefix is one the kind now refuses — logged before the kind declared its params (§3), it carries a key the kind no longer accepts, or it names an id the kind never issued (10 §4) | No | the log cannot regenerate its state under this build; branch before that entry |
+| `branchSession` | `history_not_replayable` | an action in the retained prefix is one the kind now refuses — logged before the kind declared its params (§3), it carries a key the kind no longer accepts, or it names an id the kind never issued (10 §4) | No | **new** — the log cannot regenerate its state under this build; branch before that entry. The session still loads and continues |
 | `branchSession` | `invalid_state` | a content entry in the retained prefix no longer adopts | No | the kind's compatibility rule changed under a recorded adoption — 07 §6's divergence, one layer down |
 | `branchSession` | `unknown_campaign` | an epoch the retained prefix plays on — its starting version or one it adopted — no longer resolves | No | the content was withdrawn (07 §6's `unrunnable`, one layer down) |
 | `captureSession` | `unknown_session` | no such `sessionId` | No | the session is gone; nothing to capture |
 | `captureSession` | `invalid_state` | the session is `replayCompatible: false`, or its log carries a migration entry | No | this session cannot become a fixture |
 | `captureSession` | `invalid_state` | the record predates `initialization`, has a `profileId`, and its kind declares `profileData` | No | the creation input is lost; this session cannot become a fixture |
-| `captureSession` | `invalid_state` | a logged action or content entry is one the kind now refuses | No | the log cannot regenerate its state under this build; capture under the build that wrote it, or not at all |
+| `captureSession` | `history_not_replayable` | a logged action is one the kind now refuses | No | **new** — the log cannot regenerate its state under this build; capture under the build that wrote it, or not at all |
+| `captureSession` | `invalid_state` | a logged content entry no longer adopts | No | the kind's compatibility rule changed under a recorded adoption; this session cannot become a fixture |
 | `captureSession` | `unknown_campaign` | an epoch the log plays on no longer resolves | No | the content was withdrawn; the fixture would be `unrunnable` (07 §6) |
 
-`invalid_fork_point` joins `SessionStoreErrorCode` and needs its `core.reason.invalid_fork_point`
-string registered with the rest (§12); registry construction rejects an override of it like any
-other protected core key.
+`invalid_fork_point` and `history_not_replayable` join `SessionStoreErrorCode`, each with its
+`core.reason.*` string registered with the rest (§12); registry construction rejects an override
+of either like any other protected core key. A content entry that no longer adopts stays
+`invalid_state`: it is 07 §6's divergence, a different cause from an action refused under params
+the kind has since narrowed.
 
 #### Invariants
 

@@ -2339,7 +2339,7 @@ MCP tool, and the client contract's one-to-one coverage (09) is unchanged.
 |---|---|---|
 | 1. Hold | The session is read on its own queue, after every queued command settles, exactly as `branchSession` reads its source | `unknown_session` |
 | 2. Admit | The same gates as branching: `replayCompatible`, no migration entry, an `initialization` where the kind has profile data, every epoch the log names still held | `invalid_state`, `unknown_campaign` |
-| 3. Replay | The whole log is replayed from `{campaignId, seed, kindProfileData}` at the starting epoch, every action and adoption in order | `invalid_state` — an entry the kind now refuses |
+| 3. Replay | The whole log is replayed from `{campaignId, seed, kindProfileData}` at the starting epoch, every action and adoption in order | `history_not_replayable` — an action the kind now refuses; `invalid_state` — a content entry that no longer adopts |
 | 4. Build | `config`, `campaignVersion`, `capturedUnder` (the running `ENGINE_VERSION`), and one submission per log entry, with the caller's `name` | — |
 
 **Steps 1–3 are `branchSession`'s, shared rather than copied.** The two operations make the same

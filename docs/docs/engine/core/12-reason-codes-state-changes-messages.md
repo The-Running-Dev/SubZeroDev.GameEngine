@@ -35,7 +35,7 @@ const BASE_REASON_CODES = [
   // host persistence (§7.2)
   "unknown_session", "unknown_save", "storage_failure", "concurrent_modification",
   // session lifecycle (§7.4)
-  "invalid_fork_point",
+  "invalid_fork_point", "history_not_replayable",
   // the audit vocabulary — a `StateChange.reason`, not a rejection (below)
   "achievement_unlocked",
   // content-pack resolution (11 §7) — `resolvePacks`, `registry/packs.ts`

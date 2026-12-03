@@ -190,6 +190,7 @@ describe("persistence error translation (G2 S1)", () => {
     migration_failed: true,
     concurrent_modification: true,
     invalid_fork_point: true,
+    history_not_replayable: true,
   };
 
   it("S1.1 — maps the branded session-write conflict to concurrent_modification", async () => {
@@ -209,7 +210,7 @@ describe("persistence error translation (G2 S1)", () => {
       operation: "session",
       code: "concurrent_modification",
     });
-    expect(Object.keys(sessionStoreCodes)).toHaveLength(10);
+    expect(Object.keys(sessionStoreCodes)).toHaveLength(11);
   });
 
   it("S1.2 — leaves ordinary and differently named session-write failures as storage_failure", async () => {
@@ -3410,7 +3411,7 @@ describe("S139 — captureSession exports a session as a ReplayFixture, writing 
       expect(shared.sessionPuts).toBe(before);
     });
 
-    it("invalid_state for a logged action the kind now refuses", async () => {
+    it("history_not_replayable (S170) for a logged action the kind now refuses", async () => {
       const shared = makeSharedRows();
       const { sessionId } = await crossedSource(shared);
       const refusing: Kind<TestKindState> = {
@@ -3420,7 +3421,7 @@ describe("S139 — captureSession exports a session as a ReplayFixture, writing 
       const { store } = makeEpochStore({ kind: refusing, persistence: shared.persistence, recordIds: prefixedRecordIds("later") });
       const before = shared.sessionPuts;
 
-      await expect(store.captureSession(sessionId, "x")).rejects.toMatchObject(refusal("invalid_state"));
+      await expect(store.captureSession(sessionId, "x")).rejects.toMatchObject(refusal("history_not_replayable"));
       expect(shared.sessionPuts).toBe(before);
     });
 

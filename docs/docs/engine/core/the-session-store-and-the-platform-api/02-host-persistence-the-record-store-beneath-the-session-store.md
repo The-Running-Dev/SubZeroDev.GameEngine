@@ -123,6 +123,7 @@ these stay exceptions. What they are not is opaque:
 type SessionStoreErrorCode =
   | "unknown_session" | "unknown_save" | "storage_failure"   // this section
   | "concurrent_modification"                                // this section, below
+  | "invalid_fork_point" | "history_not_replayable"         // §7.4, branching and capture
   | "unknown_campaign" | "invalid_state" | "unknown_kind"    // §12, the kernel's own
   | "save_requires_migration" | "migration_failed";          // §12, the save boundary's
 
