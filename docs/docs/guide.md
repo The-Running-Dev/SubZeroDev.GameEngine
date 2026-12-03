@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 3ad4dfedec9861ba520e0f995e70ab51dbf6bbe4c8efb7102fffaf2010c2b614 -->
+<!-- design-digest: 8cc92047bb8edc32b6091aabf94dc0016ff45b7f13306379e2e29843f265cb7d -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -818,13 +818,21 @@ omitting an unresolved action id from `core.action.rejected` — this event is n
 kind and emitted at `debug`, invisible under the default `nullEmitter`.
 
 After every transition the kind enters the destination node, increments its visit count and
-turn, and settles through automatic/random nodes until it reaches another choice or an ending; a
+turn, and settles through automatic, branch and random nodes until it reaches another choice or an ending; a
 "turn" in this kind is just this transition count, kept as an ordinary kind-owned field rather
 than a core concept, because what a turn means differs by kind. Random settlement draws from the
 scoped seeded stream, and a bounded settle guard turns a pass-through cycle into a defect rather
 than an infinite loop. Achievements are evaluated after every turn, as conditions over state —
 there is no `unlock` consequence, so a campaign fires one at a narrative moment by setting a
 variable there and letting the achievement condition read it.
+
+A **branch node** lets the state decide where play goes, with no player choice and no roll. It
+lists arms in order, each a condition with optional consequences and a destination, plus a
+required `otherwise`; settle takes the first arm whose condition holds, applies its consequences
+and moves on. A campaign uses one to ask "was that the last wave?" or "has the player levelled
+up?" right after a choice. Because it draws no random numbers, adding one never shifts another
+node's roll. Load-time reachability follows every arm, since it cannot know the state; the
+authoring reachability check follows only the arm each state it explores would take.
 
 Only variables declared visible appear in the player view or in text interpolation.
 Relationships, money, and campaign-specific clocks are all ordinary typed variables — the kind

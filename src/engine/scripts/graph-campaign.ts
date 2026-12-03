@@ -1,7 +1,7 @@
 /**
  * Seeing a story graph — `design/30-slices.md` § W80.
  *
- * Contract: `03-story-graph-kind.md` §3 (the four node kinds), §4 (choices and
+ * Contract: `03-story-graph-kind.md` §3 (the node kinds), §4 (choices and
  * transitions), §8.5 (terminal identity); `02-architecture.md` §9.1, §9.2 — tooling that
  * reads a built campaign is not a fourth layer.
  *
@@ -83,6 +83,10 @@ function computeReachableIds(content: StoryGraphCampaign): ReadonlySet<string> {
     if (node.kind === "choice") for (const choice of node.choices) stack.push(choice.goto);
     else if (node.kind === "auto") stack.push(node.goto);
     else if (node.kind === "random") for (const transition of node.transitions) stack.push(transition.goto);
+    else if (node.kind === "branch") {
+      for (const arm of node.branches) stack.push(arm.goto);
+      stack.push(node.otherwise.goto);
+    }
   }
 
   return reachable;
@@ -140,6 +144,9 @@ export function buildCampaignGraph(content: StoryGraphCampaign): CampaignGraph {
       for (const transition of node.transitions) {
         edges.push({ from: id, to: transition.goto, label: `weight=${transition.weight}` });
       }
+    } else if (node.kind === "branch") {
+      node.branches.forEach((arm, i) => edges.push({ from: id, to: arm.goto, label: `arm ${i + 1}` }));
+      edges.push({ from: id, to: node.otherwise.goto, label: "otherwise" });
     } else if (node.kind === "ending") {
       endingCount++;
     }

@@ -54,10 +54,14 @@ function readBinding(binding: unknown): Required<StoryGraphIncludeBinding> {
   return { exits: stringMap(raw.exits), inputs: stringMap(raw.inputs), outputs: stringMap(raw.outputs) };
 }
 
-/** Every condition a campaign carries — `showWhen`, `requirements`, achievement conditions. */
+/** Every condition a campaign carries — `showWhen`, `requirements`, branch arms, achievement conditions. */
 function conditionsOf(content: StoryGraphCampaign): Condition[] {
   const conditions: Condition[] = [];
   for (const node of Object.values(content.nodes)) {
+    if (node.kind === "branch") {
+      for (const arm of node.branches) conditions.push(arm.when);
+      continue;
+    }
     if (node.kind !== "choice") continue;
     for (const choice of node.choices) {
       if (choice.showWhen) conditions.push(choice.showWhen);
@@ -220,6 +224,14 @@ function mergeInclude(
         break;
       case "auto":
         nodes[composedId] = { ...node, id: composedId, ...prefixEffects(node.effects, p), goto: p(node.goto) };
+        break;
+      case "branch":
+        nodes[composedId] = {
+          ...node,
+          id: composedId,
+          branches: node.branches.map((arm) => ({ ...arm, when: prefixCondition(arm.when, p), ...prefixEffects(arm.effects, p), goto: p(arm.goto) })),
+          otherwise: { ...node.otherwise, ...prefixEffects(node.otherwise.effects, p), goto: p(node.otherwise.goto) },
+        };
         break;
       case "ending": {
         // An exit: copy the bound outputs out, then continue in the host (03 §1.1).

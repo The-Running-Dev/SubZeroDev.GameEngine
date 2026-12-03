@@ -17,7 +17,7 @@
 
 import type { LocKey } from "../../core/localization/types.js";
 import type { AuthoredText } from "../../core/registry/types.js";
-import type { Choice, Node, ChoiceNode, RandomNode, AutoNode, EndingNode } from "./nodes.js";
+import type { Choice, Node, ChoiceNode, RandomNode, AutoNode, BranchNode, EndingNode } from "./nodes.js";
 import type { VariableDecl, VariableSchema } from "./variables.js";
 import type { AchievementDefinition } from "./achievements.js";
 import type { ModuleInterface, StoryGraphCampaign } from "./campaign.js";
@@ -42,9 +42,10 @@ export type ChoiceNodeSource = Omit<ChoiceNode, "id" | "textKey" | "choices"> &
   NodeSourceBase & { choices: ChoiceSource[] };
 export type RandomNodeSource = Omit<RandomNode, "id" | "textKey"> & NodeSourceBase;
 export type AutoNodeSource = Omit<AutoNode, "id" | "textKey"> & NodeSourceBase;
+export type BranchNodeSource = Omit<BranchNode, "id" | "textKey"> & NodeSourceBase;
 export type EndingNodeSource = Omit<EndingNode, "id" | "textKey"> & NodeSourceBase;
 
-export type NodeSource = ChoiceNodeSource | RandomNodeSource | AutoNodeSource | EndingNodeSource;
+export type NodeSource = ChoiceNodeSource | RandomNodeSource | AutoNodeSource | BranchNodeSource | EndingNodeSource;
 
 export type VariableDeclSource = Omit<VariableDecl, "labelKey"> & { label?: AuthoredText };
 export type VariableSchemaSource = Record<string, VariableDeclSource>;
@@ -85,6 +86,8 @@ function buildNode(id: string, node: NodeSource, take: Take): Node {
       const { effects, goto } = node;
       return { id, kind: "auto", textKey, ...(effects !== undefined ? { effects } : {}), goto };
     }
+    case "branch":
+      return { id, kind: "branch", textKey, branches: node.branches, otherwise: node.otherwise };
     case "ending": {
       const { endingId, outcome } = node;
       return { id, kind: "ending", textKey, endingId, ...(outcome !== undefined ? { outcome } : {}) };

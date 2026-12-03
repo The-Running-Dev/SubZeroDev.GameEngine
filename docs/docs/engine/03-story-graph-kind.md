@@ -189,7 +189,7 @@ A node is a scene: display text, plus what happens after it. The "what happens" 
 discriminated union — the only content type in this kind.
 
 ```typescript
-type Node = ChoiceNode | RandomNode | AutoNode | EndingNode;
+type Node = ChoiceNode | RandomNode | AutoNode | BranchNode | EndingNode;
 
 interface NodeBase {
   id: string;
@@ -212,6 +212,18 @@ interface AutoNode extends NodeBase {
   goto: string;
 }
 
+interface BranchArm {
+  when: Condition;             // §6 — the same conditions a choice's showWhen reads
+  effects?: Consequence[];
+  goto: string;
+}
+
+interface BranchNode extends NodeBase {
+  kind: "branch";              // no player input, no roll; the state picks the arm (S179)
+  branches: BranchArm[];       // checked in order; the first whose `when` holds is taken
+  otherwise: { effects?: Consequence[]; goto: string };  // taken when no arm holds
+}
+
 interface EndingNode extends NodeBase {
   kind: "ending";              // terminal — the game ends here
   endingId: string;
@@ -219,11 +231,13 @@ interface EndingNode extends NodeBase {
 }
 ```
 
-Random and auto nodes are **pass-through**: the player never sits on one. After any
-transition the engine *settles* — resolving auto/random nodes in turn — until it lands
+Random, auto and branch nodes are **pass-through**: the player never sits on one. After any
+transition the engine *settles* — resolving auto/branch/random nodes in turn — until it lands
 on a choice or an ending (§8). So "a random event" is a `random` node the engine
 resolves and moves past; "an event not reached by a choice" is an `auto`/choice node a
-`goto` sends you to.
+`goto` sends you to; and "if the last wave fell, win" is a `branch` node — a decision the
+current state makes, with no player and no roll. A branch is a pure function of the state:
+it draws no RNG, so adding one to a campaign moves no other node's roll.
 
 ### 3.1 Text Interpolation
 
@@ -323,8 +337,8 @@ bindings (§1.1), which compose into exactly these, and is open to authors for t
 inside one campaign.
 
 **`set_param`** writes the value the player supplied for one of the choice's declared
-`params` (§4). It is legal only in a choice's own effects — an auto node or random transition
-declares no parameters — and the parameter must be declared on that choice
+`params` (§4). It is legal only in a choice's own effects — an auto node, random transition or
+branch arm declares no parameters — and the parameter must be declared on that choice
 (`undeclared_param`). Every value the parameter admits must be one `var` can store
 (`invalid_consequence_value`): an `int` into an `int`, a `bool` into a `bool`, and an `enum`
 into an `enum` holding every one of its values. The value was checked against its declaration
@@ -468,7 +482,7 @@ the state with every variable the target declares and the state lacks inserted a
 initial value, and everything else — a variable neither campaign declares included — unchanged. Any other case refuses
 `content_incompatible`. The node condition exists because adoption runs no settle (§8.2) —
 settling is play, which C24 forbids it — so a target that turned the current node into an
-ending, auto or random node, or gated away every choice, would leave an active session with
+ending, auto, branch or random node, or gated away every choice, would leave an active session with
 nothing it can submit (red-team F2). Adoption refuses the silent drop that load tolerates because there the
 old epoch is still playable and staying pinned costs nothing; an author who means to drop a
 variable writes a `migrateState` that drops it ([`16-content-epochs.md`](16-content-epochs.md) §5.5).
@@ -515,11 +529,14 @@ settle(state):
     if node.kind == "choice"  → stop; the player acts next
     if node.kind == "ending"  → status = "ended", endingId = node.endingId; stop
     if node.kind == "auto"     → apply effects, clamp; turn += 1; enter(node.goto)
+    if node.kind == "branch"   → arm = the first of node.branches whose `when` holds against
+                                 the current state, else node.otherwise; apply its effects,
+                                 clamp; turn += 1; enter(arm.goto). No RNG is drawn.
     if node.kind == "random"   → weightedPick a transition from the current RNG handle
                                  (the triggering action's stream, or system:"start" at
                                  createGame — 04 §4/§8);
                                  apply its effects, clamp; turn += 1; enter(its goto)
-  if the guard trips → engine error (a content cycle of auto/random nodes with no exit;
+  if the guard trips → engine error (a content cycle of auto/branch/random nodes with no exit;
      Tier 2 validation warns on such cycles, the guard is the runtime backstop)
 ```
 
@@ -545,7 +562,7 @@ rejected `AdvanceResult.error` during a turn.
 | `not_a_choice_node` | an action arrived while the current node is not a `ChoiceNode` — should be unreachable after settle |
 | `unexpected_params` | a `params` key the named choice does not declare (§4) — every key, for a choice declaring none or one hidden or unknown |
 | `invalid_param` | a declared parameter missing, of the wrong type, not a finite integer, outside its resolved bounds or not one of its values (§4, §8.2 step 0) |
-| `settle_guard_tripped` | `SETTLE_STEPS` exceeded — an auto/random cycle with no exit (§8.2) |
+| `settle_guard_tripped` | `SETTLE_STEPS` exceeded — an auto/branch/random cycle with no exit (§8.2) |
 
 **Validation codes — checked at registry build time, reported to the author.** These are
 this kind's own `validateCampaign` findings (§11), and a player never sees one: a campaign
@@ -557,15 +574,16 @@ rule is the same one — every registered code owes a localized message (04 §12
 |---|---|---|
 | `invalid_story_graph_content` | 1 | `Campaign.content` is not shaped like story-graph content (§11, the shape rule) — at `content`, or at `content.<field>` for one top-level container |
 | `invalid_kind` | 1 | `validateCampaign` was handed a campaign whose `kindId` is not `story-graph`, at `kindId` |
-| `dangling_reference` | 1 | a `goto`, `transition.goto` or `startNodeId` names no such node |
+| `dangling_reference` | 1 | a `goto`, `transition.goto`, branch arm or `otherwise` `goto`, or `startNodeId` names no such node |
 | `undeclared_variable` | 1 | a consequence, condition, interpolation or parameter bound names an undeclared variable |
 | `invalid_consequence_value` | 1 | a consequence op, `set` value or `set_param` parameter does not suit the variable's type or range |
-| `undeclared_param` | 1 | a `set_param` names a parameter its choice does not declare, or sits in an auto node's or random transition's effects (§5) |
+| `undeclared_param` | 1 | a `set_param` names a parameter its choice does not declare, or sits in an auto node's, random transition's or branch arm's effects (§5) |
 | `invalid_param_declaration` | 1 | a choice's `params` is not an object, or one declaration has an unknown type, a bound that is neither a whole number nor `{ var }` naming a visible `int`, constant bounds with `min` above `max`, or enum `values` that are empty, repeated or not strings (§4) |
 | `duplicate_id` | 1 | a node, choice, achievement or variable id is used twice |
 | `missing_label_key` | 1 | a `visible: true` variable has no `labelKey` |
 | `non_visible_variable_in_text` | 1 | text interpolates a hidden or undeclared variable |
 | `invalid_transition_weight` | 1 | a `RandomTransition.weight` is not a positive integer, or a `random` node has no transitions |
+| `empty_branch` | 1 | a `branch` node has no arms — it would always take `otherwise`, an `auto` node misnamed (§3), at the node id |
 | `unknown_condition_field` | 1 | a `Condition` reads a field this kind does not define (04 §18) |
 | `include_not_module` | 1 | an included campaign declares no `module` (§1.1), or its content reads the `ending` field |
 | `exit_unmapped` | 1 | an include's `exits` misses one of the module's `endingId`s, or names one it does not have |
@@ -574,7 +592,7 @@ rule is the same one — every registered code owes a localized message (04 §12
 | `attachment_node_not_choice` | 1 | an attachment's `hostNodeId` names a node that is not a `ChoiceNode` |
 | `attachment_choice_collision` | 1 | an attachment's choice id already exists on its host node |
 | `unreachable_node` | 2 | no path from `startNodeId` reaches it |
-| `unreachable_cycle` | 2 | a `choice`/`auto`/`random` cycle with no exit to a choice or ending |
+| `unreachable_cycle` | 2 | a `choice`/`auto`/`branch`/`random` cycle with no exit to a choice or ending |
 | `no_reachable_choice` | 2 | no `ChoiceNode` is reachable from the start — valid but non-interactive (04 §11) |
 | `no_reachable_ending` | 2 | no reachable ending |
 
@@ -851,8 +869,10 @@ Tiered as in the architecture §9.
   refuses a campaign of another kind with `invalid_kind` at `kindId`. This is the boundary
   `campaign.content` crosses as `unknown`; past it, the kind reads content through one
   accessor rather than a cast at each site (S142).
-- `startNodeId` exists; every `goto` and every random `transition.goto` resolves to a
-  real node.
+- `startNodeId` exists; every `goto`, every random `transition.goto`, and every branch arm's
+  and `otherwise`'s `goto` resolves to a real node.
+- Every `branch` node has at least one arm (`empty_branch`), and every arm's `when` reads only
+  fields this kind defines (`unknown_condition_field`).
 - Every variable in a consequence, condition, or text interpolation is declared.
 - Every consequence op suits its variable's type; every `set` value is in range / a
   valid enum member.
@@ -875,15 +895,18 @@ Tiered as in the architecture §9.
 
 - Unreachable nodes — no path from `startNodeId` reaches them (the source's "detect dead
   branches").
-- A `choice`/`auto`/`random` cycle with no exit to a choice or ending (would trip the
-  settle guard at runtime).
+- A `choice`/`auto`/`branch`/`random` cycle with no exit to a choice or ending (would trip the
+  settle guard at runtime). Tier 2 reads content, not state, so it follows **every** arm of a
+  branch and its `otherwise`: a node behind an arm no state satisfies is not reported here.
 - A campaign with no reachable ending.
 - `no_reachable_choice` — no `ChoiceNode` is reachable from `startNodeId`, so the campaign
   settles straight to an ending and the player never acts (§8.2). Valid but
   non-interactive (04 §11).
 
 **Tier 3 — simulation-time (§18.5 there):** a choice whose `requirements` no reachable
-state can satisfy; an ending no path reaches.
+state can satisfy; an ending no path reaches. The search follows only the arm each state it
+explores takes, as settle does, so an ending behind an arm no reachable state satisfies is
+reported here.
 
 ---
 
@@ -1006,8 +1029,8 @@ What this exercises, one-to-one against the MVP Definition of Done:
 | §5 | No `unlock` consequence; achievements are conditions over a set variable | Authoring proves it verbose |
 | §5 | Built-in `turn` is a pure transition count; time skips are author variables | A kind-level clock is wanted |
 | §8.2 | `SETTLE_STEPS` guard default 64 | Profiling or a legitimately deep auto-chain |
-| §3 | Four node kinds (choice/random/auto/ending); `auto` is arguably a one-transition `random` | Simplification pass finds `auto` redundant |
-| §6/§8.2 | `visited` counts *every* entry (settle pass-throughs + start node), so it works on auto/random nodes | Authors want "times rested here" only |
+| §3 | Five node kinds (choice/random/auto/branch/ending); `auto` is arguably a one-transition `random`, or a `branch` with only `otherwise` (S179 forbids that, `empty_branch`) | Simplification pass finds `auto` redundant |
+| §6/§8.2 | `visited` counts *every* entry (settle pass-throughs + start node), so it works on auto/branch/random nodes | Authors want "times rested here" only |
 | §1.1 | A module's exits are its distinct `endingId`s, not a declared list | A module needs two exits from one ending, or an exit that is not an ending |
 | §1.1 | Module entry and exits are synthesized `auto` nodes, so each costs a `turn` and a visit | A campaign needs a module crossing to be invisible to `turn` |
 | §1.1 | A module reading `ending` is not includable, rather than rewritten | A module needs its own "how did I leave" signal — an output variable already gives it |

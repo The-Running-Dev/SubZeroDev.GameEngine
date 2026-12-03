@@ -127,3 +127,36 @@ describe("buildCampaignGraph — W80.5", () => {
     expect(JSON.stringify(content)).toBe(before);
   });
 });
+
+describe("buildCampaignGraph — S179 branch nodes", () => {
+  it("draws one edge per arm, labelled by position, and one for otherwise", () => {
+    const content: StoryGraphCampaign = {
+      descriptionKey: "d",
+      variables: { hp: { type: "int", initial: 2, min: 0, max: 10 } },
+      startNodeId: "check",
+      achievements: [],
+      nodes: {
+        check: {
+          id: "check",
+          kind: "branch",
+          textKey: "t",
+          branches: [
+            { when: { field: "var.hp", operator: "greater_or_equal", value: 2 }, goto: "won" },
+            { when: { field: "var.hp", operator: "equals", value: 0 }, goto: "lost" },
+          ],
+          otherwise: { goto: "fled" },
+        },
+        won: { id: "won", kind: "ending", textKey: "t", endingId: "won" },
+        lost: { id: "lost", kind: "ending", textKey: "t", endingId: "lost" },
+        fled: { id: "fled", kind: "ending", textKey: "t", endingId: "fled" },
+      },
+    };
+    const graph = buildCampaignGraph(content);
+    expect(graph.edges.filter((e) => e.from === "check")).toEqual([
+      { from: "check", to: "won", label: "arm 1" },
+      { from: "check", to: "lost", label: "arm 2" },
+      { from: "check", to: "fled", label: "otherwise" },
+    ]);
+    expect(graph.unreachable).toEqual([]);
+  });
+});
