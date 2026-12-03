@@ -95,7 +95,8 @@ function compareCheckpoints(ctx: ReplayRunnerContext, fixture: ReplayFixture): P
   order. `differs` names the first whose `state` (checked first) or `events` digest is not the
   recorded one: its `seq`, and the submission `index` that committed it. When the replay
   committed no entry at that `seq`, `actual` is `null` and `index` is the first submission that
-  tried to commit there, or `submissions.length` if none did. It shares `buildReplayOutcome`'s
+  tried to commit there, or `submissions.length` if none did. A replayed entry that cannot be
+  digested also reads `actual: null`, with `digest: "state"` and its own `index`. It shares `buildReplayOutcome`'s
   `unrunnable` gates and throws where it throws, writes nothing to `ctx.profiles`, and changes no
   `ReplayVerdict`: `runReplayFixture` never reads `checkpoints`.
 
