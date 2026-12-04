@@ -269,7 +269,7 @@ jobs:
           --record ../../release/consumer-matrix.json
           --id "$ENTRY"
           --work "$RUNNER_TEMP/consumer"
-          --out "$RUNNER_TEMP/consumer-results/$ENTRY.json"
+          --out "$RUNNER_TEMP/consumer-results/$ENTRY.attempt-$GITHUB_RUN_ATTEMPT.json"
 
       # S154.5: a ServiceContract copy whose declared engine version is rewritten must refuse to
       # build. Runs whatever the entry did; without a checkout it cannot be evaluated, leaves no
@@ -293,13 +293,15 @@ jobs:
           retention-days: 7
 
       # A failed entry still has a result; an entry that could not be evaluated has none, and the
-      # aggregator reports it missing.
+      # aggregator reports it missing. The attempt is in the file and artifact names because a
+      # re-run keeps every earlier attempt's artifact: the verdict downloads them all, and the
+      # aggregator lets the latest attempt for each entry decide it.
       - name: Hand the result to the aggregator
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: consumer-result-${{ matrix.id }}
-          path: ${{ runner.temp }}/consumer-results/${{ matrix.id }}.json
+          name: consumer-result-${{ matrix.id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/consumer-results/${{ matrix.id }}.attempt-${{ github.run_attempt }}.json
           if-no-files-found: ignore
           retention-days: 7
 

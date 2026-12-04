@@ -177,7 +177,8 @@ entries in that range as the release notes. Do not retype them.
    - **Attempt 2** passed `adventures`, but the verdict still failed: it downloads every
      `consumer-result-*` artifact into one directory, and attempt 1's failed
      `consumer-result-adventures` overwrote the passing one. With the owner's approval that stale
-     artifact (15854297523) was deleted.
+     artifact (15854297523) was deleted. A re-run no longer needs that: each consumer job now names
+     its result by its attempt, and the verdict lets the latest attempt for each entry decide it.
    - **Attempt 3** succeeded in every job. The `publish` job re-verified the archive digest
      `6ae69e3e…cebda79`, and npm reported shasum `c3943d1f9984accca5304640bc9b56d56b0713ef` and
      `+ @the-running-dev/game-engine@0.16.0` at 15:53:42Z.

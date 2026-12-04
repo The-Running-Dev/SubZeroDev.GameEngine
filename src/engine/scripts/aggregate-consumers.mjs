@@ -12,7 +12,10 @@
  *     result must name the record's candidate commit, no archive digest, and say it did not
  *     install the archive;
  *   - a result names an entry the record does not, names one twice, or names an optional entry
- *     or the engine's own, none of which a runner produces;
+ *     or the engine's own, none of which a runner produces. A re-run keeps every earlier
+ *     attempt's result: a file named `<id>.attempt-<n>.json` carries its attempt, the highest
+ *     attempt for an entry decides it, and the others are listed as superseded. Two results for
+ *     one entry that no attempt number orders are still a second result;
  *   - the release job, which proves the engine's own entry in its Consumer stage, did not
  *     succeed, or the archive that stage installed is not the record's. The stage reports the
  *     SHA-256 of the file it handed to `npm install`, and a missing digest is missing evidence
@@ -62,6 +65,8 @@ const AGGREGATE_SCHEMA_VERSION = 1;
 const RESULT_SCHEMA_VERSION = 1;
 const CONTRACT_ENTRY = "service-contract";
 const HERE = dirname(fileURLToPath(import.meta.url));
+/** `<id>.attempt-<n>.json`, as the release workflow's consumer jobs name their results. */
+const ATTEMPT_FILE = /^(.+)\.attempt-([1-9][0-9]*)\.json$/;
 
 class Unevaluated extends Error {}
 
@@ -119,9 +124,40 @@ function readResults(directory, problems) {
       problems.push(`result ${name}: schemaVersion ${JSON.stringify(result.schemaVersion)} is not one this aggregator reads`);
       continue;
     }
-    results.push({ file: name, result });
+    const named = ATTEMPT_FILE.exec(name);
+    if (named !== null && named[1] !== result.id) {
+      problems.push(`result ${name}: the file names '${named[1]}', but the result is for '${result.id}'`);
+      continue;
+    }
+    results.push({ file: name, result, attempt: named === null ? null : Number(named[2]) });
   }
   return results;
+}
+
+/**
+ * The latest attempt's result for each entry. A re-run keeps every earlier attempt's artifact,
+ * and the verdict downloads them all, so a re-run's pass sits beside the failure it replaces. The
+ * highest attempt wins; the rest are returned as superseded. Results for one entry that no
+ * attempt number orders — one lacks a number, or two share one — are all kept, so the aggregate
+ * reports a second result rather than picking one.
+ */
+function latestAttempts(results) {
+  const byId = new Map();
+  for (const entry of results) byId.set(entry.result.id, [...(byId.get(entry.result.id) ?? []), entry]);
+  const kept = [];
+  const superseded = [];
+  for (const group of byId.values()) {
+    const attempts = group.map((entry) => entry.attempt);
+    const ordered = group.length > 1 && attempts.every((attempt) => attempt !== null) && new Set(attempts).size === attempts.length;
+    if (!ordered) {
+      kept.push(...group);
+      continue;
+    }
+    const latest = group.reduce((best, entry) => (entry.attempt > best.attempt ? entry : best));
+    kept.push(latest);
+    superseded.push(...group.filter((entry) => entry !== latest).map((entry) => entry.file));
+  }
+  return { kept: kept.sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0)), superseded: superseded.sort() };
 }
 
 /** Where a result disagrees with the record entry it claims to prove. */
@@ -313,6 +349,9 @@ function summary(aggregateRecord) {
   if (aggregateRecord.wouldRefuse.length > 0) {
     lines.push("", "A publish would refuse:", "", ...aggregateRecord.wouldRefuse.map((line) => `- ${cell(line)}`));
   }
+  if (aggregateRecord.superseded.length > 0) {
+    lines.push("", "Superseded by a later attempt:", "", ...aggregateRecord.superseded.map((file) => `- ${cell(file)}`));
+  }
   if (aggregateRecord.problems.length > 0) {
     lines.push("", "Problems:", "", ...aggregateRecord.problems.map((problem) => `- ${cell(problem)}`));
   }
@@ -325,7 +364,7 @@ function main(argv) {
   const engineJob = required(options, "engine-job");
   const out = resolve(required(options, "out"));
   const problems = [];
-  const results = readResults(resolve(required(options, "results")), problems);
+  const { kept: results, superseded } = latestAttempts(readResults(resolve(required(options, "results")), problems));
   const engineArchive = typeof options["engine-archive"] === "string" && options["engine-archive"].length > 0 ? options["engine-archive"] : null;
   const mode = typeof options.mode === "string" && options.mode.length > 0 ? options.mode : "publish";
   if (mode !== "validate" && mode !== "publish") throw new Unevaluated(`--mode must be validate or publish, not ${JSON.stringify(mode)}`);
@@ -348,6 +387,7 @@ function main(argv) {
     entries,
     pairNegative: negativeStanding,
     wouldRefuse,
+    superseded,
     problems,
   };
   mkdirSync(dirname(out), { recursive: true });

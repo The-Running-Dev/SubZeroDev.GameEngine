@@ -19,6 +19,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 const SCRIPT = fileURLToPath(new URL("./aggregate-consumers.mjs", import.meta.url));
 const COMMITTED_RECORD = fileURLToPath(new URL("../../../release/consumer-matrix.json", import.meta.url));
+const RELEASE_WORKFLOW = fileURLToPath(new URL("../../../.github/workflows/release-engine-package.yml", import.meta.url));
 
 const PACKAGE = "@example/engine";
 const DIGEST = "a".repeat(64);
@@ -36,6 +37,7 @@ type Aggregate = {
   mode: string;
   verdict: string;
   wouldRefuse: string[];
+  superseded: string[];
   entries: Entry[];
   problems: string[];
   archiveSha256: string;
@@ -169,7 +171,7 @@ function negativeResult(overrides: Record<string, unknown> = {}): Record<string,
 
 let cases = 0;
 function aggregate(
-  results: Record<string, unknown>[] | null,
+  results: Record<string, unknown>[] | Record<string, Record<string, unknown>> | null,
   {
     engineJob = "success",
     engineArchive = DIGEST,
@@ -202,7 +204,9 @@ function aggregate(
   const resultsDir = join(dir, "results");
   if (results !== null) {
     mkdirSync(resultsDir);
-    results.forEach((result, index) => writeFileSync(join(resultsDir, `${index}.json`), JSON.stringify(result)));
+    // An array is written as 0.json, 1.json, ...; an object names each file.
+    const files = Array.isArray(results) ? results.map((result, index) => [`${index}.json`, result] as const) : Object.entries(results);
+    for (const [name, result] of files) writeFileSync(join(resultsDir, name), JSON.stringify(result));
   }
   const out = join(dir, "consumer-matrix.json");
   const summaryPath = join(dir, "summary.md");
@@ -380,6 +384,57 @@ describe("aggregate-consumers", () => {
     expect(code).toBe(1);
     expect(output).toContain("a second result for 'alpha'");
     expect(output).toContain("a result names 'stranger', which the record does not");
+  });
+
+  describe("re-run attempts", () => {
+    // A re-run keeps the earlier attempts' artifacts, and the verdict downloads every one of them
+    // into one directory. Run 47361752446's attempt 1 failed `adventures`; attempt 2 passed it, and
+    // the stale failure decided the verdict. The latest attempt for each entry decides it now.
+    const failed = () => alphaResult({ status: "failed", failures: ["command 2 (npm test) exited 1"] });
+
+    it("holds when a re-run passes an entry an earlier attempt failed, and lists the superseded result", () => {
+      const files = { "alpha.attempt-1.json": failed(), "alpha.attempt-2.json": alphaResult() };
+      const { code, output, aggregate: result, summary } = aggregate(files);
+      expect(output).toContain("OK consumer matrix");
+      expect(code).toBe(0);
+      expect(statusOf(result, "alpha")).toBe("passed");
+      expect(result?.superseded).toEqual(["alpha.attempt-1.json"]);
+      expect(summary).toContain("Superseded by a later attempt:");
+    });
+
+    it("orders attempts numerically, not by file name", () => {
+      const files = { "alpha.attempt-10.json": alphaResult(), "alpha.attempt-9.json": failed() };
+      const { code, aggregate: result } = aggregate(files);
+      expect(code).toBe(0);
+      expect(result?.superseded).toEqual(["alpha.attempt-9.json"]);
+    });
+
+    it("fails when the latest attempt failed an entry an earlier attempt passed", () => {
+      const files = { "alpha.attempt-1.json": alphaResult(), "alpha.attempt-2.json": failed() };
+      const { code, aggregate: result } = aggregate(files);
+      expect(code).toBe(1);
+      expect(statusOf(result, "alpha")).toBe("failed");
+      expect(result?.superseded).toEqual(["alpha.attempt-1.json"]);
+    });
+
+    it("fails two results for an entry that no attempt number orders", () => {
+      const { code, output } = aggregate({ "alpha.json": failed(), "alpha.attempt-2.json": alphaResult() });
+      expect(code).toBe(1);
+      expect(output).toContain("a second result for 'alpha'");
+    });
+
+    it("fails a result whose file names another entry than the result does", () => {
+      const { code, output } = aggregate({ "beta.attempt-1.json": alphaResult() });
+      expect(code).toBe(1);
+      expect(output).toContain("result beta.attempt-1.json: the file names 'beta', but the result is for 'alpha'");
+    });
+
+    it("is what the release workflow writes: one result file and artifact per entry and attempt", () => {
+      const workflow = readFileSync(RELEASE_WORKFLOW, "utf8");
+      expect(workflow).toContain('--out "$RUNNER_TEMP/consumer-results/$ENTRY.attempt-$GITHUB_RUN_ATTEMPT.json"');
+      expect(workflow).toContain("name: consumer-result-${{ matrix.id }}-attempt-${{ github.run_attempt }}");
+      expect(workflow).toContain("path: ${{ runner.temp }}/consumer-results/${{ matrix.id }}.attempt-${{ github.run_attempt }}.json");
+    });
   });
 
   it("fails a results file that is not a consumer result", () => {
