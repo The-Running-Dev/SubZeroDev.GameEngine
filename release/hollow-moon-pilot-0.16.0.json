@@ -1,0 +1,87 @@
+{
+  "unit": "S183 — the Hollow Moon Windows pilot's engine candidate",
+  "note": "The exact engine build Hollow Moon's Windows pilot (HollowMoon #11) pins. Nothing is published: the release workflow ran in validation mode, which packs and verifies but skips the publish job. Publishing is the owner's separate action. If the owner publishes 0.16.0, the published archive's SHA-256 is compared with archiveSha256 here and any difference is stated beside this record, not written over it.",
+  "candidateCommit": "68b8acb5e047b778bae3054805a23d2c3b9958ab",
+  "candidateCommittedAt": "2026-12-04T15:12:36+02:00",
+  "candidatePullRequest": "https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/722",
+  "engineTree": "502544344f6c4dd7595a806548289a60f2a4690c",
+  "engineTreeNote": "The src/engine tree at the candidate commit. The pull request's head, 84057104ca2469813e576727b74ce7e0a4b00885, has the same tree.",
+  "package": "@the-running-dev/game-engine",
+  "packageVersion": "0.16.0",
+  "archiveFile": "the-running-dev-game-engine-0.16.0.tgz",
+  "archiveSha256": "6ae69e3e522161602fb3d84f6da469710d66775a17d19c2cfe49e4671cebda79",
+  "archiveEntries": 385,
+  "validationRun": {
+    "id": 47341563423,
+    "url": "https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/47341563423",
+    "workflow": "release-engine-package.yml",
+    "event": "workflow_dispatch",
+    "ref": "main",
+    "tagInput": "v0.16.0",
+    "headSha": "68b8acb5e047b778bae3054805a23d2c3b9958ab",
+    "node": "24",
+    "startedAt": "2026-12-04T13:12:55Z",
+    "finishedAt": "2026-12-04T13:20:18Z",
+    "conclusion": "success",
+    "jobs": {
+      "release game-engine package": "success",
+      "consumer platform-game-service": "success",
+      "consumer platform-game-service-isolation": "success",
+      "consumer service-contract": "success",
+      "consumer adventures": "success",
+      "consumer matrix verdict": "success",
+      "publish game-engine package": "skipped"
+    },
+    "archiveArtifact": {
+      "name": "engine-package",
+      "sizeBytes": 547053,
+      "expiresAt": "2026-12-11T13:15:41Z"
+    }
+  },
+  "localPack": {
+    "os": "Windows 11 Enterprise 10.0.26200",
+    "archiveSha256": "6ae69e3e522161602fb3d84f6da469710d66775a17d19c2cfe49e4671cebda79",
+    "detail": "npm pack of the pull request's head, which has the candidate's engine tree, on the pilot's platform. Same digest as the validation run; 385 entries, accepted by verify-release.mjs archive."
+  },
+  "campaign": {
+    "id": "hollow-moon",
+    "version": "1.1.0",
+    "kind": "story-graph",
+    "packagePath": "campaigns/hollow-moon.campaign.json",
+    "export": "@the-running-dev/game-engine/campaigns/hollow-moon.campaign.json",
+    "fileBytes": 87830,
+    "campaignDigest": "sha-256:3ca93da2ca13fffe70ab79b66080fdd4e7d49659fa21d307a57220caaad6cdee"
+  },
+  "hollowMoon": {
+    "repository": "AbsoluteZeroDev/SubZeroDev.HollowMoon",
+    "checkedFile": "outputs/moonstone-mvp/src/campaign.ts",
+    "expectedSha256": "1d1cd1b98e28fbc4f955de74249cae970bee64926a770fb9483f29521d871dd3",
+    "s177TranscriptCommit": "05932437b8d51254ae9faf4ffdc7ab53010092c1",
+    "method": "Read-only: the file's SHA-256 at each revision, compared with the content the engine's hollow-moon campaign was built from at the S177 commit. Nothing in that repository was changed or fetched.",
+    "revisionsChecked": [
+      {
+        "revision": "05932437b8d51254ae9faf4ffdc7ab53010092c1",
+        "ref": "main",
+        "result": "match"
+      },
+      {
+        "revision": "e946ac95e35b926f53c4cb6472308cf6e6676c24",
+        "ref": "feat/buildagent-build (local)",
+        "result": "match"
+      },
+      {
+        "revision": "2fde81f0dddc841256a0f2889206724979ccb715",
+        "ref": "feat/buildagent-build (remote; ahead of main by 2, behind by 13)",
+        "result": "match"
+      }
+    ],
+    "notChecked": "The local working tree holds an uncommitted change to the checked file (21 insertions, 6 deletions). It is not a revision, so it is not a match or a mismatch. Read as a diff, it adds content reachable only after the final boss; the pilot's route ends at debt-fang, before that boss."
+  },
+  "consumerMatrix": {
+    "committedRecord": "release/consumer-matrix.json",
+    "state": "unprepared",
+    "detail": "The committed matrix still names 0.15.0 and its archive sha256:e3da18dd…. It was not prepared for 0.16.0; preparing it belongs to a publication, not to this record. The validation run's consumer jobs ran against the 0.16.0 archive and passed."
+  },
+  "published": false,
+  "tagPushed": false
+}
