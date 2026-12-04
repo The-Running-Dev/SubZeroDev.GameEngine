@@ -273,7 +273,8 @@ jobs:
 
       # S154.5: a ServiceContract copy whose declared engine version is rewritten must refuse to
       # build. Runs whatever the entry did; without a checkout it cannot be evaluated, leaves no
-      # result, and the verdict reports it missing. An unprepared record reports not-run.
+      # result, and the verdict reports it missing. An unprepared record reports not-run. Its file
+      # and artifact carry the attempt for the reason the results' do, below.
       - name: Incompatible-pair negative
         if: ${{ !cancelled() && matrix.id == 'service-contract' }}
         working-directory: src/engine
@@ -281,14 +282,14 @@ jobs:
           node scripts/run-consumer.mjs negative
           --record ../../release/consumer-matrix.json
           --checkout "$RUNNER_TEMP/consumer"
-          --out "$RUNNER_TEMP/pair-negative/pair-negative.json"
+          --out "$RUNNER_TEMP/pair-negative/pair-negative.attempt-$GITHUB_RUN_ATTEMPT.json"
 
       - name: Hand the negative to the aggregator
         if: ${{ always() && matrix.id == 'service-contract' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: pair-negative
-          path: ${{ runner.temp }}/pair-negative/pair-negative.json
+          name: pair-negative-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pair-negative/pair-negative.attempt-${{ github.run_attempt }}.json
           if-no-files-found: ignore
           retention-days: 7
 
@@ -340,7 +341,8 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: pair-negative
+          pattern: pair-negative-attempt-*
+          merge-multiple: true
           path: ${{ runner.temp }}/pair-negative
 
       - name: Aggregate the consumer matrix
@@ -358,7 +360,7 @@ jobs:
           --mode "$MODE"
           --out "$RUNNER_TEMP/consumer-matrix/consumer-matrix.json"
           --summary "$GITHUB_STEP_SUMMARY"
-          --negative "$RUNNER_TEMP/pair-negative/pair-negative.json"
+          --negative "$RUNNER_TEMP/pair-negative"
 
       - name: Keep the verdict
         if: always()
