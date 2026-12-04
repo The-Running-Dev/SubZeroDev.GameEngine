@@ -1,0 +1,2978 @@
+{
+  "formatVersion": 2,
+  "catalog": {
+    "title": "Hollow Moon: The Old Road",
+    "description": "Hollow Moon's first route, Briarhaven to the Debt-Fang. The host fights each wave; the engine keeps the journey.",
+    "duration": "One route",
+    "contentNotice": "Fantasy combat and the death of the player character.",
+    "featured": false,
+    "hidden": true
+  },
+  "campaign": {
+    "id": "hollow-moon",
+    "version": "1.1.0",
+    "titleKey": "hollow-moon.campaign.title",
+    "kindId": "story-graph",
+    "content": {
+      "descriptionKey": "hollow-moon.campaign.description",
+      "variables": {
+        "location": {
+          "type": "enum",
+          "values": [
+            "town",
+            "road"
+          ],
+          "initial": "town"
+        },
+        "visited_town": {
+          "type": "bool",
+          "initial": true
+        },
+        "visited_road": {
+          "type": "bool",
+          "initial": false
+        },
+        "pending_encounter": {
+          "type": "enum",
+          "values": [
+            "none",
+            "road",
+            "toll"
+          ],
+          "initial": "none"
+        },
+        "pending_wave": {
+          "type": "int",
+          "initial": 0,
+          "min": 0,
+          "max": 0
+        },
+        "hp": {
+          "type": "int",
+          "initial": 110,
+          "min": 0,
+          "max": 236,
+          "visible": true,
+          "labelKey": "hollow-moon.var.hp"
+        },
+        "max_hp": {
+          "type": "int",
+          "initial": 110,
+          "min": 110,
+          "max": 236,
+          "visible": true,
+          "labelKey": "hollow-moon.var.max_hp"
+        },
+        "level": {
+          "type": "int",
+          "initial": 1,
+          "min": 1,
+          "max": 10,
+          "visible": true,
+          "labelKey": "hollow-moon.var.level"
+        },
+        "xp": {
+          "type": "int",
+          "initial": 0,
+          "min": 0,
+          "visible": true,
+          "labelKey": "hollow-moon.var.xp"
+        },
+        "gold": {
+          "type": "int",
+          "initial": 25,
+          "min": 0,
+          "visible": true,
+          "labelKey": "hollow-moon.var.gold"
+        },
+        "item_sword": {
+          "type": "int",
+          "initial": 1,
+          "min": 0,
+          "max": 1
+        },
+        "item_leather": {
+          "type": "int",
+          "initial": 1,
+          "min": 0,
+          "max": 1
+        },
+        "item_potion": {
+          "type": "int",
+          "initial": 2,
+          "min": 0,
+          "visible": true,
+          "labelKey": "hollow-moon.var.item_potion"
+        },
+        "item_arming": {
+          "type": "int",
+          "initial": 0,
+          "min": 0,
+          "max": 1
+        },
+        "item_debtfang": {
+          "type": "int",
+          "initial": 0,
+          "min": 0,
+          "max": 1
+        },
+        "weapon": {
+          "type": "enum",
+          "values": [
+            "sword",
+            "arming",
+            "debtfang"
+          ],
+          "initial": "sword"
+        },
+        "armor": {
+          "type": "enum",
+          "values": [
+            "leather"
+          ],
+          "initial": "leather"
+        },
+        "cleared_road": {
+          "type": "bool",
+          "initial": false
+        },
+        "won_toll": {
+          "type": "bool",
+          "initial": false
+        },
+        "journey_turn": {
+          "type": "int",
+          "initial": 0,
+          "min": 0
+        }
+      },
+      "nodes": {
+        "start": {
+          "id": "start",
+          "kind": "choice",
+          "textKey": "hollow-moon.start.text",
+          "choices": [
+            {
+              "id": "travel-road",
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "location",
+                  "value": "road"
+                },
+                {
+                  "op": "set",
+                  "var": "visited_road",
+                  "value": true
+                },
+                {
+                  "op": "increment",
+                  "var": "journey_turn",
+                  "by": 1
+                }
+              ],
+              "goto": "road-arrive",
+              "labelKey": "hollow-moon.start.travel-road"
+            },
+            {
+              "id": "use-potion",
+              "requirements": {
+                "all": [
+                  {
+                    "field": "var.item_potion",
+                    "operator": "greater_than",
+                    "value": 0
+                  },
+                  {
+                    "any": [
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 110
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 110
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 124
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 124
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 138
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 138
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 152
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 152
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 166
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 166
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 180
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 180
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 194
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 194
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 208
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 208
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 222
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 222
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 236
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 236
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "decrement",
+                  "var": "item_potion",
+                  "by": 1
+                },
+                {
+                  "op": "increment",
+                  "var": "hp",
+                  "by": 45
+                }
+              ],
+              "goto": "potion-cap",
+              "labelKey": "hollow-moon.start.use-potion",
+              "requirementFailKey": "hollow-moon.start.use-potion.fail"
+            }
+          ],
+          "awaits": {
+            "result": "import",
+            "values": {
+              "location": {
+                "type": "enum",
+                "values": [
+                  "town",
+                  "road"
+                ]
+              },
+              "visited_town": {
+                "type": "bool"
+              },
+              "visited_road": {
+                "type": "bool"
+              },
+              "pending_encounter": {
+                "type": "enum",
+                "values": [
+                  "none",
+                  "road",
+                  "toll"
+                ]
+              },
+              "pending_wave": {
+                "type": "int",
+                "min": 0,
+                "max": 0
+              },
+              "hp": {
+                "type": "int",
+                "min": 0,
+                "max": 236
+              },
+              "level": {
+                "type": "int",
+                "min": 1,
+                "max": 10
+              },
+              "xp": {
+                "type": "int",
+                "min": 0,
+                "max": 9999
+              },
+              "gold": {
+                "type": "int",
+                "min": 0,
+                "max": 9999
+              },
+              "item_sword": {
+                "type": "int",
+                "min": 0,
+                "max": 1
+              },
+              "item_leather": {
+                "type": "int",
+                "min": 0,
+                "max": 1
+              },
+              "item_potion": {
+                "type": "int",
+                "min": 0,
+                "max": 9999
+              },
+              "item_arming": {
+                "type": "int",
+                "min": 0,
+                "max": 1
+              },
+              "item_debtfang": {
+                "type": "int",
+                "min": 0,
+                "max": 1
+              },
+              "weapon": {
+                "type": "enum",
+                "values": [
+                  "sword",
+                  "arming",
+                  "debtfang"
+                ]
+              },
+              "armor": {
+                "type": "enum",
+                "values": [
+                  "leather"
+                ]
+              },
+              "cleared_road": {
+                "type": "bool"
+              },
+              "won_toll": {
+                "type": "bool"
+              },
+              "journey_turn": {
+                "type": "int",
+                "min": 0,
+                "max": 9999
+              }
+            },
+            "effects": [
+              {
+                "op": "set_param",
+                "var": "location",
+                "param": "location"
+              },
+              {
+                "op": "set_param",
+                "var": "visited_town",
+                "param": "visited_town"
+              },
+              {
+                "op": "set_param",
+                "var": "visited_road",
+                "param": "visited_road"
+              },
+              {
+                "op": "set_param",
+                "var": "pending_encounter",
+                "param": "pending_encounter"
+              },
+              {
+                "op": "set_param",
+                "var": "pending_wave",
+                "param": "pending_wave"
+              },
+              {
+                "op": "set_param",
+                "var": "hp",
+                "param": "hp"
+              },
+              {
+                "op": "set_param",
+                "var": "level",
+                "param": "level"
+              },
+              {
+                "op": "set_param",
+                "var": "xp",
+                "param": "xp"
+              },
+              {
+                "op": "set_param",
+                "var": "gold",
+                "param": "gold"
+              },
+              {
+                "op": "set_param",
+                "var": "item_sword",
+                "param": "item_sword"
+              },
+              {
+                "op": "set_param",
+                "var": "item_leather",
+                "param": "item_leather"
+              },
+              {
+                "op": "set_param",
+                "var": "item_potion",
+                "param": "item_potion"
+              },
+              {
+                "op": "set_param",
+                "var": "item_arming",
+                "param": "item_arming"
+              },
+              {
+                "op": "set_param",
+                "var": "item_debtfang",
+                "param": "item_debtfang"
+              },
+              {
+                "op": "set_param",
+                "var": "weapon",
+                "param": "weapon"
+              },
+              {
+                "op": "set_param",
+                "var": "armor",
+                "param": "armor"
+              },
+              {
+                "op": "set_param",
+                "var": "cleared_road",
+                "param": "cleared_road"
+              },
+              {
+                "op": "set_param",
+                "var": "won_toll",
+                "param": "won_toll"
+              },
+              {
+                "op": "set_param",
+                "var": "journey_turn",
+                "param": "journey_turn"
+              }
+            ],
+            "goto": "import-max"
+          }
+        },
+        "import-max": {
+          "id": "import-max",
+          "kind": "branch",
+          "textKey": "hollow-moon.import-max.text",
+          "branches": [
+            {
+              "when": {
+                "field": "var.level",
+                "operator": "equals",
+                "value": 1
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "max_hp",
+                  "value": 110
+                }
+              ],
+              "goto": "import-cap"
+            },
+            {
+              "when": {
+                "field": "var.level",
+                "operator": "equals",
+                "value": 2
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "max_hp",
+                  "value": 124
+                }
+              ],
+              "goto": "import-cap"
+            },
+            {
+              "when": {
+                "field": "var.level",
+                "operator": "equals",
+                "value": 3
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "max_hp",
+                  "value": 138
+                }
+              ],
+              "goto": "import-cap"
+            },
+            {
+              "when": {
+                "field": "var.level",
+                "operator": "equals",
+                "value": 4
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "max_hp",
+                  "value": 152
+                }
+              ],
+              "goto": "import-cap"
+            },
+            {
+              "when": {
+                "field": "var.level",
+                "operator": "equals",
+                "value": 5
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "max_hp",
+                  "value": 166
+                }
+              ],
+              "goto": "import-cap"
+            },
+            {
+              "when": {
+                "field": "var.level",
+                "operator": "equals",
+                "value": 6
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "max_hp",
+                  "value": 180
+                }
+              ],
+              "goto": "import-cap"
+            },
+            {
+              "when": {
+                "field": "var.level",
+                "operator": "equals",
+                "value": 7
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "max_hp",
+                  "value": 194
+                }
+              ],
+              "goto": "import-cap"
+            },
+            {
+              "when": {
+                "field": "var.level",
+                "operator": "equals",
+                "value": 8
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "max_hp",
+                  "value": 208
+                }
+              ],
+              "goto": "import-cap"
+            },
+            {
+              "when": {
+                "field": "var.level",
+                "operator": "equals",
+                "value": 9
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "max_hp",
+                  "value": 222
+                }
+              ],
+              "goto": "import-cap"
+            },
+            {
+              "when": {
+                "field": "var.level",
+                "operator": "equals",
+                "value": 10
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "max_hp",
+                  "value": 236
+                }
+              ],
+              "goto": "import-cap"
+            }
+          ],
+          "otherwise": {
+            "goto": "import-cap"
+          }
+        },
+        "import-cap": {
+          "id": "import-cap",
+          "kind": "branch",
+          "textKey": "hollow-moon.import-cap.text",
+          "branches": [
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 110
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 110
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 110
+                }
+              ],
+              "goto": "import-resume"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 124
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 124
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 124
+                }
+              ],
+              "goto": "import-resume"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 138
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 138
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 138
+                }
+              ],
+              "goto": "import-resume"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 152
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 152
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 152
+                }
+              ],
+              "goto": "import-resume"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 166
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 166
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 166
+                }
+              ],
+              "goto": "import-resume"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 180
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 180
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 180
+                }
+              ],
+              "goto": "import-resume"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 194
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 194
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 194
+                }
+              ],
+              "goto": "import-resume"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 208
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 208
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 208
+                }
+              ],
+              "goto": "import-resume"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 222
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 222
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 222
+                }
+              ],
+              "goto": "import-resume"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 236
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 236
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 236
+                }
+              ],
+              "goto": "import-resume"
+            }
+          ],
+          "otherwise": {
+            "goto": "import-resume"
+          }
+        },
+        "import-resume": {
+          "id": "import-resume",
+          "kind": "branch",
+          "textKey": "hollow-moon.import-resume.text",
+          "branches": [
+            {
+              "when": {
+                "field": "var.hp",
+                "operator": "equals",
+                "value": 0
+              },
+              "goto": "fallen"
+            },
+            {
+              "when": {
+                "field": "var.won_toll",
+                "operator": "equals",
+                "value": true
+              },
+              "goto": "debt-fang"
+            },
+            {
+              "when": {
+                "field": "var.pending_encounter",
+                "operator": "equals",
+                "value": "road"
+              },
+              "goto": "road-wave"
+            },
+            {
+              "when": {
+                "field": "var.pending_encounter",
+                "operator": "equals",
+                "value": "toll"
+              },
+              "goto": "toll-wave"
+            },
+            {
+              "when": {
+                "field": "var.location",
+                "operator": "equals",
+                "value": "town"
+              },
+              "goto": "town"
+            }
+          ],
+          "otherwise": {
+            "goto": "road"
+          }
+        },
+        "town": {
+          "id": "town",
+          "kind": "choice",
+          "textKey": "hollow-moon.town.text",
+          "choices": [
+            {
+              "id": "travel-road",
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "location",
+                  "value": "road"
+                },
+                {
+                  "op": "set",
+                  "var": "visited_road",
+                  "value": true
+                },
+                {
+                  "op": "increment",
+                  "var": "journey_turn",
+                  "by": 1
+                }
+              ],
+              "goto": "road-arrive",
+              "labelKey": "hollow-moon.town.travel-road"
+            },
+            {
+              "id": "use-potion",
+              "requirements": {
+                "all": [
+                  {
+                    "field": "var.item_potion",
+                    "operator": "greater_than",
+                    "value": 0
+                  },
+                  {
+                    "any": [
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 110
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 110
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 124
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 124
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 138
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 138
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 152
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 152
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 166
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 166
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 180
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 180
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 194
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 194
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 208
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 208
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 222
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 222
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 236
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 236
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "decrement",
+                  "var": "item_potion",
+                  "by": 1
+                },
+                {
+                  "op": "increment",
+                  "var": "hp",
+                  "by": 45
+                }
+              ],
+              "goto": "potion-cap",
+              "labelKey": "hollow-moon.town.use-potion",
+              "requirementFailKey": "hollow-moon.town.use-potion.fail"
+            }
+          ]
+        },
+        "road-arrive": {
+          "id": "road-arrive",
+          "kind": "branch",
+          "textKey": "hollow-moon.road-arrive.text",
+          "branches": [
+            {
+              "when": {
+                "field": "var.cleared_road",
+                "operator": "equals",
+                "value": false
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "pending_encounter",
+                  "value": "road"
+                },
+                {
+                  "op": "set",
+                  "var": "pending_wave",
+                  "value": 0
+                }
+              ],
+              "goto": "road-wave"
+            }
+          ],
+          "otherwise": {
+            "goto": "road"
+          }
+        },
+        "road-wave": {
+          "id": "road-wave",
+          "kind": "choice",
+          "textKey": "hollow-moon.road-wave.text",
+          "choices": [
+            {
+              "id": "abandon",
+              "goto": "road-wave",
+              "labelKey": "hollow-moon.road-wave.abandon"
+            },
+            {
+              "id": "use-potion",
+              "requirements": {
+                "all": [
+                  {
+                    "field": "var.item_potion",
+                    "operator": "greater_than",
+                    "value": 0
+                  },
+                  {
+                    "any": [
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 110
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 110
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 124
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 124
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 138
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 138
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 152
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 152
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 166
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 166
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 180
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 180
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 194
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 194
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 208
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 208
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 222
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 222
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 236
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 236
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "decrement",
+                  "var": "item_potion",
+                  "by": 1
+                },
+                {
+                  "op": "increment",
+                  "var": "hp",
+                  "by": 45
+                }
+              ],
+              "goto": "potion-cap",
+              "labelKey": "hollow-moon.road-wave.use-potion",
+              "requirementFailKey": "hollow-moon.road-wave.use-potion.fail"
+            },
+            {
+              "id": "travel-town",
+              "requirements": {
+                "field": "var.pending_encounter",
+                "operator": "equals",
+                "value": "none"
+              },
+              "goto": "town",
+              "labelKey": "hollow-moon.road-wave.travel-town",
+              "requirementFailKey": "hollow-moon.road-wave.travel-town.fail"
+            }
+          ],
+          "awaits": {
+            "result": "wave",
+            "values": {
+              "hp": {
+                "type": "int",
+                "min": 0,
+                "max": {
+                  "var": "max_hp"
+                }
+              }
+            },
+            "effects": [
+              {
+                "op": "set_param",
+                "var": "hp",
+                "param": "hp"
+              }
+            ],
+            "goto": "road-wave-resolved"
+          }
+        },
+        "road-wave-resolved": {
+          "id": "road-wave-resolved",
+          "kind": "branch",
+          "textKey": "hollow-moon.road-wave-resolved.text",
+          "branches": [
+            {
+              "when": {
+                "field": "var.hp",
+                "operator": "equals",
+                "value": 0
+              },
+              "goto": "fallen"
+            }
+          ],
+          "otherwise": {
+            "effects": [
+              {
+                "op": "increment",
+                "var": "gold",
+                "by": 22
+              },
+              {
+                "op": "increment",
+                "var": "xp",
+                "by": 24
+              },
+              {
+                "op": "set",
+                "var": "cleared_road",
+                "value": true
+              },
+              {
+                "op": "increment",
+                "var": "item_potion",
+                "by": 1
+              },
+              {
+                "op": "set",
+                "var": "pending_encounter",
+                "value": "none"
+              }
+            ],
+            "goto": "award-level"
+          }
+        },
+        "road": {
+          "id": "road",
+          "kind": "choice",
+          "textKey": "hollow-moon.road.text",
+          "choices": [
+            {
+              "id": "travel-town",
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "location",
+                  "value": "town"
+                },
+                {
+                  "op": "increment",
+                  "var": "journey_turn",
+                  "by": 1
+                }
+              ],
+              "goto": "town",
+              "labelKey": "hollow-moon.road.travel-town"
+            },
+            {
+              "id": "use-potion",
+              "requirements": {
+                "all": [
+                  {
+                    "field": "var.item_potion",
+                    "operator": "greater_than",
+                    "value": 0
+                  },
+                  {
+                    "any": [
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 110
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 110
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 124
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 124
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 138
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 138
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 152
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 152
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 166
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 166
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 180
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 180
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 194
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 194
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 208
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 208
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 222
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 222
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 236
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 236
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "decrement",
+                  "var": "item_potion",
+                  "by": 1
+                },
+                {
+                  "op": "increment",
+                  "var": "hp",
+                  "by": 45
+                }
+              ],
+              "goto": "potion-cap",
+              "labelKey": "hollow-moon.road.use-potion",
+              "requirementFailKey": "hollow-moon.road.use-potion.fail"
+            },
+            {
+              "id": "begin-toll",
+              "showWhen": {
+                "all": [
+                  {
+                    "field": "var.cleared_road",
+                    "operator": "equals",
+                    "value": true
+                  },
+                  {
+                    "field": "var.won_toll",
+                    "operator": "equals",
+                    "value": false
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "pending_encounter",
+                  "value": "toll"
+                },
+                {
+                  "op": "set",
+                  "var": "pending_wave",
+                  "value": 0
+                },
+                {
+                  "op": "increment",
+                  "var": "journey_turn",
+                  "by": 1
+                }
+              ],
+              "goto": "toll-wave",
+              "labelKey": "hollow-moon.road.begin-toll"
+            }
+          ]
+        },
+        "toll-wave": {
+          "id": "toll-wave",
+          "kind": "choice",
+          "textKey": "hollow-moon.toll-wave.text",
+          "choices": [
+            {
+              "id": "abandon",
+              "goto": "toll-wave",
+              "labelKey": "hollow-moon.toll-wave.abandon"
+            },
+            {
+              "id": "use-potion",
+              "requirements": {
+                "all": [
+                  {
+                    "field": "var.item_potion",
+                    "operator": "greater_than",
+                    "value": 0
+                  },
+                  {
+                    "any": [
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 110
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 110
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 124
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 124
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 138
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 138
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 152
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 152
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 166
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 166
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 180
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 180
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 194
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 194
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 208
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 208
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 222
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 222
+                          }
+                        ]
+                      },
+                      {
+                        "all": [
+                          {
+                            "field": "var.max_hp",
+                            "operator": "equals",
+                            "value": 236
+                          },
+                          {
+                            "field": "var.hp",
+                            "operator": "less_than",
+                            "value": 236
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "decrement",
+                  "var": "item_potion",
+                  "by": 1
+                },
+                {
+                  "op": "increment",
+                  "var": "hp",
+                  "by": 45
+                }
+              ],
+              "goto": "potion-cap",
+              "labelKey": "hollow-moon.toll-wave.use-potion",
+              "requirementFailKey": "hollow-moon.toll-wave.use-potion.fail"
+            },
+            {
+              "id": "travel-town",
+              "requirements": {
+                "field": "var.pending_encounter",
+                "operator": "equals",
+                "value": "none"
+              },
+              "goto": "town",
+              "labelKey": "hollow-moon.toll-wave.travel-town",
+              "requirementFailKey": "hollow-moon.toll-wave.travel-town.fail"
+            }
+          ],
+          "awaits": {
+            "result": "wave",
+            "values": {
+              "hp": {
+                "type": "int",
+                "min": 0,
+                "max": {
+                  "var": "max_hp"
+                }
+              }
+            },
+            "effects": [
+              {
+                "op": "set_param",
+                "var": "hp",
+                "param": "hp"
+              }
+            ],
+            "goto": "toll-wave-resolved"
+          }
+        },
+        "toll-wave-resolved": {
+          "id": "toll-wave-resolved",
+          "kind": "branch",
+          "textKey": "hollow-moon.toll-wave-resolved.text",
+          "branches": [
+            {
+              "when": {
+                "field": "var.hp",
+                "operator": "equals",
+                "value": 0
+              },
+              "goto": "fallen"
+            }
+          ],
+          "otherwise": {
+            "effects": [
+              {
+                "op": "increment",
+                "var": "gold",
+                "by": 28
+              },
+              {
+                "op": "increment",
+                "var": "xp",
+                "by": 30
+              },
+              {
+                "op": "set",
+                "var": "won_toll",
+                "value": true
+              },
+              {
+                "op": "set",
+                "var": "item_arming",
+                "value": 1
+              },
+              {
+                "op": "set",
+                "var": "item_debtfang",
+                "value": 1
+              },
+              {
+                "op": "increment",
+                "var": "item_potion",
+                "by": 1
+              },
+              {
+                "op": "set",
+                "var": "pending_encounter",
+                "value": "none"
+              }
+            ],
+            "goto": "award-level"
+          }
+        },
+        "award-level": {
+          "id": "award-level",
+          "kind": "branch",
+          "textKey": "hollow-moon.award-level.text",
+          "branches": [
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.level",
+                    "operator": "equals",
+                    "value": 1
+                  },
+                  {
+                    "field": "var.xp",
+                    "operator": "greater_or_equal",
+                    "value": 65
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "decrement",
+                  "var": "xp",
+                  "by": 65
+                },
+                {
+                  "op": "increment",
+                  "var": "level",
+                  "by": 1
+                },
+                {
+                  "op": "increment",
+                  "var": "max_hp",
+                  "by": 14
+                },
+                {
+                  "op": "increment",
+                  "var": "hp",
+                  "by": 30
+                }
+              ],
+              "goto": "award-cap"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.level",
+                    "operator": "equals",
+                    "value": 2
+                  },
+                  {
+                    "field": "var.xp",
+                    "operator": "greater_or_equal",
+                    "value": 130
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "decrement",
+                  "var": "xp",
+                  "by": 130
+                },
+                {
+                  "op": "increment",
+                  "var": "level",
+                  "by": 1
+                },
+                {
+                  "op": "increment",
+                  "var": "max_hp",
+                  "by": 14
+                },
+                {
+                  "op": "increment",
+                  "var": "hp",
+                  "by": 30
+                }
+              ],
+              "goto": "award-cap"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.level",
+                    "operator": "equals",
+                    "value": 3
+                  },
+                  {
+                    "field": "var.xp",
+                    "operator": "greater_or_equal",
+                    "value": 195
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "decrement",
+                  "var": "xp",
+                  "by": 195
+                },
+                {
+                  "op": "increment",
+                  "var": "level",
+                  "by": 1
+                },
+                {
+                  "op": "increment",
+                  "var": "max_hp",
+                  "by": 14
+                },
+                {
+                  "op": "increment",
+                  "var": "hp",
+                  "by": 30
+                }
+              ],
+              "goto": "award-cap"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.level",
+                    "operator": "equals",
+                    "value": 4
+                  },
+                  {
+                    "field": "var.xp",
+                    "operator": "greater_or_equal",
+                    "value": 260
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "decrement",
+                  "var": "xp",
+                  "by": 260
+                },
+                {
+                  "op": "increment",
+                  "var": "level",
+                  "by": 1
+                },
+                {
+                  "op": "increment",
+                  "var": "max_hp",
+                  "by": 14
+                },
+                {
+                  "op": "increment",
+                  "var": "hp",
+                  "by": 30
+                }
+              ],
+              "goto": "award-cap"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.level",
+                    "operator": "equals",
+                    "value": 5
+                  },
+                  {
+                    "field": "var.xp",
+                    "operator": "greater_or_equal",
+                    "value": 325
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "decrement",
+                  "var": "xp",
+                  "by": 325
+                },
+                {
+                  "op": "increment",
+                  "var": "level",
+                  "by": 1
+                },
+                {
+                  "op": "increment",
+                  "var": "max_hp",
+                  "by": 14
+                },
+                {
+                  "op": "increment",
+                  "var": "hp",
+                  "by": 30
+                }
+              ],
+              "goto": "award-cap"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.level",
+                    "operator": "equals",
+                    "value": 6
+                  },
+                  {
+                    "field": "var.xp",
+                    "operator": "greater_or_equal",
+                    "value": 390
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "decrement",
+                  "var": "xp",
+                  "by": 390
+                },
+                {
+                  "op": "increment",
+                  "var": "level",
+                  "by": 1
+                },
+                {
+                  "op": "increment",
+                  "var": "max_hp",
+                  "by": 14
+                },
+                {
+                  "op": "increment",
+                  "var": "hp",
+                  "by": 30
+                }
+              ],
+              "goto": "award-cap"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.level",
+                    "operator": "equals",
+                    "value": 7
+                  },
+                  {
+                    "field": "var.xp",
+                    "operator": "greater_or_equal",
+                    "value": 455
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "decrement",
+                  "var": "xp",
+                  "by": 455
+                },
+                {
+                  "op": "increment",
+                  "var": "level",
+                  "by": 1
+                },
+                {
+                  "op": "increment",
+                  "var": "max_hp",
+                  "by": 14
+                },
+                {
+                  "op": "increment",
+                  "var": "hp",
+                  "by": 30
+                }
+              ],
+              "goto": "award-cap"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.level",
+                    "operator": "equals",
+                    "value": 8
+                  },
+                  {
+                    "field": "var.xp",
+                    "operator": "greater_or_equal",
+                    "value": 520
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "decrement",
+                  "var": "xp",
+                  "by": 520
+                },
+                {
+                  "op": "increment",
+                  "var": "level",
+                  "by": 1
+                },
+                {
+                  "op": "increment",
+                  "var": "max_hp",
+                  "by": 14
+                },
+                {
+                  "op": "increment",
+                  "var": "hp",
+                  "by": 30
+                }
+              ],
+              "goto": "award-cap"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.level",
+                    "operator": "equals",
+                    "value": 9
+                  },
+                  {
+                    "field": "var.xp",
+                    "operator": "greater_or_equal",
+                    "value": 585
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "decrement",
+                  "var": "xp",
+                  "by": 585
+                },
+                {
+                  "op": "increment",
+                  "var": "level",
+                  "by": 1
+                },
+                {
+                  "op": "increment",
+                  "var": "max_hp",
+                  "by": 14
+                },
+                {
+                  "op": "increment",
+                  "var": "hp",
+                  "by": 30
+                }
+              ],
+              "goto": "award-cap"
+            }
+          ],
+          "otherwise": {
+            "goto": "award-done"
+          }
+        },
+        "award-cap": {
+          "id": "award-cap",
+          "kind": "branch",
+          "textKey": "hollow-moon.award-cap.text",
+          "branches": [
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 110
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 110
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 110
+                }
+              ],
+              "goto": "award-level"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 124
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 124
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 124
+                }
+              ],
+              "goto": "award-level"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 138
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 138
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 138
+                }
+              ],
+              "goto": "award-level"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 152
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 152
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 152
+                }
+              ],
+              "goto": "award-level"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 166
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 166
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 166
+                }
+              ],
+              "goto": "award-level"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 180
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 180
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 180
+                }
+              ],
+              "goto": "award-level"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 194
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 194
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 194
+                }
+              ],
+              "goto": "award-level"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 208
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 208
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 208
+                }
+              ],
+              "goto": "award-level"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 222
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 222
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 222
+                }
+              ],
+              "goto": "award-level"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 236
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 236
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 236
+                }
+              ],
+              "goto": "award-level"
+            }
+          ],
+          "otherwise": {
+            "goto": "award-level"
+          }
+        },
+        "award-done": {
+          "id": "award-done",
+          "kind": "branch",
+          "textKey": "hollow-moon.award-done.text",
+          "branches": [
+            {
+              "when": {
+                "field": "var.won_toll",
+                "operator": "equals",
+                "value": true
+              },
+              "goto": "debt-fang"
+            }
+          ],
+          "otherwise": {
+            "goto": "road"
+          }
+        },
+        "potion-cap": {
+          "id": "potion-cap",
+          "kind": "branch",
+          "textKey": "hollow-moon.potion-cap.text",
+          "branches": [
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 110
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 110
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 110
+                }
+              ],
+              "goto": "potion-return"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 124
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 124
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 124
+                }
+              ],
+              "goto": "potion-return"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 138
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 138
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 138
+                }
+              ],
+              "goto": "potion-return"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 152
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 152
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 152
+                }
+              ],
+              "goto": "potion-return"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 166
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 166
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 166
+                }
+              ],
+              "goto": "potion-return"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 180
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 180
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 180
+                }
+              ],
+              "goto": "potion-return"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 194
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 194
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 194
+                }
+              ],
+              "goto": "potion-return"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 208
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 208
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 208
+                }
+              ],
+              "goto": "potion-return"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 222
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 222
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 222
+                }
+              ],
+              "goto": "potion-return"
+            },
+            {
+              "when": {
+                "all": [
+                  {
+                    "field": "var.max_hp",
+                    "operator": "equals",
+                    "value": 236
+                  },
+                  {
+                    "field": "var.hp",
+                    "operator": "greater_than",
+                    "value": 236
+                  }
+                ]
+              },
+              "effects": [
+                {
+                  "op": "set",
+                  "var": "hp",
+                  "value": 236
+                }
+              ],
+              "goto": "potion-return"
+            }
+          ],
+          "otherwise": {
+            "goto": "potion-return"
+          }
+        },
+        "potion-return": {
+          "id": "potion-return",
+          "kind": "branch",
+          "textKey": "hollow-moon.potion-return.text",
+          "branches": [
+            {
+              "when": {
+                "field": "var.pending_encounter",
+                "operator": "equals",
+                "value": "road"
+              },
+              "goto": "road-wave"
+            },
+            {
+              "when": {
+                "field": "var.pending_encounter",
+                "operator": "equals",
+                "value": "toll"
+              },
+              "goto": "toll-wave"
+            },
+            {
+              "when": {
+                "field": "var.location",
+                "operator": "equals",
+                "value": "town"
+              },
+              "goto": "town"
+            }
+          ],
+          "otherwise": {
+            "goto": "road"
+          }
+        },
+        "fallen": {
+          "id": "fallen",
+          "kind": "ending",
+          "textKey": "hollow-moon.fallen.text",
+          "endingId": "fallen",
+          "outcome": "loss"
+        },
+        "debt-fang": {
+          "id": "debt-fang",
+          "kind": "ending",
+          "textKey": "hollow-moon.debt-fang.text",
+          "endingId": "debt-fang",
+          "outcome": "win"
+        }
+      },
+      "startNodeId": "start",
+      "achievements": []
+    }
+  },
+  "strings": {
+    "hollow-moon.award-cap.text": "Health settles at its new maximum.",
+    "hollow-moon.award-done.text": "The road ahead.",
+    "hollow-moon.award-level.text": "Experience is counted.",
+    "hollow-moon.campaign.description": "The first road out of Briarhaven, as far as the Hanged Tollkeeper.",
+    "hollow-moon.campaign.title": "Hollow Moon: The Old Road",
+    "hollow-moon.debt-fang.text": "The Tollkeeper is laid to rest and the Debt-Fang is yours. The pilot ends here.",
+    "hollow-moon.fallen.text": "You fall on the Old Road. The journey ends here.",
+    "hollow-moon.import-cap.text": "Health settles at its maximum.",
+    "hollow-moon.import-max.text": "The journey so far is taken up.",
+    "hollow-moon.import-resume.text": "The journey resumes where it was saved.",
+    "hollow-moon.potion-cap.text": "The draught takes hold.",
+    "hollow-moon.potion-return.text": "Back to where you stood.",
+    "hollow-moon.road-arrive.text": "The Old Road.",
+    "hollow-moon.road-wave-resolved.text": "The fight on the Old Road is over.",
+    "hollow-moon.road-wave.abandon": "Break off and face the wave again",
+    "hollow-moon.road-wave.text": "A raider holds the Old Road. The fight is yours to finish.",
+    "hollow-moon.road-wave.travel-town": "Go back to Briarhaven",
+    "hollow-moon.road-wave.travel-town.fail": "The encounter is not finished.",
+    "hollow-moon.road-wave.use-potion": "Drink a red draught",
+    "hollow-moon.road-wave.use-potion.fail": "You need a draught, and wounds for it to close.",
+    "hollow-moon.road.begin-toll": "Descend into the tollhouse",
+    "hollow-moon.road.text": "The Old Road is quiet. A chain hangs into the empty tollhouse.",
+    "hollow-moon.road.travel-town": "Go back to Briarhaven",
+    "hollow-moon.road.use-potion": "Drink a red draught",
+    "hollow-moon.road.use-potion.fail": "You need a draught, and wounds for it to close.",
+    "hollow-moon.start.text": "Briarhaven. A fire, a bed, and the western road beyond the gate.",
+    "hollow-moon.start.travel-road": "Take the Old Road",
+    "hollow-moon.start.use-potion": "Drink a red draught",
+    "hollow-moon.start.use-potion.fail": "You need a draught, and wounds for it to close.",
+    "hollow-moon.toll-wave-resolved.text": "The fight in the tollhouse is over.",
+    "hollow-moon.toll-wave.abandon": "Break off and face the wave again",
+    "hollow-moon.toll-wave.text": "The Hanged Tollkeeper stands in the tollhouse door.",
+    "hollow-moon.toll-wave.travel-town": "Go back to Briarhaven",
+    "hollow-moon.toll-wave.travel-town.fail": "The encounter is not finished.",
+    "hollow-moon.toll-wave.use-potion": "Drink a red draught",
+    "hollow-moon.toll-wave.use-potion.fail": "You need a draught, and wounds for it to close.",
+    "hollow-moon.town.text": "Briarhaven. A fire, a bed, and the western road beyond the gate.",
+    "hollow-moon.town.travel-road": "Take the Old Road",
+    "hollow-moon.town.use-potion": "Drink a red draught",
+    "hollow-moon.town.use-potion.fail": "You need a draught, and wounds for it to close.",
+    "hollow-moon.var.gold": "Gold",
+    "hollow-moon.var.hp": "Health",
+    "hollow-moon.var.item_potion": "Red draughts",
+    "hollow-moon.var.level": "Level",
+    "hollow-moon.var.max_hp": "Maximum health",
+    "hollow-moon.var.xp": "Experience"
+  }
+}

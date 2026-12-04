@@ -26,6 +26,4 @@
 
 ### Found by S184
 
-### Found by S181
-
 ## 3. Judgement Calls to Revisit (Settled for the MVP)

@@ -361,9 +361,10 @@ work is implementation. Not philosophy.
 
 The deterministic core and its kinds (<!-- fact:kinds -->simulation, story-graph, world-graph<!-- /fact -->)
 are all built and tested, including the world graph's deterministic tick pipeline, playable guest
-journey, validation, and replay guard. Version <!-- fact:package-version -->0.15.0<!-- /fact --> is the latest published
+journey, validation, and replay guard. `0.15.0` is the latest published
 `@the-running-dev/game-engine`; it lets a campaign publish its attachments, so an extension can be
-authored and shipped as content without rebuilding its host. A clean
+authored and shipped as content without rebuilding its host. The source is at
+<!-- fact:package-version -->0.16.0<!-- /fact -->, the Hollow Moon pilot's candidate, which is not published. A clean
 consumer test installs the packed artifact rather than trusting this checkout; its newest record
 shows these consumers passing: <!-- fact:consumers -->consumer-smoke, service-contract, platform-game-service, platform-game-service-isolation, adventures<!-- /fact -->. Story adventures
 now live at <a href="https://adventures.subzerodev.com/"><code>adventures.subzerodev.com</code></a>;
