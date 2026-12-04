@@ -19,7 +19,6 @@ import { afterAll, describe, expect, it } from "vitest";
 
 const SCRIPT = fileURLToPath(new URL("./aggregate-consumers.mjs", import.meta.url));
 const COMMITTED_RECORD = fileURLToPath(new URL("../../../release/consumer-matrix.json", import.meta.url));
-const ENGINE_PACKAGE = fileURLToPath(new URL("../package.json", import.meta.url));
 
 const PACKAGE = "@example/engine";
 const DIGEST = "a".repeat(64);
@@ -472,8 +471,10 @@ describe("aggregate-consumers", () => {
   });
 
   it("fails the committed record when its companions and its pair negative produced no results", () => {
-    const committed = JSON.parse(readFileSync(COMMITTED_RECORD, "utf8")) as { archiveSha256: string };
-    const options = { recordPath: COMMITTED_RECORD, enginePackage: ENGINE_PACKAGE, engineArchive: committed.archiveSha256 };
+    // The record's own version, not the checkout's: between a version bump and the matrix being
+    // prepared for it, the two differ and the record is honestly unprepared (S183).
+    const committed = JSON.parse(readFileSync(COMMITTED_RECORD, "utf8")) as { archiveSha256: string; version: string };
+    const options = { recordPath: COMMITTED_RECORD, engineVersion: committed.version, engineArchive: committed.archiveSha256 };
     const { code, output, aggregate: result } = aggregate([], options);
     expect(code).toBe(1);
     expect(result?.entries.map((entry) => [entry.id, entry.status])).toEqual([

@@ -616,7 +616,7 @@ portable hydration, and the author-time primitives exposed through
 The package root is for runtime hosts. The `/authoring` subpath is explicitly for a content
 repository and includes source builders, portable export/digest APIs, and replay helpers.
 A host that captures sessions needs no subpath: `ReplayFixture`, its submission types, and the
-record-sink types are root exports too (20-contract §19, S140). Published campaign builders are not package-root API. A frozen Bureaucracy campaign may remain
+record-sink types are root exports too (20-contract §19, S140). Published campaign builders are not package-root API. The one data subpath, `/campaigns/hollow-moon.campaign.json`, is the Hollow Moon pilot's portable file, not code (S183). A frozen Bureaucracy campaign may remain
 inside the engine as story-graph regression evidence only; it is not a publication source.
 
 The former in-repository `/play/` route and its campaign artifact directory are superseded:
@@ -1439,6 +1439,11 @@ function createSessionLayer(host: SessionHost): SessionLayer;
 > that draws nothing. The first player action leaves the start node and ends the wait, so a
 > later import is `no_pending_result`. A session that never imports plays the same steps, but
 > its first wave's ticket is 2, not 1.
+>
+> **A host loads it from the package, as a portable file (S183).** The package carries
+> `campaigns/hollow-moon.campaign.json`, the campaign's portable form, so Hollow Moon reads,
+> verifies and hydrates it exactly as a host does a campaign Content publishes. No builder is
+> exported, so the root still publishes no narrative campaign.
 
 > **`sessions: SessionStore` is what this field used to be, and the change is the point.**
 > Handing the root a finished `SessionStore` and asking it to return one only made sense if

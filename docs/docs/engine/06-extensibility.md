@@ -206,6 +206,11 @@ function createSessionLayer(host: SessionHost): SessionLayer;
 > that draws nothing. The first player action leaves the start node and ends the wait, so a
 > later import is `no_pending_result`. A session that never imports plays the same steps, but
 > its first wave's ticket is 2, not 1.
+>
+> **A host loads it from the package, as a portable file (S183).** The package carries
+> `campaigns/hollow-moon.campaign.json`, the campaign's portable form, so Hollow Moon reads,
+> verifies and hydrates it exactly as a host does a campaign Content publishes. No builder is
+> exported, so the root still publishes no narrative campaign.
 
 > **`sessions: SessionStore` is what this field used to be, and the change is the point.**
 > Handing the root a finished `SessionStore` and asking it to return one only made sense if

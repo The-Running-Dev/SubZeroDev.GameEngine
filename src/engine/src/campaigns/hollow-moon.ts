@@ -39,10 +39,24 @@ import type { CommandResult } from "../core/kernel/reasons.js";
 import type { Condition } from "../core/condition/types.js";
 import type { BranchArm, ResultAwait } from "../kinds/story-graph/nodes.js";
 import type { ParamDecls } from "../kinds/story-graph/params.js";
+import type { PortableCatalog } from "../portable/format.js";
 import { buildCampaign } from "../core/registry/build.js";
 import { buildStoryGraphCampaign, type ChoiceSource, type StoryGraphCampaignSource } from "../kinds/story-graph/source.js";
 
 export const HOLLOW_MOON_CAMPAIGN_ID = "hollow-moon";
+
+/**
+ * The catalog entry the packed file carries (S183). Hidden: the campaign is a host's to run, and
+ * a client that cannot report a wave would stop at the first one.
+ */
+export const hollowMoonCatalog: PortableCatalog = {
+  title: "Hollow Moon: The Old Road",
+  description: "Hollow Moon's first route, Briarhaven to the Debt-Fang. The host fights each wave; the engine keeps the journey.",
+  duration: "One route",
+  contentNotice: "Fantasy combat and the death of the player character.",
+  featured: false,
+  hidden: true,
+};
 
 const NAMESPACE = "hollow-moon";
 

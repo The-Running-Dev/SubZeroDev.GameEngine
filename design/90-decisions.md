@@ -997,13 +997,6 @@ Tier 2 and the campaign graph follow the edge. **Revisit** when a campaign gates
 result only (Hollow Moon's S181 route will), by exploring each `awaits` with values drawn from
 its resolved declarations' bounds.
 
-### Found by S181
-
-**How a host loads `hollow-moon` is undecided.** It is engine-owned narrative content, which
-20-contract §19 keeps off the root, and no export carries it. Hollow Moon's pilot needs it from the
-package S183 packs. **Revisit** before S183, by choosing between an `/authoring` or root export, a
-portable JSON file shipped in the package, or Content publishing it.
-
 ---
 
 ## 3. Judgement Calls to Revisit (Settled for the MVP)
@@ -3679,3 +3672,10 @@ Chosen: a new start node, `start`, offers the town's two choices, the road and a
 Rejected: **Awaiting on `town`.** The town is re-entered after the road, which would issue a fresh import ticket mid-journey. **Importing `max_hp`.** A bound cannot relate two values, so an imported maximum could disagree with the imported level; derived, it cannot. **Uncapped counts.** S178 requires every integer to be bounded.
 Also: a session that never imports plays the same steps with none added, so S181.10 passes unchanged, but its first wave's ticket is 2, not 1; the S181 tests that name tickets now name the shifted ones. The session compacted twice while this slice was built (the sixteenth and seventeenth of this run).
 Reversibility: a campaign version, its tests and two fixtures; nothing reaches a public surface. Moving the import to another node shifts the tickets again, which both fixtures would show.
+
+### 2026-12-04 — S183: the package carries `hollow-moon` as a portable file, and the pilot candidate is 0.16.0
+Context: S183 packs one exact engine build for Hollow Moon's Windows pilot. The open register held two things it needed first: how a host loads `hollow-moon`, which no export carried (*Found by S181*), and which version the candidate carries, since `0.15.0` is published and the release workflow's tag guard requires the manifest version to equal the tag it validates.
+Chosen: the owner chose a portable JSON file. The package carries `campaigns/hollow-moon.campaign.json`, `toPortable` of the built campaign with a hidden catalog entry, under the exported subpath `./campaigns/hollow-moon.campaign.json`; `files` gains `campaigns`. `scripts/export-hollow-moon.ts` writes it and `export-hollow-moon.test.ts` holds it to the builder. The candidate is `0.16.0`, the version a later publication of this exact archive would carry, so the record's digest is the one S183.3 compares a published archive against. It is bumped in the same pull request as the file, so the merge commit is the candidate, and the record follows in a pull request that changes nothing under `src/engine`.
+Rejected: **A root or `/authoring` export of the builder.** The root publishes no narrative campaign (§19, enforced by `authoring.test.ts`), and `/authoring` is for authoring pipelines, not a game loading content. **Content publishing it.** The campaign keeps the game's ids and numbers, so its source is the engine's, and the pilot would wait on another repository's release. **Packing at `0.15.0`.** An archive that differs from the published `0.15.0` under the same version is exactly what the release rules forbid. **A prerelease such as `0.16.0-pilot.1`.** Publishing would then repack under another version, so no published archive could ever match the record.
+Also: the open register's *Found by S181* entry is closed by this one. The archive gains one entry outside `dist/`; the release workflow's archive guard accepts it unchanged, since it rejects only `src/`, `tsconfig` and test files. The `package-version` fact tracks `package.json`, so it now names the unpublished candidate; the README and the package guide no longer call it the latest published, and `first-campaign.md` names `0.15.0` as plain text. The session compacted once before this slice started work and once during it (the eighteenth and nineteenth of this run).
+Reversibility: removing the subpath is a breaking change for any host that imports it, so it waits for a minor version; until Hollow Moon pins the candidate, nothing reads it. The version bump is spent either way.

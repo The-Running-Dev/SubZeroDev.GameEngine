@@ -3575,8 +3575,8 @@ root publishes no *narrative* campaign, which is the claim `src/engine/src/autho
 enforces in both directions. A second kind adding a reference campaign to the root follows this
 sentence; a second reference campaign for one kind does not, and wants its own decision.
 
-**`hollow-moon` is engine-owned content in a fourth position: a pilot, catalogued but not
-exported** (design/30-slices.md, S181). It is the story-graph campaign for Hollow Moon's first
+**`hollow-moon` is engine-owned content in a fourth position: a pilot, packed as a portable
+file rather than exported as code** (design/30-slices.md, S181, S183). It is the story-graph campaign for Hollow Moon's first
 route, Briarhaven to the Debt-Fang, built by `buildHollowMoonCampaign` with id
 `HOLLOW_MOON_CAMPAIGN_ID` (`"hollow-moon"`) at version `1.1.0`. It keeps the game's own ids and
 numbers, so its source is the engine's rather than Content's. Its waves are S184 results: each
@@ -3585,10 +3585,15 @@ awaiting node waits on result `wave`, whose one value `hp` is an `int` from 0 to
 result `import` (S182), whose values are the journey variables a first-route save can hold,
 each bounded to the route's ids; `max_hp` is derived from the imported level rather than
 reported, and the first player action ends the wait. It is in the content
-checker's catalogue, the replay corpus and the S147 ownership test, and on neither the root nor
-`/authoring`, so the root still publishes no narrative campaign and S181 adds no public
-interface. Which surface a host loads it from is decided before the pilot candidate is packed
-(S183).
+checker's catalogue, the replay corpus and the S147 ownership test. Its builder is on neither the
+root nor `/authoring`, so the root still publishes no narrative campaign. A host loads it the way
+it loads a published campaign: the package carries its portable form at
+`campaigns/hollow-moon.campaign.json`, exported as the subpath
+`./campaigns/hollow-moon.campaign.json`, which `fromPortable` hydrates and
+`digestPortableCampaign` verifies (S183). The file's catalog entry is `hidden`, because a client
+that cannot report a wave stops at the first one. `scripts/export-hollow-moon.ts` writes it, and
+`scripts/export-hollow-moon.test.ts` fails when the file and the builder differ. The subpath is
+a pilot's, not a pattern: a second engine-owned campaign in the package wants its own decision.
 
 Portable campaign documents remain format version 2. `toPortable` is public only through
 `/authoring`; `fromPortable` remains a runtime-root export. Both digest helpers are exported from

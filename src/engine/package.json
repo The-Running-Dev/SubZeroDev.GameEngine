@@ -1,6 +1,6 @@
 {
   "name": "@the-running-dev/game-engine",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "type": "module",
   "description": "Deterministic narrative game engine — core + kinds. Specs: ../../docs/docs/engine/.",
   "license": "MIT",
@@ -9,7 +9,8 @@
     "url": "https://github.com/The-Running-Dev/SubZeroDev.GameEngine.git"
   },
   "files": [
-    "dist"
+    "dist",
+    "campaigns"
   ],
   "publishConfig": {
     "registry": "https://npm.pkg.github.com"
@@ -44,7 +45,8 @@
     "./authoring": {
       "types": "./dist/authoring.d.ts",
       "import": "./dist/authoring.js"
-    }
+    },
+    "./campaigns/hollow-moon.campaign.json": "./campaigns/hollow-moon.campaign.json"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

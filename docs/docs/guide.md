@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: b670173ff7d520028e137db774124a51bbdf78d3a9d3acff419a2f1207bd7011 -->
+<!-- design-digest: 4c4c6de7499394b8b101e82b409cd65c8aee7a59bbaf42dbd8156f593fe1ea48 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -161,8 +161,9 @@ relic and potion the last wave pays. A player with a journey the game saved befo
 owned it keeps it: the game reports the save's values once, at the start of a new session, the
 engine refuses anything outside the route, and the import is logged, so the session replays like
 any other. The content checker, the replay corpus and the ownership
-tests cover it, but no export carries it yet: how a host loads it is decided before the pilot's
-engine build is packed (S183).
+tests cover it. A host loads it like any published campaign: the package carries it as a portable
+JSON file, `@the-running-dev/game-engine/campaigns/hollow-moon.campaign.json`, which `fromPortable`
+hydrates (S183). It is hidden from public campaign lists, since a player cannot report a wave.
 
 ## Build content before creating the engine
 
