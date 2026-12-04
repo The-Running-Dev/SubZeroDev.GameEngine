@@ -396,3 +396,26 @@ candidate record is `.claude/release-candidate-0.15.0.json`; its checklist is th
 Anything that changes `src/engine` before `0.15.0` publishes invalidates the candidate in §1.1:
 the tree being published is then no longer the tree verified here, and the whole matrix reruns
 against a new candidate. Work after S141 is post-`0.15.0` scope for exactly this reason.
+
+## 11. The Hollow Moon pilot candidate — `0.16.0` (S183)
+
+This section is not a release checklist. `0.16.0` is the exact engine build Hollow Moon's Windows
+pilot pins (HollowMoon #11), and **it is not published**. Its record is
+[`release/hollow-moon-pilot-0.16.0.json`](release/hollow-moon-pilot-0.16.0.json).
+
+| | |
+|---|---|
+| Candidate commit | `68b8acb5e047b778bae3054805a23d2c3b9958ab` ([#722](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/722)) |
+| Archive | `the-running-dev-game-engine-0.16.0.tgz`, 385 entries |
+| Archive SHA-256 | `6ae69e3e522161602fb3d84f6da469710d66775a17d19c2cfe49e4671cebda79` |
+| Validation run | [47341563423](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/47341563423), validation mode, publish job skipped |
+| Campaign | `hollow-moon` 1.1.0, `sha-256:3ca93da2…6cdee` |
+| Hollow Moon revisions | three checked, all match; listed in the record |
+
+A local Windows pack of the same engine tree has the same digest. The committed consumer matrix
+still names `0.15.0`: it is not prepared for `0.16.0`, and preparing it is part of publishing.
+
+Publishing `0.16.0` is the owner's separate action under [§8](#8-authorization). If it happens,
+the published archive's SHA-256 is compared with the record's, and any difference is written
+beside the record, not over it. The [§10](#10-scope-fence) rule holds for this candidate too: a change
+to `src/engine` before publication makes it stale, and a new one is cut.

@@ -2394,7 +2394,7 @@ Out of scope: Reading the game's save file; saves from beyond the first route; a
 
 ## S183 — The Windows Pilot Has an Exact, Hashed Engine Candidate
 
-Status: todo
+Status: done
 Depends on: S181, S182
 Delivers: Issue #698, criterion 6. Hollow Moon's Windows pilot (HollowMoon #11) needs one exact
           engine build to pin. The release workflow, in its validation mode that publishes
