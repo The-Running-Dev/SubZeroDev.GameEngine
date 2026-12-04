@@ -182,6 +182,16 @@ function createSessionLayer(host: SessionHost): SessionLayer;
 > command, the write and the profile folds — so a result is one more command, not a second
 > commit path. `pendingResult` is beside it because a host has no other way to learn the
 > ticket.
+>
+> **Hollow Moon is the first host that reports (S181).** Its arena plays each wave outside
+> the engine. The `hollow-moon` campaign waits on result `wave` with one value, `hp`, an
+> integer from 0 to the player's current maximum health, and the host reports the health the
+> wave ended with. The engine owns everything that follows: zero health ends the journey at
+> `fallen`; otherwise the next wave is owed under a new ticket, and the last wave's report pays
+> gold, experience, levels, the reward, the relic and a potion in the commit that accepts it.
+> Abandoning a wave is a player choice that re-enters the wait, so the wave is owed again under
+> a new ticket and a report for the old one is `stale_result`. The route draws nothing from
+> the random stream.
 
 > **`sessions: SessionStore` is what this field used to be, and the change is the point.**
 > Handing the root a finished `SessionStore` and asking it to return one only made sense if

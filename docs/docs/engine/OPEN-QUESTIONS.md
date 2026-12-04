@@ -987,6 +987,13 @@ Tier 2 and the campaign graph follow the edge. **Revisit** when a campaign gates
 result only (Hollow Moon's S181 route will), by exploring each `awaits` with values drawn from
 its resolved declarations' bounds.
 
+### Found by S181
+
+**How a host loads `hollow-moon` is undecided.** It is engine-owned narrative content, which
+20-contract §19 keeps off the root, and no export carries it. Hollow Moon's pilot needs it from the
+package S183 packs. **Revisit** before S183, by choosing between an `/authoring` or root export, a
+portable JSON file shipped in the package, or Content publishing it.
+
 ---
 
 ## 3. Judgement Calls to Revisit (Settled for the MVP)

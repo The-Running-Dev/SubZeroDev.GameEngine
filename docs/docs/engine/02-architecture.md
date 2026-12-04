@@ -115,6 +115,7 @@ event namespace, validator, projection and `outcome` — and because kinds are e
 | Bulgaria culture pack | Campaign | 1 — same kind, replaced strings and campaigns (§4a) |
 | Resort management | Kind (`world-graph`) | 3 — A\* pathfinding and guest utility scoring are code; a data-driven switch over them is the DSL N2 rejected ([`12-world-graph-kind.md`](12-world-graph-kind.md) §2) |
 | Mountain hotel, theme park, festival ground | **Campaign** | 1 — `world-graph`'s `advance` runs all of them as data. This is the row that pays for the test |
+| Hollow Moon's journey (`hollow-moon`, S181) | Campaign | 2 — travel, equipment, items and gold are variables and choices; the three things story-graph lacked became content types it interprets: declared choice parameters (S178), branch nodes (S179) and host results (S184) |
 
 > **Why the last row matters most.** The resort draft proposed a kind by listing spatial
 > maps, hundreds of agents, queues and pathfinding — all *state*, which step 1's table

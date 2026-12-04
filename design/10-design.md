@@ -173,6 +173,7 @@ event namespace, validator, projection and `outcome` — and because kinds are e
 | Bulgaria culture pack | Campaign | 1 — same kind, replaced strings and campaigns (§4a) |
 | Resort management | Kind (`world-graph`) | 3 — A\* pathfinding and guest utility scoring are code; a data-driven switch over them is the DSL N2 rejected ([`12-world-graph-kind.md`](12-world-graph-kind.md) §2) |
 | Mountain hotel, theme park, festival ground | **Campaign** | 1 — `world-graph`'s `advance` runs all of them as data. This is the row that pays for the test |
+| Hollow Moon's journey (`hollow-moon`, S181) | Campaign | 2 — travel, equipment, items and gold are variables and choices; the three things story-graph lacked became content types it interprets: declared choice parameters (S178), branch nodes (S179) and host results (S184) |
 
 > **Why the last row matters most.** The resort draft proposed a kind by listing spatial
 > maps, hundreds of agents, queues and pathfinding — all *state*, which step 1's table
@@ -1414,6 +1415,16 @@ function createSessionLayer(host: SessionHost): SessionLayer;
 > command, the write and the profile folds — so a result is one more command, not a second
 > commit path. `pendingResult` is beside it because a host has no other way to learn the
 > ticket.
+>
+> **Hollow Moon is the first host that reports (S181).** Its arena plays each wave outside
+> the engine. The `hollow-moon` campaign waits on result `wave` with one value, `hp`, an
+> integer from 0 to the player's current maximum health, and the host reports the health the
+> wave ended with. The engine owns everything that follows: zero health ends the journey at
+> `fallen`; otherwise the next wave is owed under a new ticket, and the last wave's report pays
+> gold, experience, levels, the reward, the relic and a potion in the commit that accepts it.
+> Abandoning a wave is a player choice that re-enters the wait, so the wave is owed again under
+> a new ticket and a report for the old one is `stale_result`. The route draws nothing from
+> the random stream.
 
 > **`sessions: SessionStore` is what this field used to be, and the change is the point.**
 > Handing the root a finished `SessionStore` and asking it to return one only made sense if

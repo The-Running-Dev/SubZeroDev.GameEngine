@@ -39,6 +39,7 @@ import { buildStableLifeEventsCampaign } from "./stable-life-events.js";
 import { buildStableLifeHousingCampaign } from "./stable-life-housing.js";
 import { buildStableLifePossessionsCampaign } from "./stable-life-possessions.js";
 import { buildWorldGraphMvpCampaign, WORLD_GRAPH_MVP_CAMPAIGN_ID } from "./world-graph-mvp.js";
+import { buildHollowMoonCampaign } from "./hollow-moon.js";
 
 const KINDS = { "story-graph": storyGraphKind, "simulation": simulationKind, "world-graph": worldGraphKind } as unknown as KindRegistry;
 
@@ -262,6 +263,7 @@ describe("S147.4 every shipped campaign survives the copy", () => {
     ["long-horizon-win", buildLongHorizonWinCampaign],
     ["long-horizon-loss", buildLongHorizonLossCampaign],
     ["world-graph-mvp", buildWorldGraphMvpCampaign],
+    ["hollow-moon", buildHollowMoonCampaign],
   ];
 
   it.each(SHIPPED)("%s: the copy equals the source, keeps migrateState by reference, and plays", (name, build) => {

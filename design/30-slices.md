@@ -2311,7 +2311,7 @@ Out of scope: Host retry policy; any clock or timeout in the engine; remembering
 
 ## S181 — Hollow Moon's Journey Is an Engine-Owned Story-Graph Campaign
 
-Status: todo
+Status: done
 Delivers: Issue #698, criteria 2, 3 and the replay half of 5. The engine ships a `hollow-moon`
           story-graph campaign for the first route only: Briarhaven, the Old Road, the Hanged
           Tollkeeper and the Debt-Fang reward. It keeps every authored id and every number from
