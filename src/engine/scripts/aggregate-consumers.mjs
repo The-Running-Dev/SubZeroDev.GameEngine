@@ -25,7 +25,9 @@
  *     next release prepares its record. A failed release job or a missing digest still fails;
  *   - the record is prepared — it names the engine package's own version — and has a
  *     `service-contract` entry, but the incompatible-pair negative (`run-consumer.mjs
- *     negative`) did not pass, produced no result, or measured some other record (S154.5).
+ *     negative`) did not pass, produced no result, or measured some other record (S154.5). Its
+ *     re-runs are read as the results' are: `pair-negative.attempt-<n>.json`, the highest attempt
+ *     deciding it and the others listed as superseded.
  *
  * An optional entry is listed as not run, with the record's reason for it, and never as passed.
  * So is the pair negative of a record that is not prepared: it reports not-run, and a negative
@@ -35,7 +37,7 @@
  *   node scripts/aggregate-consumers.mjs --record <path> --results <dir> --engine-job <result>
  *                                        --out <file> [--engine-archive <sha256>]
  *                                        [--mode validate|publish]
- *                                        [--summary <file>] [--negative <file>]
+ *                                        [--summary <file>] [--negative <file|dir>]
  *                                        [--engine-package <package.json>]
  *
  * `--engine-job` is the release job's result as the workflow reports it (`success`,
@@ -46,14 +48,15 @@
  * runners' result files were downloaded into; when it does not exist, there are no results. `--out` receives the
  * aggregate JSON (`consumer-matrix.json`); `--summary`, when given, has a markdown table
  * appended — the workflow passes `$GITHUB_STEP_SUMMARY`. `--negative` is the pair negative's
- * result file; when it is omitted or does not exist, there is none. `--engine-package` defaults
+ * result file, or the directory its attempts were downloaded into; when it is omitted, does not
+ * exist or is an empty directory, there is none. `--engine-package` defaults
  * to the engine's own `package.json`, in the directory above this script's.
  *
  * Exit codes, as `verify-release.mjs`: 0 the matrix holds, 1 it rejects the candidate, 2 it
  * could not be evaluated. The aggregate is written for 1 as well as 0.
  */
 
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ENGINE_CONSUMER_ID, matrixProblems } from "./release-record.mjs";
@@ -67,6 +70,8 @@ const CONTRACT_ENTRY = "service-contract";
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** `<id>.attempt-<n>.json`, as the release workflow's consumer jobs name their results. */
 const ATTEMPT_FILE = /^(.+)\.attempt-([1-9][0-9]*)\.json$/;
+/** `pair-negative.attempt-<n>.json`, as the release workflow's `service-contract` job names its negative. */
+const NEGATIVE_ATTEMPT_FILE = /^pair-negative\.attempt-([1-9][0-9]*)\.json$/;
 
 class Unevaluated extends Error {}
 
@@ -307,8 +312,8 @@ function pairNegative(record, engineVersion, negative, problems) {
   return { status, detail, problems: own, result: negative };
 }
 
-function readNegative(path, problems) {
-  if (path === null || !existsSync(path)) return null;
+/** One pair-negative file, parsed; a file that is not an object is a problem. */
+function readNegativeFile(path, problems) {
   try {
     const negative = JSON.parse(readFileSync(path, "utf8"));
     if (negative === null || typeof negative !== "object" || Array.isArray(negative)) throw new Error("not an object");
@@ -317,6 +322,31 @@ function readNegative(path, problems) {
     problems.push(`pair negative: ${path} is not a result (${error.message})`);
     return null;
   }
+}
+
+/**
+ * The pair negative at `path`: a file, or a directory a re-run downloaded every attempt's negative
+ * into. In a directory, `pair-negative.attempt-<n>.json` carries its attempt and the highest wins;
+ * the rest are returned as superseded. More than one file that no attempt number orders is a
+ * problem, not a choice.
+ */
+function readNegative(path, problems) {
+  const none = { negative: null, superseded: [] };
+  if (path === null || !existsSync(path)) return none;
+  if (!statSync(path).isDirectory()) return { negative: readNegativeFile(path, problems), superseded: [] };
+  const files = readdirSync(path).filter((file) => file.endsWith(".json")).sort();
+  if (files.length === 0) return none;
+  const attempts = files.map((file) => NEGATIVE_ATTEMPT_FILE.exec(file));
+  if (files.length > 1 && attempts.some((named) => named === null)) {
+    problems.push(`pair negative: ${files.length} results, and no attempt number orders them (${files.join(", ")})`);
+    return none;
+  }
+  const ranked = files.map((file, index) => ({ file, attempt: attempts[index] === null ? 0 : Number(attempts[index][1]) }));
+  const latest = ranked.reduce((best, entry) => (entry.attempt > best.attempt ? entry : best));
+  return {
+    negative: readNegativeFile(join(path, latest.file), problems),
+    superseded: ranked.filter((entry) => entry !== latest).map((entry) => entry.file),
+  };
 }
 
 function readEngineVersion(path) {
@@ -373,7 +403,10 @@ function main(argv) {
   const engineVersion = readEngineVersion(
     resolve(typeof options["engine-package"] === "string" ? options["engine-package"] : join(HERE, "..", "package.json")),
   );
-  const negative = readNegative(typeof options.negative === "string" ? resolve(options.negative) : null, problems);
+  const { negative, superseded: supersededNegatives } = readNegative(
+    typeof options.negative === "string" ? resolve(options.negative) : null,
+    problems,
+  );
   const negativeStanding = pairNegative(record, engineVersion, negative, problems);
 
   const aggregateRecord = {
@@ -387,7 +420,7 @@ function main(argv) {
     entries,
     pairNegative: negativeStanding,
     wouldRefuse,
-    superseded,
+    superseded: [...superseded, ...supersededNegatives],
     problems,
   };
   mkdirSync(dirname(out), { recursive: true });

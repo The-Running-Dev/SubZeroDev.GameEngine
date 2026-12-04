@@ -181,6 +181,7 @@ function aggregate(
     engineVersion = "0.0.1",
     enginePackage,
     negative,
+    negatives,
   }: {
     engineJob?: string;
     engineArchive?: string | null;
@@ -190,6 +191,8 @@ function aggregate(
     engineVersion?: string;
     enginePackage?: string;
     negative?: Record<string, unknown>;
+    /** Pair-negative files by name, written to a directory passed as `--negative`, as a re-run downloads them. */
+    negatives?: Record<string, Record<string, unknown>>;
   } = {},
 ) {
   cases += 1;
@@ -199,8 +202,13 @@ function aggregate(
   if (recordPath === undefined) writeFileSync(path, JSON.stringify(recordValue));
   const packagePath = enginePackage ?? join(dir, "package.json");
   if (enginePackage === undefined) writeFileSync(packagePath, JSON.stringify({ name: PACKAGE, version: engineVersion }));
-  const negativePath = join(dir, "pair-negative.json");
+  let negativePath = join(dir, "pair-negative.json");
   if (negative !== undefined) writeFileSync(negativePath, JSON.stringify(negative));
+  if (negatives !== undefined) {
+    negativePath = join(dir, "pair-negative");
+    mkdirSync(negativePath);
+    for (const [name, result] of Object.entries(negatives)) writeFileSync(join(negativePath, name), JSON.stringify(result));
+  }
   const resultsDir = join(dir, "results");
   if (results !== null) {
     mkdirSync(resultsDir);
@@ -522,6 +530,59 @@ describe("aggregate-consumers", () => {
       expect(code).toBe(1);
       expect(output).toContain("pair negative: a negative claims to have passed, but the record names 1.0.0");
       expect(result?.pairNegative.status).toBe("failed");
+    });
+
+    describe("re-run attempts", () => {
+      // The negative's artifact is downloaded like the consumers' results: a re-run keeps every
+      // earlier attempt's, and the latest attempt decides the negative.
+      const failed = () => negativeResult({ status: "failed", detail: "npm run build succeeded; the pair is not checked" });
+
+      it("holds when a re-run's negative passed after an earlier attempt's failed, and lists the superseded one", () => {
+        const negatives = { "pair-negative.attempt-1.json": failed(), "pair-negative.attempt-2.json": negativeResult() };
+        const { code, output, aggregate: result } = aggregate(passing(), { ...prepared, negatives });
+        expect(output).toContain("OK consumer matrix");
+        expect(code).toBe(0);
+        expect(result?.pairNegative.status).toBe("passed");
+        expect(result?.superseded).toEqual(["pair-negative.attempt-1.json"]);
+      });
+
+      it("orders attempts numerically, not by file name", () => {
+        const negatives = { "pair-negative.attempt-10.json": negativeResult(), "pair-negative.attempt-9.json": failed() };
+        const { code, aggregate: result } = aggregate(passing(), { ...prepared, negatives });
+        expect(code).toBe(0);
+        expect(result?.superseded).toEqual(["pair-negative.attempt-9.json"]);
+      });
+
+      it("fails when the latest attempt's negative failed after an earlier attempt's passed", () => {
+        const negatives = { "pair-negative.attempt-1.json": negativeResult(), "pair-negative.attempt-2.json": failed() };
+        const { code, aggregate: result } = aggregate(passing(), { ...prepared, negatives });
+        expect(code).toBe(1);
+        expect(result?.pairNegative.status).toBe("failed");
+        expect(result?.superseded).toEqual(["pair-negative.attempt-1.json"]);
+      });
+
+      it("fails two negatives that no attempt number orders", () => {
+        const negatives = { "pair-negative.json": failed(), "pair-negative.attempt-2.json": negativeResult() };
+        const { code, output, aggregate: result } = aggregate(passing(), { ...prepared, negatives });
+        expect(code).toBe(1);
+        expect(output).toContain("pair negative: 2 results, and no attempt number orders them");
+        expect(result?.pairNegative.status).toBe("missing");
+      });
+
+      it("reports a prepared record's empty negative directory as no result", () => {
+        const { code, aggregate: result } = aggregate(passing(), { ...prepared, negatives: {} });
+        expect(code).toBe(1);
+        expect(result?.pairNegative.status).toBe("missing");
+      });
+
+      it("is what the release workflow writes: one negative file and artifact per attempt", () => {
+        const workflow = readFileSync(RELEASE_WORKFLOW, "utf8");
+        expect(workflow).toContain('--out "$RUNNER_TEMP/pair-negative/pair-negative.attempt-$GITHUB_RUN_ATTEMPT.json"');
+        expect(workflow).toContain("name: pair-negative-attempt-${{ github.run_attempt }}");
+        expect(workflow).toContain("path: ${{ runner.temp }}/pair-negative/pair-negative.attempt-${{ github.run_attempt }}.json");
+        expect(workflow).toContain("pattern: pair-negative-attempt-*");
+        expect(workflow).toContain('--negative "$RUNNER_TEMP/pair-negative"');
+      });
     });
   });
 
