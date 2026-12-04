@@ -11,6 +11,9 @@ explicit action that nothing in this repository performs.**
 >
 > **The owner instructed "Publish 0.16.0" on 2026-12-04.** That instruction authorizes the steps
 > in [§6](#6-publication--the-separate-explicit-action) for `0.16.0` and no other version.
+>
+> **`0.16.0` was published on 2026-12-04** by that separate action; see §6 for what was done and
+> §7 for what was verified after publication.
 
 `0.16.0` supersedes nothing. It is the next candidate after the published `0.15.0`, and the same
 build Hollow Moon's Windows pilot pins ([§11](#11-the-hollow-moon-pilot-candidate--0160-s183)).
@@ -159,10 +162,29 @@ entries in that range as the release notes. Do not retype them.
 
 ## 6. Publication — the separate explicit action
 
-**Not yet done.** The owner's instruction is recorded in §8; the steps below are carried out in
-order, and this section records each one as it happens.
+**Done on 2026-12-04**, on the owner's explicit instruction recorded in §8, in this order:
 
-The steps as written. Two files carry the consumer proof: **`release/consumer-matrix.json` is the
+1. [#724](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/724), the evidence pull
+   request, merged as `9a67c39`. Its `src/engine` tree equals the candidate's.
+2. Tag `v0.16.0` (lightweight) pushed at `9a67c39`. It has not moved since.
+3. Publish run
+   [47361752446](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/47361752446)
+   published on its third attempt:
+   - **Attempt 1** failed the `adventures` entry: its source pin `bbd3e0b` could not be checked
+     out. Adventures #143 had been squash-merged as `dcb9d9a` at 15:07Z, before the tag — step 9's
+     order was not kept — and its branch deleted, so no ref reached the pinned commit. The branch
+     `engine-0.16.0-candidate` was recreated in Adventures at `bbd3e0b`.
+   - **Attempt 2** passed `adventures`, but the verdict still failed: it downloads every
+     `consumer-result-*` artifact into one directory, and attempt 1's failed
+     `consumer-result-adventures` overwrote the passing one. With the owner's approval that stale
+     artifact (15854297523) was deleted.
+   - **Attempt 3** succeeded in every job. The `publish` job re-verified the archive digest
+     `6ae69e3e…cebda79`, and npm reported shasum `c3943d1f9984accca5304640bc9b56d56b0713ef` and
+     `+ @the-running-dev/game-engine@0.16.0` at 15:53:42Z.
+4. GitHub release [v0.16.0](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.16.0)
+   created against the tag, with notes generated since `v0.15.0`.
+
+The steps as written, for the next release. Two files carry the consumer proof: **`release/consumer-matrix.json` is the
 identity record** — the version, the candidate, its archive digest and each consumer's revision —
 and **`release/results/consumer-matrix-<version>.json` is the evidence**, the retained verdict of
 the run that passed against it.
@@ -247,6 +269,19 @@ not run, as their details record. Its artifact is
 
 ## 7. After publication — verification and recovery
 
+**Verified after publication (2026-12-04):**
+
+- **Registry.** The package's version list shows `0.16.0`. The local registry guard (step 1) was
+  unevaluated without a package-read token, and `npm pack` from the registry (step 2) needs one
+  too, so neither was run; nothing here counts them as passes.
+- **Byte identity.** The shasum npm reported on publish, `c3943d1f…0713ef`, is the SHA-1 of the
+  §1.1 archive, and the `publish` job verified its SHA-256 `6ae69e3e…cebda79` before uploading it.
+- **Isolated install and smoke.** The same archive (SHA-256 `6ae69e3e…cebda79`, 385 entries,
+  archive guard OK) installed into a clean directory: `build` exit 0, `smoke` exit 0.
+- **Entry points.** `.` (40 exports), `./authoring` (17) and
+  `./campaigns/hollow-moon.campaign.json` resolve; deep `dist/` paths and `package.json` are
+  refused with `ERR_PACKAGE_PATH_NOT_EXPORTED`.
+
 **Verify (separately executed):**
 
 1. Registry metadata:
@@ -290,9 +325,9 @@ needed; it is not a precondition for this procedure.
 
 ## 8. Authorization
 
-**Authorized.** The owner instructed "Publish 0.16.0" on 2026-12-04, and chose to have the
-companion pull requests opened first. Publishing remains the §6 steps; nothing in this file
-performs them.
+**Authorized, and published.** The owner instructed "Publish 0.16.0" on 2026-12-04, and chose to
+have the companion pull requests opened first. Publishing was the §6 steps; nothing in this file
+performs them. `0.16.0` was published the same day (§6).
 
 The whole matrix was rerun against the candidate in §1.1. Nothing was carried forward from the
 `0.15.0` record.
@@ -325,8 +360,8 @@ The whole matrix was rerun against the candidate in §1.1. Nothing was carried f
 On `postgres:17`, the `server` job ran 33 files and **428 tests, all passed, none skipped**. Every
 DB-gated suite in Adventures is declared `databaseUrl ? describe : describe.skip`, so a skip would
 appear in that count; there is none. The `offline-e2e` and `compose` jobs passed, and every other
-check on the pull request passed or was skipped by design. That pull request is held until the
-`v0.16.0` tag exists (§6 step 9).
+check on the pull request passed or was skipped by design. That pull request was to be held until
+the `v0.16.0` tag existed (§6 step 9); it merged before the tag, as §6 records.
 
 **Compatibility with `0.15.0`.** For code that plays the engine, `0.16.0` is a compatible
 superset: the sweep's replay oracle and the packed consumer pass, and `formatVersion` stays 2. A
@@ -351,6 +386,10 @@ The last one is what Platform's golden transcript caught, as at every release: e
 the previous-release fixture itself stays at the G2-shape adapter.
 
 ## 9. History
+
+`0.16.0` was qualified at `68b8acb`, tagged at `9a67c39`, published on 2026-12-04 and released as
+[v0.16.0](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.16.0). Its
+record is `.claude/release-candidate-0.16.0.json`.
 
 `0.15.0` was qualified at `b7517d8`, published on 2026-11-26 and released as
 [v0.15.0](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.15.0). Its
@@ -381,6 +420,7 @@ written before publication was authorized.
 | Hollow Moon revisions | three checked, all match; listed in the record |
 
 This release publishes that candidate: §1.1 names the same commit and digest. The pilot record says
-the committed consumer matrix was not prepared; this release prepares it. Once `0.16.0` is
-published, the published archive's SHA-256 is compared with the pilot record's, and the result is
-written beside the record, not over it.
+the committed consumer matrix was not prepared; this release prepares it. The published archive's
+SHA-256 matches the pilot record's; the comparison is
+[`release/hollow-moon-pilot-0.16.0-publication.json`](release/hollow-moon-pilot-0.16.0-publication.json),
+beside the record, not over it.

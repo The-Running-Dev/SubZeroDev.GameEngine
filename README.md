@@ -361,30 +361,29 @@ work is implementation. Not philosophy.
 
 The deterministic core and its kinds (<!-- fact:kinds -->simulation, story-graph, world-graph<!-- /fact -->)
 are all built and tested, including the world graph's deterministic tick pipeline, playable guest
-journey, validation, and replay guard. `0.15.0` is the latest published
-`@the-running-dev/game-engine`; it lets a campaign publish its attachments, so an extension can be
-authored and shipped as content without rebuilding its host. The source is at
-<!-- fact:package-version -->0.16.0<!-- /fact -->, the Hollow Moon pilot's candidate, which is not published. A clean
+journey, validation, and replay guard. `0.16.0` is the latest published
+`@the-running-dev/game-engine`; it is the exact build Hollow Moon's Windows pilot pins, and a
+story-graph choice can now wait for a result its host reports. The source is at
+<!-- fact:package-version -->0.16.0<!-- /fact -->, the published release. A clean
 consumer test installs the packed artifact rather than trusting this checkout; its newest record
 shows these consumers passing: <!-- fact:consumers -->consumer-smoke, service-contract, platform-game-service, platform-game-service-isolation, adventures<!-- /fact -->. Story adventures
 now live at <a href="https://adventures.subzerodev.com/"><code>adventures.subzerodev.com</code></a>;
 this repository retains the deterministic engine, its fixtures, authoring tools, and contracts.
 
-### Current — `0.15.0` is published
+### Current — `0.16.0` is published
 
-`0.14.0` was published on 2026-11-03. `0.15.0` adds S141, published attachments. A portable
-manifest carries `attachments`, and a portable story-graph campaign carries `includes`, so a pack
-can attach a module to a host it does not own and ship it as data. The unpacked
-`buildValidatedContentRegistry` takes the same attachments as an optional third argument. A
-campaign an attachment reaches is stamped `<authored>+att.<12 hex>`, so two hosts with different
-attachments never share a version, and an authored version that already uses the `att` build
-identifier is refused with `reserved_version_identifier`. A manifest with attachments digests them
-into its `resolution`; one without is unchanged, and `formatVersion` stays 2. `getStrings` gains
-that one reason key. Nothing `0.14.0` exposed was removed, and for code that *plays* the engine
-`0.15.0` is a compatible superset. All of it is deliberate and recorded in
-`design/90-decisions.md`.
+`0.15.0` was published on 2026-11-26. `0.16.0` is the exact build Hollow Moon's Windows pilot
+pins. A story-graph choice can declare `params` that a submission supplies and a `set_param`
+consequence writes; a choice node can `await` a result its host reports through `reportResult`,
+accepted once even when the host retries; and a `branch` node routes on state. A stored session may
+carry `checkpoints`, and the session event tap reports what a session does.
+`SessionStoreErrorCode` gains `history_not_replayable`, so a host that switches exhaustively on it
+must handle one more member. The package adds the `./campaigns/hollow-moon.campaign.json` subpath,
+and `getStrings` grows from 263 to 278 keys. Every `0.15.0` document is still valid,
+`formatVersion` stays 2, and for code that *plays* the engine `0.16.0` is a compatible superset.
+All of it is deliberate and recorded in `design/90-decisions.md`.
 
-`0.15.0` was published on 2026-11-26. See
+`0.16.0` was published on 2026-12-04. See
 [`RELEASE.md`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/RELEASE.md) for the commit, the archive and its digest, and what was verified after publication.
 
 ---
