@@ -2354,7 +2354,7 @@ Out of scope: The rest of the map, shops, rest, equipment changes and discoverie
 
 ## S182 — A Pre-Engine Hollow Moon Save Imports as a Recorded Baseline
 
-Status: todo
+Status: done
 Delivers: Issue #698, criterion 5's import. A player who already has a journey saved by the game
           before the engine owned it keeps it. Hollow Moon reads that save and reports the
           journey's values through the same host-only input that reports a wave, so no browser,

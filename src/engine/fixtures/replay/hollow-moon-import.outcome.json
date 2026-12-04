@@ -1,0 +1,16 @@
+{
+  "finalStatus": "ended",
+  "acceptedActions": 1,
+  "decisions": [
+    { "index": 0, "seq": 0, "resultId": "import", "accepted": true },
+    { "index": 1, "seq": null, "resultId": "import", "accepted": false, "reason": "already_accepted" },
+    { "index": 2, "seq": 1, "actionId": "abandon", "accepted": true },
+    { "index": 3, "seq": 2, "resultId": "wave", "accepted": true }
+  ],
+  "achievements": [],
+  "terminal": {
+    "terminal": true,
+    "terminalId": "debt-fang",
+    "endingId": "debt-fang"
+  }
+}

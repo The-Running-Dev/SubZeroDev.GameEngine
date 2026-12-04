@@ -23,12 +23,22 @@
  * purpose, and so does drinking a potion mid-encounter, which leaves and re-enters the node.
  * The route never draws the random stream: the game's one roll on it, a purse on a first visit
  * to a location with no encounter, is unreachable here.
+ *
+ * S182 — a journey the game saved before the engine owned it is imported, not replayed. A new
+ * session starts at `start`, which offers what Briarhaven offers and awaits the result `import`:
+ * the host reads the game's save and reports its values, bounded and limited to the route's ids.
+ * Maximum health is not reported; it follows from the level, as the game's own curve sets it, and
+ * health above it is brought down to it. The first player action leaves `start`, after which an
+ * import is `no_pending_result`; a session that never imports plays exactly as it did before,
+ * except that every wave's ticket is one higher, the import having taken ticket 1. The game's own
+ * `rngSeed` is not imported: the engine's stream starts from the session seed.
  */
 
 import type { AuthoredText, BuiltCampaign, Campaign } from "../core/registry/types.js";
 import type { CommandResult } from "../core/kernel/reasons.js";
 import type { Condition } from "../core/condition/types.js";
 import type { BranchArm, ResultAwait } from "../kinds/story-graph/nodes.js";
+import type { ParamDecls } from "../kinds/story-graph/params.js";
 import { buildCampaign } from "../core/registry/build.js";
 import { buildStoryGraphCampaign, type ChoiceSource, type StoryGraphCampaignSource } from "../kinds/story-graph/source.js";
 
@@ -81,6 +91,19 @@ const LEVEL_ARMS: BranchArm[] = Array.from({ length: MAX_LEVEL - 1 }, (_, i) => 
   };
 });
 
+function travelRoad(nodeId: string): ChoiceSource {
+  return {
+    id: "travel-road",
+    label: authored(nodeId, "travel-road", "Take the Old Road"),
+    effects: [
+      { op: "set", var: "location", value: "road" },
+      { op: "set", var: "visited_road", value: true },
+      { op: "increment", var: "journey_turn", by: 1 },
+    ],
+    goto: "road-arrive",
+  };
+}
+
 function usePotion(nodeId: string): ChoiceSource {
   return {
     id: "use-potion",
@@ -119,56 +142,115 @@ function waveAwait(goto: string): ResultAwait {
   };
 }
 
+/**
+ * The ceiling on an imported count the route's variables leave unbounded above — gold,
+ * experience, draughts and the journey turn. S178 requires every reported integer bounded; the
+ * whole route pays 50 gold and 54 experience, so a save past this is not a first-route save.
+ */
+export const IMPORT_COUNT_CEILING = 9_999;
+
+/** The variables an import does not report: maximum health follows from the level. */
+const DERIVED_ON_IMPORT = new Set(["max_hp"]);
+
+/** One declared value per imported variable, each with the variable's own ids or bounds. */
+function importValues(variables: StoryGraphCampaignSource["variables"]): ParamDecls {
+  const values: ParamDecls = {};
+  for (const [name, decl] of Object.entries(variables)) {
+    if (DERIVED_ON_IMPORT.has(name)) continue;
+    if (decl.type === "bool") values[name] = { type: "bool" };
+    else if (decl.type === "enum") values[name] = { type: "enum", values: [...(decl.values ?? [])] };
+    else values[name] = { type: "int", min: decl.min ?? 0, max: decl.max ?? IMPORT_COUNT_CEILING };
+  }
+  return values;
+}
+
+function importAwait(variables: StoryGraphCampaignSource["variables"]): ResultAwait {
+  const values = importValues(variables);
+  return {
+    result: "import",
+    values,
+    effects: Object.keys(values).map((name) => ({ op: "set_param" as const, var: name, param: name })),
+    goto: "import-max",
+  };
+}
+
+/** One arm per level: maximum health is the game's curve, 110 + 14 per level past the first. */
+const IMPORT_MAX_ARMS: BranchArm[] = MAXIMA.map((m, j) => ({
+  when: is("level", j + 1),
+  effects: [{ op: "set", var: "max_hp", value: m }],
+  goto: "import-cap",
+}));
+
+const variables: StoryGraphCampaignSource["variables"] = {
+  location: { type: "enum", values: ["town", "road"], initial: "town" },
+  visited_town: { type: "bool", initial: true },
+  visited_road: { type: "bool", initial: false },
+  pending_encounter: { type: "enum", values: ["none", "road", "toll"], initial: "none" },
+  pending_wave: { type: "int", initial: 0, min: 0, max: 0 },
+  hp: { type: "int", initial: BASE_MAX_HP, min: 0, max: MAXIMA[MAXIMA.length - 1]!, visible: true, label: authored("var", "hp", "Health") },
+  max_hp: {
+    type: "int",
+    initial: BASE_MAX_HP,
+    min: BASE_MAX_HP,
+    max: MAXIMA[MAXIMA.length - 1]!,
+    visible: true,
+    label: authored("var", "max_hp", "Maximum health"),
+  },
+  level: { type: "int", initial: 1, min: 1, max: MAX_LEVEL, visible: true, label: authored("var", "level", "Level") },
+  xp: { type: "int", initial: 0, min: 0, visible: true, label: authored("var", "xp", "Experience") },
+  gold: { type: "int", initial: 25, min: 0, visible: true, label: authored("var", "gold", "Gold") },
+  item_sword: { type: "int", initial: 1, min: 0, max: 1 },
+  item_leather: { type: "int", initial: 1, min: 0, max: 1 },
+  item_potion: { type: "int", initial: 2, min: 0, visible: true, label: authored("var", "item_potion", "Red draughts") },
+  item_arming: { type: "int", initial: 0, min: 0, max: 1 },
+  item_debtfang: { type: "int", initial: 0, min: 0, max: 1 },
+  weapon: { type: "enum", values: ["sword", "arming", "debtfang"], initial: "sword" },
+  armor: { type: "enum", values: ["leather"], initial: "leather" },
+  cleared_road: { type: "bool", initial: false },
+  won_toll: { type: "bool", initial: false },
+  journey_turn: { type: "int", initial: 0, min: 0 },
+};
+
 const source: StoryGraphCampaignSource = {
   description: authored("campaign", "description", "The first road out of Briarhaven, as far as the Hanged Tollkeeper."),
-  variables: {
-    location: { type: "enum", values: ["town", "road"], initial: "town" },
-    visited_town: { type: "bool", initial: true },
-    visited_road: { type: "bool", initial: false },
-    pending_encounter: { type: "enum", values: ["none", "road", "toll"], initial: "none" },
-    pending_wave: { type: "int", initial: 0, min: 0, max: 0 },
-    hp: { type: "int", initial: BASE_MAX_HP, min: 0, max: MAXIMA[MAXIMA.length - 1]!, visible: true, label: authored("var", "hp", "Health") },
-    max_hp: {
-      type: "int",
-      initial: BASE_MAX_HP,
-      min: BASE_MAX_HP,
-      max: MAXIMA[MAXIMA.length - 1]!,
-      visible: true,
-      label: authored("var", "max_hp", "Maximum health"),
-    },
-    level: { type: "int", initial: 1, min: 1, max: MAX_LEVEL, visible: true, label: authored("var", "level", "Level") },
-    xp: { type: "int", initial: 0, min: 0, visible: true, label: authored("var", "xp", "Experience") },
-    gold: { type: "int", initial: 25, min: 0, visible: true, label: authored("var", "gold", "Gold") },
-    item_sword: { type: "int", initial: 1, min: 0, max: 1 },
-    item_leather: { type: "int", initial: 1, min: 0, max: 1 },
-    item_potion: { type: "int", initial: 2, min: 0, visible: true, label: authored("var", "item_potion", "Red draughts") },
-    item_arming: { type: "int", initial: 0, min: 0, max: 1 },
-    item_debtfang: { type: "int", initial: 0, min: 0, max: 1 },
-    weapon: { type: "enum", values: ["sword", "arming", "debtfang"], initial: "sword" },
-    armor: { type: "enum", values: ["leather"], initial: "leather" },
-    cleared_road: { type: "bool", initial: false },
-    won_toll: { type: "bool", initial: false },
-    journey_turn: { type: "int", initial: 0, min: 0 },
-  },
-  startNodeId: "town",
+  variables,
+  startNodeId: "start",
   achievements: [],
   nodes: {
+    start: {
+      kind: "choice",
+      text: authored("start", "text", "Briarhaven. A fire, a bed, and the western road beyond the gate."),
+      choices: [travelRoad("start"), usePotion("start")],
+      awaits: importAwait(variables),
+    },
+    "import-max": {
+      kind: "branch",
+      text: authored("import-max", "text", "The journey so far is taken up."),
+      branches: IMPORT_MAX_ARMS,
+      otherwise: { goto: "import-cap" },
+    },
+    "import-cap": {
+      kind: "branch",
+      text: authored("import-cap", "text", "Health settles at its maximum."),
+      branches: capArms("import-resume"),
+      otherwise: { goto: "import-resume" },
+    },
+    "import-resume": {
+      kind: "branch",
+      text: authored("import-resume", "text", "The journey resumes where it was saved."),
+      branches: [
+        { when: is("hp", 0), goto: "fallen" },
+        { when: is("won_toll", true), goto: "debt-fang" },
+        { when: is("pending_encounter", "road"), goto: "road-wave" },
+        { when: is("pending_encounter", "toll"), goto: "toll-wave" },
+        { when: is("location", "town"), goto: "town" },
+      ],
+      otherwise: { goto: "road" },
+    },
     town: {
       kind: "choice",
       text: authored("town", "text", "Briarhaven. A fire, a bed, and the western road beyond the gate."),
-      choices: [
-        {
-          id: "travel-road",
-          label: authored("town", "travel-road", "Take the Old Road"),
-          effects: [
-            { op: "set", var: "location", value: "road" },
-            { op: "set", var: "visited_road", value: true },
-            { op: "increment", var: "journey_turn", by: 1 },
-          ],
-          goto: "road-arrive",
-        },
-        usePotion("town"),
-      ],
+      choices: [travelRoad("town"), usePotion("town")],
     },
     "road-arrive": {
       kind: "branch",
@@ -311,7 +393,7 @@ export function buildHollowMoonCampaign(): CommandResult<BuiltCampaign> {
   const campaign: Campaign = {
     id: HOLLOW_MOON_CAMPAIGN_ID,
     kindId: "story-graph",
-    version: "1.0.0",
+    version: "1.1.0",
     titleKey: `${NAMESPACE}.campaign.title`,
     content,
   };

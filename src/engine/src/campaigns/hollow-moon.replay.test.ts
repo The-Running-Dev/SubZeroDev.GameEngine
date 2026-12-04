@@ -2,6 +2,9 @@
  * S181.5 — the Hollow Moon route in the replay corpus: one wave abandoned and owed again under a
  * new ticket, one host report retried after it was accepted, a potion between the waves, and the
  * Tollkeeper's wave ending the pilot at `debt-fang`.
+ *
+ * S182.2 — `hollow-moon-import` starts from an imported save instead: the journey reported at the
+ * Tollkeeper's door, the import retried, the wave abandoned and then won.
  */
 
 import { describe, expect, it } from "vitest";
@@ -60,7 +63,7 @@ describe("the hollow-moon replay corpus", () => {
   const names = fixtureNamesByPrefix(PREFIX, CORPUS_DIR);
 
   it("holds the route, and every fixture has its outcome", () => {
-    expect(fixtureNamesByPrefix(PREFIX, FIXTURES_DIR)).toEqual(["hollow-moon-route"]);
+    expect(fixtureNamesByPrefix(PREFIX, FIXTURES_DIR)).toEqual(["hollow-moon-import", "hollow-moon-route"]);
     expect(outcomeNamesByPrefix(PREFIX, FIXTURES_DIR)).toEqual(fixtureNamesByPrefix(PREFIX, FIXTURES_DIR));
   });
 
@@ -100,6 +103,34 @@ describe("S181.5 — the route replays to the same canonical state", () => {
   it("without the retry the route reaches the same state", () => {
     const quiet: ReplayFixture = { ...fixture, submissions: fixture.submissions.filter((_, index) => index !== 3) };
     // A fresh engine for each replay, so both games get the same counted game id.
+    const { engine } = makeContext();
+    expect(engine.serialize(finalState(makeContext().engine, quiet))).toBe(engine.serialize(finalState(makeContext().engine, fixture)));
+  });
+});
+
+describe("S182.2 — an imported session replays from its log to the same canonical state", () => {
+  const fixture = loadFixture("hollow-moon-import", FIXTURES_DIR);
+
+  it("starts with an import, retried once, and carries no other report until the wave", () => {
+    const reports = fixture.submissions.flatMap((s) => ("result" in s ? [s.result.resultId] : []));
+    expect(reports).toEqual(["import", "import", "wave"]);
+  });
+
+  it("two replays serialize byte for byte the same, with the import applied once", () => {
+    const first = finalState(makeContext().engine, fixture);
+    const second = finalState(makeContext().engine, fixture);
+    const { engine } = makeContext();
+    expect(engine.serialize(second)).toBe(engine.serialize(first));
+    expect(first.actionLog).toHaveLength(3);
+    expect((first.kindState as StoryGraphKindState).endingId).toBe("debt-fang");
+    // Imported at 47 gold, 24 experience and three draughts; the Tollkeeper pays 28, 30 and one.
+    expect((first.kindState as StoryGraphKindState).variables).toMatchObject({
+      hp: 80, gold: 75, xp: 54, item_potion: 4, item_arming: 1, item_debtfang: 1, cleared_road: true, won_toll: true, journey_turn: 2,
+    });
+  });
+
+  it("without the retry the session reaches the same state", () => {
+    const quiet: ReplayFixture = { ...fixture, submissions: fixture.submissions.filter((_, index) => index !== 1) };
     const { engine } = makeContext();
     expect(engine.serialize(finalState(makeContext().engine, quiet))).toBe(engine.serialize(finalState(makeContext().engine, fixture)));
   });
