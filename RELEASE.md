@@ -237,6 +237,14 @@ the run that passed against it.
 dispatched on `main` at the candidate itself for S183. The evidence branch's `src/engine` tree is
 the candidate's, so a dispatch there packs the same bytes; it was not repeated.
 
+**Steps 4 and 5 for `0.16.0`.** The record was completed at `aa90ff0`, where its check reported
+`state=prepared` and `publish=would-proceed`. Validation run
+[47358096684](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/47358096684)
+at that commit concluded success with verdict `passed`: all five required entries and the pair
+negative passed, `consumer-smoke` installed the record's digest, and the four optional entries were
+not run, as their details record. Its artifact is
+[`release/results/consumer-matrix-0.16.0.json`](release/results/consumer-matrix-0.16.0.json).
+
 ## 7. After publication — verification and recovery
 
 **Verify (separately executed):**
