@@ -80,7 +80,7 @@ function refusedWith(engine: Engine, state: GameState, actionId: string): string
 describe("S181.7 — the campaign", () => {
   it("is a versioned story-graph campaign that builds and passes both validation tiers without warnings", () => {
     const campaign = built();
-    expect(campaign.campaign).toMatchObject({ id: "hollow-moon", kindId: "story-graph", version: "1.0.0" });
+    expect(campaign.campaign).toMatchObject({ id: "hollow-moon", kindId: "story-graph", version: "1.1.0" });
     expect(buildValidatedContentRegistry([campaign], kinds)).toMatchObject({ ok: true, errors: [], warnings: [] });
   });
 
@@ -121,7 +121,8 @@ describe("S181.8 — player actions are offered where the game allows them and r
   it("a pending wave offers abandon and a potion, holds travel back, hides the secret, and has no action that resolves it", () => {
     const engine = engineOf();
     const pending = act(engine, started(engine), "travel-road");
-    expect(engine.pendingResult(pending)).toEqual({ resultId: "wave", ticket: 1, values: { hp: { type: "int", min: 0, max: 110 } } });
+    // Ticket 1 was the start node's import (S182); the first wave is owed under ticket 2.
+    expect(engine.pendingResult(pending)).toEqual({ resultId: "wave", ticket: 2, values: { hp: { type: "int", min: 0, max: 110 } } });
     expect(offered(engine, pending)).toEqual(["abandon", "use-potion", "travel-town"]);
     expect(offeredAvailable(engine, pending)).toEqual(["abandon"]);
     expect(refusedWith(engine, pending, "travel-town")).toEqual(["requirement_unmet"]);
@@ -134,8 +135,8 @@ describe("S181.8 — player actions are offered where the game allows them and r
     const pending = act(engine, started(engine), "travel-road");
     const abandoned = act(engine, pending, "abandon");
     expect(vars(abandoned)).toMatchObject({ pending_encounter: "road", hp: 110, journey_turn: 1 });
-    expect(engine.pendingResult(abandoned)).toMatchObject({ resultId: "wave", ticket: 2 });
-    const stale = engine.reportResult(abandoned, { resultId: "wave", ticket: 1, values: { hp: 50 } });
+    expect(engine.pendingResult(abandoned)).toMatchObject({ resultId: "wave", ticket: 3 });
+    const stale = engine.reportResult(abandoned, { resultId: "wave", ticket: 2, values: { hp: 50 } });
     expect(stale.errors.map((e) => e.code)).toEqual(["stale_result"]);
   });
 
@@ -147,7 +148,7 @@ describe("S181.8 — player actions are offered where the game allows them and r
     const drank = act(engine, pending, "use-potion");
     expect(vars(drank)).toMatchObject({ hp: 110, item_potion: 1, pending_encounter: "road", journey_turn: 1 });
     expect(kindStateOf(drank).currentNodeId).toBe("road-wave");
-    expect(engine.pendingResult(drank)).toMatchObject({ ticket: 2 });
+    expect(engine.pendingResult(drank)).toMatchObject({ ticket: 3 });
   });
 
   it("the toll opens once the road is cleared, and not before", () => {
@@ -156,14 +157,14 @@ describe("S181.8 — player actions are offered where the game allows them and r
     expect(offered(engine, cleared)).toEqual(["travel-town", "use-potion", "begin-toll"]);
     const toll = act(engine, cleared, "begin-toll");
     expect(vars(toll)).toMatchObject({ pending_encounter: "toll", journey_turn: 2 });
-    expect(engine.pendingResult(toll)).toMatchObject({ resultId: "wave", ticket: 2 });
+    expect(engine.pendingResult(toll)).toMatchObject({ resultId: "wave", ticket: 3 });
   });
 
   it("a wave report above the current maximum is invalid_result and changes nothing", () => {
     const engine = engineOf();
     const pending = act(engine, started(engine), "travel-road");
     const before = engine.serialize(pending);
-    const over = engine.reportResult(pending, { resultId: "wave", ticket: 1, values: { hp: 111 } });
+    const over = engine.reportResult(pending, { resultId: "wave", ticket: 2, values: { hp: 111 } });
     expect(over.errors.map((e) => e.code)).toEqual(["invalid_result"]);
     expect(engine.serialize(pending)).toBe(before);
   });
@@ -390,10 +391,11 @@ describe("S181.10 — the S177 transcript, played through the session layer", ()
     expect(await store.pendingResult(sessionId)).toBeNull();
 
     // A host that owes nothing has no ticket to report: any other ticket is no_pending_result.
-    const fresh = await store.reportResult(sessionId, { resultId: "wave", ticket: 2, values: { hp: 50 } });
+    const fresh = await store.reportResult(sessionId, { resultId: "wave", ticket: 3, values: { hp: 50 } });
     expect(fresh.errors.map((e) => e.code)).toEqual(["no_pending_result"]);
-    // A host replaying the death's own ticket with a different value contradicts what was accepted.
-    const contradicting = await store.reportResult(sessionId, { resultId: "wave", ticket: 1, values: { hp: 50 } });
+    // A host replaying the death's own ticket (2: the start node's import held 1) with a
+    // different value contradicts what was accepted.
+    const contradicting = await store.reportResult(sessionId, { resultId: "wave", ticket: 2, values: { hp: 50 } });
     expect(contradicting.errors.map((e) => e.code)).toEqual(["conflicting_result"]);
 
     const { replayEngine } = sessionLayer();

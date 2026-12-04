@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 2af9a7dea5ac9981ad8f9a0d7df323c9f8d621a18e86a0276a4d054b2af2be08 -->
+<!-- design-digest: b670173ff7d520028e137db774124a51bbdf78d3a9d3acff419a2f1207bd7011 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -157,7 +157,10 @@ The engine also carries one **pilot**: `hollow-moon` (S181), Hollow Moon's first
 Briarhaven to the Debt-Fang as a story-graph campaign, with the game's own ids and numbers. The
 game's arena plays each wave and reports the health it ended with; the engine decides
 everything else — a fall at zero health, the next wave, and the gold, experience, levels, reward,
-relic and potion the last wave pays. The content checker, the replay corpus and the ownership
+relic and potion the last wave pays. A player with a journey the game saved before the engine
+owned it keeps it: the game reports the save's values once, at the start of a new session, the
+engine refuses anything outside the route, and the import is logged, so the session replays like
+any other. The content checker, the replay corpus and the ownership
 tests cover it, but no export carries it yet: how a host loads it is decided before the pilot's
 engine build is packed (S183).
 

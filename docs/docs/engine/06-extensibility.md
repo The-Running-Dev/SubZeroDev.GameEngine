@@ -192,6 +192,20 @@ function createSessionLayer(host: SessionHost): SessionLayer;
 > Abandoning a wave is a player choice that re-enters the wait, so the wave is owed again under
 > a new ticket and a report for the old one is `stale_result`. The route draws nothing from
 > the random stream.
+>
+> **A save made before the engine owned the journey imports the same way (S182).** A new
+> session's start node waits on result `import`. Its values are the journey variables a
+> first-route save can hold: location, visited flags, the pending encounter and wave, health,
+> level, experience, gold, item counts, equipment, the cleared road, the won toll and the
+> journey turn. Each is bounded to the route's ids, and counts with no maximum are capped at
+> 9,999, so an out-of-route save is `invalid_result`. Maximum health is not reported: the engine
+> derives it from the imported level and caps imported health at it. The import is the
+> session's baseline. It is logged like any result, so an imported session replays from its
+> seed and log exactly as one that never imported does. The game's own `rngSeed` is not
+> imported; the engine's stream starts from the session seed, which changes nothing on a route
+> that draws nothing. The first player action leaves the start node and ends the wait, so a
+> later import is `no_pending_result`. A session that never imports plays the same steps, but
+> its first wave's ticket is 2, not 1.
 
 > **`sessions: SessionStore` is what this field used to be, and the change is the point.**
 > Handing the root a finished `SessionStore` and asking it to return one only made sense if

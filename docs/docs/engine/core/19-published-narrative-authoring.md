@@ -130,10 +130,13 @@ sentence; a second reference campaign for one kind does not, and wants its own d
 **`hollow-moon` is engine-owned content in a fourth position: a pilot, catalogued but not
 exported** (design/30-slices.md, S181). It is the story-graph campaign for Hollow Moon's first
 route, Briarhaven to the Debt-Fang, built by `buildHollowMoonCampaign` with id
-`HOLLOW_MOON_CAMPAIGN_ID` (`"hollow-moon"`) at version `1.0.0`. It keeps the game's own ids and
+`HOLLOW_MOON_CAMPAIGN_ID` (`"hollow-moon"`) at version `1.1.0`. It keeps the game's own ids and
 numbers, so its source is the engine's rather than Content's. Its waves are S184 results: each
 awaiting node waits on result `wave`, whose one value `hp` is an `int` from 0 to the variable
-`max_hp`, and only a host's `SessionLayer.reportResult` supplies it. It is in the content
+`max_hp`, and only a host's `SessionLayer.reportResult` supplies it. Its start node awaits
+result `import` (S182), whose values are the journey variables a first-route save can hold,
+each bounded to the route's ids; `max_hp` is derived from the imported level rather than
+reported, and the first player action ends the wait. It is in the content
 checker's catalogue, the replay corpus and the S147 ownership test, and on neither the root nor
 `/authoring`, so the root still publishes no narrative campaign and S181 adds no public
 interface. Which surface a host loads it from is decided before the pilot candidate is packed
