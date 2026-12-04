@@ -1,0 +1,28 @@
+{
+  "unit": "0.16.0 publication — comparison with the Hollow Moon pilot record",
+  "note": "Written beside release/hollow-moon-pilot-0.16.0.json, not over it, as that record asks. The published archive is byte-identical to the pilot candidate; no difference to state.",
+  "pilotRecord": "release/hollow-moon-pilot-0.16.0.json",
+  "package": "@the-running-dev/game-engine",
+  "packageVersion": "0.16.0",
+  "candidateCommit": "68b8acb5e047b778bae3054805a23d2c3b9958ab",
+  "tag": "v0.16.0",
+  "taggedCommit": "9a67c390e51b8163358bfe005e89d92133687755",
+  "taggedCommitNote": "The merge of #724. Its src/engine tree equals the candidate's, which the publish run checks before publishing.",
+  "pilotArchiveSha256": "6ae69e3e522161602fb3d84f6da469710d66775a17d19c2cfe49e4671cebda79",
+  "publishedArchiveSha256": "6ae69e3e522161602fb3d84f6da469710d66775a17d19c2cfe49e4671cebda79",
+  "publishedArchiveSha1": "c3943d1f9984accca5304640bc9b56d56b0713ef",
+  "match": true,
+  "publishRun": {
+    "id": 47361752446,
+    "url": "https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/47361752446",
+    "attempt": 3,
+    "conclusion": "success",
+    "publishJobCompletedAt": "2026-12-04T15:53:43Z"
+  },
+  "release": "https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.16.0",
+  "method": [
+    "The publish job downloads the archive the release job inspected, re-verifies its SHA-256 against the consumer matrix record's archiveSha256 (6ae69e3e…cebda79), and publishes that file.",
+    "npm reported shasum c3943d1f…0713ef on publish, which is the SHA-1 of the pilot candidate archive.",
+    "The registry tarball was not downloaded: npm pack from GitHub Packages needs a package-read token, and none was used."
+  ]
+}
