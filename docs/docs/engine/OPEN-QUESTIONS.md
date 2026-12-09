@@ -1033,6 +1033,17 @@ result only (Hollow Moon's S181 route will), by exploring each `awaits` with val
 its resolved declarations' bounds.
 **Settled 2026-12-09** by the "Tier 3 takes parameters and host results" entry.
 
+### Found by S187
+
+**A capture or branch stalls every session on its instance.** `captureSession` holds the
+session's lock only to read the record, then replays the whole log synchronously on the host's
+event loop; `branchSession` replays the same way. While it runs, no other session on that store
+instance makes progress. S187 measured a capture at 54 ms for simulation's 1,066 actions, 3.7 s
+for world-graph-history's 1,024 and 19 s for 100 actions on a 64×64 map, in memory on Linux
+(`src/engine/benchmarks/results/README.md`, *Capture and replay*). A host that captures on a
+fault, inside the process serving players, pays that stall during play. **Revisit** when a host
+captures in the serving process, or when D05's owner sets a budget that a capture must fit.
+
 ---
 
 ## 3. Judgement Calls to Revisit (Settled for the MVP)

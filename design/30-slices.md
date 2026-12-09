@@ -2456,14 +2456,15 @@ Out of scope: Setting budgets; shipping an adapter in the package; a new depende
 
 ## S187 — Capture and Replay Are Timed Beside the Commands
 
-Status: in progress
+Status: done
 Delivers: GE-05 of the 2026-12-09 repository review also asked for capture and replay time and
           for retention. S186 measured neither. Each session row now captures its played session
           through `captureSession` and replays the fixture through the oracle, both timed, and
           reports the fixture's size. The Linux in-memory and Postgres runs are repeated with them.
           How long a host keeps fixtures stays the owner's decision.
 Touches: `src/engine/scripts/session-bench.ts`; `src/engine/scripts/bench-session.ts`;
-         `src/engine/scripts/session-bench.test.ts`; `src/engine/benchmarks/results/`;
+         `src/engine/scripts/session-bench.test.ts`; `src/engine/scripts/session-bench-host.test.ts`;
+         `src/engine/benchmarks/README.md`; `src/engine/benchmarks/results/`;
          `design/90-decisions.md`
 Depends on: S139, S176, S186
 Acceptance:
