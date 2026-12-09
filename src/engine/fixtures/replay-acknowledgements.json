@@ -1,4 +1,7 @@
 {
-  "baseline": "v0.15.0",
-  "fixtures": {}
+  "baseline": "v0.16.0",
+  "fixtures": {
+    "hollow-moon-import": "S188: hollow-moon moves to 1.2.0 (issues 738 and 739), so the fixture's campaignVersion follows it. The outcome is unchanged.",
+    "hollow-moon-route": "S188: hollow-moon moves to 1.2.0 (issues 738 and 739), so the fixture's campaignVersion follows it. The outcome is unchanged."
+  }
 }

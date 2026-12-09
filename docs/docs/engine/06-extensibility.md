@@ -193,6 +193,13 @@ function createSessionLayer(host: SessionHost): SessionLayer;
 > a new ticket and a report for the old one is `stale_result`. The route draws nothing from
 > the random stream.
 >
+> **Mid-wave, only the arena knows the knight's health (S188).** The engine's `hp` stays at its
+> value before the wave until the wave is reported, so a wave's draught takes the arena's
+> current health as the parameter `hp` and heals from it. At the maximum the action is accepted,
+> drinks nothing and keeps the draught; a requirement cannot read a parameter, so the host greys
+> out its own button rather than the engine refusing. The journey's place, equipment, items and
+> cleared encounters are visible stats, so a host draws them from the projection.
+>
 > **A save made before the engine owned the journey imports the same way (S182).** A new
 > session's start node waits on result `import`. Its values are the journey variables a
 > first-route save can hold: location, visited flags, the pending encounter and wave, health,

@@ -13,7 +13,7 @@ slug: todo
 # TODO
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->67<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->68<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -53,6 +53,9 @@ persistence cost.
 S186 comes from the 2026-12-09 repository review. It runs the session matrix through Adventures'
 own Postgres storage and proposes D05's budgets from it for the owner to accept. S187 adds the
 capture and replay time that review also asked for, and the size of what a host would retain.
+S188 fixes two defects Hollow Moon's Windows pilot found in the packaged campaign,
+[issue 738](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/issues/738) and
+[issue 739](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/issues/739).
 
 > **Where a retired unit's full text is.** Every W unit's body — what it delivers, its numbered
 > acceptance criteria, its scope, and the programme prose that grouped units together — is in this
@@ -1697,7 +1700,7 @@ Acceptance:
     `ChoiceRequirementCheck` and `CampaignCheckReport`, with the signatures of contract §19. The
     package root's exports are unchanged.
   - S165.2 The search lives in `src/engine/src/authoring/reachability.ts`, inside the
-    determinism guard's lint scope. Its caps of 20,000 states and 200 turns are not exported. It
+    determinism guard's lint scope. Its caps of 20,000 states (50,000 since S188) and 200 turns are not exported. It
     deduplicates by node, variables, visits and achievements, and respects `SETTLE_STEPS`.
   - S165.3 `src/engine/scripts/validate-campaign.ts` holds no search of its own. For each
     committed campaign, `npm run validate-campaign -- <id>` prints the same verdicts as before
@@ -2480,6 +2483,46 @@ Acceptance:
   - S187.4 `engine / Result` and `docs / Build` pass.
 Out of scope: A retention policy; optimising capture, replay or the checkpoint digest; timing
               `branchSession`; changing the matrix's rows.
+
+## S188 — Hollow Moon's Journey Is Projected, and a Wave's Draught Heals From the Arena's Health
+
+Status: done
+Delivers: Two defects the Windows pilot found in `hollow-moon` 1.1.0. The projection showed only
+          six stats, so a host read the journey's place, equipment and cleared encounters from
+          `kindState` (issue 738). A draught taken mid-wave healed from the engine's health, which
+          stays at its value before the wave until the wave is reported, so it was refused at the
+          engine's maximum while the knight was hurt in the arena (issue 739). The campaign, at
+          `1.2.0`, makes those journey variables visible, and a wave's draught takes the arena's
+          health as the parameter `hp`. No kind or contract type changes. Tier 3's state cap
+          rises to 50,000, so the search still reaches `debt-fang` with the larger wave fan-out.
+Touches: `src/engine/src/campaigns/hollow-moon.ts` and its tests;
+         `src/engine/campaigns/hollow-moon.campaign.json`; `src/engine/scripts/export-hollow-moon.test.ts`;
+         `src/engine/fixtures/replay/hollow-moon-*.fixture.json`;
+         `src/engine/fixtures/replay-acknowledgements.json`;
+         `src/engine/src/authoring/reachability.ts` and its test; `design/20-contract.md`;
+         `design/90-decisions.md`
+Depends on: S178, S181, S183, S184
+Acceptance:
+  - S188.1 `location`, `weapon`, `armor`, the five `item_*` counts, `cleared_road` and `won_toll`
+    are visible, with labels, and the player view's `stats` carries them beside the six before.
+    `location` stays `road` after the Tollkeeper is won, because the toll is a secret on the road.
+  - S188.2 On `road-wave` and `toll-wave`, `use-potion` declares `hp`, an `int` from 1 to
+    `max_hp`, sets `hp` from it and heals 45, capped at `max_hp`. It is refused only without a
+    draught (`requirement_unmet`) or without a valid `hp` (`invalid_param`). The view's
+    `choiceParams` names it.
+  - S188.3 At `hp` equal to `max_hp` the draught is accepted, `item_potion` is unchanged, and the
+    wave is owed under a new ticket. Outside a wave `use-potion` takes no parameter and is refused
+    at maximum health, as before.
+  - S188.4 The campaign's version is `1.2.0`; the packed file, its digest test and the two replay
+    fixtures' `campaignVersion` follow it, and both fixtures replay to their committed outcomes.
+    Both fixtures are acknowledged against `v0.16.0`, the release that first published them, so
+    the release guard's cross-version replay passes.
+  - S188.5 Tier 3 explores at most 50,000 states and proves both `fallen` and `debt-fang`
+    reachable on the packaged campaign.
+  - S188.6 `engine / Result` and `docs / Build` pass.
+Out of scope: Publishing a release; Hollow Moon adopting `1.2.0`; a kind change that would refuse
+              a draught at the arena's maximum; projecting the visited flags or the pending
+              encounter.
 
 ## Landed
 

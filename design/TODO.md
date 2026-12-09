@@ -140,4 +140,6 @@
 
 ## S187 — Capture and Replay Are Timed Beside the Commands
 
+## S188 — Hollow Moon's Journey Is Projected, and a Wave's Draught Heals From the Arena's Health
+
 ## Landed

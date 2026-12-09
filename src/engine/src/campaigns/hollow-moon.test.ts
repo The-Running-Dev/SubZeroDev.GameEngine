@@ -21,6 +21,7 @@ import type { ReplayFixture } from "../core/replay/types.js";
 import type { SessionActionResult } from "../core/session/types.js";
 import type { StoryGraphCampaign } from "../kinds/story-graph/campaign.js";
 import type { StoryGraphKindState } from "../kinds/story-graph/state.js";
+import type { StoryGraphView } from "../kinds/story-graph/view.js";
 import { STORY_GRAPH_EVENTS } from "../kinds/story-graph/events.js";
 import { storyGraphKind } from "../kinds/story-graph/kind.js";
 import { buildHollowMoonCampaign, HOLLOW_MOON_CAMPAIGN_ID } from "./hollow-moon.js";
@@ -49,8 +50,8 @@ function started(engine: Engine): GameState {
   return created.value;
 }
 
-function act(engine: Engine, state: GameState, actionId: string): GameState {
-  const result = engine.submitAction(state, actionId);
+function act(engine: Engine, state: GameState, actionId: string, params?: Record<string, number>): GameState {
+  const result = engine.submitAction(state, actionId, params);
   if (!result.ok || !result.value) throw new Error(`expected ${actionId} — ${JSON.stringify(result.errors)}`);
   return result.value;
 }
@@ -69,9 +70,9 @@ const offered = (engine: Engine, state: GameState): string[] => engine.available
 const offeredAvailable = (engine: Engine, state: GameState): string[] =>
   engine.availableActions(state).filter((a) => a.available).map((a) => a.id);
 
-function refusedWith(engine: Engine, state: GameState, actionId: string): string[] {
+function refusedWith(engine: Engine, state: GameState, actionId: string, params?: Record<string, number>): string[] {
   const before = engine.serialize(state);
-  const result = engine.submitAction(state, actionId);
+  const result = engine.submitAction(state, actionId, params);
   expect(result.ok).toBe(false);
   expect(engine.serialize(state)).toBe(before);
   return result.errors.map((e) => e.code);
@@ -80,7 +81,7 @@ function refusedWith(engine: Engine, state: GameState, actionId: string): string
 describe("S181.7 — the campaign", () => {
   it("is a versioned story-graph campaign that builds and passes both validation tiers without warnings", () => {
     const campaign = built();
-    expect(campaign.campaign).toMatchObject({ id: "hollow-moon", kindId: "story-graph", version: "1.1.0" });
+    expect(campaign.campaign).toMatchObject({ id: "hollow-moon", kindId: "story-graph", version: "1.2.0" });
     expect(buildValidatedContentRegistry([campaign], kinds)).toMatchObject({ ok: true, errors: [], warnings: [] });
   });
 
@@ -124,7 +125,8 @@ describe("S181.8 — player actions are offered where the game allows them and r
     // Ticket 1 was the start node's import (S182); the first wave is owed under ticket 2.
     expect(engine.pendingResult(pending)).toEqual({ resultId: "wave", ticket: 2, values: { hp: { type: "int", min: 0, max: 110 } } });
     expect(offered(engine, pending)).toEqual(["abandon", "use-potion", "travel-town"]);
-    expect(offeredAvailable(engine, pending)).toEqual(["abandon"]);
+    // S188: at the engine's full health the draught is still offered — the arena's may be lower.
+    expect(offeredAvailable(engine, pending)).toEqual(["abandon", "use-potion"]);
     expect(refusedWith(engine, pending, "travel-town")).toEqual(["requirement_unmet"]);
     expect(refusedWith(engine, pending, "begin-toll")).toEqual(["unknown_action"]);
     expect(refusedWith(engine, pending, "resolve-wave")).toEqual(["unknown_action"]);
@@ -140,15 +142,49 @@ describe("S181.8 — player actions are offered where the game allows them and r
     expect(stale.errors.map((e) => e.code)).toEqual(["stale_result"]);
   });
 
-  it("a potion mid-wave heals, caps at maximum, and returns to the wave under a new ticket", () => {
+  it("a potion mid-wave heals from the arena's health, caps at maximum, and returns to the wave under a new ticket", () => {
     const engine = engineOf();
-    const town = started(engine);
-    const hurt = { ...town, kindState: { ...kindStateOf(town), variables: { ...vars(town), hp: 80 } } };
-    const pending = act(engine, hurt, "travel-road");
-    const drank = act(engine, pending, "use-potion");
-    expect(vars(drank)).toMatchObject({ hp: 110, item_potion: 1, pending_encounter: "road", journey_turn: 1 });
+    const pending = act(engine, started(engine), "travel-road");
+    // The engine still holds 110: the arena's 40 is what the draught heals from (#739).
+    const drank = act(engine, pending, "use-potion", { hp: 40 });
+    expect(vars(drank)).toMatchObject({ hp: 85, item_potion: 1, pending_encounter: "road", journey_turn: 1 });
     expect(kindStateOf(drank).currentNodeId).toBe("road-wave");
     expect(engine.pendingResult(drank)).toMatchObject({ ticket: 3 });
+    expect(vars(act(engine, pending, "use-potion", { hp: 80 }))).toMatchObject({ hp: 110, item_potion: 1 });
+  });
+
+  it("a potion mid-wave at the arena's full health is accepted, keeps the draught, and owes the wave under a new ticket", () => {
+    const engine = engineOf();
+    const pending = act(engine, started(engine), "travel-road");
+    const kept = act(engine, pending, "use-potion", { hp: 110 });
+    expect(vars(kept)).toMatchObject({ hp: 110, item_potion: 2, pending_encounter: "road" });
+    expect(kindStateOf(kept).currentNodeId).toBe("road-wave");
+    expect(engine.pendingResult(kept)).toMatchObject({ resultId: "wave", ticket: 3 });
+  });
+
+  it("a potion mid-wave needs the arena's health, from 1 to the current maximum, and a draught to drink", () => {
+    const engine = engineOf();
+    const pending = act(engine, started(engine), "travel-road");
+    expect(refusedWith(engine, pending, "use-potion")).toEqual(["invalid_param"]);
+    expect(refusedWith(engine, pending, "use-potion", { hp: 0 })).toEqual(["invalid_param"]);
+    expect(refusedWith(engine, pending, "use-potion", { hp: 111 })).toEqual(["invalid_param"]);
+    const dry = { ...pending, kindState: { ...kindStateOf(pending), variables: { ...vars(pending), item_potion: 0 } } };
+    expect(refusedWith(engine, dry, "use-potion", { hp: 40 })).toEqual(["requirement_unmet"]);
+    const view = engine.view(pending, "player").kindView as StoryGraphView;
+    expect(view.choiceParams).toEqual({ "use-potion": { hp: { type: "int", min: 1, max: 110 } } });
+  });
+
+  it("projects the journey's place, equipment, items and cleared encounters, so a host need not read kindState (#738)", () => {
+    const engine = engineOf();
+    const town = started(engine);
+    const stats = (state: GameState) =>
+      Object.fromEntries((engine.view(state, "player").kindView as StoryGraphView).stats.map((s) => [s.var, s.value]));
+    expect(stats(town)).toEqual({
+      hp: 110, max_hp: 110, level: 1, xp: 0, gold: 25, location: "town", weapon: "sword", armor: "leather",
+      item_sword: 1, item_leather: 1, item_potion: 2, item_arming: 0, item_debtfang: 0, cleared_road: false, won_toll: false,
+    });
+    const won = wave(engine, act(engine, wave(engine, act(engine, town, "travel-road"), 50), "begin-toll"), 80);
+    expect(stats(won)).toMatchObject({ location: "road", item_arming: 1, item_debtfang: 1, cleared_road: true, won_toll: true });
   });
 
   it("the toll opens once the road is cleared, and not before", () => {

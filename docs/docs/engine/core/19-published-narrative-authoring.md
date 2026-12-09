@@ -130,10 +130,15 @@ sentence; a second reference campaign for one kind does not, and wants its own d
 **`hollow-moon` is engine-owned content in a fourth position: a pilot, packed as a portable
 file rather than exported as code** (design/30-slices.md, S181, S183). It is the story-graph campaign for Hollow Moon's first
 route, Briarhaven to the Debt-Fang, built by `buildHollowMoonCampaign` with id
-`HOLLOW_MOON_CAMPAIGN_ID` (`"hollow-moon"`) at version `1.1.0`. It keeps the game's own ids and
+`HOLLOW_MOON_CAMPAIGN_ID` (`"hollow-moon"`) at version `1.2.0`. It keeps the game's own ids and
 numbers, so its source is the engine's rather than Content's. Its waves are S184 results: each
 awaiting node waits on result `wave`, whose one value `hp` is an `int` from 0 to the variable
-`max_hp`, and only a host's `SessionLayer.reportResult` supplies it. Its start node awaits
+`max_hp`, and only a host's `SessionLayer.reportResult` supplies it. A wave's `use-potion` takes
+the arena's current health as the parameter `hp`, an `int` from 1 to `max_hp`, and heals from
+it; at the maximum it is accepted, drinks nothing and keeps the draught, and the wave is owed
+under a new ticket (S188). Its journey variables are visible — place, weapon, armor, items and
+the two cleared encounters beside the six stats — so a host reads them from the projection
+rather than from `kindState` (S188). Its start node awaits
 result `import` (S182), whose values are the journey variables a first-route save can hold,
 each bounded to the route's ids; `max_hp` is derived from the imported level rather than
 reported, and the first player action ends the wait. It is in the content
@@ -331,7 +336,7 @@ Invariants:
   enumerated, and at most 1,024 assignments per choice or result; past that the report is
   `bounded`. Achievements are evaluated where the engine evaluates them — after the settle that
   follows a choice or a result, never after `initialState`'s — so a choice gated on
-  `achieved.<id>` is judged as real play offers it. It explores at most 20,000 states to at most
+  `achieved.<id>` is judged as real play offers it. It explores at most 50,000 states to at most
   200 turns; a state is counted when it is first queued, and none is queued past the first cap,
   so `exploredStates` never exceeds it. Those caps are not exported and may rise in a minor
   version, which can turn an `unknown` into a definite verdict but never one definite verdict
