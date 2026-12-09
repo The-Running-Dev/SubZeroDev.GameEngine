@@ -185,4 +185,6 @@ package read permission.
 [TODO](/docs/engine/todo) breaks the work into ordered units. The MVP, the replay oracle and
 the companion consumer boundary above are done — the last of those including its first
 published version, which the programme tracked as a separate fact from the boundary being
-merged. The programme in progress builds the `world-graph` kind, contract first.
+merged. All three kinds — `story-graph`, `simulation` and `world-graph` — are implemented, and
+`0.16.0` carries Hollow Moon's journey as a story-graph campaign for the Windows pilot. No
+milestone is scheduled after `0.16.0` yet.

@@ -106,9 +106,9 @@ An absent credential, a 401, a 403 or an unreachable registry all exit **2** —
 evaluated" — and never `publishable`. A failing availability check is not proof that publication
 is possible, and this guard will not let it read as one.
 
-**The registry is level with the last tag.** `0.15.0` was published on 2026-11-26 by
-[run 45878037211](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/45878037211)
-and is the latest published version.
+**The registry is level with the last tag.** `0.16.0` was published on 2026-12-04 by
+[run 47361752446](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/47361752446)
+(attempt 3, §6) and is the latest published version.
 
 ## 3. Non-publishing validation commands
 
