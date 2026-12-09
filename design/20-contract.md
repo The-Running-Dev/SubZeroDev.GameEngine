@@ -3576,8 +3576,9 @@ enforces in both directions. A second kind adding a reference campaign to the ro
 sentence; a second reference campaign for one kind does not, and wants its own decision.
 
 **`hollow-moon` is engine-owned content in a fourth position: a pilot, packed as a portable
-file rather than exported as code** (design/30-slices.md, S181, S183). It is the story-graph campaign for Hollow Moon's first
-route, Briarhaven to the Debt-Fang, built by `buildHollowMoonCampaign` with id
+file rather than exported as code** (design/30-slices.md, S181, S183, S189). It is the story-graph campaign for Hollow Moon's
+whole journey — Briarhaven, the thirteen places of the March, the four secrets and the Hollow King,
+whose fall ends it at `king-fallen` — built by `buildHollowMoonCampaign` with id
 `HOLLOW_MOON_CAMPAIGN_ID` (`"hollow-moon"`) at version `1.2.0`. It keeps the game's own ids and
 numbers, so its source is the engine's rather than Content's. Its waves are S184 results: each
 awaiting node waits on result `wave`, whose one value `hp` is an `int` from 0 to the variable
@@ -3587,8 +3588,8 @@ it; at the maximum it is accepted, drinks nothing and keeps the draught, and the
 under a new ticket (S188). Its journey variables are visible — place, weapon, armor, items and
 the two cleared encounters beside the six stats — so a host reads them from the projection
 rather than from `kindState` (S188). Its start node awaits
-result `import` (S182), whose values are the journey variables a first-route save can hold,
-each bounded to the route's ids; `max_hp` is derived from the imported level rather than
+result `import` (S182), whose values are the journey variables a save can hold,
+each bounded to the journey's ids; `max_hp` is derived from the imported level rather than
 reported, and the first player action ends the wait. It is in the content
 checker's catalogue, the replay corpus and the S147 ownership test. Its builder is on neither the
 root nor `/authoring`, so the root still publishes no narrative campaign. A host loads it the way

@@ -13,7 +13,7 @@ slug: todo
 # TODO
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->68<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->69<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -2523,6 +2523,47 @@ Acceptance:
 Out of scope: Publishing a release; Hollow Moon adopting `1.2.0`; a kind change that would refuse
               a draught at the arena's maximum; projecting the visited flags or the pending
               encounter.
+
+## S189 — Hollow Moon's Whole Journey Is Engine Content
+
+Status: done
+Delivers: `hollow-moon` 1.2.0 carried only the pilot route, Briarhaven to the Hanged Tollkeeper,
+          so Hollow Moon's complete journey and its hidden encounters could not be played on the
+          engine (issue 741). The campaign now carries the game's whole journey at the revision
+          S177 characterizes: thirteen places, the three moon-seal lairs that open the Hollow Keep,
+          the four secrets, the five searchable discoveries, the smith's shop, rest, equipment and
+          relics, with the game's ids and numbers. The Tollkeeper no longer ends the session; the
+          Hollow King's last wave ends it at `king-fallen`. The version stays `1.2.0`, which no
+          release has published. No kind or contract type changes.
+Touches: `src/engine/src/campaigns/hollow-moon.ts` and its tests;
+         `src/engine/scripts/characterize-hollow-moon.ts` and its test;
+         `src/engine/fixtures/hollow-moon/characterization.json`;
+         `src/engine/campaigns/hollow-moon.campaign.json`;
+         `src/engine/fixtures/replay/hollow-moon-*`; `src/engine/fixtures/replay-acknowledgements.json`;
+         `src/engine/src/authoring/reachability.test.ts`; `design/20-contract.md`;
+         `design/90-decisions.md`
+Depends on: S177, S181, S182, S184, S188
+Acceptance:
+  - S189.1 The S177 transcript carries a `journey` path from a new game to the Hollow King's fall
+    that visits all thirteen places and wins all four secrets with no refusal, recorded from the
+    game at the pinned commit; the characterization's step and refusal counts follow it.
+  - S189.2 The engine replays every transcript path through the session layer to the game's
+    states, the journey to `king-fallen`, and every refusal the transcript records as a refusal.
+  - S189.3 A secret is offered where the game's `secretKnown` and `beginSecret` offer it: the toll
+    once the road is cleared, the others once their place is cleared and searched, the bell only
+    after the toll, and none once won. The Hollow Keep opens on the three seals.
+  - S189.4 `import` takes every journey variable but `max_hp`, bounded to the journey's ids, and
+    each journey checkpoint but the last imports and plays on to `king-fallen`.
+  - S189.5 Both Hollow Moon replay fixtures are re-recorded: the route goes on from the Tollkeeper
+    along the journey to `king-fallen`, and the import reports the journey at the King's last
+    wave. Both are acknowledged against `v0.16.0`, so the release guard's cross-version replay
+    passes.
+  - S189.6 Tier 3 proves `fallen` reachable and reports `king-fallen` `unknown` within its
+    50,000-state cap, with no failures; the journey transcript is the proof that the King falls.
+  - S189.7 `engine / Result` and `docs / Build` pass.
+Out of scope: The Wick Coast chapter after the King, which is on an unmerged Hollow Moon branch;
+              publishing a release; Hollow Moon adopting `1.2.0`; raising Tier 3's cap until it
+              proves `king-fallen`.
 
 ## Landed
 

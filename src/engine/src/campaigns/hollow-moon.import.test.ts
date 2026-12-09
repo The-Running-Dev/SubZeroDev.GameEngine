@@ -55,7 +55,15 @@ function report(engine: Engine, state: GameState, resultId: string, values: Acti
 const kindStateOf = (state: GameState): StoryGraphKindState => state.kindState as StoryGraphKindState;
 const vars = (state: GameState): Record<string, unknown> => kindStateOf(state).variables;
 
-/** A save in the game's own shape: the fields of an S177 transcript state the route uses. */
+const ITEMS = [
+  "debtfang", "bellmantle", "sword", "arming", "cleaver", "moonsteel", "leather", "mail", "plate", "charm", "potion", "elixir",
+  "hartheart", "saintveil", "wyrmscale", "brokencrown",
+] as const;
+const PLACES = ["town", "road", "forest", "camp", "cross", "ruins", "quarry", "barrow", "marsh", "woods", "crypt", "spring", "gate"] as const;
+const SECRETS = ["toll", "hunt", "bell", "moth"] as const;
+const SEARCHABLE = ["town", "forest", "ruins", "marsh", "spring"] as const;
+
+/** A save in the game's own shape: the fields of an S177 transcript state the journey uses. */
 interface Save {
   player: { hp: number; maxHp: number; level: number; xp: number; gold: number; weapon: string; armor: string };
   currentLocationId: string;
@@ -66,7 +74,9 @@ interface Save {
   rngSeed: number;
   pending: { location: string; wave: number; secret?: string } | null;
   dead: boolean;
+  bossDefeated: boolean;
   secretsWon?: string[];
+  discoveries?: Record<string, number>;
 }
 interface Step { id: string; call: string; args: unknown[]; state: Save }
 
@@ -75,40 +85,53 @@ const transcript = JSON.parse(readFileSync(join(ENGINE, "fixtures", "hollow-moon
   paths: { id: string; steps: Step[] }[];
 };
 const victory = transcript.paths.find((p) => p.id === "victory")!.steps;
+const journey = transcript.paths.find((p) => p.id === "journey")!.steps;
 
 /** The host's half: a save's values, as the import reports them. `maxHp` and `rngSeed` are not reported. */
 function fromSave(save: Save): ActionParams {
   const count = (item: string): number => save.inventory.filter((i) => i === item).length;
+  const found = (place: string): string => {
+    const choice = save.discoveries?.[place];
+    return choice === undefined ? "none" : String(choice);
+  };
   return {
     location: save.currentLocationId,
-    visited_town: save.visited.includes("town"),
-    visited_road: save.visited.includes("road"),
+    ...Object.fromEntries(PLACES.map((p) => [`visited_${p}`, save.visited.includes(p)])),
     pending_encounter: save.pending === null ? "none" : (save.pending.secret ?? save.pending.location),
     pending_wave: save.pending?.wave ?? 0,
     hp: save.player.hp,
     level: save.player.level,
     xp: save.player.xp,
     gold: save.player.gold,
-    item_sword: count("sword"),
-    item_leather: count("leather"),
-    item_potion: count("potion"),
-    item_arming: count("arming"),
-    item_debtfang: count("debtfang"),
+    ...Object.fromEntries(ITEMS.map((i) => [`item_${i}`, count(i)])),
     weapon: save.player.weapon,
     armor: save.player.armor,
-    cleared_road: save.defeatedEncounters.includes("road"),
-    won_toll: (save.secretsWon ?? []).includes("toll"),
+    ...Object.fromEntries(PLACES.filter((p) => p !== "town").map((p) => [`cleared_${p}`, save.defeatedEncounters.includes(p)])),
+    ...Object.fromEntries(SECRETS.map((q) => [`won_${q}`, (save.secretsWon ?? []).includes(q)])),
+    boss_defeated: save.bossDefeated,
+    ...Object.fromEntries(SEARCHABLE.map((p) => [`discovery_${p}`, found(p)])),
     journey_turn: save.turn,
   };
 }
 
-/** Plays one victory step on from `state` the way the host and the player would. */
+/** Plays one journey step on from `state` the way the host and the player would. */
 function playStep(engine: Engine, state: GameState, step: Step): GameState {
+  const [arg] = step.args;
   switch (step.call) {
     case "travel":
-      return act(engine, state, `travel-${String(step.args[0])}`);
+      return act(engine, state, `travel-${String(arg)}`);
     case "beginSecret":
-      return act(engine, state, `begin-${String(step.args[0])}`);
+      return act(engine, state, `begin-${String(arg)}`);
+    case "buy":
+      return act(engine, state, `buy-${String(arg)}`);
+    case "equip":
+      return act(engine, state, `equip-${String(arg)}`);
+    case "consume":
+      return act(engine, state, `use-${String(arg)}`);
+    case "explore":
+      return act(engine, state, `explore-${String(arg)}`);
+    case "rest":
+      return act(engine, state, "rest");
     case "resolveWave":
       return report(engine, state, "wave", { hp: step.args[0] as number });
     default:
@@ -127,7 +150,7 @@ function refusedReport(engine: Engine, state: GameState, values: ActionParams, t
 }
 
 describe("S182.6 — the start node awaits import", () => {
-  it("a new session owes import under ticket 1, its values every S181.7 variable but maximum health, with the route's ids", () => {
+  it("a new session owes import under ticket 1, its values every S181.7 variable but maximum health, with the journey's ids", () => {
     const engine = engineOf();
     const pending = engine.pendingResult(started(engine));
     expect(pending).toMatchObject({ resultId: "import", ticket: 1 });
@@ -136,24 +159,28 @@ describe("S182.6 — the start node awaits import", () => {
     const expected = Object.keys(content.variables).filter((name) => name !== "max_hp").sort();
     expect(Object.keys(pending!.values).sort()).toEqual(expected);
     expect(pending!.values).toMatchObject({
-      location: { type: "enum", values: ["town", "road"] },
-      pending_encounter: { type: "enum", values: ["none", "road", "toll"] },
-      weapon: { type: "enum", values: ["sword", "arming", "debtfang"] },
-      armor: { type: "enum", values: ["leather"] },
-      pending_wave: { type: "int", min: 0, max: 0 },
+      location: { type: "enum", values: [...PLACES] },
+      pending_encounter: { type: "enum", values: ["none", ...PLACES.filter((p) => p !== "town" && p !== "spring"), ...SECRETS] },
+      weapon: { type: "enum", values: ["debtfang", "sword", "arming", "cleaver", "moonsteel"] },
+      armor: { type: "enum", values: ["bellmantle", "wyrmscale", "leather", "mail", "plate"] },
+      discovery_ruins: { type: "enum", values: ["none", "0", "1"] },
+      pending_wave: { type: "int", min: 0, max: 2 },
       hp: { type: "int", min: 0, max: 236 },
       level: { type: "int", min: 1, max: 10 },
       item_arming: { type: "int", min: 0, max: 1 },
+      item_potion: { type: "int", min: 0, max: IMPORT_COUNT_CEILING },
       gold: { type: "int", min: 0, max: IMPORT_COUNT_CEILING },
       cleared_road: { type: "bool" },
+      boss_defeated: { type: "bool" },
     });
   });
 
   const OUT_OF_ROUTE: [string, ActionParams][] = [
-    ["a location off the route", { location: "forest" }],
-    ["a pending encounter off the route", { pending_encounter: "wolfden" }],
-    ["a weapon the route never gives", { weapon: "greatsword" }],
-    ["a wave other than the first", { pending_wave: 1 }],
+    ["a location off the journey", { location: "coast" }],
+    ["a pending encounter off the journey", { pending_encounter: "wolfden" }],
+    ["a weapon the journey never gives", { weapon: "greatsword" }],
+    ["a discovery the game never offers", { discovery_town: "2" }],
+    ["a wave past the longest lair", { pending_wave: 3 }],
     ["health above the route's highest maximum", { hp: 237 }],
     ["a level past the curve", { level: 11 }],
     ["gold past the ceiling", { gold: IMPORT_COUNT_CEILING + 1 }],
@@ -177,7 +204,10 @@ describe("S182.6 — the start node awaits import", () => {
   it("a session that never imports offers what Briarhaven offers, and its first action ends the import", () => {
     const engine = engineOf();
     const start = started(engine);
-    expect(engine.availableActions(start).map((a) => a.id)).toEqual(["travel-road", "use-potion"]);
+    expect(engine.availableActions(start).map((a) => a.id)).toEqual([
+      "travel-road", "travel-cross", "travel-barrow", "use-potion", "use-elixir", "explore-0", "explore-1", "rest",
+      "buy-arming", "buy-cleaver", "buy-mail", "buy-plate", "buy-charm", "buy-potion", "buy-elixir",
+    ]);
     // A refused action does not move the session, so the import is still owed.
     expect(engine.submitAction(start, "use-potion").errors.map((e) => e.code)).toEqual(["requirement_unmet"]);
     expect(engine.pendingResult(start)).toMatchObject({ resultId: "import", ticket: 1 });
@@ -239,23 +269,40 @@ describe("S182.7 — play continues from the imported values", () => {
     const imported = report(engine, started(engine), "import", fromSave(victory[3]!.state));
     expect(engine.pendingResult(imported)).toMatchObject({ resultId: "wave", ticket: 2 });
     const won = report(engine, imported, "wave", { hp: 80 });
-    expect(kindStateOf(won).endingId).toBe("debt-fang");
+    expect(vars(won)).toMatchObject({ won_toll: true, pending_encounter: "none", location: "road" });
+  });
+
+  it("a save at the Hollow King's last wave imports there, and the wave ends the journey at king-fallen", () => {
+    const engine = engineOf();
+    const last = journey.at(-2)!;
+    const imported = report(engine, started(engine), "import", fromSave(last.state));
+    expect(vars(imported)).toMatchObject({ location: "gate", pending_encounter: "gate", pending_wave: 1 });
+    const fallen = report(engine, imported, "wave", { hp: journey.at(-1)!.args[0] as number });
+    expect(kindStateOf(fallen).endingId).toBe("king-fallen");
+  });
+
+  it("a save after the King's fall imports at king-fallen", () => {
+    const engine = engineOf();
+    const imported = report(engine, started(engine), "import", fromSave(journey.at(-1)!.state));
+    expect(kindStateOf(imported).endingId).toBe("king-fallen");
   });
 });
 
-describe("S182.8 — importing each victory checkpoint, then continuing, ends where playing from the start ends", () => {
-  function playedFromStart(engine: Engine): GameState {
-    return victory.slice(1).reduce((state, step) => playStep(engine, state, step), started(engine));
-  }
-
-  it.each(victory.map((step, index) => [step.id, index] as const))("%s", (_, index) => {
+describe("S182.8 — importing each journey checkpoint, then continuing, ends where playing from the start ends", () => {
+  const playedFromStart = (() => {
     const engine = engineOf();
-    const imported = report(engine, started(engine), "import", fromSave(victory[index]!.state));
+    return vars(journey.slice(1).reduce((state, step) => playStep(engine, state, step), started(engine)));
+  })();
+
+  // The last checkpoint is the King's fall itself: a save of an ended journey, covered in S182.7.
+  it.each(journey.slice(0, -1).map((step, index) => [step.id, index] as const))("%s", (_, index) => {
+    const engine = engineOf();
+    const imported = report(engine, started(engine), "import", fromSave(journey[index]!.state));
     // The imported state is the checkpoint itself, maximum health included.
-    expect(vars(imported)).toMatchObject({ ...fromSave(victory[index]!.state), max_hp: victory[index]!.state.player.maxHp });
-    const finished = victory.slice(index + 1).reduce((state, step) => playStep(engine, state, step), imported);
-    expect(vars(finished)).toEqual(vars(playedFromStart(engineOf())));
-    expect(kindStateOf(finished).endingId).toBe("debt-fang");
+    expect(vars(imported)).toMatchObject({ ...fromSave(journey[index]!.state), max_hp: journey[index]!.state.player.maxHp });
+    const finished = journey.slice(index + 1).reduce((state, step) => playStep(engine, state, step), imported);
+    expect(vars(finished)).toEqual(playedFromStart);
+    expect(kindStateOf(finished).endingId).toBe("king-fallen");
   });
 
   it("the import itself is the only thing logged before the continuation, and the game's seed is not carried", () => {

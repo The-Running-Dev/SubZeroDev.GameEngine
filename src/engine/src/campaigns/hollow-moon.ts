@@ -1,44 +1,51 @@
 /**
- * S181 — Hollow Moon's first route as an engine-owned `story-graph` campaign.
+ * S181 — Hollow Moon as an engine-owned `story-graph` campaign. S189 — the whole journey.
  *
- * Briarhaven, the Old Road, the Hanged Tollkeeper and the Debt-Fang reward, with every id and
- * number the game uses on that route: the locations, the `toll` secret, the items, the relic,
- * gold, experience, health and the level curve (`level × 65` experience per level, +14 maximum
- * health and +30 health on each). The rest of the map is not in this campaign; defeating the
- * Tollkeeper ends the pilot at `debt-fang`.
+ * Briarhaven, the thirteen places of the March as far as the Hollow Keep, the four secrets, the
+ * five searchable discoveries, the smith's shop, rest and equipment, with every id and number
+ * the game uses: locations and their links, waves, gold, experience, rewards, relics, item
+ * prices, the road lock, and the level curve (`level × 65` experience per level, +14 maximum
+ * health and +30 health on each). The rules are the game's
+ * `campaign.ts` at the commit S177 characterizes (`scripts/characterize-hollow-moon.ts`); the
+ * tables below are that file's, cut to what the journey reads. The Hollow King's fall wins the
+ * journey at `king-fallen`: past it the game refuses every road, search and secret, so the engine
+ * ends the session there. Falling anywhere ends it at `fallen`.
  *
  * The application runs the arena. A pending wave is an awaiting node whose result `wave`
  * declares `hp` from 0 to the current maximum health; only the host's `reportResult` supplies
  * it (S184). The engine decides what the report means: zero ends the journey at `fallen`, any
- * other value wins the encounter and applies its gold, experience, levels, items and a potion
- * in the commit that accepts it.
+ * other value wins the wave, and the last wave wins the encounter and applies its gold,
+ * experience, levels, items, relic and a potion in the commit that accepts it.
  *
  * What a state cannot compare to a constant is spelled out per value. Conditions compare a
  * variable with a constant only, so "health below maximum" and "health above maximum" are one
  * arm per reachable maximum (110 + 14 per level, levels 1–10), and a level-up is one arm per
- * level. Ten levels is a bound, not a game rule: the whole map awards about 1,190 experience and
- * level 10 needs 2,925, so the route never reaches it.
+ * level. Ten levels is a bound, not a game rule: the whole journey awards about 1,160 experience,
+ * enough for level 6, and level 10 needs 2,925, so play never reaches it. A full heal copies
+ * maximum health.
  *
  * Every re-entry to an awaiting node issues a new ticket (S184): abandoning the wave does so on
- * purpose, and so does drinking a potion mid-encounter, which leaves and re-enters the node.
+ * purpose, a wave won short of the last re-enters for the next, and a draught mid-encounter
+ * leaves and re-enters the node.
  *
- * S188 — mid-encounter, the health that matters is the arena's, which only the host holds. The
- * wave's draught takes it as the parameter `hp`, from 1 to the current maximum, and heals from it.
- * A requirement cannot read a parameter, so a draught at full health is not refused there: it is
- * accepted, drinks nothing and keeps the draught, and the wave is owed under a new ticket. The
- * journey's place, equipment, items and cleared encounters are visible, so a host draws them from
- * the projection rather than from `kindState`.
- * The route never draws the random stream: the game's one roll on it, a purse on a first visit
- * to a location with no encounter, is unreachable here.
+ * S188 — mid-encounter, the health that matters is the arena's, which only the host holds. A
+ * wave's draught or elixir takes it as the parameter `hp`, from 1 to the current maximum, and
+ * heals from it. A requirement cannot read a parameter, so a draught at full health is not
+ * refused there: it is accepted, drinks nothing and keeps the draught, and the wave is owed under
+ * a new ticket. The journey's place, equipment, items, discoveries and cleared encounters are
+ * visible, so a host draws them from the projection rather than from `kindState`.
+ *
+ * The journey never draws the random stream: the game's one roll, a purse on a first visit to a
+ * place with no encounter, is unreachable, since every such place but the spring has waves and
+ * the spring's first visit is its own.
  *
  * S182 — a journey the game saved before the engine owned it is imported, not replayed. A new
  * session starts at `start`, which offers what Briarhaven offers and awaits the result `import`:
- * the host reads the game's save and reports its values, bounded and limited to the route's ids.
- * Maximum health is not reported; it follows from the level, as the game's own curve sets it, and
- * health above it is brought down to it. The first player action leaves `start`, after which an
- * import is `no_pending_result`; a session that never imports plays exactly as it did before,
- * except that every wave's ticket is one higher, the import having taken ticket 1. The game's own
- * `rngSeed` is not imported: the engine's stream starts from the session seed.
+ * the host reads the game's save and reports its values, bounded and limited to the journey's
+ * ids. Maximum health is not reported; it follows from the level, as the game's own curve sets
+ * it, and health above it is brought down to it. The first player action leaves `start`, after
+ * which an import is `no_pending_result`. The game's own `rngSeed` is not imported: the engine's
+ * stream starts from the session seed.
  */
 
 import type { AuthoredText, BuiltCampaign, Campaign } from "../core/registry/types.js";
@@ -46,9 +53,15 @@ import type { CommandResult } from "../core/kernel/reasons.js";
 import type { Condition } from "../core/condition/types.js";
 import type { BranchArm, ResultAwait } from "../kinds/story-graph/nodes.js";
 import type { ParamDecls } from "../kinds/story-graph/params.js";
+import type { Consequence } from "../kinds/story-graph/variables.js";
 import type { PortableCatalog } from "../portable/format.js";
 import { buildCampaign } from "../core/registry/build.js";
-import { buildStoryGraphCampaign, type ChoiceSource, type StoryGraphCampaignSource } from "../kinds/story-graph/source.js";
+import {
+  buildStoryGraphCampaign,
+  type ChoiceSource,
+  type NodeSource,
+  type StoryGraphCampaignSource,
+} from "../kinds/story-graph/source.js";
 
 export const HOLLOW_MOON_CAMPAIGN_ID = "hollow-moon";
 
@@ -57,9 +70,10 @@ export const HOLLOW_MOON_CAMPAIGN_ID = "hollow-moon";
  * a client that cannot report a wave would stop at the first one.
  */
 export const hollowMoonCatalog: PortableCatalog = {
-  title: "Hollow Moon: The Old Road",
-  description: "Hollow Moon's first route, Briarhaven to the Debt-Fang. The host fights each wave; the engine keeps the journey.",
-  duration: "One route",
+  title: "Hollow Moon",
+  description:
+    "Hollow Moon's whole journey, Briarhaven to the Hollow King, with its four secrets. The host fights each wave; the engine keeps the journey.",
+  duration: "One journey",
   contentNotice: "Fantasy combat and the death of the player character.",
   featured: false,
   hidden: true,
@@ -76,12 +90,184 @@ const HP_PER_LEVEL = 14;
 const HEAL_ON_LEVEL = 30;
 const XP_PER_LEVEL = 65;
 const MAX_LEVEL = 10;
-const POTION_HEAL = 45;
 
-/** Every maximum health the route's levels can produce: 110, 124, … 236. */
+/** Every maximum health the journey's levels can produce: 110, 124, … 236. */
 const MAXIMA = Array.from({ length: MAX_LEVEL }, (_, j) => BASE_MAX_HP + HP_PER_LEVEL * j);
+const TOP_HP = MAXIMA[MAXIMA.length - 1]!;
+
+// ── The game's tables ───────────────────────────────────────────────────────────────────────
+
+type Slot = "weapon" | "armor" | "charm" | "consumable";
+
+interface ItemRow {
+  id: string;
+  name: string;
+  slot: Slot;
+  /** The smith's price; 0 when the smith does not sell it. */
+  price: number;
+  /** For a consumable, the health it restores; a moon elixir restores all of it. */
+  heal?: number | "full";
+}
+
+const ITEMS: readonly ItemRow[] = [
+  { id: "debtfang", name: "Debt-Fang", slot: "weapon", price: 0 },
+  { id: "hartheart", name: "Red Hart’s Heart", slot: "charm", price: 0 },
+  { id: "bellmantle", name: "Mantle of the Last Toll", slot: "armor", price: 0 },
+  { id: "saintveil", name: "Veil of the Unshriven", slot: "charm", price: 0 },
+  { id: "wyrmscale", name: "Ash-Wyrm Cuirass", slot: "armor", price: 0 },
+  { id: "brokencrown", name: "The Hollow Crown", slot: "charm", price: 0 },
+  { id: "sword", name: "Notched sword", slot: "weapon", price: 0 },
+  { id: "arming", name: "Arming sword", slot: "weapon", price: 45 },
+  { id: "cleaver", name: "Headsman’s blade", slot: "weapon", price: 100 },
+  { id: "moonsteel", name: "Moonsteel", slot: "weapon", price: 0 },
+  { id: "leather", name: "Worn leather", slot: "armor", price: 0 },
+  { id: "mail", name: "Riveted mail", slot: "armor", price: 50 },
+  { id: "plate", name: "Blackened plate", slot: "armor", price: 110 },
+  { id: "charm", name: "Ashen talisman", slot: "charm", price: 65 },
+  { id: "potion", name: "Red draught", slot: "consumable", price: 15, heal: 45 },
+  { id: "elixir", name: "Moon elixir", slot: "consumable", price: 35, heal: "full" },
+];
+
+const ITEM = new Map(ITEMS.map((i) => [i.id, i]));
+const item = (id: string): ItemRow => {
+  const row = ITEM.get(id);
+  if (row === undefined) throw new Error(`hollow-moon: no item "${id}"`);
+  return row;
+};
+const CONSUMABLES = ITEMS.filter((i) => i.slot === "consumable");
+const EQUIPMENT = ITEMS.filter((i) => i.slot === "weapon" || i.slot === "armor");
+
+/** A boss's or a secret's named spoil, claimed once alongside the ordinary reward. */
+const RELICS: Readonly<Record<string, string>> = {
+  toll: "debtfang",
+  hunt: "hartheart",
+  bell: "bellmantle",
+  moth: "saintveil",
+  barrow: "wyrmscale",
+  gate: "brokencrown",
+};
+
+interface LocationRow {
+  id: string;
+  name: string;
+  type: "town" | "wild" | "lair" | "boss" | "treasure";
+  links: readonly string[];
+  waves: number;
+  gold: number;
+  xp: number;
+  reward?: string;
+  description: string;
+}
+
+const LOCATIONS: readonly LocationRow[] = [
+  { id: "town", name: "Briarhaven", type: "town", links: ["road", "cross", "barrow"], waves: 0, gold: 0, xp: 0, description: "A fire, a bed, and a blacksmith. Rest freely; stock up before the road." },
+  { id: "road", name: "Old road", type: "wild", links: ["town", "forest", "quarry"], waves: 1, gold: 22, xp: 24, description: "A lone raider watches the western road. A good place to learn your blade." },
+  { id: "forest", name: "Wychwood", type: "wild", links: ["road", "camp", "cross"], waves: 2, gold: 30, xp: 38, description: "A Carrion Hound feeds beneath the trees. Bait its lunge, then beware the raider following its trail." },
+  { id: "camp", name: "Thorn camp", type: "lair", links: ["forest", "ruins"], waves: 3, gold: 60, xp: 80, reward: "arming", description: "The first moon seal. Break the raiders’ line and face their captain." },
+  { id: "cross", name: "Gallows crossing", type: "wild", links: ["town", "forest", "ruins", "marsh"], waves: 1, gold: 35, xp: 40, description: "The Crypt Executioner holds the gallows bridge. Sidestep the falling axe; evade its red sweep and punish the recovery." },
+  { id: "ruins", name: "Ancient ruins", type: "wild", links: ["cross", "camp", "crypt", "spring"], waves: 2, gold: 45, xp: 60, description: "A Belfry Gargoyle guards the broken arches. Dodge its rush before facing the dead within." },
+  { id: "quarry", name: "Ironmaw quarry", type: "lair", links: ["road"], waves: 3, gold: 75, xp: 100, reward: "mail", description: "The second moon seal lies beneath the iron chieftains. Slow steel, heavy wounds." },
+  { id: "barrow", name: "Wyrm’s Barrow", type: "treasure", links: ["town", "marsh"], waves: 2, gold: 35, xp: 65, reward: "moonsteel", description: "An optional detour. Crouch under the Ash Wyrm’s fire and strike upward to claim Moonsteel." },
+  { id: "marsh", name: "Widow’s marsh", type: "wild", links: ["cross", "barrow", "woods"], waves: 2, gold: 48, xp: 60, description: "The Thornbound Witch raises her staff above the black water. Sidestep her hex and evade the briar snare; her brood waits beyond." },
+  { id: "woods", name: "Blackbriar", type: "wild", links: ["marsh", "crypt", "gate"], waves: 2, gold: 60, xp: 80, description: "The last stretch before the keep. The dead and the living hunt together." },
+  { id: "crypt", name: "Hollow crypt", type: "lair", links: ["ruins", "woods", "spring"], waves: 3, gold: 85, xp: 115, reward: "plate", description: "The third moon seal. Defensive knights punish reckless light attacks." },
+  { id: "spring", name: "Silver spring", type: "treasure", links: ["ruins", "crypt"], waves: 0, gold: 0, xp: 15, reward: "potion", description: "A quiet spring. Once per journey, restore your health and find two red draughts." },
+  { id: "gate", name: "The Hollow Keep", type: "boss", links: ["woods"], waves: 2, gold: 150, xp: 200, description: "Three moon seals open the gate. Survive the vanguard, then face the Hollow King." },
+];
+
+const LOCATION = new Map(LOCATIONS.map((l) => [l.id, l]));
+const location = (id: string): LocationRow => {
+  const row = LOCATION.get(id);
+  if (row === undefined) throw new Error(`hollow-moon: no location "${id}"`);
+  return row;
+};
+/** The places with waves: each is an encounter, and each is cleared once. */
+const WAVE_LOCATIONS = LOCATIONS.filter((l) => l.waves > 0);
+/** The places a journey marks cleared: every encounter, and the spring once visited. */
+const CLEARABLE = LOCATIONS.filter((l) => l.id !== "town");
+const LAIRS = LOCATIONS.filter((l) => l.type === "lair");
+
+interface SecretRow {
+  id: string;
+  location: string;
+  name: string;
+  waves: number;
+  gold: number;
+  xp: number;
+  reward: string;
+  requires?: string;
+  description: string;
+}
+
+const SECRETS: readonly SecretRow[] = [
+  { id: "toll", location: "road", name: "The Hanged Tollkeeper", waves: 1, gold: 28, xp: 30, reward: "arming", description: "The Chained Collector bows over his blade before a long tithe thrust. Sidestep the thrust and the iron levy; answer his slow recovery." },
+  { id: "hunt", location: "forest", name: "The Red-Thread Hunt", waves: 1, gold: 38, xp: 45, reward: "charm", description: "The Red Hart lowers its antlers and crouches before a committed red rush. A Threadbound hunter circles behind." },
+  { id: "bell", location: "ruins", name: "The Bell Beneath the Earth", waves: 2, gold: 55, xp: 70, reward: "plate", requires: "toll", description: "The Mute Cantor tolls a broad knell; beyond him, the Bell Headsman braces for a shield crusher." },
+  { id: "moth", location: "marsh", name: "The Moth-Eaten Saint", waves: 2, gold: 65, xp: 80, reward: "elixir", description: "The Veiled Saint rises with arms spread for a broad requiem. Its unveiled form is joined by a Candle Eater." },
+];
+
+interface DiscoveryChoiceRow {
+  label: string;
+  gold?: number;
+  cost?: number;
+  potionCost?: true;
+  item?: string;
+  heal?: number;
+  xp?: number;
+}
+
+/** What searching a cleared place offers: one of two, once per place. */
+const DISCOVERIES: Readonly<Record<string, readonly [DiscoveryChoiceRow, DiscoveryChoiceRow]>> = {
+  town: [{ label: "Take the red draught", item: "potion" }, { label: "Take the burial coins · +12 gold", gold: 12 }],
+  forest: [{ label: "Warm your wounds · heal 40", heal: 40 }, { label: "Keep the flask · red draught", item: "potion" }],
+  ruins: [{ label: "Make an offering · 20 gold → talisman", cost: 20, item: "charm" }, { label: "Empty the bowl · +18 gold", gold: 18 }],
+  marsh: [{ label: "Pour a draught · spend 1 → heal 45, +30 XP", potionCost: true, heal: 45, xp: 30 }, { label: "Recover his purse · +20 gold", gold: 20 }],
+  spring: [{ label: "Study the sentries · +25 XP", xp: 25 }, { label: "Search for the moon elixir", item: "elixir" }],
+};
+
+/** Every encounter a wave can belong to: a place with waves, or a secret fought there. */
+interface Encounter {
+  id: string;
+  at: LocationRow;
+  name: string;
+  waves: number;
+  gold: number;
+  xp: number;
+  reward?: string;
+  description: string;
+  /** The variable its victory sets. */
+  marks: string;
+}
+
+const ENCOUNTERS: readonly Encounter[] = [
+  ...WAVE_LOCATIONS.map((l) => ({
+    id: l.id,
+    at: l,
+    name: l.name,
+    waves: l.waves,
+    gold: l.gold,
+    xp: l.xp,
+    ...(l.reward === undefined ? {} : { reward: l.reward }),
+    description: l.description,
+    marks: `cleared_${l.id}`,
+  })),
+  ...SECRETS.map((q) => ({
+    id: q.id,
+    at: location(q.location),
+    name: q.name,
+    waves: q.waves,
+    gold: q.gold,
+    xp: q.xp,
+    reward: q.reward,
+    description: q.description,
+    marks: `won_${q.id}`,
+  })),
+];
+
+// ── Conditions ──────────────────────────────────────────────────────────────────────────────
 
 const is = (name: string, value: unknown): Condition => ({ field: `var.${name}`, operator: "equals", value });
+const atLeast = (name: string, value: number): Condition => ({ field: `var.${name}`, operator: "greater_or_equal", value });
 
 /** Health below the current maximum, one arm per reachable maximum. */
 const BELOW_MAX: Condition = {
@@ -101,7 +287,7 @@ function capArms(goto: string): BranchArm[] {
 const LEVEL_ARMS: BranchArm[] = Array.from({ length: MAX_LEVEL - 1 }, (_, i) => {
   const level = i + 1;
   return {
-    when: { all: [is("level", level), { field: "var.xp", operator: "greater_or_equal", value: level * XP_PER_LEVEL }] },
+    when: { all: [is("level", level), atLeast("xp", level * XP_PER_LEVEL)] },
     effects: [
       { op: "decrement", var: "xp", by: level * XP_PER_LEVEL },
       { op: "increment", var: "level", by: 1 },
@@ -112,68 +298,207 @@ const LEVEL_ARMS: BranchArm[] = Array.from({ length: MAX_LEVEL - 1 }, (_, i) => 
   };
 });
 
-function travelRoad(nodeId: string): ChoiceSource {
+/** The game's one road lock: the keep needs the three moon seals. */
+function roadLock(to: string): { requirements: Condition; text: string } | undefined {
+  if (to !== "gate") return undefined;
+  return { requirements: { all: LAIRS.map((l) => is(`cleared_${l.id}`, true)) }, text: "Find the three moon seals in the lairs first." };
+}
+
+/** Where a journey stands when no encounter is pending: the node of its location. */
+const LOCATION_ARMS: BranchArm[] = LOCATIONS.filter((l) => l.id !== "town").map((l) => ({ when: is("location", l.id), goto: l.id }));
+const LOCATION_FALLBACK = { goto: "town" };
+
+/** The wave a pending encounter is owed. */
+const PENDING_ARMS: BranchArm[] = ENCOUNTERS.map((e) => ({ when: is("pending_encounter", e.id), goto: `${e.id}-wave` }));
+
+// ── Choices ─────────────────────────────────────────────────────────────────────────────────
+
+function travel(nodeId: string, to: string): ChoiceSource {
+  const lock = roadLock(to);
+  const arrives = to === "town" ? "town" : `${to}-arrive`;
   return {
-    id: "travel-road",
-    label: authored(nodeId, "travel-road", "Take the Old Road"),
+    id: `travel-${to}`,
+    label: authored(nodeId, `travel-${to}`, `Travel to ${location(to).name}`),
+    ...(lock === undefined
+      ? {}
+      : { requirements: lock.requirements, requirementFail: authored(nodeId, `travel-${to}.fail`, lock.text) }),
     effects: [
-      { op: "set", var: "location", value: "road" },
-      { op: "set", var: "visited_road", value: true },
+      { op: "set", var: "location", value: to },
+      { op: "set", var: "visited_" + to, value: true },
       { op: "increment", var: "journey_turn", by: 1 },
     ],
-    goto: "road-arrive",
+    goto: arrives,
   };
 }
 
+/** A heal's effects on the journey's own health, which away from a wave is the knight's. */
+function healEffects(row: ItemRow): Consequence[] {
+  return [
+    { op: "decrement", var: `item_${row.id}`, by: 1 },
+    row.heal === "full" ? { op: "copy", var: "hp", from: "max_hp" } : { op: "increment", var: "hp", by: row.heal ?? 0 },
+  ];
+}
+
 /**
- * The draught outside a wave: the engine's own health is the knight's, so a draught at full
+ * A draught or elixir outside a wave: the engine's own health is the knight's, so one at full
  * health is refused, as the game refuses it.
  */
-function usePotion(nodeId: string): ChoiceSource {
+function useItem(nodeId: string, row: ItemRow): ChoiceSource {
   return {
-    id: "use-potion",
-    label: authored(nodeId, "use-potion", "Drink a red draught"),
-    requirements: { all: [{ field: "var.item_potion", operator: "greater_than", value: 0 }, BELOW_MAX] },
-    requirementFail: authored(nodeId, "use-potion.fail", "You need a draught, and wounds for it to close."),
-    effects: [
-      { op: "decrement", var: "item_potion", by: 1 },
-      { op: "increment", var: "hp", by: POTION_HEAL },
-    ],
-    goto: "potion-cap",
+    id: `use-${row.id}`,
+    label: authored(nodeId, `use-${row.id}`, `Drink a ${row.name.toLowerCase()}`),
+    requirements: { all: [{ field: `var.item_${row.id}`, operator: "greater_than", value: 0 }, BELOW_MAX] },
+    requirementFail: authored(nodeId, `use-${row.id}.fail`, `You need a ${row.name.toLowerCase()}, and wounds for it to close.`),
+    effects: healEffects(row),
+    goto: "heal-cap",
   };
 }
 
 /**
- * The draught during a wave (S188). The host reports the arena's current health as `hp`; the
- * journey takes it, and `wave-potion` heals from it only below the maximum, so a draught at full
- * health is kept. Only an empty satchel refuses it.
+ * A draught or elixir during a wave (S188). The host reports the arena's current health as `hp`;
+ * the journey takes it, and `wave-<item>` heals from it only below the maximum, so one drunk at
+ * full health is kept. Only an empty satchel refuses it.
  */
-function wavePotion(nodeId: string): ChoiceSource {
+function waveItem(nodeId: string, row: ItemRow): ChoiceSource {
   return {
-    id: "use-potion",
-    label: authored(nodeId, "use-potion", "Drink a red draught"),
+    id: `use-${row.id}`,
+    label: authored(nodeId, `use-${row.id}`, `Drink a ${row.name.toLowerCase()}`),
     params: { hp: { type: "int", min: 1, max: { var: "max_hp" } } },
-    requirements: { field: "var.item_potion", operator: "greater_than", value: 0 },
-    requirementFail: authored(nodeId, "use-potion.fail", "You have no draught left."),
+    requirements: { field: `var.item_${row.id}`, operator: "greater_than", value: 0 },
+    requirementFail: authored(nodeId, `use-${row.id}.fail`, `You have no ${row.name.toLowerCase()} left.`),
     effects: [{ op: "set_param", var: "hp", param: "hp" }],
-    goto: "wave-potion",
+    goto: `wave-${row.id}`,
   };
 }
 
 /** Offered during a wave and always refused there: the encounter must finish first. */
-function travelWhilePending(nodeId: string): ChoiceSource {
+function travelWhilePending(nodeId: string, to: string): ChoiceSource {
   return {
-    id: "travel-town",
-    label: authored(nodeId, "travel-town", "Go back to Briarhaven"),
+    id: `travel-${to}`,
+    label: authored(nodeId, `travel-${to}`, `Travel to ${location(to).name}`),
     requirements: is("pending_encounter", "none"),
-    requirementFail: authored(nodeId, "travel-town.fail", "The encounter is not finished."),
-    goto: "town",
+    requirementFail: authored(nodeId, `travel-${to}.fail`, "Finish the current encounter first."),
+    goto: to === "town" ? "town" : `${to}-arrive`,
   };
 }
 
 function abandon(nodeId: string): ChoiceSource {
   return { id: "abandon", label: authored(nodeId, "abandon", "Break off and face the wave again"), goto: nodeId };
 }
+
+/** Equipment the knight carries and is not wearing; charms are carried, never equipped. */
+function equip(nodeId: string, row: ItemRow): ChoiceSource {
+  const slot = row.slot === "weapon" ? "weapon" : "armor";
+  return {
+    id: `equip-${row.id}`,
+    label: authored(nodeId, `equip-${row.id}`, `Equip the ${row.name}`),
+    showWhen: { all: [is(`item_${row.id}`, 1), { not: is(slot, row.id) }] },
+    effects: [{ op: "set", var: slot, value: row.id }],
+    goto: nodeId === "start" ? "town" : nodeId,
+  };
+}
+
+/** The smith sells what has a price; a weapon, armor or charm only to a knight without one. */
+function buy(nodeId: string, row: ItemRow): ChoiceSource {
+  const consumable = row.slot === "consumable";
+  return {
+    id: `buy-${row.id}`,
+    label: authored(nodeId, `buy-${row.id}`, `Buy the ${row.name} (${row.price} gold)`),
+    ...(consumable ? {} : { showWhen: is(`item_${row.id}`, 0) }),
+    requirements: atLeast("gold", row.price),
+    requirementFail: authored(nodeId, `buy-${row.id}.fail`, "You cannot afford it."),
+    effects: [
+      { op: "decrement", var: "gold", by: row.price },
+      consumable ? { op: "increment", var: `item_${row.id}`, by: 1 } : { op: "set", var: `item_${row.id}`, value: 1 },
+    ],
+    goto: "town",
+  };
+}
+
+function rest(nodeId: string): ChoiceSource {
+  return {
+    id: "rest",
+    label: authored(nodeId, "rest", "Rest by the fire"),
+    effects: [
+      { op: "copy", var: "hp", from: "max_hp" },
+      { op: "increment", var: "journey_turn", by: 2 },
+    ],
+    goto: "town",
+  };
+}
+
+/**
+ * One search of a cleared place, in the game's order: gold less the cost, the spent draught, the
+ * item (a consumable always, anything else once), the heal, then experience.
+ */
+function explore(nodeId: string, at: LocationRow, index: 0 | 1, row: DiscoveryChoiceRow): ChoiceSource {
+  const costs: Condition[] = [
+    ...(row.cost === undefined ? [] : [atLeast("gold", row.cost)]),
+    ...(row.potionCost === undefined ? [] : [{ field: "var.item_potion", operator: "greater_than" as const, value: 0 }]),
+  ];
+  const net = (row.gold ?? 0) - (row.cost ?? 0);
+  const found = row.item === undefined ? undefined : item(row.item);
+  const effects: Consequence[] = [
+    ...(net === 0 ? [] : [{ op: "increment" as const, var: "gold", by: net }]),
+    ...(row.potionCost === undefined ? [] : [{ op: "decrement" as const, var: "item_potion", by: 1 }]),
+    ...(found === undefined
+      ? []
+      : [
+          found.slot === "consumable"
+            ? ({ op: "increment", var: `item_${found.id}`, by: 1 } as const)
+            : ({ op: "set", var: `item_${found.id}`, value: 1 } as const),
+        ]),
+    ...(row.heal === undefined ? [] : [{ op: "increment" as const, var: "hp", by: row.heal }]),
+    ...(row.xp === undefined ? [] : [{ op: "increment" as const, var: "xp", by: row.xp }]),
+    { op: "set", var: `discovery_${at.id}`, value: String(index) },
+  ];
+  const cleared: Condition[] = at.waves > 0 ? [is(`cleared_${at.id}`, true)] : [];
+  return {
+    id: `explore-${index}`,
+    label: authored(nodeId, `explore-${index}`, row.label),
+    showWhen: { all: [is(`discovery_${at.id}`, "none"), ...cleared] },
+    ...(costs.length === 0
+      ? {}
+      : {
+          requirements: costs.length === 1 ? costs[0]! : { all: costs },
+          requirementFail: authored(nodeId, `explore-${index}.fail`, "You cannot pay this offering."),
+        }),
+    effects,
+    goto: row.xp !== undefined ? "award-cap" : row.heal !== undefined ? "heal-cap" : at.id,
+  };
+}
+
+/** A secret is known on the Old Road, or once its place is searched, and after what it requires. */
+function beginSecret(nodeId: string, q: SecretRow): ChoiceSource {
+  const known: Condition[] = q.location === "road" ? [] : [{ not: is(`discovery_${q.location}`, "none") }];
+  const requires: Condition[] = q.requires === undefined ? [] : [is(`won_${q.requires}`, true)];
+  return {
+    id: `begin-${q.id}`,
+    label: authored(nodeId, `begin-${q.id}`, `Seek ${q.name}`),
+    showWhen: { all: [is(`cleared_${q.location}`, true), ...known, ...requires, is(`won_${q.id}`, false)] },
+    effects: [
+      { op: "set", var: "pending_encounter", value: q.id },
+      { op: "set", var: "pending_wave", value: 0 },
+      { op: "increment", var: "journey_turn", by: 1 },
+    ],
+    goto: `${q.id}-wave`,
+  };
+}
+
+/** Everything a knight standing at a place, with no encounter pending, may do there. */
+function locationChoices(nodeId: string, at: LocationRow): ChoiceSource[] {
+  const discovery = DISCOVERIES[at.id];
+  return [
+    ...at.links.map((to) => travel(nodeId, to)),
+    ...CONSUMABLES.map((row) => useItem(nodeId, row)),
+    ...EQUIPMENT.map((row) => equip(nodeId, row)),
+    ...(discovery === undefined ? [] : [explore(nodeId, at, 0, discovery[0]), explore(nodeId, at, 1, discovery[1])]),
+    ...SECRETS.filter((q) => q.location === at.id).map((q) => beginSecret(nodeId, q)),
+    ...(at.type === "town" ? [rest(nodeId), ...ITEMS.filter((row) => row.price > 0).map((row) => buy(nodeId, row))] : []),
+  ];
+}
+
+// ── Awaits ──────────────────────────────────────────────────────────────────────────────────
 
 function waveAwait(goto: string): ResultAwait {
   return {
@@ -185,9 +510,10 @@ function waveAwait(goto: string): ResultAwait {
 }
 
 /**
- * The ceiling on an imported count the route's variables leave unbounded above — gold,
- * experience, draughts and the journey turn. S178 requires every reported integer bounded; the
- * whole route pays 50 gold and 54 experience, so a save past this is not a first-route save.
+ * The ceiling on an imported count the journey's variables leave unbounded above — gold,
+ * experience, draughts, elixirs and the journey turn. S178 requires every reported integer
+ * bounded; the whole journey pays about 900 gold and 1,160 experience, so a save past this is
+ * not a save of this journey.
  */
 export const IMPORT_COUNT_CEILING = 9_999;
 
@@ -223,46 +549,168 @@ const IMPORT_MAX_ARMS: BranchArm[] = MAXIMA.map((m, j) => ({
   goto: "import-cap",
 }));
 
+// ── Variables ───────────────────────────────────────────────────────────────────────────────
+
+const visible = (id: string, text: string) => ({ visible: true, label: authored("var", id, text) });
+
 const variables: StoryGraphCampaignSource["variables"] = {
-  location: { type: "enum", values: ["town", "road"], initial: "town", visible: true, label: authored("var", "location", "Location") },
-  visited_town: { type: "bool", initial: true },
-  visited_road: { type: "bool", initial: false },
-  pending_encounter: { type: "enum", values: ["none", "road", "toll"], initial: "none" },
-  pending_wave: { type: "int", initial: 0, min: 0, max: 0 },
-  hp: { type: "int", initial: BASE_MAX_HP, min: 0, max: MAXIMA[MAXIMA.length - 1]!, visible: true, label: authored("var", "hp", "Health") },
-  max_hp: {
-    type: "int",
-    initial: BASE_MAX_HP,
-    min: BASE_MAX_HP,
-    max: MAXIMA[MAXIMA.length - 1]!,
-    visible: true,
-    label: authored("var", "max_hp", "Maximum health"),
-  },
-  level: { type: "int", initial: 1, min: 1, max: MAX_LEVEL, visible: true, label: authored("var", "level", "Level") },
-  xp: { type: "int", initial: 0, min: 0, visible: true, label: authored("var", "xp", "Experience") },
-  gold: { type: "int", initial: 25, min: 0, visible: true, label: authored("var", "gold", "Gold") },
-  item_sword: { type: "int", initial: 1, min: 0, max: 1, visible: true, label: authored("var", "item_sword", "Sword") },
-  item_leather: { type: "int", initial: 1, min: 0, max: 1, visible: true, label: authored("var", "item_leather", "Leather armor") },
-  item_potion: { type: "int", initial: 2, min: 0, visible: true, label: authored("var", "item_potion", "Red draughts") },
-  item_arming: { type: "int", initial: 0, min: 0, max: 1, visible: true, label: authored("var", "item_arming", "Arming sword") },
-  item_debtfang: { type: "int", initial: 0, min: 0, max: 1, visible: true, label: authored("var", "item_debtfang", "Debt-Fang") },
-  weapon: { type: "enum", values: ["sword", "arming", "debtfang"], initial: "sword", visible: true, label: authored("var", "weapon", "Weapon") },
-  armor: { type: "enum", values: ["leather"], initial: "leather", visible: true, label: authored("var", "armor", "Armor") },
-  cleared_road: { type: "bool", initial: false, visible: true, label: authored("var", "cleared_road", "Old Road cleared") },
-  won_toll: { type: "bool", initial: false, visible: true, label: authored("var", "won_toll", "Tollkeeper defeated") },
+  location: { type: "enum", values: LOCATIONS.map((l) => l.id), initial: "town", ...visible("location", "Location") },
+  ...Object.fromEntries(LOCATIONS.map((l) => [`visited_${l.id}`, { type: "bool", initial: l.id === "town" }])),
+  pending_encounter: { type: "enum", values: ["none", ...ENCOUNTERS.map((e) => e.id)], initial: "none" },
+  pending_wave: { type: "int", initial: 0, min: 0, max: Math.max(...ENCOUNTERS.map((e) => e.waves)) - 1 },
+  hp: { type: "int", initial: BASE_MAX_HP, min: 0, max: TOP_HP, ...visible("hp", "Health") },
+  max_hp: { type: "int", initial: BASE_MAX_HP, min: BASE_MAX_HP, max: TOP_HP, ...visible("max_hp", "Maximum health") },
+  level: { type: "int", initial: 1, min: 1, max: MAX_LEVEL, ...visible("level", "Level") },
+  xp: { type: "int", initial: 0, min: 0, ...visible("xp", "Experience") },
+  gold: { type: "int", initial: 25, min: 0, ...visible("gold", "Gold") },
+  ...Object.fromEntries(
+    ITEMS.map((row) => {
+      const initial = row.id === "potion" ? 2 : row.id === "sword" || row.id === "leather" ? 1 : 0;
+      const decl =
+        row.slot === "consumable"
+          ? { type: "int", initial, min: 0 }
+          : { type: "int", initial, min: 0, max: 1 };
+      return [`item_${row.id}`, { ...decl, ...visible(`item_${row.id}`, row.name) }];
+    }),
+  ),
+  weapon: { type: "enum", values: ITEMS.filter((i) => i.slot === "weapon").map((i) => i.id), initial: "sword", ...visible("weapon", "Weapon") },
+  armor: { type: "enum", values: ITEMS.filter((i) => i.slot === "armor").map((i) => i.id), initial: "leather", ...visible("armor", "Armor") },
+  ...Object.fromEntries(CLEARABLE.map((l) => [`cleared_${l.id}`, { type: "bool", initial: false, ...visible(`cleared_${l.id}`, `${l.name} cleared`) }])),
+  ...Object.fromEntries(SECRETS.map((q) => [`won_${q.id}`, { type: "bool", initial: false, ...visible(`won_${q.id}`, `${q.name} laid to rest`) }])),
+  boss_defeated: { type: "bool", initial: false, ...visible("boss_defeated", "The Hollow King defeated") },
+  ...Object.fromEntries(
+    Object.keys(DISCOVERIES).map((id) => [
+      `discovery_${id}`,
+      { type: "enum", values: ["none", "0", "1"], initial: "none", ...visible(`discovery_${id}`, `${location(id).name} searched`) },
+    ]),
+  ),
   journey_turn: { type: "int", initial: 0, min: 0 },
-};
+} as StoryGraphCampaignSource["variables"];
+
+// ── Nodes ───────────────────────────────────────────────────────────────────────────────────
+
+const TOWN_TEXT = "Briarhaven. A fire, a bed, and the western road beyond the gate.";
+
+function locationNode(at: LocationRow): NodeSource {
+  return {
+    kind: "choice",
+    text: authored(at.id, "text", at.type === "town" ? TOWN_TEXT : `${at.name}. The March remembers your victory here.`),
+    choices: locationChoices(at.id, at),
+  };
+}
+
+/** Arriving: an uncleared place with waves owes its first wave; the spring heals once. */
+function arriveNode(at: LocationRow): NodeSource {
+  if (at.id === "spring") {
+    return {
+      kind: "branch",
+      text: authored("spring-arrive", "text", at.name),
+      branches: [
+        {
+          when: is("cleared_spring", false),
+          effects: [
+            { op: "copy", var: "hp", from: "max_hp" },
+            { op: "increment", var: "item_potion", by: 2 },
+            { op: "set", var: "cleared_spring", value: true },
+            { op: "increment", var: "xp", by: at.xp },
+          ],
+          goto: "award-level",
+        },
+      ],
+      otherwise: { goto: "spring" },
+    };
+  }
+  return {
+    kind: "branch",
+    text: authored(`${at.id}-arrive`, "text", at.name),
+    branches: [
+      {
+        when: is(`cleared_${at.id}`, false),
+        effects: [
+          { op: "set", var: "pending_encounter", value: at.id },
+          { op: "set", var: "pending_wave", value: 0 },
+        ],
+        goto: `${at.id}-wave`,
+      },
+    ],
+    otherwise: { goto: at.id },
+  };
+}
+
+function waveNode(e: Encounter): NodeSource {
+  const id = `${e.id}-wave`;
+  return {
+    kind: "choice",
+    text: authored(id, "text", `${e.name}. ${e.description}`),
+    choices: [abandon(id), ...CONSUMABLES.map((row) => waveItem(id, row)), ...e.at.links.map((to) => travelWhilePending(id, to))],
+    awaits: waveAwait(`${e.id}-wave-resolved`),
+  };
+}
+
+/**
+ * A wave reported: zero falls; short of the last, the next wave is owed under a new ticket; the
+ * last wins the encounter. The reward and the relic are claimed only if not already carried —
+ * a consumable reward too, which is why an elixir won with one in the satchel is not added.
+ */
+function resolvedNode(e: Encounter): NodeSource {
+  const id = `${e.id}-wave-resolved`;
+  const relic = RELICS[e.id];
+  const reward = e.reward === undefined ? undefined : item(e.reward);
+  const consumableReward = reward?.slot === "consumable" ? reward : undefined;
+  const effects: Consequence[] = [
+    { op: "increment", var: "gold", by: e.gold },
+    { op: "increment", var: "xp", by: e.xp },
+    { op: "set", var: e.marks, value: true },
+    ...(reward === undefined || consumableReward !== undefined ? [] : [{ op: "set" as const, var: `item_${reward.id}`, value: 1 }]),
+    ...(relic === undefined ? [] : [{ op: "set" as const, var: `item_${relic}`, value: 1 }]),
+    { op: "increment", var: "item_potion", by: 1 },
+    { op: "set", var: "pending_encounter", value: "none" },
+    { op: "set", var: "pending_wave", value: 0 },
+    ...(e.at.type === "boss" && e.id === e.at.id ? [{ op: "set" as const, var: "boss_defeated", value: true }] : []),
+  ];
+  return {
+    kind: "branch",
+    text: authored(id, "text", `The fight at ${e.name} is over.`),
+    branches: [
+      { when: is("hp", 0), goto: "fallen" },
+      ...(e.waves > 1
+        ? [{ when: { field: "var.pending_wave", operator: "less_than" as const, value: e.waves - 1 }, effects: [{ op: "increment" as const, var: "pending_wave", by: 1 }], goto: `${e.id}-wave` }]
+        : []),
+    ],
+    otherwise: { effects, goto: consumableReward === undefined ? "award-level" : `loot-${consumableReward.id}` },
+  };
+}
+
+/** A consumable reward is claimed only by a knight carrying none. */
+function lootNode(row: ItemRow): NodeSource {
+  return {
+    kind: "branch",
+    text: authored(`loot-${row.id}`, "text", `A ${row.name.toLowerCase()} among the spoils.`),
+    branches: [{ when: is(`item_${row.id}`, 0), effects: [{ op: "set", var: `item_${row.id}`, value: 1 }], goto: "award-level" }],
+    otherwise: { goto: "award-level" },
+  };
+}
+
+/** A draught or elixir drunk mid-wave: it heals only below the maximum, and the wave is owed again. */
+function waveHealNode(row: ItemRow): NodeSource {
+  return {
+    kind: "branch",
+    text: authored(`wave-${row.id}`, "text", `You reach for a ${row.name.toLowerCase()}.`),
+    branches: [{ when: BELOW_MAX, effects: healEffects(row), goto: "heal-cap" }],
+    otherwise: { goto: "heal-return" },
+  };
+}
 
 const source: StoryGraphCampaignSource = {
-  description: authored("campaign", "description", "The first road out of Briarhaven, as far as the Hanged Tollkeeper."),
+  description: authored("campaign", "description", "The whole journey out of Briarhaven, as far as the Hollow King."),
   variables,
   startNodeId: "start",
   achievements: [],
   nodes: {
     start: {
       kind: "choice",
-      text: authored("start", "text", "Briarhaven. A fire, a bed, and the western road beyond the gate."),
-      choices: [travelRoad("start"), usePotion("start")],
+      text: authored("start", "text", TOWN_TEXT),
+      choices: locationChoices("start", location("town")),
       awaits: importAwait(variables),
     },
     "import-max": {
@@ -280,106 +728,14 @@ const source: StoryGraphCampaignSource = {
     "import-resume": {
       kind: "branch",
       text: authored("import-resume", "text", "The journey resumes where it was saved."),
-      branches: [
-        { when: is("hp", 0), goto: "fallen" },
-        { when: is("won_toll", true), goto: "debt-fang" },
-        { when: is("pending_encounter", "road"), goto: "road-wave" },
-        { when: is("pending_encounter", "toll"), goto: "toll-wave" },
-        { when: is("location", "town"), goto: "town" },
-      ],
-      otherwise: { goto: "road" },
+      branches: [{ when: is("hp", 0), goto: "fallen" }, { when: is("boss_defeated", true), goto: "king-fallen" }, ...PENDING_ARMS, ...LOCATION_ARMS],
+      otherwise: LOCATION_FALLBACK,
     },
-    town: {
-      kind: "choice",
-      text: authored("town", "text", "Briarhaven. A fire, a bed, and the western road beyond the gate."),
-      choices: [travelRoad("town"), usePotion("town")],
-    },
-    "road-arrive": {
-      kind: "branch",
-      text: authored("road-arrive", "text", "The Old Road."),
-      branches: [
-        {
-          when: is("cleared_road", false),
-          effects: [
-            { op: "set", var: "pending_encounter", value: "road" },
-            { op: "set", var: "pending_wave", value: 0 },
-          ],
-          goto: "road-wave",
-        },
-      ],
-      otherwise: { goto: "road" },
-    },
-    "road-wave": {
-      kind: "choice",
-      text: authored("road-wave", "text", "A raider holds the Old Road. The fight is yours to finish."),
-      choices: [abandon("road-wave"), wavePotion("road-wave"), travelWhilePending("road-wave")],
-      awaits: waveAwait("road-wave-resolved"),
-    },
-    "road-wave-resolved": {
-      kind: "branch",
-      text: authored("road-wave-resolved", "text", "The fight on the Old Road is over."),
-      branches: [{ when: is("hp", 0), goto: "fallen" }],
-      otherwise: {
-        effects: [
-          { op: "increment", var: "gold", by: 22 },
-          { op: "increment", var: "xp", by: 24 },
-          { op: "set", var: "cleared_road", value: true },
-          { op: "increment", var: "item_potion", by: 1 },
-          { op: "set", var: "pending_encounter", value: "none" },
-        ],
-        goto: "award-level",
-      },
-    },
-    road: {
-      kind: "choice",
-      text: authored("road", "text", "The Old Road is quiet. A chain hangs into the empty tollhouse."),
-      choices: [
-        {
-          id: "travel-town",
-          label: authored("road", "travel-town", "Go back to Briarhaven"),
-          effects: [
-            { op: "set", var: "location", value: "town" },
-            { op: "increment", var: "journey_turn", by: 1 },
-          ],
-          goto: "town",
-        },
-        usePotion("road"),
-        {
-          id: "begin-toll",
-          label: authored("road", "begin-toll", "Descend into the tollhouse"),
-          showWhen: { all: [is("cleared_road", true), is("won_toll", false)] },
-          effects: [
-            { op: "set", var: "pending_encounter", value: "toll" },
-            { op: "set", var: "pending_wave", value: 0 },
-            { op: "increment", var: "journey_turn", by: 1 },
-          ],
-          goto: "toll-wave",
-        },
-      ],
-    },
-    "toll-wave": {
-      kind: "choice",
-      text: authored("toll-wave", "text", "The Hanged Tollkeeper stands in the tollhouse door."),
-      choices: [abandon("toll-wave"), wavePotion("toll-wave"), travelWhilePending("toll-wave")],
-      awaits: waveAwait("toll-wave-resolved"),
-    },
-    "toll-wave-resolved": {
-      kind: "branch",
-      text: authored("toll-wave-resolved", "text", "The fight in the tollhouse is over."),
-      branches: [{ when: is("hp", 0), goto: "fallen" }],
-      otherwise: {
-        effects: [
-          { op: "increment", var: "gold", by: 28 },
-          { op: "increment", var: "xp", by: 30 },
-          { op: "set", var: "won_toll", value: true },
-          { op: "set", var: "item_arming", value: 1 },
-          { op: "set", var: "item_debtfang", value: 1 },
-          { op: "increment", var: "item_potion", by: 1 },
-          { op: "set", var: "pending_encounter", value: "none" },
-        ],
-        goto: "award-level",
-      },
-    },
+    ...Object.fromEntries(LOCATIONS.map((l) => [l.id, locationNode(l)])),
+    ...Object.fromEntries(CLEARABLE.map((l) => [`${l.id}-arrive`, arriveNode(l)])),
+    ...Object.fromEntries(ENCOUNTERS.map((e) => [`${e.id}-wave`, waveNode(e)])),
+    ...Object.fromEntries(ENCOUNTERS.map((e) => [`${e.id}-wave-resolved`, resolvedNode(e)])),
+    "loot-elixir": lootNode(item("elixir")),
     "award-level": {
       kind: "branch",
       text: authored("award-level", "text", "Experience is counted."),
@@ -395,50 +751,32 @@ const source: StoryGraphCampaignSource = {
     "award-done": {
       kind: "branch",
       text: authored("award-done", "text", "The road ahead."),
-      branches: [{ when: is("won_toll", true), goto: "debt-fang" }],
-      otherwise: { goto: "road" },
+      branches: [{ when: is("boss_defeated", true), goto: "king-fallen" }, ...LOCATION_ARMS],
+      otherwise: LOCATION_FALLBACK,
     },
-    "wave-potion": {
+    ...Object.fromEntries(CONSUMABLES.map((row) => [`wave-${row.id}`, waveHealNode(row)])),
+    "heal-cap": {
       kind: "branch",
-      text: authored("wave-potion", "text", "You reach for a draught."),
-      branches: [
-        {
-          when: BELOW_MAX,
-          effects: [
-            { op: "decrement", var: "item_potion", by: 1 },
-            { op: "increment", var: "hp", by: POTION_HEAL },
-          ],
-          goto: "potion-cap",
-        },
-      ],
-      otherwise: { goto: "potion-return" },
+      text: authored("heal-cap", "text", "The wounds close."),
+      branches: capArms("heal-return"),
+      otherwise: { goto: "heal-return" },
     },
-    "potion-cap": {
+    "heal-return": {
       kind: "branch",
-      text: authored("potion-cap", "text", "The draught takes hold."),
-      branches: capArms("potion-return"),
-      otherwise: { goto: "potion-return" },
-    },
-    "potion-return": {
-      kind: "branch",
-      text: authored("potion-return", "text", "Back to where you stood."),
-      branches: [
-        { when: is("pending_encounter", "road"), goto: "road-wave" },
-        { when: is("pending_encounter", "toll"), goto: "toll-wave" },
-        { when: is("location", "town"), goto: "town" },
-      ],
-      otherwise: { goto: "road" },
+      text: authored("heal-return", "text", "Back to where you stood."),
+      branches: [...PENDING_ARMS, ...LOCATION_ARMS],
+      otherwise: LOCATION_FALLBACK,
     },
     fallen: {
       kind: "ending",
-      text: authored("fallen", "text", "You fall on the Old Road. The journey ends here."),
+      text: authored("fallen", "text", "You fall in the March. The journey ends here."),
       endingId: "fallen",
       outcome: "loss",
     },
-    "debt-fang": {
+    "king-fallen": {
       kind: "ending",
-      text: authored("debt-fang", "text", "The Tollkeeper is laid to rest and the Debt-Fang is yours. The pilot ends here."),
-      endingId: "debt-fang",
+      text: authored("king-fallen", "text", "The Hollow King has fallen. Dawn belongs to you."),
+      endingId: "king-fallen",
       outcome: "win",
     },
   },
@@ -454,5 +792,5 @@ export function buildHollowMoonCampaign(): CommandResult<BuiltCampaign> {
     titleKey: `${NAMESPACE}.campaign.title`,
     content,
   };
-  return buildCampaign(campaign, [authored("campaign", "title", "Hollow Moon: The Old Road"), ...authoredText]);
+  return buildCampaign(campaign, [authored("campaign", "title", "Hollow Moon"), ...authoredText]);
 }

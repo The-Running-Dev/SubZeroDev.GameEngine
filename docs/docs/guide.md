@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 3be2fa258c32c189916580a58b4019f5321b36cd1f3eedde0885b962337cbf97 -->
+<!-- design-digest: 3481c4fe040ea1588e89644606f9b4d5b85ea89a93ff35af938a41d9b7317229 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -153,15 +153,16 @@ campaign, which the package's own test suite enforces in both directions. A froz
 campaign may remain inside the engine as story-graph regression evidence only, never published
 or listed in any manifest.
 
-The engine also carries one **pilot**: `hollow-moon` (S181), Hollow Moon's first route from
-Briarhaven to the Debt-Fang as a story-graph campaign, with the game's own ids and numbers. The
+The engine also carries one **pilot**: `hollow-moon` (S181), Hollow Moon's whole journey — the
+thirteen places of the March, the four secrets and the Hollow King, whose fall wins it (S189) — as
+a story-graph campaign, with the game's own ids and numbers. The
 game's arena plays each wave and reports the health it ended with; the engine decides
 everything else — a fall at zero health, the next wave, and the gold, experience, levels, reward,
 relic and potion the last wave pays. A draught drunk mid-wave heals from the health the arena
 reports with it, and the journey's place, equipment, items and cleared encounters are part of the
 projection (S188). A player with a journey the game saved before the engine
 owned it keeps it: the game reports the save's values once, at the start of a new session, the
-engine refuses anything outside the route, and the import is logged, so the session replays like
+engine refuses anything outside the journey, and the import is logged, so the session replays like
 any other. The content checker, the replay corpus and the ownership
 tests cover it. A host loads it like any published campaign: the package carries it as a portable
 JSON file, `@the-running-dev/game-engine/campaigns/hollow-moon.campaign.json`, which `fromPortable`

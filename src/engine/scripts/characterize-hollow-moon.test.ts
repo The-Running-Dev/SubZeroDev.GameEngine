@@ -19,7 +19,10 @@ const STORED = join(ENGINE, "fixtures", "hollow-moon", "characterization.json");
 const transcript = JSON.parse(readFileSync(STORED, "utf8")) as Transcript;
 
 interface Player { hp: number; maxHp: number; gold: number; xp: number; level: number }
-type State = { rngSeed: number; turn: number; dead: boolean; inventory: string[]; player: Player; pending: unknown; secretsWon?: string[] };
+type State = {
+  rngSeed: number; turn: number; dead: boolean; inventory: string[]; player: Player; pending: unknown; secretsWon?: string[];
+  visited: string[]; defeatedEncounters: string[]; bossDefeated: boolean; discoveries?: Record<string, number>;
+};
 
 function step(id: string): { call: string; result: unknown; refused: boolean; state: State } {
   for (const path of transcript.paths) {
@@ -91,6 +94,12 @@ describe("S177 stored Hollow Moon transcript", () => {
       ["potion-at-full-health.0", false],
       ["defeat.3", "Finish the current encounter first."],
       ["defeat.4", "This hidden path is not open yet."],
+      ["buy-unaffordable.0", false],
+      ["search-twice.0", "You have already searched this place."],
+      ["equip-charm.0", false],
+      ["hunt-unsearched.0", "This hidden path is not open yet."],
+      ["gate-without-seals.3", "Find the three moon seals in the lairs first."],
+      ["travel-after-king.0", "Finish the current encounter first."],
     ];
     for (const [id, message] of refusals) {
       const refused = step(id);
@@ -100,7 +109,25 @@ describe("S177 stored Hollow Moon transcript", () => {
     }
     const recorded = transcript.paths.flatMap((p) => p.steps).filter((s) => s.refused).map((s) => s.id);
     expect(recorded.sort()).toEqual(refusals.map(([id]) => id).sort());
-    expect(transcript.counts).toEqual({ steps: 17, refusals: refusals.length });
+    expect(transcript.counts).toEqual({ steps: 89, refusals: refusals.length });
+  });
+
+  it("S189: the journey visits all thirteen places, wins all four secrets, refuses nothing, and ends at the King's fall", () => {
+    const journey = transcript.paths.find((p) => p.id === "journey");
+    if (!journey) throw new Error("no journey path");
+    expect(journey.from).toBeNull();
+    expect(journey.steps.filter((s) => s.refused).map((s) => s.id)).toEqual([]);
+    const calls = new Set(journey.steps.map((s) => s.call));
+    expect([...calls].sort()).toEqual(["beginSecret", "buy", "consume", "equip", "explore", "fresh", "resolveWave", "rest", "travel"]);
+    const last = (journey.steps.at(-1) as unknown as { state: State }).state;
+    const places = ["town", "road", "forest", "camp", "cross", "ruins", "quarry", "barrow", "marsh", "woods", "crypt", "spring", "gate"];
+    expect([...last.visited].sort()).toEqual([...places].sort());
+    expect([...last.defeatedEncounters].sort()).toEqual(places.filter((p) => p !== "town").sort());
+    expect([...(last.secretsWon ?? [])].sort()).toEqual(["bell", "hunt", "moth", "toll"]);
+    expect(last.bossDefeated).toBe(true);
+    expect(last.dead).toBe(false);
+    expect(last.pending).toBeNull();
+    for (const relic of ["debtfang", "hartheart", "bellmantle", "saintveil", "wyrmscale", "brokencrown"]) expect(last.inventory, relic).toContain(relic);
   });
 
   it("S177.3: a potion after a wave restores 45 and is spent", () => {
