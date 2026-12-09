@@ -14,28 +14,39 @@
  * into *every* transition (not one RNG pick, since a checker asks "can any sequence of
  * choices reach X", not "what does one seeded playthrough do"), and a `choice` node
  * branches into every choice whose `showWhen` and `requirements` the current state
- * satisfies. Achievements are recomputed exactly where the engine recomputes them: at a
- * `choice` node reached by a settle that followed a choice (`advance.ts` evaluates after
- * settle), and never at the first choice node `initialState` settles onto, which does not
- * evaluate them (`settle.ts`). So a choice gated on `achieved.<id>` is judged as real play
- * offers it — neither always false, nor credited at the start before anything could unlock.
+ * satisfies. A choice that declares `params` branches once per assignment the runtime would
+ * accept (`params.ts`, its bounds read from the state the choice is taken in), and a node that
+ * `awaits` a result also branches once per acceptable reported value set, through the
+ * result's own effects and `goto` — the host's report is the only edge some endings have
+ * (`result.ts`). Only parameters a `set_param` reads are enumerated; every other parameter
+ * leaves the state as any accepted value would, so one value stands for all. Achievements are
+ * recomputed exactly where the engine recomputes them: at a `choice` node reached by a settle
+ * that followed a choice or a result (`advance.ts` and `acceptResult` evaluate after settle),
+ * and never at the first choice node `initialState` settles onto, which does not evaluate
+ * them (`settle.ts`). So a choice gated on `achieved.<id>` is judged as real play offers it —
+ * neither always false, nor credited at the start before anything could unlock. A result's
+ * ticket is not searched: every entry onto an awaiting node issues a fresh one, so a report
+ * for the current wait is always the one accepted.
  *
  * States are deduplicated by node, variables, visited counts, achievements, and whether a
  * choice has been taken yet — turn is deliberately excluded: it strictly increases on every
  * transition, so including it would mean two structurally identical states reached at
  * different turn numbers never collapse, defeating dedup for any stable loop.
  *
- * Two independent caps bound the search: `MAX_EXPLORED_STATES`/`MAX_TURN_DEPTH` guarantee
- * termination even when a loop's state never stops changing, and a per-chain
+ * Three caps bound the search: `MAX_EXPLORED_STATES`/`MAX_TURN_DEPTH` guarantee
+ * termination even when a loop's state never stops changing; `MAX_ASSIGNMENTS_PER_TRANSITION`
+ * stops one choice or result with a large parameter domain from being expanded past it (the
+ * assignments it would generate next are never built, and `bounded` is set); and a per-chain
  * `SETTLE_STEPS` cap (imported from `settle.ts`, the same constant the real engine's settle
  * loop enforces) mirrors the real crash: a path whose auto/random chain between two
  * choice/ending nodes would trip `settle_guard_tripped` in real play is never credited as
  * "reachable" here either. Hitting the turn or settle cap sets `bounded = true` and stops
  * that state from expanding further; it is not examined as a hit (an ending found exactly at
  * a cap is not counted), matching this checker's promise to never claim to have proven more
- * than it actually explored. The explored-states cap stops the whole search: the state that
- * would be the cap's first excess is neither examined nor counted, so `exploredStates` never
- * exceeds `MAX_EXPLORED_STATES` (`bounded` is one flag for the whole search, so a cap tripped
+ * than it actually explored. A state is deduplicated as it is queued, so the queue holds each
+ * distinct state once; the explored-states cap is checked there too: once it is full, a new
+ * state is neither queued, examined nor counted, so neither the queue nor `exploredStates`
+ * ever exceeds `MAX_EXPLORED_STATES` (`bounded` is one flag for the whole search, so a cap tripped
  * anywhere downgrades every verdict that would otherwise have been a definite
  * "unreachable"/"unsatisfiable").
  *
@@ -57,6 +68,9 @@ import type { BuiltCampaign } from "../core/registry/types.js";
 import { applyConsequences, buildInitialVariables } from "../kinds/story-graph/variables.js";
 import { enter, type StoryGraphKindState } from "../kinds/story-graph/state.js";
 import type { Node } from "../kinds/story-graph/nodes.js";
+import type { Consequence, VarValue } from "../kinds/story-graph/variables.js";
+import { resolveParams, type ParamDecls, type ResolvedParamDecl } from "../kinds/story-graph/params.js";
+import type { ActionParams } from "../core/kernel/types.js";
 import { evaluateStoryGraphCondition, toConditionContext } from "../kinds/story-graph/conditions.js";
 import { evaluateAchievements } from "../kinds/story-graph/achievements.js";
 import { SETTLE_STEPS } from "../kinds/story-graph/settle.js";
@@ -67,6 +81,73 @@ import { storyGraphContent, type StoryGraphCampaign } from "../kinds/story-graph
 const MAX_EXPLORED_STATES = 20_000;
 /** Turn-depth of a single path before that path stops expanding. Not exported, as above. */
 const MAX_TURN_DEPTH = 200;
+/** Parameter assignments one choice or one awaited result is expanded into before the rest
+ *  are left untried. Not exported, as above. */
+const MAX_ASSIGNMENTS_PER_TRANSITION = 1_024;
+
+/** Every value a resolved declaration accepts, in the order the search tries them. */
+function domainSize(decl: ResolvedParamDecl): number {
+  switch (decl.type) {
+    case "bool":
+      return 2;
+    case "enum":
+      return decl.values.length;
+    case "int":
+      return decl.max < decl.min ? 0 : decl.max - decl.min + 1;
+  }
+}
+
+function domainValue(decl: ResolvedParamDecl, index: number): VarValue {
+  switch (decl.type) {
+    case "bool":
+      return index === 1;
+    case "enum":
+      return decl.values[index]!;
+    case "int":
+      return decl.min + index;
+  }
+}
+
+/**
+ * The parameter assignments a transition is searched under: every declaration resolved
+ * against `variables` exactly as `invalidParam` resolves it, so an assignment here is one the
+ * runtime accepts. Only a parameter some `set_param` in `effects` reads is enumerated — no
+ * other consequence reads a parameter, so any accepted value of the rest leads to the same
+ * state and its first value stands for all. A declaration with no accepted value (an int whose
+ * bounds crossed) leaves the transition with no assignment: the runtime refuses every value.
+ * Assignments run in sorted-name order, the last name varying fastest; past
+ * `MAX_ASSIGNMENTS_PER_TRANSITION` the rest are not generated and `truncated` is set.
+ */
+function assignmentsFor(
+  decls: Readonly<ParamDecls> | undefined,
+  effects: readonly Consequence[],
+  variables: Readonly<Record<string, VarValue>>,
+): { assignments: ActionParams[]; truncated: boolean } {
+  if (decls === undefined) return { assignments: [{}], truncated: false };
+  const resolved = resolveParams(decls, variables);
+  const read = new Set(effects.flatMap((c) => (c.op === "set_param" ? [c.param] : [])));
+  const names = Object.keys(resolved);
+  const sizes = names.map((name) => {
+    const size = domainSize(resolved[name]!);
+    return size === 0 ? 0 : read.has(name) ? size : 1;
+  });
+  if (sizes.includes(0)) return { assignments: [], truncated: false };
+
+  let total = 1;
+  for (const size of sizes) total = Math.min(total * size, MAX_ASSIGNMENTS_PER_TRANSITION + 1);
+  const count = Math.min(total, MAX_ASSIGNMENTS_PER_TRANSITION);
+  const assignments: ActionParams[] = [];
+  const digits = names.map(() => 0);
+  for (let n = 0; n < count; n++) {
+    assignments.push(Object.fromEntries(names.map((name, i) => [name, domainValue(resolved[name]!, digits[i]!)])));
+    for (let i = names.length - 1; i >= 0; i--) {
+      digits[i]!++;
+      if (digits[i]! < sizes[i]!) break;
+      digits[i] = 0;
+    }
+  }
+  return { assignments, truncated: total > MAX_ASSIGNMENTS_PER_TRANSITION };
+}
 
 export type ReachabilityStatus = "reachable" | "unreachable" | "unknown";
 
@@ -146,28 +227,38 @@ function checkStoryGraphContent(campaignId: string, hasIncludes: boolean, conten
   };
   const start: SearchNode = { state: enter(seeded, content.startNodeId), chainSteps: 0, afterChoice: false };
 
-  const visitedKeys = new Set<string>();
+  const seenKeys = new Set<string>([canonicalStateKey(start)]);
   const queue: SearchNode[] = [start];
   let head = 0;
   let bounded = false;
-  let explored = 0;
+
+  /** Queues a state not seen before. A new state past the cap is neither queued nor counted,
+   *  so neither the queue nor `exploredStates` ever exceeds the cap (20-contract §19). */
+  const push = (next: SearchNode): void => {
+    const key = canonicalStateKey(next);
+    if (seenKeys.has(key)) return;
+    if (seenKeys.size >= MAX_EXPLORED_STATES) {
+      bounded = true;
+      return;
+    }
+    seenKeys.add(key);
+    queue.push(next);
+  };
+
+  /** Every successor of one choice or one awaited result: its effects applied under each
+   *  parameter assignment, then the transition onto `goto` that opens a fresh settle chain. */
+  const pushTransition = (from: StoryGraphKindState, decls: Readonly<ParamDecls> | undefined, effects: readonly Consequence[], goto: string): void => {
+    const { assignments, truncated } = assignmentsFor(decls, effects, from.variables);
+    if (truncated) bounded = true;
+    for (const params of assignments) {
+      const applied = applyConsequences(content.variables, from.variables, effects, undefined, params);
+      push({ state: enter({ ...from, variables: applied.variables, turn: from.turn + 1 }, goto), chainSteps: 0, afterChoice: true });
+    }
+  };
 
   while (head < queue.length) {
-    const searchNode = queue[head]!;
-    const { state, chainSteps, afterChoice } = searchNode;
+    const { state, chainSteps, afterChoice } = queue[head]!;
     head++;
-
-    const key = canonicalStateKey(searchNode);
-    if (visitedKeys.has(key)) continue;
-
-    if (explored >= MAX_EXPLORED_STATES) {
-      // A new state past the cap: the search stops here, uncounted and unexamined, so
-      // `exploredStates` never exceeds the cap (20-contract §19).
-      bounded = true;
-      break;
-    }
-    visitedKeys.add(key);
-    explored++;
 
     if (state.turn > MAX_TURN_DEPTH || chainSteps >= SETTLE_STEPS) {
       bounded = true;
@@ -183,7 +274,7 @@ function checkStoryGraphContent(campaignId: string, hasIncludes: boolean, conten
 
     if (node.kind === "auto") {
       const applied = applyConsequences(content.variables, state.variables, node.effects ?? []);
-      queue.push({
+      push({
         state: enter({ ...state, variables: applied.variables, turn: state.turn + 1 }, node.goto),
         chainSteps: chainSteps + 1,
         afterChoice,
@@ -197,7 +288,7 @@ function checkStoryGraphContent(campaignId: string, hasIncludes: boolean, conten
       const context = toConditionContext(state);
       const arm = node.branches.find((b) => evaluateStoryGraphCondition(b.when, context)) ?? node.otherwise;
       const applied = applyConsequences(content.variables, state.variables, arm.effects ?? []);
-      queue.push({
+      push({
         state: enter({ ...state, variables: applied.variables, turn: state.turn + 1 }, arm.goto),
         chainSteps: chainSteps + 1,
         afterChoice,
@@ -208,7 +299,7 @@ function checkStoryGraphContent(campaignId: string, hasIncludes: boolean, conten
     if (node.kind === "random") {
       for (const transition of node.transitions) {
         const applied = applyConsequences(content.variables, state.variables, transition.effects ?? []);
-        queue.push({
+        push({
           state: enter({ ...state, variables: applied.variables, turn: state.turn + 1 }, transition.goto),
           chainSteps: chainSteps + 1,
           afterChoice,
@@ -242,13 +333,13 @@ function checkStoryGraphContent(campaignId: string, hasIncludes: boolean, conten
       if (!requirementsOk) continue;
 
       choiceEverSatisfied.add(choiceKey);
-      const applied = applyConsequences(content.variables, currentState.variables, choice.effects ?? []);
-      queue.push({
-        state: enter({ ...currentState, variables: applied.variables, turn: currentState.turn + 1 }, choice.goto),
-        chainSteps: 0,
-        afterChoice: true,
-      });
+      pushTransition(currentState, choice.params, choice.effects ?? [], choice.goto);
     }
+
+    // A node that awaits a result can also be left by the host's report (`acceptResult`):
+    // its values are checked against this state, its effects applied, its `goto` entered and
+    // settled, and achievements evaluated after — the same order as a choice.
+    if (node.awaits !== undefined) pushTransition(currentState, node.awaits.values, node.awaits.effects ?? [], node.awaits.goto);
   }
 
   const endings: EndingCheck[] = [...declaredEndings.entries()].map(([endingId, nodeId]) => ({
@@ -266,7 +357,7 @@ function checkStoryGraphContent(campaignId: string, hasIncludes: boolean, conten
     };
   });
 
-  return { endings, choiceRequirements, bounded, exploredStates: explored };
+  return { endings, choiceRequirements, bounded, exploredStates: head };
 }
 
 /**

@@ -996,6 +996,7 @@ only through a result is therefore reported unreachable there, and `playtest` ca
 Tier 2 and the campaign graph follow the edge. **Revisit** when a campaign gates content behind a
 result only (Hollow Moon's S181 route will), by exploring each `awaits` with values drawn from
 its resolved declarations' bounds.
+**Settled 2026-12-09** by the "Tier 3 takes parameters and host results" entry.
 
 ---
 
@@ -3686,3 +3687,10 @@ Chosen: the record is `release/hollow-moon-pilot-0.16.0.json`, beside the consum
 Rejected: **A `.claude/release-candidate-0.16.0.json` record.** Those records are full release matrices for a publication; this one is a pilot's pin, with no gate matrix and no publication. **Preparing the committed consumer matrix for `0.16.0`.** That is a publication step, and the validation run's consumer jobs already ran against this archive.
 Also: the record's `archiveArtifact` expires on 2026-12-11; after that, the digest is the identity, and a repack at `68b8acb` reproduces it. The session compacted once more before this record was written (the twentieth of this run).
 Reversibility: a record file and a checklist section; deleting them loses the evidence, not behaviour.
+
+### 2026-12-09 — Tier 3 takes parameters and host results as the runtime accepts them
+Context: the 2026-12-09 repository review reproduced two Tier 3 defects at `4210066`. A choice with a parameter and a `set_param` effect made `checkCampaignReachability` throw, because the search applied effects with no parameters; the runtime accepts `{confirm: true}` and reaches the ending. An ending reachable only through a host result was reported `unreachable` with `bounded: false`, a definite false verdict (*Found by S184*).
+Chosen: the search enumerates each choice's assignments with `resolveParams` against the state the choice is taken in, so a variable bound and an impossible bound behave as `invalid_param` would, and applies effects through the runtime's `applyConsequences` with those parameters. A node that `awaits` a result is left once per acceptable value set, through the result's effects and `goto`, with achievements evaluated after the settle as `acceptResult` does; tickets are not searched, since every entry issues a fresh one. Only parameters a `set_param` reads are enumerated, since any accepted value of another leaves the state the same. At most 1,024 assignments are built per choice or result, and a state is deduplicated and counted when it is queued, so neither the queue nor `exploredStates` passes 20,000; either cap sets `bounded`, so a verdict that needed the rest is `unknown`, while a proved reachable stays reachable. Hollow Moon's import alone declares nineteen values no search can enumerate, so its report is `bounded`, with both endings, `fallen` and `debt-fang`, proved reachable and four choices `unknown`.
+Rejected: **Sampling each domain's endpoints only.** It misses a gate on an interior value and would report a definite `unreachable` it never proved. **Raising the explored-states cap for Hollow Moon.** Its import domain is astronomically large; no cap turns its unknowns into proofs, and the search's cost would rise for every campaign. **Leaving results out and calling result-only nodes `unknown`.** The host-only boundary is about who may report, not what an author may check; Tier 2 already follows the edge.
+Also: Tier 3 stays opt-in and outside registry load; no type, signature or save format changes.
+Reversibility: one module and its tests; reverting restores the throw and the false `unreachable`.

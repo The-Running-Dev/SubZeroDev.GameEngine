@@ -986,6 +986,7 @@ only through a result is therefore reported unreachable there, and `playtest` ca
 Tier 2 and the campaign graph follow the edge. **Revisit** when a campaign gates content behind a
 result only (Hollow Moon's S181 route will), by exploring each `awaits` with values drawn from
 its resolved declarations' bounds.
+**Settled 2026-12-09** by the "Tier 3 takes parameters and host results" entry.
 
 ---
 
