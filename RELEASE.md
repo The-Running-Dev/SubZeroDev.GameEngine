@@ -221,7 +221,18 @@ the run that passed against it.
    `src/engine` tree is the candidate's, so the run packs the record's archive. A publish run
    that installed any other archive fails that entry; a validation run between releases, when
    `src/engine` has moved on, reports it as one a publish would refuse and passes (S175).
-6. Push the tag at **the commit that carries the prepared record**, not at the candidate. The
+6. **Check that every pinned revision is reachable, then push the tag** at **the commit that
+   carries the prepared record**, not at the candidate. A consumer job clones its repository with
+   no credential and checks the pinned commit out, so a commit no branch or tag reaches cannot be
+   built — `0.16.0`'s first publish attempt failed exactly so. From the evidence commit, with
+   nothing but network access:
+   ```bash
+   node src/engine/scripts/verify-release.mjs pins --record release/consumer-matrix.json --mode publish
+   # exit 0 and unreachable=0; each pin.<entry> line names the refs that hold it.
+   # A line ending "(branches only: …)" is held by a branch a merge may delete: see below.
+   ```
+   The release workflow's `release` job runs the same guard, and a publish run refuses there
+   before any consumer job starts. The
    tagged commit's own `src/engine` tree must equal the candidate's: the publish run compares
    `git rev-parse <tagged>:src/engine` with `git rev-parse <candidate>:src/engine` and refuses
    on any difference. The candidate commit must still be fetchable when the tag is pushed.
@@ -255,6 +266,17 @@ the run that passed against it.
 9. Merge the Adventures pull request that pins the engine submodule to the candidate. It is held
    until the tag exists so that Adventures never pins an engine commit no tag names. For `0.16.0`
    that is [SubZeroDev.Adventures#143](https://github.com/The-Running-Dev/SubZeroDev.Adventures/pull/143).
+
+**Pinned revisions stay reachable.** Every commit the record pins — the candidate and each required
+entry's — must stay reachable from a branch or tag of its repository from the evidence commit
+(step 4) until **30 days after the publish run that succeeds**. Thirty days is how long GitHub lets a
+run be re-run, and a re-run checks every pin out again; §7's recovery needs the same. A pull-request
+branch does not qualify on its own: a squash merge rewrites its commits and deleting the branch
+leaves the pin unreachable. A source pin's owner therefore keeps a named ref at the pinned commit
+for that window — for `0.16.0`, Adventures' branch `engine-0.16.0-candidate` at `bbd3e0b`, recreated
+after attempt 1. Keep it until 2027-01-03 (the publish run finished on 2026-12-04). The `pins`
+check names a pin held by branches only, so a fragile hold is visible before it is lost. Nothing
+here writes to a companion repository; the ref is its owner's to push and to delete.
 
 **Step 3 for `0.16.0`.** The digest came from validation run
 [47341563423](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/47341563423),

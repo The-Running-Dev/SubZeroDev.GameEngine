@@ -57,6 +57,7 @@ on:
       - "consumer-smoke/install-engine.mjs"
       - "build/Test-ReplayOracle.ps1"
       - "src/engine/scripts/verify-release-matrix.test.ts"
+      - "src/engine/scripts/verify-release-pins.test.ts"
       - "src/engine/scripts/release-record.mjs"
       - "src/engine/scripts/run-consumer.mjs"
       - "src/engine/scripts/run-consumer.test.ts"
@@ -169,6 +170,16 @@ jobs:
           TAG: ${{ steps.mode.outputs.tag }}
           DIGEST: ${{ steps.archive.outputs.digest }}
         run: pwsh -NoProfile -File ./build/Invoke-EngineRelease.ps1 -Stage Matrix
+
+      # Every revision a consumer job checks out, read from a fresh clone with no credential, as
+      # that job clones it (review finding GE-07). Validation reports an unreachable pin; a publish
+      # run refuses here, before any consumer job starts. RELEASE.md §6 runs the same check before
+      # the tag is pushed.
+      - name: Guard - every pinned revision is reachable from a fresh clone
+        working-directory: src/engine
+        env:
+          MODE: ${{ steps.mode.outputs.mode }}
+        run: node scripts/verify-release.mjs pins --record ../../release/consumer-matrix.json --mode "$MODE"
 
       # The `consumers` job's matrix: the record's required entries other than the engine's own.
       - name: List the consumer entries a runner owns

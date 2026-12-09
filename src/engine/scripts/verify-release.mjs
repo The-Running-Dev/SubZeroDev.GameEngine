@@ -16,7 +16,8 @@
  *
  * Every subcommand here is non-publishing and side-effect-free apart from reading the
  * tree and the archive, except `replay-corpus`, which writes the corpus it builds into the
- * empty directory it is given (S143). `npm publish` is not reachable from this file.
+ * empty directory it is given (S143), and `pins`, which clones each pinned repository into a
+ * temporary directory it removes. `npm publish` is not reachable from this file.
  *
  * Usage:
  *   node scripts/verify-release.mjs mode     --event <name> --ref <git-ref> [--input-tag <tag>]
@@ -28,6 +29,7 @@
  *   node scripts/verify-release.mjs replay-corpus   --baseline <vX.Y.Z> --out <dir> [--root <path>]
  *   node scripts/verify-release.mjs matrix   --record <path> [--mode validate|publish] [--tag <vX.Y.Z>]
  *                                            [--digest <sha256>] [--tagged <commit>] [--manifest <path>] [--root <path>]
+ *   node scripts/verify-release.mjs pins     --record <path> [--mode validate|publish] [--source-base <url>]
  *
  * Exit codes: 0 the guard holds, 1 the guard rejects the candidate, 2 the guard could not
  * be evaluated. 2 is deliberately distinct: an unevaluated guard is not a passed guard,
@@ -36,7 +38,8 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { matrixProblems, tarEntryNames } from "./release-record.mjs";
 
@@ -657,6 +660,29 @@ function engineTree(root, commit) {
   }
 }
 
+/** Reads and checks the consumer-matrix record; a malformed one is rejected in either mode. */
+function readRecord(recordPath) {
+  let text;
+  try {
+    text = readFileSync(recordPath, "utf8");
+  } catch (error) {
+    throw new Unevaluated(`Could not read the consumer-matrix record at ${recordPath}: ${error.message}`);
+  }
+  let record;
+  try {
+    record = JSON.parse(text);
+  } catch (error) {
+    throw new Rejected(`The consumer-matrix record ${recordPath} is not valid JSON: ${error.message}`);
+  }
+  const problems = matrixProblems(record);
+  if (problems.length > 0) {
+    throw new Rejected(
+      `The consumer-matrix record ${recordPath} is malformed (${problems.length} problem(s)):\n${problems.map((line) => `- ${line}`).join("\n")}`,
+    );
+  }
+  return record;
+}
+
 /**
  * The consumer-matrix record (S152): one engine version bound to its candidate commit, its
  * archive digest and the consumer revisions it is proven against.
@@ -679,24 +705,7 @@ function commandMatrix(options) {
   const manifestPath =
     typeof options.manifest === "string" ? resolve(options.manifest) : resolve(engineRoot, "package.json");
 
-  let text;
-  try {
-    text = readFileSync(recordPath, "utf8");
-  } catch (error) {
-    throw new Unevaluated(`Could not read the consumer-matrix record at ${recordPath}: ${error.message}`);
-  }
-  let record;
-  try {
-    record = JSON.parse(text);
-  } catch (error) {
-    throw new Rejected(`The consumer-matrix record ${recordPath} is not valid JSON: ${error.message}`);
-  }
-  const problems = matrixProblems(record);
-  if (problems.length > 0) {
-    throw new Rejected(
-      `The consumer-matrix record ${recordPath} is malformed (${problems.length} problem(s)):\n${problems.map((line) => `- ${line}`).join("\n")}`,
-    );
-  }
+  const record = readRecord(recordPath);
 
   let manifest;
   try {
@@ -768,6 +777,113 @@ function commandMatrix(options) {
   };
 }
 
+/**
+ * git as `run-consumer.mjs` runs it — no credential helper, no prompt — and never fetching an
+ * object it was not given: a commit missing from the clone must read as missing, not be fetched
+ * by id from a host that still holds it unreachable.
+ */
+function cleanGit(cwd, ...args) {
+  return execFileSync("git", ["-c", "credential.helper=", ...args], {
+    cwd,
+    encoding: "utf8",
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1" },
+    stdio: ["ignore", "pipe", "pipe"],
+    maxBuffer: 256 * 1024 * 1024,
+  });
+}
+
+/**
+ * Every revision a publish run checks out, read from a fresh clone of its repository (review
+ * finding GE-07, after `0.16.0`'s first publish attempt). A consumer job clones the repository
+ * with no credential and checks the pinned commit out, so a commit no branch or tag reaches —
+ * a squash-merged pull request whose branch was deleted — cannot be built, though the host may
+ * still serve it by id. This clones each repository the same way (commits only), and asks
+ * whether the record's candidate and each required entry's commit are among the commits its
+ * branches and tags reach, and which refs hold each one.
+ *
+ * Validation reports what a publish would refuse and passes; `--mode publish` refuses an
+ * unreachable pin, which is how the release checklist runs it before the tag is pushed. A
+ * repository that cannot be cloned is exit 2: unevaluated, not a pass. A pin held only by
+ * branches is reported, not refused: Adventures' source pin lives on its unmerged pull-request
+ * branch until the tag exists (RELEASE.md §6 step 9), and the retention rule there says what
+ * must hold it after.
+ */
+function commandPins(options) {
+  const recordPath = resolve(required(options, "record"));
+  const mode = typeof options.mode === "string" ? options.mode : "validate";
+  if (mode !== "validate" && mode !== "publish") {
+    throw new Unevaluated(`--mode must be validate or publish, not ${JSON.stringify(mode)}.`);
+  }
+  const base = typeof options["source-base"] === "string" ? options["source-base"] : "https://github.com/";
+  const record = readRecord(recordPath);
+
+  // The engine is the first entry's repository, as `run-consumer.mjs` reads it for a source pin.
+  const pins = [{ id: "candidate", repository: record.consumers[0].repository, commit: record.candidate }];
+  for (const consumer of record.consumers) {
+    if (consumer.requirement === "required") {
+      pins.push({ id: consumer.id, repository: consumer.repository, commit: consumer.commit });
+    }
+  }
+
+  const work = mkdtempSync(join(tmpdir(), "release-pins-"));
+  const lines = [];
+  const unreachable = [];
+  try {
+    const repositories = [...new Set(pins.map((pin) => pin.repository))];
+    for (const [index, repository] of repositories.entries()) {
+      const target = join(work, String(index));
+      const source = `${base}${repository}.git`;
+      try {
+        cleanGit(work, "clone", "--quiet", "--bare", "--filter=tree:0", source, target);
+      } catch (error) {
+        throw new Unevaluated(
+          `Could not clone ${repository} from ${source} without a credential: ${(error.stderr || error.message).toString().trim()}`,
+        );
+      }
+      const reached = new Set(cleanGit(target, "rev-list", "--all").split("\n").filter(Boolean));
+      const head = cleanGit(target, "symbolic-ref", "--quiet", "HEAD").trim();
+      for (const pin of pins.filter((candidate) => candidate.repository === repository)) {
+        const label = `pin.${pin.id}`;
+        if (!reached.has(pin.commit)) {
+          unreachable.push(pin);
+          lines.push([label, `${repository}@${pin.commit} unreachable: no branch or tag of a fresh clone reaches it`]);
+          continue;
+        }
+        const refs = cleanGit(target, "for-each-ref", "--contains", pin.commit, "--format=%(refname)")
+          .split("\n")
+          .filter(Boolean);
+        const durable = refs.filter((ref) => ref === head || ref.startsWith("refs/tags/"));
+        const held = durable.length > 0 ? durable : refs;
+        const note = durable.length > 0 ? "" : " (branches only: a merge that deletes them makes it unreachable)";
+        lines.push([label, `${repository}@${pin.commit} reachable from ${held.slice(0, 3).join(", ")}${held.length > 3 ? ", …" : ""}${note}`]);
+      }
+    }
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+
+  if (unreachable.length > 0 && mode === "publish") {
+    throw new Rejected(
+      `A publish run could not check out ${unreachable.length} pinned revision(s) from a fresh clone:\n${unreachable
+        .map((pin) => `- ${pin.id}: ${pin.repository}@${pin.commit}`)
+        .join("\n")}\nPush a ref that reaches each one (RELEASE.md §6, "Pinned revisions stay reachable") before the tag.`,
+    );
+  }
+
+  return {
+    record: recordPath,
+    mode,
+    version: record.version,
+    pins: pins.length,
+    unreachable: unreachable.length,
+    ...Object.fromEntries(lines),
+    publish:
+      unreachable.length === 0
+        ? "would-proceed"
+        : `would-refuse: ${unreachable.map((pin) => `${pin.id} ${pin.commit} is unreachable`).join("; ")}`,
+  };
+}
+
 const commands = {
   mode: commandMode,
   tag: commandTag,
@@ -777,6 +893,7 @@ const commands = {
   "replay-baseline": commandReplayBaseline,
   "replay-corpus": commandReplayCorpus,
   matrix: commandMatrix,
+  pins: commandPins,
 };
 
 async function run(argv) {
