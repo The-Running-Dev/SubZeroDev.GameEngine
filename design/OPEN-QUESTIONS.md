@@ -28,4 +28,6 @@
 
 ### Found by S187
 
+### Found by D13's played slice
+
 ## 3. Judgement Calls to Revisit (Settled for the MVP)

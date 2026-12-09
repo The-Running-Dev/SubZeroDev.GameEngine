@@ -1001,6 +1001,14 @@ cases go to one Adventures slice of in-process fault tests: its Postgres persist
 fail before `COMMIT`, after it, and between `COMMIT` and the reply, and an unknown commit is settled
 by re-reading the session revision. A network fault proxy was rejected as a new dependency for
 little extra realism. This entry closes when that slice merges.
+**Closed by the host, 2026-12-09.** Adventures #156 (`31d9929`) settles a failed `sessions.put`
+that is not a revision conflict by re-reading the row. If the revision is one past the expected
+value and the stored digest matches, the write landed and is accepted. If the row still holds the
+expected revision, or is absent, the original error stands and a retry is safe. Anything else is
+reported as a conflict, so the engine evicts its cache. `server/src/persistence-faults.test.ts`
+fails a write before `COMMIT`, after it with the reply lost, and after acknowledgement with the host
+lost. At each point an acknowledged save keeps its revision across a restart, and a stale writer is
+refused. Adventures CI run 48331394237, against Postgres 17.
 
 **Parallel publication is unmeasured (2026-11-30, experiment 4).** Publishing work in parallel would
 need committed states and projections equal to serial execution at every boundary, under any
@@ -1058,6 +1066,17 @@ fault, inside the process serving players, pays that stall during play. **Revisi
 captures in the serving process, or when D05's owner sets a budget that a capture must fit.
 **Bounded by the owner's retention policy, 2026-12-09:** hosts capture on demand only, on a fault
 or a support request, never routinely, so the stall is paid per incident, not per session.
+
+### Found by D13's played slice
+
+**Nothing lets a host check its `SessionPersistence` against the port.** `20-contract.md` §7.2
+says an adapter stores a session's `checkpoints` and returns them unchanged. Adventures' Postgres
+adapter dropped the field, and it conformed to every check the engine offers. The loss surfaced
+only when D13's slice (Adventures #155) restarted a host and `compareCheckpoints` could not cover
+the actions played before the restart. Adventures fixed it with a migration. The engine ships the
+port's types and an in-memory adapter, but no conformance suite a host can run against its own
+adapter, so the next adapter can drop a field the same way. **Revisit** when a second durable
+adapter is written, or when the port next changes.
 
 ---
 
