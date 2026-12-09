@@ -997,9 +997,9 @@ Tiered as in the architecture §9.
 state can satisfy; an ending no path reaches. The search follows only the arm each state it
 explores takes, as settle does, so an ending behind an arm no reachable state satisfies is
 reported here.
-It does not follow an `awaits` block's `goto` (S184): the search has no host to ask for the
-reported values, so a node reachable only through a result is reported unreachable here, a
-false positive Tier 2 does not share (`90-decisions.md`, the open register).
+It follows an `awaits` block's `goto` once for every value set the declarations accept, as a
+host could report it, so a node reachable only through a result is reachable here as in Tier 2
+(`90-decisions.md`, 2026-12-09).
 
 ---
 

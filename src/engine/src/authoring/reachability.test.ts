@@ -10,8 +10,13 @@ import { buildBulgariaBureaucracyCampaign } from "../campaigns/bulgaria-bureaucr
 import { buildBulgariaStableLifeCampaign } from "../campaigns/bulgaria-stable-life.js";
 import { buildValidatedContentRegistry } from "../core/validation/tiered.js";
 import { storyGraphKind } from "../kinds/story-graph/kind.js";
-import type { KindContext, KindRegistry } from "../core/kernel/types.js";
-import type { BuiltCampaign } from "../core/registry/types.js";
+import { buildHollowMoonCampaign } from "../campaigns/hollow-moon.js";
+import { createEngine } from "../core/kernel/engine.js";
+import type { Engine, GameState, KindContext, KindRegistry } from "../core/kernel/types.js";
+import type { BuiltCampaign, ContentRegistry } from "../core/registry/types.js";
+import type { LocKey } from "../core/localization/types.js";
+import type { IntBound } from "../kinds/story-graph/params.js";
+import type { StoryGraphKindState } from "../kinds/story-graph/state.js";
 import { storyGraphContent, type StoryGraphCampaign } from "../kinds/story-graph/campaign.js";
 import { SETTLE_STEPS, initialState, settle } from "../kinds/story-graph/settle.js";
 import { enter } from "../kinds/story-graph/state.js";
@@ -318,6 +323,361 @@ describe("checkCampaignReachability — the explored-states cap (#682)", () => {
 
     expect(report.bounded).toBe(true);
     expect(report.exploredStates).toBe(20_000);
+  });
+});
+
+/** An engine over `content` alone — the runtime the checker's verdicts are held against. */
+function engineOver(content: StoryGraphCampaign): Engine {
+  const strings = new Map<LocKey, string>([["x", "x"]]);
+  const registry: ContentRegistry = {
+    campaigns: new Map([["probe", { id: "probe", kindId: "story-graph", version: "1", titleKey: "x", content }]]),
+    strings,
+    provenance: new Map([["probe", { strings, attachments: [] }]]),
+  };
+  return createEngine({ kinds: KINDS, registry, ids: { newGameId: () => "probe-game", newSeed: () => "probe-seed" } });
+}
+
+function startedOver(engine: Engine): GameState {
+  const created = engine.createGame({ campaignId: "probe", seed: "1" });
+  if (!created.ok || !created.value) throw new Error(`expected a game — ${JSON.stringify(created.errors)}`);
+  return created.value;
+}
+
+const endingOf = (state: GameState): string | undefined => (state.kindState as StoryGraphKindState).endingId;
+
+/** `start` offers one choice whose bounded parameter `n` is written into `n`; `gate` sends
+ *  every `n` at or above `need` to `won` and the rest to `lost`. */
+function intParamGate(min: IntBound, max: IntBound, need: number, extra: Partial<StoryGraphCampaign> = {}): StoryGraphCampaign {
+  return {
+    descriptionKey: "x",
+    variables: { n: { type: "int", initial: 0, min: 0, max: 2_000_000 }, lo: { type: "int", initial: 5, visible: true, labelKey: "x" }, cap: { type: "int", initial: 2, visible: true, labelKey: "x" } },
+    startNodeId: "start",
+    nodes: {
+      start: {
+        id: "start",
+        kind: "choice",
+        textKey: "x",
+        choices: [{ id: "pick", labelKey: "x", params: { n: { type: "int", min, max } }, effects: [{ op: "set_param", var: "n", param: "n" }], goto: "gate" }],
+      },
+      gate: {
+        id: "gate",
+        kind: "branch",
+        textKey: "x",
+        branches: [{ when: { field: "var.n", operator: "greater_or_equal", value: need }, goto: "won" }],
+        otherwise: { goto: "lost" },
+      },
+      won: { id: "won", kind: "ending", textKey: "x", endingId: "won" },
+      lost: { id: "lost", kind: "ending", textKey: "x", endingId: "lost" },
+    },
+    achievements: [],
+    ...extra,
+  };
+}
+
+describe("checkCampaignReachability — a choice's declared parameters (GE-01)", () => {
+  const confirmChoice: StoryGraphCampaign = {
+    descriptionKey: "x",
+    variables: { picked: { type: "bool", initial: false } },
+    startNodeId: "start",
+    nodes: {
+      start: {
+        id: "start",
+        kind: "choice",
+        textKey: "x",
+        choices: [{ id: "pick", labelKey: "x", params: { confirm: { type: "bool" } }, effects: [{ op: "set_param", var: "picked", param: "confirm" }], goto: "done" }],
+      },
+      done: { id: "done", kind: "ending", textKey: "x", endingId: "done" },
+    },
+    achievements: [],
+  };
+
+  it("a choice that writes its bool parameter is searched, not thrown on, and its ending is reachable", () => {
+    const report = checkCampaignReachability(withContent(confirmChoice));
+
+    expect(report.bounded).toBe(false);
+    expect(report.endings).toEqual([{ endingId: "done", nodeId: "done", status: "reachable" }]);
+  });
+
+  it("real play reaches the same ending with { confirm: true }", () => {
+    const engine = engineOver(confirmChoice);
+    const result = engine.submitAction(startedOver(engine), "pick", { confirm: true });
+
+    expect(result.ok).toBe(true);
+    expect(endingOf(result.value!)).toBe("done");
+  });
+
+  it("every bool value is tried: a gate on the parameter's value reaches both arms", () => {
+    const gated: StoryGraphCampaign = {
+      ...confirmChoice,
+      nodes: {
+        ...confirmChoice.nodes,
+        start: {
+          id: "start",
+          kind: "choice",
+          textKey: "x",
+          choices: [{ id: "pick", labelKey: "x", params: { confirm: { type: "bool" } }, effects: [{ op: "set_param", var: "picked", param: "confirm" }], goto: "gate" }],
+        },
+        gate: { id: "gate", kind: "branch", textKey: "x", branches: [{ when: { field: "var.picked", operator: "equals", value: true }, goto: "done" }], otherwise: { goto: "lost" } },
+        lost: { id: "lost", kind: "ending", textKey: "x", endingId: "lost" },
+      },
+    };
+    const report = checkCampaignReachability(withContent(gated));
+
+    expect(report.bounded).toBe(false);
+    expect(report.endings).toEqual(
+      expect.arrayContaining([
+        { endingId: "done", nodeId: "done", status: "reachable" },
+        { endingId: "lost", nodeId: "lost", status: "reachable" },
+      ]),
+    );
+  });
+
+  it("an enum parameter tries its declared values only: a value it does not declare stays unreachable", () => {
+    const colours: StoryGraphCampaign = {
+      descriptionKey: "x",
+      variables: { colour: { type: "enum", values: ["red", "blue", "green"], initial: "red" } },
+      startNodeId: "start",
+      nodes: {
+        start: {
+          id: "start",
+          kind: "choice",
+          textKey: "x",
+          choices: [{ id: "paint", labelKey: "x", params: { c: { type: "enum", values: ["red", "blue"] } }, effects: [{ op: "set_param", var: "colour", param: "c" }], goto: "gate" }],
+        },
+        gate: {
+          id: "gate",
+          kind: "branch",
+          textKey: "x",
+          branches: [
+            { when: { field: "var.colour", operator: "equals", value: "green" }, goto: "green" },
+            { when: { field: "var.colour", operator: "equals", value: "blue" }, goto: "blue" },
+          ],
+          otherwise: { goto: "red" },
+        },
+        red: { id: "red", kind: "ending", textKey: "x", endingId: "red" },
+        blue: { id: "blue", kind: "ending", textKey: "x", endingId: "blue" },
+        green: { id: "green", kind: "ending", textKey: "x", endingId: "green" },
+      },
+      achievements: [],
+    };
+    const report = checkCampaignReachability(withContent(colours));
+
+    expect(report.bounded).toBe(false);
+    expect(report.endings).toEqual([
+      { endingId: "red", nodeId: "red", status: "reachable" },
+      { endingId: "blue", nodeId: "blue", status: "reachable" },
+      { endingId: "green", nodeId: "green", status: "unreachable" },
+    ]);
+  });
+
+  it("an int parameter tries every value in its bounds: the top of the range reaches, past it does not", () => {
+    expect(checkCampaignReachability(withContent(intParamGate(0, 3, 3))).endings).toEqual(
+      expect.arrayContaining([{ endingId: "won", nodeId: "won", status: "reachable" }]),
+    );
+    const impossible = checkCampaignReachability(withContent(intParamGate(0, 3, 4)));
+    expect(impossible.bounded).toBe(false);
+    expect(impossible.endings).toEqual(expect.arrayContaining([{ endingId: "won", nodeId: "won", status: "unreachable" }]));
+  });
+
+  it("a variable-backed bound is read from the state the choice is taken in", () => {
+    const fixed = checkCampaignReachability(withContent(intParamGate(0, { var: "cap" }, 3)));
+    expect(fixed.bounded).toBe(false);
+    expect(fixed.endings).toEqual(expect.arrayContaining([{ endingId: "won", nodeId: "won", status: "unreachable" }]));
+
+    // A second choice raises `cap` to 3 and comes back: the bound moves with its variable. The
+    // loop revisits `start` without end, so the turn cap bounds the search; the hit stands.
+    const base = intParamGate(0, { var: "cap" }, 3);
+    const start = base.nodes["start"];
+    if (start?.kind !== "choice") throw new Error("fixture");
+    const raised = checkCampaignReachability(
+      withContent({
+        ...base,
+        nodes: { ...base.nodes, start: { ...start, choices: [...start.choices, { id: "raise", labelKey: "x", effects: [{ op: "set", var: "cap", value: 3 }], goto: "start" }] } },
+      }),
+    );
+    expect(raised.endings).toEqual(expect.arrayContaining([{ endingId: "won", nodeId: "won", status: "reachable" }]));
+  });
+
+  it("an impossible bound — min above max — offers no value, so nothing past the choice is reachable", () => {
+    const report = checkCampaignReachability(withContent(intParamGate({ var: "lo" }, 3, 0)));
+
+    expect(report.bounded).toBe(false);
+    expect(report.endings).toEqual([
+      { endingId: "won", nodeId: "won", status: "unreachable" },
+      { endingId: "lost", nodeId: "lost", status: "unreachable" },
+    ]);
+
+    const engine = engineOver(intParamGate({ var: "lo" }, 3, 0));
+    for (const n of [3, 4, 5]) expect(engine.submitAction(startedOver(engine), "pick", { n }).errors[0]?.code).toBe("invalid_param");
+  });
+
+  it("a parameter no effect reads is not enumerated: a huge unread domain costs one successor", () => {
+    const base = intParamGate(0, 3, 3);
+    const start = base.nodes["start"];
+    if (start?.kind !== "choice") throw new Error("fixture");
+    const pick = start.choices[0]!;
+    const report = checkCampaignReachability(
+      withContent({
+        ...base,
+        nodes: { ...base.nodes, start: { ...start, choices: [{ ...pick, params: { ...pick.params, note: { type: "int", min: 0, max: 1_000_000 } } }] } },
+      }),
+    );
+
+    expect(report.bounded).toBe(false);
+    expect(report.endings).toEqual(expect.arrayContaining([{ endingId: "won", nodeId: "won", status: "reachable" }]));
+    expect(report.exploredStates).toBeLessThan(20);
+  });
+
+  it("a domain too large to enumerate is cut before the queue grows: bounded, and what it never tried is unknown", () => {
+    const report = checkCampaignReachability(withContent(intParamGate(0, 1_000_000, 999_999)));
+
+    expect(report.bounded).toBe(true);
+    expect(report.endings).toEqual([
+      { endingId: "won", nodeId: "won", status: "unknown" },
+      { endingId: "lost", nodeId: "lost", status: "reachable" },
+    ]);
+    // A million values, but the explored-states cap is never reached: the cut came first.
+    expect(report.exploredStates).toBeLessThan(5_000);
+  });
+
+  it("a large domain still proves what its enumerated prefix reaches", () => {
+    const report = checkCampaignReachability(withContent(intParamGate(0, 1_000_000, 3)));
+
+    expect(report.bounded).toBe(true);
+    expect(report.endings).toEqual([
+      { endingId: "won", nodeId: "won", status: "reachable" },
+      { endingId: "lost", nodeId: "lost", status: "reachable" },
+    ]);
+  });
+});
+
+describe("checkCampaignReachability — results a host reports (GE-02)", () => {
+  // `start` waits on `completion`; only the host's report reaches `done`. The player's own
+  // choice leads to `left`.
+  function awaiting(extra: { goto?: string; nodes?: StoryGraphCampaign["nodes"]; achievements?: StoryGraphCampaign["achievements"] } = {}): StoryGraphCampaign {
+    return {
+      descriptionKey: "x",
+      variables: { picked: { type: "bool", initial: false } },
+      startNodeId: "start",
+      nodes: {
+        start: {
+          id: "start",
+          kind: "choice",
+          textKey: "x",
+          awaits: {
+            result: "completion",
+            values: { confirm: { type: "bool" } },
+            effects: [{ op: "set_param", var: "picked", param: "confirm" }],
+            goto: extra.goto ?? "done",
+          },
+          choices: [{ id: "wander", labelKey: "x", goto: "left" }],
+        },
+        done: { id: "done", kind: "ending", textKey: "x", endingId: "done" },
+        left: { id: "left", kind: "ending", textKey: "x", endingId: "left" },
+        ...extra.nodes,
+      },
+      achievements: extra.achievements ?? [],
+    };
+  }
+
+  it("an ending only a reported result leads to is reachable, not unreachable with bounded false", () => {
+    const report = checkCampaignReachability(withContent(awaiting()));
+
+    expect(report.bounded).toBe(false);
+    expect(report.endings).toEqual([
+      { endingId: "done", nodeId: "done", status: "reachable" },
+      { endingId: "left", nodeId: "left", status: "reachable" },
+    ]);
+  });
+
+  it("real play reaches the same ending through pendingResult then reportResult", () => {
+    const engine = engineOver(awaiting());
+    const state = startedOver(engine);
+    const pending = engine.pendingResult(state);
+    expect(pending).toEqual({ resultId: "completion", ticket: 1, values: { confirm: { type: "bool" } } });
+
+    const reported = engine.reportResult(state, { resultId: "completion", ticket: pending!.ticket, values: { confirm: true } });
+    expect(reported.ok).toBe(true);
+    expect(endingOf(reported.value!)).toBe("done");
+  });
+
+  it("a result's values are enumerated like a choice's parameters: every arm a value reaches, none it cannot", () => {
+    const report = checkCampaignReachability(
+      withContent(
+        awaiting({
+          goto: "gate",
+          nodes: {
+            gate: { id: "gate", kind: "branch", textKey: "x", branches: [{ when: { field: "var.picked", operator: "equals", value: true }, goto: "done" }], otherwise: { goto: "declined" } },
+            declined: { id: "declined", kind: "ending", textKey: "x", endingId: "declined" },
+          },
+        }),
+      ),
+    );
+    expect(report.bounded).toBe(false);
+    expect(report.endings).toEqual(
+      expect.arrayContaining([
+        { endingId: "done", nodeId: "done", status: "reachable" },
+        { endingId: "declined", nodeId: "declined", status: "reachable" },
+      ]),
+    );
+
+    const narrow = awaiting({
+      goto: "gate",
+      nodes: { gate: { id: "gate", kind: "branch", textKey: "x", branches: [{ when: { field: "var.score", operator: "greater_or_equal", value: 3 }, goto: "done" }], otherwise: { goto: "left" } } },
+    });
+    const start = narrow.nodes["start"];
+    if (start?.kind !== "choice" || start.awaits === undefined) throw new Error("fixture");
+    narrow.variables = { score: { type: "int", initial: 0, min: 0, max: 10 } };
+    narrow.nodes["start"] = { ...start, awaits: { ...start.awaits, values: { s: { type: "int", min: 0, max: 2 } }, effects: [{ op: "set_param", var: "score", param: "s" }] } };
+    const impossible = checkCampaignReachability(withContent(narrow));
+    expect(impossible.bounded).toBe(false);
+    expect(impossible.endings).toEqual(expect.arrayContaining([{ endingId: "done", nodeId: "done", status: "unreachable" }]));
+  });
+
+  it("achievements are evaluated after a result's settle, as acceptResult does", () => {
+    const campaign = awaiting({
+      goto: "hub",
+      nodes: {
+        hub: {
+          id: "hub",
+          kind: "choice",
+          textKey: "x",
+          choices: [
+            { id: "claim", labelKey: "x", requirements: { field: "achieved.confirmed", operator: "equals", value: true }, goto: "done" },
+            { id: "quit", labelKey: "x", goto: "left" },
+          ],
+        },
+      },
+      achievements: [{ id: "confirmed", nameKey: "x", descriptionKey: "x", hidden: false, condition: { field: "var.picked", operator: "equals", value: true } }],
+    });
+    const report = checkCampaignReachability(withContent(campaign));
+
+    expect(report.bounded).toBe(false);
+    expect(report.choiceRequirements).toEqual([{ nodeId: "hub", choiceId: "claim", status: "satisfiable" }]);
+    expect(report.endings).toEqual(expect.arrayContaining([{ endingId: "done", nodeId: "done", status: "reachable" }]));
+
+    const engine = engineOver(campaign);
+    const state = startedOver(engine);
+    const reported = engine.reportResult(state, { resultId: "completion", ticket: 1, values: { confirm: true } }).value!;
+    expect(reported.kindState).toMatchObject({ currentNodeId: "hub", unlockedAchievements: ["confirmed"] });
+    expect(endingOf(engine.submitAction(reported, "claim").value!)).toBe("done");
+  });
+});
+
+describe("checkCampaignReachability — the packaged Hollow Moon campaign (GE-01, GE-02)", () => {
+  // Its start node awaits an imported journey whose nineteen values no search can enumerate,
+  // and the waves report any health up to the maximum: the search is bounded, so what it did
+  // not reach stays unknown — but both endings, the replay route's `debt-fang` among them,
+  // are proved reachable.
+  it("does not throw, and proves both endings reachable, the replay route's debt-fang among them", { timeout: 60_000 }, () => {
+    const report = checkCampaignReachability(built(buildHollowMoonCampaign));
+
+    expect(report.bounded).toBe(true);
+    expect(report.endings).toEqual([
+      { endingId: "fallen", nodeId: "fallen", status: "reachable" },
+      { endingId: "debt-fang", nodeId: "debt-fang", status: "reachable" },
+    ]);
+    expect(reportHasFailures(report)).toBe(false);
   });
 });
 
