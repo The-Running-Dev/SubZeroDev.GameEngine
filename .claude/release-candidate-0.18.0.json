@@ -1,7 +1,7 @@
 {
   "unit": "0.18.0 candidate",
   "supersedes": ".claude/release-candidate-0.17.0.json",
-  "note": "The release matrix rerun against the 0.18.0 candidate, cut as #749 after S190. The candidate is a merged commit on main, so no candidate branch was cut. The 0.17.0 record is history: 0.17.0 was published on 2026-12-09. No row here carries a 0.17.0 result forward. Publication of 0.18.0 is not authorized.",
+  "note": "The release matrix rerun against the 0.18.0 candidate, cut as #749 after S190. The candidate is a merged commit on main, so no candidate branch was cut. The 0.17.0 record is history: 0.17.0 was published on 2026-12-09. No row here carries a 0.17.0 result forward. The owner instructed \"Publish 0.18.0\" on 2026-12-10.",
   "candidateCommit": "ae0702429d81d44eee9a97093bc5283dcb965801",
   "candidateCommittedAt": "2026-12-09T23:16:32+02:00",
   "candidateBranch": "main",
@@ -174,5 +174,5 @@
       "detail": "Dispatched with tag v0.18.0 at d96458c, the evidence commit. Concluded success, verdict passed: consumer-smoke installed the record's digest; service-contract, platform-game-service, platform-game-service-isolation and adventures passed; the pair negative passed; the four optional entries were not run. Publish skipped. Its consumer-matrix artifact is release/results/consumer-matrix-0.18.0.json. pins in publish mode: 6 pins, unreachable=0, Adventures' pin held by branch engine-0.18.0-candidate only."
     }
   ],
-  "conclusion": "0.18.0 readiness is not blocked. Every gate that ran passed; the local registry guard is unevaluated and CI evaluated it. ServiceContract and Platform carry the 0.18.0 archive on their main branches; Adventures#160 is green and waits for the tag. Publication is not authorized: it needs the owner's explicit \"Publish 0.18.0\", then RELEASE.md section 6."
+  "conclusion": "0.18.0 readiness is not blocked. Every gate that ran passed; the local registry guard is unevaluated and CI evaluated it. ServiceContract and Platform carry the 0.18.0 archive on their main branches; Adventures#160 is green and waits for the tag. The owner instructed \"Publish 0.18.0\" on 2026-12-10; publication follows RELEASE.md section 6."
 }
