@@ -21,6 +21,13 @@
  *
  * Every re-entry to an awaiting node issues a new ticket (S184): abandoning the wave does so on
  * purpose, and so does drinking a potion mid-encounter, which leaves and re-enters the node.
+ *
+ * S188 — mid-encounter, the health that matters is the arena's, which only the host holds. The
+ * wave's draught takes it as the parameter `hp`, from 1 to the current maximum, and heals from it.
+ * A requirement cannot read a parameter, so a draught at full health is not refused there: it is
+ * accepted, drinks nothing and keeps the draught, and the wave is owed under a new ticket. The
+ * journey's place, equipment, items and cleared encounters are visible, so a host draws them from
+ * the projection rather than from `kindState`.
  * The route never draws the random stream: the game's one roll on it, a purse on a first visit
  * to a location with no encounter, is unreachable here.
  *
@@ -118,6 +125,10 @@ function travelRoad(nodeId: string): ChoiceSource {
   };
 }
 
+/**
+ * The draught outside a wave: the engine's own health is the knight's, so a draught at full
+ * health is refused, as the game refuses it.
+ */
 function usePotion(nodeId: string): ChoiceSource {
   return {
     id: "use-potion",
@@ -129,6 +140,23 @@ function usePotion(nodeId: string): ChoiceSource {
       { op: "increment", var: "hp", by: POTION_HEAL },
     ],
     goto: "potion-cap",
+  };
+}
+
+/**
+ * The draught during a wave (S188). The host reports the arena's current health as `hp`; the
+ * journey takes it, and `wave-potion` heals from it only below the maximum, so a draught at full
+ * health is kept. Only an empty satchel refuses it.
+ */
+function wavePotion(nodeId: string): ChoiceSource {
+  return {
+    id: "use-potion",
+    label: authored(nodeId, "use-potion", "Drink a red draught"),
+    params: { hp: { type: "int", min: 1, max: { var: "max_hp" } } },
+    requirements: { field: "var.item_potion", operator: "greater_than", value: 0 },
+    requirementFail: authored(nodeId, "use-potion.fail", "You have no draught left."),
+    effects: [{ op: "set_param", var: "hp", param: "hp" }],
+    goto: "wave-potion",
   };
 }
 
@@ -196,7 +224,7 @@ const IMPORT_MAX_ARMS: BranchArm[] = MAXIMA.map((m, j) => ({
 }));
 
 const variables: StoryGraphCampaignSource["variables"] = {
-  location: { type: "enum", values: ["town", "road"], initial: "town" },
+  location: { type: "enum", values: ["town", "road"], initial: "town", visible: true, label: authored("var", "location", "Location") },
   visited_town: { type: "bool", initial: true },
   visited_road: { type: "bool", initial: false },
   pending_encounter: { type: "enum", values: ["none", "road", "toll"], initial: "none" },
@@ -213,15 +241,15 @@ const variables: StoryGraphCampaignSource["variables"] = {
   level: { type: "int", initial: 1, min: 1, max: MAX_LEVEL, visible: true, label: authored("var", "level", "Level") },
   xp: { type: "int", initial: 0, min: 0, visible: true, label: authored("var", "xp", "Experience") },
   gold: { type: "int", initial: 25, min: 0, visible: true, label: authored("var", "gold", "Gold") },
-  item_sword: { type: "int", initial: 1, min: 0, max: 1 },
-  item_leather: { type: "int", initial: 1, min: 0, max: 1 },
+  item_sword: { type: "int", initial: 1, min: 0, max: 1, visible: true, label: authored("var", "item_sword", "Sword") },
+  item_leather: { type: "int", initial: 1, min: 0, max: 1, visible: true, label: authored("var", "item_leather", "Leather armor") },
   item_potion: { type: "int", initial: 2, min: 0, visible: true, label: authored("var", "item_potion", "Red draughts") },
-  item_arming: { type: "int", initial: 0, min: 0, max: 1 },
-  item_debtfang: { type: "int", initial: 0, min: 0, max: 1 },
-  weapon: { type: "enum", values: ["sword", "arming", "debtfang"], initial: "sword" },
-  armor: { type: "enum", values: ["leather"], initial: "leather" },
-  cleared_road: { type: "bool", initial: false },
-  won_toll: { type: "bool", initial: false },
+  item_arming: { type: "int", initial: 0, min: 0, max: 1, visible: true, label: authored("var", "item_arming", "Arming sword") },
+  item_debtfang: { type: "int", initial: 0, min: 0, max: 1, visible: true, label: authored("var", "item_debtfang", "Debt-Fang") },
+  weapon: { type: "enum", values: ["sword", "arming", "debtfang"], initial: "sword", visible: true, label: authored("var", "weapon", "Weapon") },
+  armor: { type: "enum", values: ["leather"], initial: "leather", visible: true, label: authored("var", "armor", "Armor") },
+  cleared_road: { type: "bool", initial: false, visible: true, label: authored("var", "cleared_road", "Old Road cleared") },
+  won_toll: { type: "bool", initial: false, visible: true, label: authored("var", "won_toll", "Tollkeeper defeated") },
   journey_turn: { type: "int", initial: 0, min: 0 },
 };
 
@@ -284,7 +312,7 @@ const source: StoryGraphCampaignSource = {
     "road-wave": {
       kind: "choice",
       text: authored("road-wave", "text", "A raider holds the Old Road. The fight is yours to finish."),
-      choices: [abandon("road-wave"), usePotion("road-wave"), travelWhilePending("road-wave")],
+      choices: [abandon("road-wave"), wavePotion("road-wave"), travelWhilePending("road-wave")],
       awaits: waveAwait("road-wave-resolved"),
     },
     "road-wave-resolved": {
@@ -332,7 +360,7 @@ const source: StoryGraphCampaignSource = {
     "toll-wave": {
       kind: "choice",
       text: authored("toll-wave", "text", "The Hanged Tollkeeper stands in the tollhouse door."),
-      choices: [abandon("toll-wave"), usePotion("toll-wave"), travelWhilePending("toll-wave")],
+      choices: [abandon("toll-wave"), wavePotion("toll-wave"), travelWhilePending("toll-wave")],
       awaits: waveAwait("toll-wave-resolved"),
     },
     "toll-wave-resolved": {
@@ -369,6 +397,21 @@ const source: StoryGraphCampaignSource = {
       text: authored("award-done", "text", "The road ahead."),
       branches: [{ when: is("won_toll", true), goto: "debt-fang" }],
       otherwise: { goto: "road" },
+    },
+    "wave-potion": {
+      kind: "branch",
+      text: authored("wave-potion", "text", "You reach for a draught."),
+      branches: [
+        {
+          when: BELOW_MAX,
+          effects: [
+            { op: "decrement", var: "item_potion", by: 1 },
+            { op: "increment", var: "hp", by: POTION_HEAL },
+          ],
+          goto: "potion-cap",
+        },
+      ],
+      otherwise: { goto: "potion-return" },
     },
     "potion-cap": {
       kind: "branch",
@@ -407,7 +450,7 @@ export function buildHollowMoonCampaign(): CommandResult<BuiltCampaign> {
   const campaign: Campaign = {
     id: HOLLOW_MOON_CAMPAIGN_ID,
     kindId: "story-graph",
-    version: "1.1.0",
+    version: "1.2.0",
     titleKey: `${NAMESPACE}.campaign.title`,
     content,
   };

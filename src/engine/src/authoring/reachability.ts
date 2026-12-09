@@ -77,8 +77,10 @@ import { SETTLE_STEPS } from "../kinds/story-graph/settle.js";
 import { storyGraphContent, type StoryGraphCampaign } from "../kinds/story-graph/campaign.js";
 
 /** Distinct states explored before the search gives up and reports the rest as unknown.
- *  Not exported: the contract lets it rise in a minor version (20-contract §19). */
-const MAX_EXPLORED_STATES = 20_000;
+ *  Not exported: the contract lets it rise in a minor version (20-contract §19). Raised from
+ *  20,000 by S188, when Hollow Moon's mid-wave draught began taking the arena's health and
+ *  the smaller cap no longer reached `debt-fang`. */
+const MAX_EXPLORED_STATES = 50_000;
 /** Turn-depth of a single path before that path stops expanding. Not exported, as above. */
 const MAX_TURN_DEPTH = 200;
 /** Parameter assignments one choice or one awaited result is expanded into before the rest

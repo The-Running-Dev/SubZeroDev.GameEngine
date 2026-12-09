@@ -298,7 +298,7 @@ describe("checkCampaignReachability — a campaign with includes (#682)", () => 
 
 describe("checkCampaignReachability — the explored-states cap (#682)", () => {
   // Three counters, each bumped by its own choice, at one choice node: the distinct states
-  // within 200 turns far exceed 20,000, so the cap — not the turn depth — stops the search.
+  // within 200 turns far exceed 50,000, so the cap — not the turn depth — stops the search.
   const fanOut: StoryGraphCampaign = {
     descriptionKey: "x",
     variables: {
@@ -318,11 +318,11 @@ describe("checkCampaignReachability — the explored-states cap (#682)", () => {
     achievements: [],
   };
 
-  it("never counts more than 20,000 states, and stops at the cap", () => {
+  it("never counts more than 50,000 states, and stops at the cap", () => {
     const report = checkCampaignReachability(withContent(fanOut));
 
     expect(report.bounded).toBe(true);
-    expect(report.exploredStates).toBe(20_000);
+    expect(report.exploredStates).toBe(50_000);
   });
 });
 
@@ -669,7 +669,8 @@ describe("checkCampaignReachability — the packaged Hollow Moon campaign (GE-01
   // and the waves report any health up to the maximum: the search is bounded, so what it did
   // not reach stays unknown — but both endings, the replay route's `debt-fang` among them,
   // are proved reachable.
-  it("does not throw, and proves both endings reachable, the replay route's debt-fang among them", { timeout: 60_000 }, () => {
+  // S188: the waves' draught takes the arena's health too, which is what the 50,000 cap is for.
+  it("does not throw, and proves both endings reachable, the replay route's debt-fang among them", { timeout: 120_000 }, () => {
     const report = checkCampaignReachability(built(buildHollowMoonCampaign));
 
     expect(report.bounded).toBe(true);

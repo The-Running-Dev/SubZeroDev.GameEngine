@@ -1,7 +1,7 @@
 {
   "name": "hollow-moon-route",
   "config": { "campaignId": "hollow-moon", "seed": "hollow-moon-route-seed" },
-  "campaignVersion": "1.1.0",
+  "campaignVersion": "1.2.0",
   "capturedUnder": "0.15.0",
   "submissions": [
     { "actionId": "travel-road" },
