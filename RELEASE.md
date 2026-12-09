@@ -266,7 +266,15 @@ here writes to a companion repository; the ref is its owner's to push and to del
 on #745's head, whose `src/engine` tree `eafdfbc` is the candidate's. The evidence branch's
 `src/engine` tree is the same, so a dispatch there packs the same bytes; it was not repeated.
 
-**Steps 4 and 5 for `0.17.0`.** <!-- steps45 -->
+**Steps 4 and 5 for `0.17.0`.** The record was completed at `9d7bd3e`, where its check reported
+`state=prepared` and `publish=would-proceed`. Validation run
+[48388133218](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/48388133218)
+at that commit concluded success with verdict `passed`: all five required entries and the pair
+negative passed, `consumer-smoke` installed the record's digest, and the four optional entries were
+not run, as their details record. Its artifact is
+[`release/results/consumer-matrix-0.17.0.json`](release/results/consumer-matrix-0.17.0.json). The
+`pins` check in publish mode reported 6 pins, `unreachable=0`; Adventures' pin is held by the branch
+`engine-0.17.0-candidate` only, which is why that branch is kept.
 
 ## 7. After publication — verification and recovery
 

@@ -162,6 +162,16 @@
       "artifactDigest": null,
       "evidenceUrl": "local scratch clone at 0b2c99c",
       "detail": "Engine submodule at the candidate. Typecheck clean, 4 files 77 of 77 tests, export:content and check:clean pass, spec set Valid with 0 findings, 8 documents and 8 references unresolvable from this repository. durationSeconds excludes Test-SpecSet."
+    },
+    {
+      "name": "Release validation run at the evidence commit",
+      "status": "Passed",
+      "command": "gh workflow run release-engine-package.yml --ref release/0.17.0-evidence -f tag=v0.17.0",
+      "exitCode": 0,
+      "durationSeconds": null,
+      "artifactDigest": "sha256:929553bbb0c1e394cbe2b5e3b52b537f4f35532f72e571591c722c49d5f02116",
+      "evidenceUrl": "https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/48388133218",
+      "detail": "At 9d7bd3e: verdict passed; consumer-smoke, service-contract, platform-game-service, platform-game-service-isolation and adventures passed, pair negative passed (EngineVersionMismatch), optional entries not run. Artifact saved as release/results/consumer-matrix-0.17.0.json. pins --mode publish: 6 pins, unreachable=0."
     }
   ],
   "conclusion": "0.17.0 readiness is not blocked. Every gate that ran passed; the local registry guard is unevaluated and CI evaluated it. ServiceContract and Platform carry the 0.17.0 archive on their main branches; Adventures#159 is green and waits for the tag. Publication follows RELEASE.md section 6."
