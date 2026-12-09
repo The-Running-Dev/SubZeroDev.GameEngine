@@ -482,22 +482,40 @@ export const shippedChapters: readonly RoadmapChapter[] = [
       },
     ],
   },
-];
-
-export const nextActs: readonly RoadmapChapter[] = [
   {
-    id: "authorize-015",
+    id: "release-015",
     workUnits: "S141",
     ledgerAnchor: "s141--a-campaign-publishes-its-attachments",
     release: true,
-    status: "now",
-    title: "0.15.0 becomes the next authorized publication",
+    status: "done",
+    title: "0.15.0: a campaign publishes its attachments",
     summary:
-      "0.14.0 was published on 3 November. The 0.15.0 candidate was cut after S141 merged: a campaign publishes its attachments, so an extension ships as content without rebuilding the game it extends, and a game that gains one gets a version of its own. The whole matrix was rerun against that exact candidate, and the Adventures host was checked on its real Postgres adapter. It was published on 26 November.",
+      "A campaign publishes its attachments, so an extension ships as content without rebuilding the game it extends, and a game that gains one gets a version of its own. The whole matrix was rerun against the exact candidate, the Adventures host was checked on its real Postgres adapter, and 0.15.0 was published on 26 November.",
     links: [
       {
         label: "Published attachments ledger",
         href: "/docs/engine/todo#s141--a-campaign-publishes-its-attachments",
+        kind: "site",
+      },
+    ],
+  },
+];
+
+export const nextActs: readonly RoadmapChapter[] = [
+  {
+    id: "release-016",
+    workUnits: "S177–S185",
+    ledgerAnchor:
+      "s183--the-windows-pilot-has-an-exact-hashed-engine-candidate",
+    release: true,
+    status: "now",
+    title: "0.16.0 carries Hollow Moon's journey into the engine",
+    summary:
+      "Hollow Moon's route from Briarhaven to Debt-Fang is now an engine-owned story-graph campaign: choices take declared, bounded parameters, a node can branch on state, and a trusted host reports an arena wave's result that no client can submit, accepted once even when the host retries. A pre-engine save imports as a recorded baseline. 0.16.0 is the Windows pilot's exact, hashed candidate, and it was published on 4 December. No milestone is scheduled after it yet.",
+    links: [
+      {
+        label: "Pilot candidate ledger",
+        href: "/docs/engine/todo#s183--the-windows-pilot-has-an-exact-hashed-engine-candidate",
         kind: "site",
       },
       {

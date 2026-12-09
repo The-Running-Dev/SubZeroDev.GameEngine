@@ -16,7 +16,7 @@ describe("roadmap page", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
       `How a Quick Question Became ${completedWorkUnitCount} Work Units.`,
     );
-    expect(screen.getAllByText("DONE")).toHaveLength(26);
+    expect(screen.getAllByText("DONE")).toHaveLength(27);
     expect(screen.queryAllByText("NEXT")).toHaveLength(0);
     expect(screen.getAllByText("LATER")).toHaveLength(3);
     const checkpoint = screen.getByText("02 / NOW").closest("section");
@@ -33,7 +33,7 @@ describe("roadmap page", () => {
       }),
     ).toHaveAttribute(
       "href",
-      "/docs/engine/todo#s141--a-campaign-publishes-its-attachments",
+      "/docs/engine/todo#s183--the-windows-pilot-has-an-exact-hashed-engine-candidate",
     );
     const future = screen.getByText("03 / NEXT").closest("section");
     expect(future).not.toBeNull();
@@ -78,10 +78,11 @@ describe("roadmap page", () => {
       "W88–W89",
       "W90–W92",
       "W109–W113",
+      "S141",
     ]);
-    expect(nextActs.map((chapter) => chapter.workUnits)).toEqual(["S141"]);
+    expect(nextActs.map((chapter) => chapter.workUnits)).toEqual(["S177–S185"]);
     expect(nextActs.every((chapter) => chapter.status !== "done")).toBe(true);
-    expect(currentAct.workUnits).toBe("S141");
+    expect(currentAct.workUnits).toBe("S177–S185");
     expect(futureActs).toEqual([]);
     expect(shippedChapters[0]?.links[0]?.href).toMatch(
       /^https:\/\/github\.com\/The-Running-Dev\/SubZeroDev\.GameEngine\/commit\/[0-9a-f]{40}$/,
