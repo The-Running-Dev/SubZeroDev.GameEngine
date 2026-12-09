@@ -1,6 +1,6 @@
 {
   "finalStatus": "ended",
-  "acceptedActions": 33,
+  "acceptedActions": 40,
   "decisions": [
     { "index": 0, "seq": 0, "actionId": "travel-road", "accepted": true },
     { "index": 1, "seq": 1, "actionId": "abandon", "accepted": true },
@@ -64,12 +64,32 @@
     { "index": 59, "seq": 58, "resultId": "wave", "accepted": true },
     { "index": 60, "seq": 59, "actionId": "travel-gate", "accepted": true },
     { "index": 61, "seq": 60, "resultId": "wave", "accepted": true },
-    { "index": 62, "seq": 61, "resultId": "wave", "accepted": true }
+    { "index": 62, "seq": 61, "resultId": "wave", "accepted": true },
+    { "index": 63, "seq": 62, "actionId": "travel-ferry", "accepted": true },
+    { "index": 64, "seq": 63, "resultId": "wave", "accepted": true },
+    { "index": 65, "seq": 64, "resultId": "wave", "accepted": true },
+    { "index": 66, "seq": 65, "actionId": "explore-0", "accepted": true },
+    { "index": 67, "seq": 66, "actionId": "travel-kiln", "accepted": true },
+    { "index": 68, "seq": 67, "resultId": "wave", "accepted": true },
+    { "index": 69, "seq": 68, "resultId": "wave", "accepted": true },
+    { "index": 70, "seq": 69, "resultId": "wave", "accepted": true },
+    { "index": 71, "seq": 70, "actionId": "equip-soundiron", "accepted": true },
+    { "index": 72, "seq": 71, "actionId": "travel-ferry", "accepted": true },
+    { "index": 73, "seq": 72, "actionId": "travel-ossuary", "accepted": true },
+    { "index": 74, "seq": 73, "resultId": "wave", "accepted": true },
+    { "index": 75, "seq": 74, "resultId": "wave", "accepted": true },
+    { "index": 76, "seq": 75, "resultId": "wave", "accepted": true },
+    { "index": 77, "seq": 76, "actionId": "travel-beacon", "accepted": true },
+    { "index": 78, "seq": 77, "resultId": "wave", "accepted": true },
+    { "index": 79, "seq": 78, "resultId": "wave", "accepted": true },
+    { "index": 80, "seq": 79, "resultId": "wave", "accepted": true }
   ],
-  "achievements": [],
+  "achievements": [
+    "king-fallen"
+  ],
   "terminal": {
     "terminal": true,
-    "terminalId": "king-fallen",
-    "endingId": "king-fallen"
+    "terminalId": "beacon-lit",
+    "endingId": "beacon-lit"
   }
 }

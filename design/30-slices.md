@@ -13,7 +13,7 @@ slug: todo
 # TODO
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->69<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->70<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -2564,6 +2564,46 @@ Acceptance:
 Out of scope: The Wick Coast chapter after the King, which is on an unmerged Hollow Moon branch;
               publishing a release; Hollow Moon adopting `1.2.0`; raising Tier 3's cap until it
               proves `king-fallen`.
+
+## S190 — Hollow Moon's Wick Coast Is Engine Content
+
+Status: done
+Delivers: Hollow Moon's Wick Coast chapter, merged after the King (its pull request 9), could not
+          be played on the engine, which ended the journey at the King's fall (issue 744). The
+          campaign now carries the coast at the merged commit: the Drowned Ferry, Brine Kiln,
+          Whitecap Ossuary and the Widowlight Beacon, the ferry's two discoveries, the salt-fired
+          mail and the keeper's wickblade, with the game's ids and numbers. The King's fall unlocks
+          the achievement `king-fallen`, opens the coast road and leaves the March open; the
+          beacon's last wave ends the journey at `beacon-lit`, its one win. The beacon opens once
+          the kiln and the ossuary are cleared. The version goes to `1.3.0`. No kind or contract
+          type changes.
+Touches: `src/engine/src/campaigns/hollow-moon.ts` and its tests;
+         `src/engine/scripts/characterize-hollow-moon.ts` and its test;
+         `src/engine/fixtures/hollow-moon/characterization.json`;
+         `src/engine/campaigns/hollow-moon.campaign.json` and its test;
+         `src/engine/fixtures/replay/hollow-moon-*`; `src/engine/fixtures/replay-acknowledgements.json`;
+         `src/engine/src/authoring/reachability.test.ts`; `design/20-contract.md`;
+         `design/90-decisions.md`
+Depends on: S177, S189
+Acceptance:
+  - S190.1 The S177 characterization is pinned to Hollow Moon's merged commit `2dc34fa`, and its
+    `journey` path goes on past the King along the coast to the beacon's last wave, with no
+    refusal; a new `beacon-without-wick` refusal records the beacon closed before the ossuary is
+    cleared, and the King's fall no longer refuses the road back into the March.
+  - S190.2 The engine replays every transcript path through the session layer to the game's
+    states, the journey to `beacon-lit`, and every refusal the transcript records as a refusal.
+  - S190.3 The King's fall unlocks `king-fallen` and leaves the session active; the coast road is
+    refused while the King lives, and the beacon until the kiln and the ossuary are cleared.
+  - S190.4 `import` takes the coast's variables, and each journey checkpoint but the last imports
+    and plays on to `beacon-lit`; a save after the King's fall imports active, with
+    `king-fallen` unlocked.
+  - S190.5 Both Hollow Moon replay fixtures are re-recorded to `beacon-lit` and acknowledged
+    against `v0.17.0`, so the release guard's cross-version replay passes.
+  - S190.6 Tier 3 proves `fallen` reachable and reports `beacon-lit` `unknown` within its
+    50,000-state cap, with no failures; the journey transcript is the proof that the beacon is lit.
+  - S190.7 `engine / Result` and `docs / Build` pass.
+Out of scope: publishing a release; Hollow Moon adopting `1.3.0`; the game's journey timer, which
+              S189 already leaves to the host.
 
 ## Landed
 

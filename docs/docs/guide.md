@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 3481c4fe040ea1588e89644606f9b4d5b85ea89a93ff35af938a41d9b7317229 -->
+<!-- design-digest: 254fb96a5975137224bf3a67a53a7bde848ec18daf1673518c90512b6049ae74 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -154,8 +154,9 @@ campaign may remain inside the engine as story-graph regression evidence only, n
 or listed in any manifest.
 
 The engine also carries one **pilot**: `hollow-moon` (S181), Hollow Moon's whole journey — the
-thirteen places of the March, the four secrets and the Hollow King, whose fall wins it (S189) — as
-a story-graph campaign, with the game's own ids and numbers. The
+thirteen places of the March, the four secrets, the Hollow King, whose fall is an achievement that
+opens the Wick Coast, and the coast's four places, whose beacon wins it (S189, S190) — as a
+story-graph campaign, with the game's own ids and numbers. The
 game's arena plays each wave and reports the health it ended with; the engine decides
 everything else — a fall at zero health, the next wave, and the gold, experience, levels, reward,
 relic and potion the last wave pays. A draught drunk mid-wave heals from the health the arena

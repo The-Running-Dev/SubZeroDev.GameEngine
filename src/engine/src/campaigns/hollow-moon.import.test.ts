@@ -57,11 +57,11 @@ const vars = (state: GameState): Record<string, unknown> => kindStateOf(state).v
 
 const ITEMS = [
   "debtfang", "bellmantle", "sword", "arming", "cleaver", "moonsteel", "leather", "mail", "plate", "charm", "potion", "elixir",
-  "hartheart", "saintveil", "wyrmscale", "brokencrown",
+  "hartheart", "saintveil", "wyrmscale", "brokencrown", "soundiron", "wickblade",
 ] as const;
-const PLACES = ["town", "road", "forest", "camp", "cross", "ruins", "quarry", "barrow", "marsh", "woods", "crypt", "spring", "gate"] as const;
+const PLACES = ["town", "road", "forest", "camp", "cross", "ruins", "quarry", "barrow", "marsh", "woods", "crypt", "spring", "gate", "ferry", "kiln", "ossuary", "beacon"] as const;
 const SECRETS = ["toll", "hunt", "bell", "moth"] as const;
-const SEARCHABLE = ["town", "forest", "ruins", "marsh", "spring"] as const;
+const SEARCHABLE = ["town", "forest", "ruins", "marsh", "spring", "ferry"] as const;
 
 /** A save in the game's own shape: the fields of an S177 transcript state the journey uses. */
 interface Save {
@@ -161,8 +161,8 @@ describe("S182.6 — the start node awaits import", () => {
     expect(pending!.values).toMatchObject({
       location: { type: "enum", values: [...PLACES] },
       pending_encounter: { type: "enum", values: ["none", ...PLACES.filter((p) => p !== "town" && p !== "spring"), ...SECRETS] },
-      weapon: { type: "enum", values: ["debtfang", "sword", "arming", "cleaver", "moonsteel"] },
-      armor: { type: "enum", values: ["bellmantle", "wyrmscale", "leather", "mail", "plate"] },
+      weapon: { type: "enum", values: ["debtfang", "wickblade", "sword", "arming", "cleaver", "moonsteel"] },
+      armor: { type: "enum", values: ["bellmantle", "wyrmscale", "soundiron", "leather", "mail", "plate"] },
       discovery_ruins: { type: "enum", values: ["none", "0", "1"] },
       pending_wave: { type: "int", min: 0, max: 2 },
       hp: { type: "int", min: 0, max: 236 },
@@ -272,19 +272,29 @@ describe("S182.7 — play continues from the imported values", () => {
     expect(vars(won)).toMatchObject({ won_toll: true, pending_encounter: "none", location: "road" });
   });
 
-  it("a save at the Hollow King's last wave imports there, and the wave ends the journey at king-fallen", () => {
+  it("a save at the beacon's last wave imports there, and the wave ends the journey at beacon-lit", () => {
     const engine = engineOf();
     const last = journey.at(-2)!;
     const imported = report(engine, started(engine), "import", fromSave(last.state));
-    expect(vars(imported)).toMatchObject({ location: "gate", pending_encounter: "gate", pending_wave: 1 });
-    const fallen = report(engine, imported, "wave", { hp: journey.at(-1)!.args[0] as number });
-    expect(kindStateOf(fallen).endingId).toBe("king-fallen");
+    expect(vars(imported)).toMatchObject({ location: "beacon", pending_encounter: "beacon", pending_wave: 2 });
+    const lit = report(engine, imported, "wave", { hp: journey.at(-1)!.args[0] as number });
+    expect(kindStateOf(lit).endingId).toBe("beacon-lit");
   });
 
-  it("a save after the King's fall imports at king-fallen", () => {
+  it("a save after the beacon is lit imports at beacon-lit", () => {
     const engine = engineOf();
     const imported = report(engine, started(engine), "import", fromSave(journey.at(-1)!.state));
-    expect(kindStateOf(imported).endingId).toBe("king-fallen");
+    expect(kindStateOf(imported).endingId).toBe("beacon-lit");
+  });
+
+  it("S190: a save after the King's fall imports with the journey open and king-fallen unlocked", () => {
+    const engine = engineOf();
+    const fell = journey.findIndex((step) => step.state.bossDefeated);
+    const imported = report(engine, started(engine), "import", fromSave(journey[fell]!.state));
+    expect(imported.status).toBe("active");
+    expect(kindStateOf(imported).endingId).toBeUndefined();
+    expect(kindStateOf(imported).unlockedAchievements).toEqual(["king-fallen"]);
+    expect(vars(imported)).toMatchObject({ location: "gate", boss_defeated: true });
   });
 });
 
@@ -294,7 +304,7 @@ describe("S182.8 — importing each journey checkpoint, then continuing, ends wh
     return vars(journey.slice(1).reduce((state, step) => playStep(engine, state, step), started(engine)));
   })();
 
-  // The last checkpoint is the King's fall itself: a save of an ended journey, covered in S182.7.
+  // The last checkpoint is the beacon's last wave itself: a save of an ended journey, covered in S182.7.
   it.each(journey.slice(0, -1).map((step, index) => [step.id, index] as const))("%s", (_, index) => {
     const engine = engineOf();
     const imported = report(engine, started(engine), "import", fromSave(journey[index]!.state));
@@ -302,7 +312,7 @@ describe("S182.8 — importing each journey checkpoint, then continuing, ends wh
     expect(vars(imported)).toMatchObject({ ...fromSave(journey[index]!.state), max_hp: journey[index]!.state.player.maxHp });
     const finished = journey.slice(index + 1).reduce((state, step) => playStep(engine, state, step), imported);
     expect(vars(finished)).toEqual(playedFromStart);
-    expect(kindStateOf(finished).endingId).toBe("king-fallen");
+    expect(kindStateOf(finished).endingId).toBe("beacon-lit");
   });
 
   it("the import itself is the only thing logged before the continuation, and the game's seed is not carried", () => {

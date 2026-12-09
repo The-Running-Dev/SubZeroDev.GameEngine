@@ -1,5 +1,6 @@
 /**
- * S181 — Hollow Moon as an engine-owned story-graph campaign; S189 — its whole journey.
+ * S181 — Hollow Moon as an engine-owned story-graph campaign; S189 — its whole journey; S190 — the
+ * Wick Coast.
  *
  * S181.7–S181.9 check the campaign's shape and rules directly against the engine. S181.10 plays
  * every path of the S177 transcript (`fixtures/hollow-moon/characterization.json`) through the
@@ -28,10 +29,10 @@ import { buildHollowMoonCampaign, HOLLOW_MOON_CAMPAIGN_ID } from "./hollow-moon.
 
 const kinds = { "story-graph": storyGraphKind } as unknown as KindRegistry;
 
-const ITEMS = ["debtfang", "hartheart", "bellmantle", "saintveil", "wyrmscale", "brokencrown", "sword", "arming", "cleaver", "moonsteel", "leather", "mail", "plate", "charm", "potion", "elixir"] as const;
-const PLACES = ["town", "road", "forest", "camp", "cross", "ruins", "quarry", "barrow", "marsh", "woods", "crypt", "spring", "gate"] as const;
+const ITEMS = ["debtfang", "hartheart", "bellmantle", "saintveil", "wyrmscale", "brokencrown", "soundiron", "wickblade", "sword", "arming", "cleaver", "moonsteel", "leather", "mail", "plate", "charm", "potion", "elixir"] as const;
+const PLACES = ["town", "road", "forest", "camp", "cross", "ruins", "quarry", "barrow", "marsh", "woods", "crypt", "spring", "gate", "ferry", "kiln", "ossuary", "beacon"] as const;
 const SECRETS = ["toll", "hunt", "bell", "moth"] as const;
-const SEARCHABLE = ["town", "forest", "ruins", "marsh", "spring"] as const;
+const SEARCHABLE = ["town", "forest", "ruins", "marsh", "spring", "ferry"] as const;
 
 function built() {
   const result = buildHollowMoonCampaign();
@@ -86,7 +87,7 @@ function refusedWith(engine: Engine, state: GameState, actionId: string, params?
 describe("S181.7 — the campaign", () => {
   it("is a versioned story-graph campaign that builds and passes both validation tiers without warnings", () => {
     const campaign = built();
-    expect(campaign.campaign).toMatchObject({ id: "hollow-moon", kindId: "story-graph", version: "1.2.0" });
+    expect(campaign.campaign).toMatchObject({ id: "hollow-moon", kindId: "story-graph", version: "1.3.0" });
     expect(buildValidatedContentRegistry([campaign], kinds)).toMatchObject({ ok: true, errors: [], warnings: [] });
   });
 
@@ -105,8 +106,8 @@ describe("S181.7 — the campaign", () => {
     expect(Object.keys(content.variables).sort()).toEqual(Object.keys(expected).sort());
     expect(content.variables["location"]).toMatchObject({ type: "enum", values: [...PLACES] });
     expect(content.variables["pending_encounter"]).toMatchObject({ type: "enum", values: ["none", ...clearable.filter((p) => p !== "spring"), ...SECRETS] });
-    expect(content.variables["weapon"]).toMatchObject({ type: "enum", values: ["debtfang", "sword", "arming", "cleaver", "moonsteel"] });
-    expect(content.variables["armor"]).toMatchObject({ type: "enum", values: ["bellmantle", "wyrmscale", "leather", "mail", "plate"] });
+    expect(content.variables["weapon"]).toMatchObject({ type: "enum", values: ["debtfang", "wickblade", "sword", "arming", "cleaver", "moonsteel"] });
+    expect(content.variables["armor"]).toMatchObject({ type: "enum", values: ["bellmantle", "wyrmscale", "soundiron", "leather", "mail", "plate"] });
     expect(content.variables["discovery_town"]).toMatchObject({ type: "enum", values: ["none", "0", "1"] });
     expect(vars(started(engineOf()))).toEqual(expected);
   });
@@ -246,7 +247,7 @@ describe("S181.9 — the engine decides what a wave report means", () => {
     expect(refusedWith(engine, won, "begin-toll")).toEqual(["unknown_action"]);
   });
 
-  it("the keep opens on the three moon seals, and the Hollow King's last wave ends the journey at king-fallen", () => {
+  it("the keep opens on the three moon seals, and the Hollow King's fall unlocks king-fallen and the coast road without ending the journey", () => {
     const engine = engineOf();
     const town = started(engine);
     const at = (state: GameState, changes: Record<string, unknown>): GameState =>
@@ -255,10 +256,35 @@ describe("S181.9 — the engine decides what a wave report means", () => {
     expect(refusedWith(engine, at(town, { ...woods, cleared_crypt: false }), "travel-gate")).toEqual(["requirement_unmet"]);
     const keep = act(engine, at(town, { ...woods, cleared_crypt: true }), "travel-gate");
     expect(vars(keep)).toMatchObject({ location: "gate", pending_encounter: "gate", pending_wave: 0 });
+    // Before the King falls the coast road is shut, even from the keep.
+    expect(kindStateOf(keep).unlockedAchievements).toEqual([]);
     const fallen = wave(engine, wave(engine, keep, 100), 90);
-    expect(fallen.status).toBe("ended");
-    expect(kindStateOf(fallen).endingId).toBe("king-fallen");
+    expect(fallen.status).toBe("active");
+    expect(kindStateOf(fallen).endingId).toBeUndefined();
+    expect(kindStateOf(fallen).unlockedAchievements).toEqual(["king-fallen"]);
     expect(vars(fallen)).toMatchObject({ boss_defeated: true, cleared_gate: true, item_brokencrown: 1, pending_encounter: "none" });
+    // The March stays open behind the King, and the coast road opens.
+    expect(offeredAvailable(engine, fallen)).toEqual(expect.arrayContaining(["travel-woods", "travel-ferry"]));
+  });
+
+  it("the coast opens only after the King's fall, the beacon only on the lamp glass and the wick, and its last wave ends the journey at beacon-lit", () => {
+    const engine = engineOf();
+    const town = started(engine);
+    const at = (node: string, changes: Record<string, unknown>): GameState =>
+      ({ ...town, kindState: { ...kindStateOf(town), currentNodeId: node, variables: { ...vars(town), location: node, [`visited_${node}`]: true, [`cleared_${node}`]: true, ...changes } } });
+    // A keep entered on the seals, with the King alive: the ferry road is offered and refused.
+    expect(refusedWith(engine, at("gate", { boss_defeated: false }), "travel-ferry")).toEqual(["requirement_unmet"]);
+    const coast = { boss_defeated: true, cleared_gate: true };
+    expect(refusedWith(engine, at("kiln", { ...coast, cleared_ossuary: false }), "travel-beacon")).toEqual(["requirement_unmet"]);
+    expect(refusedWith(engine, at("ossuary", { ...coast, cleared_kiln: false }), "travel-beacon")).toEqual(["requirement_unmet"]);
+    const beacon = act(engine, at("kiln", { ...coast, cleared_ossuary: true }), "travel-beacon");
+    expect(vars(beacon)).toMatchObject({ location: "beacon", pending_encounter: "beacon", pending_wave: 0 });
+    const twice = wave(engine, wave(engine, beacon, 100), 90);
+    expect(twice.status).toBe("active");
+    const lit = wave(engine, twice, 80);
+    expect(lit.status).toBe("ended");
+    expect(kindStateOf(lit).endingId).toBe("beacon-lit");
+    expect(vars(lit)).toMatchObject({ cleared_beacon: true, item_wickblade: 1, pending_encounter: "none" });
   });
 
   it("experience past the curve levels once per threshold: +14 maximum, +30 health capped at the new maximum", () => {
@@ -389,7 +415,8 @@ const EXPECTED_REFUSAL: Record<string, string> = {
   "equip-charm.0": "unknown_action",
   "hunt-unsearched.0": "unknown_action",
   "gate-without-seals.3": "requirement_unmet",
-  "travel-after-king.0": "session_ended",
+  // S190 — the beacon's road lock.
+  "beacon-without-wick.0": "requirement_unmet",
 };
 
 /** A session layer over an engine that records every event, and the engine to replay captures with. */

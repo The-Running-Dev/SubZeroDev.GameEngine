@@ -7,10 +7,12 @@
     { "index": 2, "seq": 1, "actionId": "abandon", "accepted": true },
     { "index": 3, "seq": 2, "resultId": "wave", "accepted": true }
   ],
-  "achievements": [],
+  "achievements": [
+    "king-fallen"
+  ],
   "terminal": {
     "terminal": true,
-    "terminalId": "king-fallen",
-    "endingId": "king-fallen"
+    "terminalId": "beacon-lit",
+    "endingId": "beacon-lit"
   }
 }

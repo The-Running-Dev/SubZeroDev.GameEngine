@@ -1,15 +1,17 @@
 /**
- * S181 — Hollow Moon as an engine-owned `story-graph` campaign. S189 — the whole journey.
+ * S181 — Hollow Moon as an engine-owned `story-graph` campaign. S189 — the whole journey. S190 —
+ * the Wick Coast.
  *
- * Briarhaven, the thirteen places of the March as far as the Hollow Keep, the four secrets, the
- * five searchable discoveries, the smith's shop, rest and equipment, with every id and number
- * the game uses: locations and their links, waves, gold, experience, rewards, relics, item
- * prices, the road lock, and the level curve (`level × 65` experience per level, +14 maximum
- * health and +30 health on each). The rules are the game's
+ * Briarhaven, the thirteen places of the March as far as the Hollow Keep, the four places of the
+ * Wick Coast beyond it, the four secrets, the six searchable discoveries, the smith's shop, rest
+ * and equipment, with every id and number the game uses: locations and their links, waves, gold,
+ * experience, rewards, relics, item prices, the road locks, and the level curve (`level × 65`
+ * experience per level, +14 maximum health and +30 health on each). The rules are the game's
  * `campaign.ts` at the commit S177 characterizes (`scripts/characterize-hollow-moon.ts`); the
- * tables below are that file's, cut to what the journey reads. The Hollow King's fall wins the
- * journey at `king-fallen`: past it the game refuses every road, search and secret, so the engine
- * ends the session there. Falling anywhere ends it at `fallen`.
+ * tables below are that file's, cut to what the journey reads. The Hollow King's fall no longer
+ * ends the journey: it unlocks the achievement `king-fallen` and opens the coast road, and the
+ * March stays open behind it. Lighting Widowlight Beacon — its last wave won — wins the journey at
+ * `beacon-lit`, where the game stops its journey clock. Falling anywhere ends it at `fallen`.
  *
  * The application runs the arena. A pending wave is an awaiting node whose result `wave`
  * declares `hp` from 0 to the current maximum health; only the host's `reportResult` supplies
@@ -72,7 +74,7 @@ export const HOLLOW_MOON_CAMPAIGN_ID = "hollow-moon";
 export const hollowMoonCatalog: PortableCatalog = {
   title: "Hollow Moon",
   description:
-    "Hollow Moon's whole journey, Briarhaven to the Hollow King, with its four secrets. The host fights each wave; the engine keeps the journey.",
+    "Hollow Moon's whole journey, Briarhaven past the Hollow King to the Wick Coast's beacon, with its four secrets. The host fights each wave; the engine keeps the journey.",
   duration: "One journey",
   contentNotice: "Fantasy combat and the death of the player character.",
   featured: false,
@@ -116,6 +118,8 @@ const ITEMS: readonly ItemRow[] = [
   { id: "saintveil", name: "Veil of the Unshriven", slot: "charm", price: 0 },
   { id: "wyrmscale", name: "Ash-Wyrm Cuirass", slot: "armor", price: 0 },
   { id: "brokencrown", name: "The Hollow Crown", slot: "charm", price: 0 },
+  { id: "soundiron", name: "Salt-fired mail", slot: "armor", price: 0 },
+  { id: "wickblade", name: "Keeper’s wickblade", slot: "weapon", price: 0 },
   { id: "sword", name: "Notched sword", slot: "weapon", price: 0 },
   { id: "arming", name: "Arming sword", slot: "weapon", price: 45 },
   { id: "cleaver", name: "Headsman’s blade", slot: "weapon", price: 100 },
@@ -151,6 +155,8 @@ interface LocationRow {
   id: string;
   name: string;
   type: "town" | "wild" | "lair" | "boss" | "treasure";
+  /** A place of the Wick Coast: its road opens only after the Hollow King falls. */
+  coast?: true;
   links: readonly string[];
   waves: number;
   gold: number;
@@ -172,7 +178,11 @@ const LOCATIONS: readonly LocationRow[] = [
   { id: "woods", name: "Blackbriar", type: "wild", links: ["marsh", "crypt", "gate"], waves: 2, gold: 60, xp: 80, description: "The last stretch before the keep. The dead and the living hunt together." },
   { id: "crypt", name: "Hollow crypt", type: "lair", links: ["ruins", "woods", "spring"], waves: 3, gold: 85, xp: 115, reward: "plate", description: "The third moon seal. Defensive knights punish reckless light attacks." },
   { id: "spring", name: "Silver spring", type: "treasure", links: ["ruins", "crypt"], waves: 0, gold: 0, xp: 15, reward: "potion", description: "A quiet spring. Once per journey, restore your health and find two red draughts." },
-  { id: "gate", name: "The Hollow Keep", type: "boss", links: ["woods"], waves: 2, gold: 150, xp: 200, description: "Three moon seals open the gate. Survive the vanguard, then face the Hollow King." },
+  { id: "gate", name: "The Hollow Keep", type: "boss", links: ["woods", "ferry"], waves: 2, gold: 150, xp: 200, description: "Three moon seals open the gate. Survive the vanguard, then face the Hollow King." },
+  { id: "ferry", coast: true, name: "Last Ferry", type: "wild", links: ["gate", "kiln", "ossuary"], waves: 2, gold: 54, xp: 72, description: "The ferryman has lashed his oar to his arm. Parry its short return stroke and step sideways when he poles forward." },
+  { id: "kiln", coast: true, name: "Brine Kiln", type: "wild", links: ["ferry", "beacon"], waves: 3, gold: 68, xp: 95, reward: "soundiron", description: "The Kilnback carries a live furnace under its shell. Its short rake invites a guard, but the rising vent of steam must be dodged. Recover the lamp glass." },
+  { id: "ossuary", coast: true, name: "Whitecap Ossuary", type: "wild", links: ["ferry", "beacon"], waves: 3, gold: 72, xp: 90, reward: "elixir", description: "The Bone Weaver feels for footsteps with its ribs. Walk across the narrow stitch, then back away from the wide cast. Recover the wick from its loom." },
+  { id: "beacon", coast: true, name: "Widowlight Beacon", type: "wild", links: ["kiln", "ossuary"], waves: 3, gold: 130, xp: 180, reward: "wickblade", description: "Fit the glass and wick to the lantern. The Wick-Eater sweeps low, then drives its cage straight ahead. At half health, the narrow thrust comes twice." },
 ];
 
 const LOCATION = new Map(LOCATIONS.map((l) => [l.id, l]));
@@ -223,6 +233,7 @@ const DISCOVERIES: Readonly<Record<string, readonly [DiscoveryChoiceRow, Discove
   ruins: [{ label: "Make an offering · 20 gold → talisman", cost: 20, item: "charm" }, { label: "Empty the bowl · +18 gold", gold: 18 }],
   marsh: [{ label: "Pour a draught · spend 1 → heal 45, +30 XP", potionCost: true, heal: 45, xp: 30 }, { label: "Recover his purse · +20 gold", gold: 20 }],
   spring: [{ label: "Study the sentries · +25 XP", xp: 25 }, { label: "Search for the moon elixir", item: "elixir" }],
+  ferry: [{ label: "Give her passage money (12 gold)", cost: 12, item: "elixir" }, { label: "Share the watch fire", heal: 55 }],
 };
 
 /** Every encounter a wave can belong to: a place with waves, or a secret fought there. */
@@ -298,10 +309,26 @@ const LEVEL_ARMS: BranchArm[] = Array.from({ length: MAX_LEVEL - 1 }, (_, i) => 
   };
 });
 
-/** The game's one road lock: the keep needs the three moon seals. */
+/**
+ * The game's road locks, in its order: the keep needs the three moon seals until the King has
+ * fallen; the coast needs the King's fall; the beacon needs the lamp glass and the wick, from Brine
+ * Kiln and Whitecap Ossuary. A choice has one refusal text, so the beacon's is its own: the game
+ * would name the coast road first, but the beacon's only roads are from the coast, which a knight
+ * stands on only after the King's fall.
+ */
 function roadLock(to: string): { requirements: Condition; text: string } | undefined {
-  if (to !== "gate") return undefined;
-  return { requirements: { all: LAIRS.map((l) => is(`cleared_${l.id}`, true)) }, text: "Find the three moon seals in the lairs first." };
+  const fallen = is("boss_defeated", true);
+  if (to === "gate") {
+    return { requirements: { any: [{ all: LAIRS.map((l) => is(`cleared_${l.id}`, true)) }, fallen] }, text: "Find the three moon seals in the lairs first." };
+  }
+  if (to === "beacon") {
+    return {
+      requirements: { all: [fallen, is("cleared_kiln", true), is("cleared_ossuary", true)] },
+      text: "Recover the lamp glass at Brine Kiln and the wick at Whitecap Ossuary.",
+    };
+  }
+  if (location(to).coast === true) return { requirements: fallen, text: "The coast road opens after the Hollow King falls." };
+  return undefined;
 }
 
 /** Where a journey stands when no encounter is pending: the node of its location. */
@@ -512,8 +539,8 @@ function waveAwait(goto: string): ResultAwait {
 /**
  * The ceiling on an imported count the journey's variables leave unbounded above — gold,
  * experience, draughts, elixirs and the journey turn. S178 requires every reported integer
- * bounded; the whole journey pays about 900 gold and 1,160 experience, so a save past this is
- * not a save of this journey.
+ * bounded; the whole journey, the coast included, pays about 1,250 gold and 1,650 experience, so
+ * a save past this is not a save of this journey.
  */
 export const IMPORT_COUNT_CEILING = 9_999;
 
@@ -702,10 +729,18 @@ function waveHealNode(row: ItemRow): NodeSource {
 }
 
 const source: StoryGraphCampaignSource = {
-  description: authored("campaign", "description", "The whole journey out of Briarhaven, as far as the Hollow King."),
+  description: authored("campaign", "description", "The whole journey out of Briarhaven, past the Hollow King to the Wick Coast's beacon."),
   variables,
   startNodeId: "start",
-  achievements: [],
+  achievements: [
+    {
+      id: "king-fallen",
+      name: authored("achievement-king-fallen", "name", "The Hollow King has fallen"),
+      description: authored("achievement-king-fallen", "description", "The Hollow King is dead, and the coast road opens."),
+      condition: is("boss_defeated", true),
+      hidden: false,
+    },
+  ],
   nodes: {
     start: {
       kind: "choice",
@@ -728,7 +763,7 @@ const source: StoryGraphCampaignSource = {
     "import-resume": {
       kind: "branch",
       text: authored("import-resume", "text", "The journey resumes where it was saved."),
-      branches: [{ when: is("hp", 0), goto: "fallen" }, { when: is("boss_defeated", true), goto: "king-fallen" }, ...PENDING_ARMS, ...LOCATION_ARMS],
+      branches: [{ when: is("hp", 0), goto: "fallen" }, { when: is("cleared_beacon", true), goto: "beacon-lit" }, ...PENDING_ARMS, ...LOCATION_ARMS],
       otherwise: LOCATION_FALLBACK,
     },
     ...Object.fromEntries(LOCATIONS.map((l) => [l.id, locationNode(l)])),
@@ -751,7 +786,7 @@ const source: StoryGraphCampaignSource = {
     "award-done": {
       kind: "branch",
       text: authored("award-done", "text", "The road ahead."),
-      branches: [{ when: is("boss_defeated", true), goto: "king-fallen" }, ...LOCATION_ARMS],
+      branches: [{ when: is("cleared_beacon", true), goto: "beacon-lit" }, ...LOCATION_ARMS],
       otherwise: LOCATION_FALLBACK,
     },
     ...Object.fromEntries(CONSUMABLES.map((row) => [`wave-${row.id}`, waveHealNode(row)])),
@@ -773,10 +808,10 @@ const source: StoryGraphCampaignSource = {
       endingId: "fallen",
       outcome: "loss",
     },
-    "king-fallen": {
+    "beacon-lit": {
       kind: "ending",
-      text: authored("king-fallen", "text", "The Hollow King has fallen. Dawn belongs to you."),
-      endingId: "king-fallen",
+      text: authored("beacon-lit", "text", "The beacon burns. Fishing lamps answer, one by one. The Wick Coast is free."),
+      endingId: "beacon-lit",
       outcome: "win",
     },
   },
@@ -788,7 +823,7 @@ export function buildHollowMoonCampaign(): CommandResult<BuiltCampaign> {
   const campaign: Campaign = {
     id: HOLLOW_MOON_CAMPAIGN_ID,
     kindId: "story-graph",
-    version: "1.2.0",
+    version: "1.3.0",
     titleKey: `${NAMESPACE}.campaign.title`,
     content,
   };

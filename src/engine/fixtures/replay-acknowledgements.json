@@ -1,7 +1,7 @@
 {
-  "baseline": "v0.16.0",
+  "baseline": "v0.17.0",
   "fixtures": {
-    "hollow-moon-import": "S189: hollow-moon 1.2.0 carries the whole journey (issue 741), so the import reports every journey value; the fixture is re-recorded at the Hollow King's last wave and ends at king-fallen.",
-    "hollow-moon-route": "S189: hollow-moon 1.2.0 carries the whole journey (issue 741), so the Tollkeeper no longer ends it; the fixture is re-recorded along the S177 journey to king-fallen."
+    "hollow-moon-import": "S190: hollow-moon 1.3.0 carries the Wick Coast (issue 744), so the King's fall no longer ends the journey; the fixture is re-recorded at the beacon's last wave and ends at beacon-lit with king-fallen unlocked.",
+    "hollow-moon-route": "S190: hollow-moon 1.3.0 carries the Wick Coast (issue 744), so the King's fall no longer ends the journey; the fixture is re-recorded along the S177 journey past the King to beacon-lit."
   }
 }
