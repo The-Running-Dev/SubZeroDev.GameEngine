@@ -367,9 +367,9 @@ The deterministic core and its kinds (<!-- fact:kinds -->simulation, story-graph
 are all built and tested, including the world graph's deterministic tick pipeline, playable guest
 journey, validation, and replay guard. `0.16.0` is the latest published
 `@the-running-dev/game-engine`; it is the exact build Hollow Moon's Windows pilot pins, and a
-story-graph choice can now wait for a result its host reports. The source is at
-<!-- fact:package-version -->0.16.0<!-- /fact -->, the published release. A clean
-consumer test installs the packed artifact rather than trusting this checkout; its newest record
+story-graph choice can now wait for a result its host reports.
+
+The source is at <!-- fact:package-version -->0.17.0<!-- /fact -->, the candidate for the next release, which is not published. A clean consumer test installs the packed artifact rather than trusting this checkout; its newest record
 shows these consumers passing: <!-- fact:consumers -->consumer-smoke, service-contract, platform-game-service, platform-game-service-isolation, adventures<!-- /fact -->. Story adventures
 now live at <a href="https://adventures.subzerodev.com/"><code>adventures.subzerodev.com</code></a>;
 this repository retains the deterministic engine, its fixtures, authoring tools, and contracts.
