@@ -522,22 +522,44 @@ export const shippedChapters: readonly RoadmapChapter[] = [
       },
     ],
   },
-];
-
-export const nextActs: readonly RoadmapChapter[] = [
   {
     id: "release-017",
     workUnits: "S186–S189",
     ledgerAnchor: "s189--hollow-moons-whole-journey-is-engine-content",
     release: true,
-    status: "now",
-    title: "0.17.0 carries the whole of Hollow Moon's journey",
+    status: "done",
+    title: "0.17.0: the whole of Hollow Moon's journey",
     summary:
-      "The bundled hollow-moon campaign reaches 1.2.0: it carries the whole journey of Hollow Moon's released main, ending at the fallen king, projects its journey variables with labels, and heals a wave's draught from the arena's health. Tier 3 reachability explores named choice parameters and host results as the runtime accepts them, and a host's durable storage and capture cost are measured. The whole matrix was rerun against the exact candidate, and 0.17.0 was published on 9 December. No milestone is scheduled after it yet.",
+      "The bundled hollow-moon campaign reaches 1.2.0: it carries the whole journey of Hollow Moon's released main, ending at the fallen king, projects its journey variables with labels, and heals a wave's draught from the arena's health. Tier 3 reachability explores named choice parameters and host results as the runtime accepts them, and a host's durable storage and capture cost are measured. The whole matrix was rerun against the exact candidate, and 0.17.0 was published on 9 December.",
     links: [
       {
         label: "Whole journey ledger",
         href: "/docs/engine/todo#s189--hollow-moons-whole-journey-is-engine-content",
+        kind: "site",
+      },
+      {
+        label: "Release checklist",
+        href: `${repo}/blob/main/RELEASE.md`,
+        kind: "repository",
+      },
+    ],
+  },
+];
+
+export const nextActs: readonly RoadmapChapter[] = [
+  {
+    id: "release-018",
+    workUnits: "S190",
+    ledgerAnchor: "s190--hollow-moons-wick-coast-is-engine-content",
+    release: true,
+    status: "now",
+    title: "0.18.0 carries Hollow Moon's Wick Coast",
+    summary:
+      "The bundled hollow-moon campaign reaches 1.3.0: it carries the Wick Coast's four places, the ferry's discoveries and two relics, and the journey now ends when the Widowlight Beacon is lit after its last wave. The King's fall is kept as an achievement rather than an ending. The whole matrix was rerun against the exact candidate, and 0.18.0 was published on 10 December. No milestone is scheduled after it yet.",
+    links: [
+      {
+        label: "Wick Coast ledger",
+        href: "/docs/engine/todo#s190--hollow-moons-wick-coast-is-engine-content",
         kind: "site",
       },
       {

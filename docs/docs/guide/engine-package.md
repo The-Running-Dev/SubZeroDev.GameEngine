@@ -76,8 +76,8 @@ both modes, and the publish step never runs after it fails.
   stage exits 2 and compares nothing.
 - **The baseline** is the newest `v*` tag at or below the candidate in version order whose
   version the registry reports as published — not the newest tag reachable from `HEAD`, and
-  never a tag whose release failed, such as `v0.10.0`. Candidate `v0.18.0` compares against
-  `v0.17.0`, and so does a validation of `v0.17.0` itself. The summary lists every tag passed
+  never a tag whose release failed, such as `v0.10.0`. Candidate `v0.19.0` compares against
+  `v0.18.0`, and so does a validation of `v0.18.0` itself. The summary lists every tag passed
   over. Every
   `*.replay.test.ts` under `src/engine/src/campaigns/` runs, and the stage fails if they compared
   fewer pairs than the baseline holds.
@@ -99,10 +99,10 @@ both modes, and the publish step never runs after it fails.
 ## Companion Consumption
 
 The package is `@the-running-dev/game-engine`, published publicly to GitHub Packages. The
-registry holds `0.4.0`, `0.5.0`, `0.8.0`, `0.12.0`, `0.13.0`, `0.14.0`, `0.15.0`, `0.16.0` and
-`0.17.0`, so the latest published version is **`0.17.0`**, published on 2026-12-09.
+registry holds `0.4.0`, `0.5.0`, `0.8.0`, `0.12.0`, `0.13.0`, `0.14.0`, `0.15.0`, `0.16.0`,
+`0.17.0` and `0.18.0`, so the latest published version is **`0.18.0`**, published on 2026-12-10.
 
-The source is at <!-- fact:package-version -->0.18.0<!-- /fact -->, the candidate for the next release, which is not published. `0.10.0` was tagged and never published — its release run failed before the publish step — and `0.9.0` and `0.11.0`
+The source is at <!-- fact:package-version -->0.18.0<!-- /fact -->, the published release. `0.10.0` was tagged and never published — its release run failed before the publish step — and `0.9.0` and `0.11.0`
 were never released.
 
 `release-engine-package.yml` runs on a `v*` tag push and ships whatever
@@ -186,5 +186,5 @@ package read permission.
 the companion consumer boundary above are done — the last of those including its first
 published version, which the programme tracked as a separate fact from the boundary being
 merged. All three kinds — `story-graph`, `simulation` and `world-graph` — are implemented, and
-`0.17.0` carries the whole of Hollow Moon's journey as a story-graph campaign. No milestone is
-scheduled after `0.17.0` yet.
+`0.18.0` carries the whole of Hollow Moon's journey, through the Wick Coast to the Widowlight
+Beacon, as a story-graph campaign. No milestone is scheduled after `0.18.0` yet.
