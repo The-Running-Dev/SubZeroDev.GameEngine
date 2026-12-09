@@ -10,7 +10,7 @@ regression test of your own, with no checkout of this engine. The campaign is on
 missing stamp and two endings.
 
 The two calls steps 3 to 6 depend on, `checkCampaignReachability` and `createPlaytest`, first
-ship in **`0.16.0`**, the latest published version, so install at least that.
+ship in **`0.16.0`**; the latest published version is **`0.17.0`**, so install either.
 [Companion consumption](/docs/guide/engine-package#companion-consumption) says where the package
 is published.
 

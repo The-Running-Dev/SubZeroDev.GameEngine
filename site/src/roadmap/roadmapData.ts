@@ -499,23 +499,45 @@ export const shippedChapters: readonly RoadmapChapter[] = [
       },
     ],
   },
-];
-
-export const nextActs: readonly RoadmapChapter[] = [
   {
     id: "release-016",
     workUnits: "S177–S185",
     ledgerAnchor:
       "s183--the-windows-pilot-has-an-exact-hashed-engine-candidate",
     release: true,
-    status: "now",
-    title: "0.16.0 carries Hollow Moon's journey into the engine",
+    status: "done",
+    title: "0.16.0: Hollow Moon's journey moves into the engine",
     summary:
-      "Hollow Moon's route from Briarhaven to Debt-Fang is now an engine-owned story-graph campaign: choices take declared, bounded parameters, a node can branch on state, and a trusted host reports an arena wave's result that no client can submit, accepted once even when the host retries. A pre-engine save imports as a recorded baseline. 0.16.0 is the Windows pilot's exact, hashed candidate, and it was published on 4 December. No milestone is scheduled after it yet.",
+      "Hollow Moon's route from Briarhaven to Debt-Fang is now an engine-owned story-graph campaign: choices take declared, bounded parameters, a node can branch on state, and a trusted host reports an arena wave's result that no client can submit, accepted once even when the host retries. A pre-engine save imports as a recorded baseline. 0.16.0 is the Windows pilot's exact, hashed candidate, and it was published on 4 December.",
     links: [
       {
         label: "Pilot candidate ledger",
         href: "/docs/engine/todo#s183--the-windows-pilot-has-an-exact-hashed-engine-candidate",
+        kind: "site",
+      },
+      {
+        label: "Release checklist",
+        href: `${repo}/blob/main/RELEASE.md`,
+        kind: "repository",
+      },
+    ],
+  },
+];
+
+export const nextActs: readonly RoadmapChapter[] = [
+  {
+    id: "release-017",
+    workUnits: "S186–S189",
+    ledgerAnchor: "s189--hollow-moons-whole-journey-is-engine-content",
+    release: true,
+    status: "now",
+    title: "0.17.0 carries the whole of Hollow Moon's journey",
+    summary:
+      "The bundled hollow-moon campaign reaches 1.2.0: it carries the whole journey of Hollow Moon's released main, ending at the fallen king, projects its journey variables with labels, and heals a wave's draught from the arena's health. Tier 3 reachability explores named choice parameters and host results as the runtime accepts them, and a host's durable storage and capture cost are measured. The whole matrix was rerun against the exact candidate, and 0.17.0 was published on 9 December. No milestone is scheduled after it yet.",
+    links: [
+      {
+        label: "Whole journey ledger",
+        href: "/docs/engine/todo#s189--hollow-moons-whole-journey-is-engine-content",
         kind: "site",
       },
       {
