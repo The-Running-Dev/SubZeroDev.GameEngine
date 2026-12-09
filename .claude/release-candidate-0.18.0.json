@@ -1,0 +1,178 @@
+{
+  "unit": "0.18.0 candidate",
+  "supersedes": ".claude/release-candidate-0.17.0.json",
+  "note": "The release matrix rerun against the 0.18.0 candidate, cut as #749 after S190. The candidate is a merged commit on main, so no candidate branch was cut. The 0.17.0 record is history: 0.17.0 was published on 2026-12-09. No row here carries a 0.17.0 result forward. Publication of 0.18.0 is not authorized.",
+  "candidateCommit": "ae0702429d81d44eee9a97093bc5283dcb965801",
+  "candidateCommittedAt": "2026-12-09T23:16:32+02:00",
+  "candidateBranch": "main",
+  "packageVersion": "0.18.0",
+  "lockfileVersion": "0.18.0",
+  "archiveFile": "the-running-dev-game-engine-0.18.0.tgz",
+  "archiveDigest": "sha256:f93d09f33069efea24567f7b735556bd3f08186ff2900bf5f0130b5fa04b1585",
+  "archiveEntries": 385,
+  "archiveRetainedAt": "session scratchpad (local run; not committed, since the digest is the identity), and the engine-package artifact of run 48405485851",
+  "baselineTag": "v0.17.0",
+  "toolchain": {
+    "node": "v26.12.1",
+    "npm": "11.7.0",
+    "pwsh": "7.6.11",
+    "dotnet": "10.0.405",
+    "os": "Windows 11 Enterprise 10.0.26200"
+  },
+  "toolchainNote": "CI pins Node 24; the local runs used Node 26.12.1. The package declares engines.node >= 24. The CI validation run packed the same archive digest on Node 24 that the local pack of a fresh clone produced on Node 26. The sha1 of the archive is 05451e867322bd9acd02d8dbfd561bb87ae56428 and its npm integrity sha512-gb3l2Fzxm/gmYaYneliZkNwwAtL/46+CIF1kF/1TQ3NzyT4f7XKG/zki6kEcGTrVY1I2udzh04TroF9rjnFlRw==.",
+  "companionCommits": {
+    "SubZeroDev.ServiceContract": "6703c2d77ab674e811c05ac30a891b342a10ea7c",
+    "SubZeroDev.Platform": "ee0972c196b0f76624bec257dfa194b14e5fad76",
+    "SubZeroDev.Adventures": "42d55e143425bb2b8ee3a1b5ad0101a5042a46d4",
+    "SubZeroDev.GameOfLife": "0b2c99c4288f597f640ee22e2ccf0d78079327fc"
+  },
+  "temporarySubstitutions": [
+    "SubZeroDev.ServiceContract: none. Its 0.18.0 changes are committed and merged (#23, 6703c2d): the candidate archive vendored, contract 0.13.0.",
+    "SubZeroDev.Platform: none. game-service vendors the candidate archive and ServiceContract 0.13.0, merged as #475 (ee0972c).",
+    "SubZeroDev.Adventures: none locally. The evidence is The-Running-Dev/SubZeroDev.Adventures#160, a committed submodule bump to the candidate on branch engine-0.18.0-candidate, run on CI and held unmerged until the v0.18.0 tag exists; that branch is kept for 30 days after publication.",
+    "SubZeroDev.GameOfLife: in a scratch clone at origin/main 0b2c99c, engine submodule set to the candidate ae07024 for the run. Its committed pin is unchanged."
+  ],
+  "gates": [
+    {
+      "name": "Candidate identity: commit, package/lock version, archive and digest",
+      "status": "Passed",
+      "command": "npm pack; node src/engine/scripts/verify-release.mjs archive --archive <tarball> --expect <sha256>",
+      "exitCode": 0,
+      "durationSeconds": null,
+      "artifactDigest": "sha256:f93d09f33069efea24567f7b735556bd3f08186ff2900bf5f0130b5fa04b1585",
+      "evidenceUrl": "local run, fresh clone at ae0702429d81d44eee9a97093bc5283dcb965801",
+      "detail": "385 entries; the archive guard accepted it against its digest. The same digest was packed by CI validation run 48405485851 on Node 24, at #749's head, whose src/engine tree ed6ae65 is the candidate's."
+    },
+    {
+      "name": "Clean src/engine install: typecheck, determinism lint, tests",
+      "status": "Passed",
+      "command": "cd src/engine; npm ci; npm run typecheck; npm run lint; npm test -- --hookTimeout=60000 --testTimeout=30000",
+      "exitCode": 0,
+      "durationSeconds": 162,
+      "artifactDigest": null,
+      "evidenceUrl": "local run, fresh clone at the candidate (inside the compatibility sweep)",
+      "detail": "typecheck and lint exit 0, determinism guard silent; test exit 0: 154 test files, 3911 passed and 3 skipped of 3914. durationSeconds is the test step. The raised limits were set in the scratch clone's sweep script only, as for 0.17.0; see the sweep row."
+    },
+    {
+      "name": "Compatibility sweep vs v0.17.0: replay oracle, pack, archive inspection, packed consumer",
+      "status": "Passed",
+      "command": "./build/Test-CompatibilitySweep.ps1 -BaselineTag v0.17.0",
+      "exitCode": 0,
+      "durationSeconds": 233,
+      "artifactDigest": "sha256:f93d09f33069efea24567f7b735556bd3f08186ff2900bf5f0130b5fa04b1585",
+      "evidenceUrl": "local run, fresh clone at the candidate; CI release validation run 48405485851 also ran the sweep",
+      "detail": "Passed end to end on the first run: replay oracle 3 files, 55 passed and 6 skipped of 61, with the two Hollow Moon fixtures acknowledged against v0.17.0 (S190); pack and archive inspection, 385 entries; archive guard; packed consumer install, build and smoke. The test step ran with --hookTimeout=60000 --testTimeout=30000 in the scratch clone's copy of the sweep script, because the git-spawning release tests time out under load (0.17.0 record); no test or source changed."
+    },
+    {
+      "name": "Release guards, local",
+      "status": "Passed",
+      "command": "node src/engine/scripts/verify-release.mjs tag|archive|matrix|clean; guard suite",
+      "exitCode": 0,
+      "durationSeconds": null,
+      "artifactDigest": "sha256:f93d09f33069efea24567f7b735556bd3f08186ff2900bf5f0130b5fa04b1585",
+      "evidenceUrl": "local run",
+      "detail": "tag v0.18.0 and archive OK at the digest, 385 entries. Matrix validate at HEAD: 9 consumers (5 required, 4 optional), state prepared, engine tree ed6ae65, publish would proceed. clean is OK at the evidence commit."
+    },
+    {
+      "name": "Registry guard, local",
+      "status": "Unevaluated",
+      "command": "node src/engine/scripts/verify-release.mjs registry --package @the-running-dev/game-engine --version 0.18.0",
+      "exitCode": 2,
+      "durationSeconds": null,
+      "artifactDigest": null,
+      "evidenceUrl": "local run",
+      "detail": "No package-read token in the environment. Unevaluated is never a pass; CI evaluated it in the release validation run."
+    },
+    {
+      "name": "Release validation run on CI",
+      "status": "Passed",
+      "command": "release-engine-package.yml, run on #749's head with tag v0.18.0",
+      "exitCode": 0,
+      "durationSeconds": null,
+      "artifactDigest": "sha256:f93d09f33069efea24567f7b735556bd3f08186ff2900bf5f0130b5fa04b1585",
+      "evidenceUrl": "https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/48405485851",
+      "detail": "Concluded success at 5eb3123, #749's head, whose src/engine tree ed6ae65 is the candidate's. Guards OK, the same digest packed on Node 24, consumer smoke and the consumer jobs (platform-game-service, platform-game-service-isolation, service-contract, adventures) passed, the matrix verdict passed, the registry guard reported 0.18.0 publishable (9 published versions, 0.18.0 not among them). Publish skipped. The matrix run at the evidence commit is RELEASE.md section 6 step 5."
+    },
+    {
+      "name": "Static host",
+      "status": "Passed",
+      "command": "dotnet test src/host/SubZeroDev.GameEngine.Host.Tests",
+      "exitCode": 0,
+      "durationSeconds": 7,
+      "artifactDigest": null,
+      "evidenceUrl": "local run on the evidence branch; container smoke runs as host-image.yml on the evidence pull request",
+      "detail": "12 of 12. src/host and the Dockerfile are unchanged in the release range. Restore set NUGET_GITHUB_ACTOR and NUGET_GITHUB_TOKEN from the gh CLI's session."
+    },
+    {
+      "name": "Documentation",
+      "status": "Passed",
+      "command": "./build/Test-Documentation.ps1",
+      "exitCode": 0,
+      "durationSeconds": null,
+      "artifactDigest": null,
+      "evidenceUrl": "local run on the evidence branch; production build is docs / Build on the evidence pull request",
+      "detail": "Drift check passes across 83 generated engine pages, compatibility pointers and the guide; Markdown checks across 206 files. docs.ps1 not run locally."
+    },
+    {
+      "name": "Site",
+      "status": "Passed",
+      "command": "cd site; npm ci; npm run format:check; npm run lint; npm run typecheck; npm test; npm run test:browser; npm run test:build",
+      "exitCode": 0,
+      "durationSeconds": 28,
+      "artifactDigest": null,
+      "evidenceUrl": "local run on the evidence branch",
+      "detail": "format, lint, typecheck exit 0; test 29 of 29; test:browser 23 of 23; test:build exit 0. The checklist-title test accepts the 0.18.0 checklist under the 0.17.0 publication banner unchanged."
+    },
+    {
+      "name": "Adventures host evidence",
+      "status": "Passed",
+      "command": "CI on The-Running-Dev/SubZeroDev.Adventures#160",
+      "exitCode": 0,
+      "durationSeconds": null,
+      "artifactDigest": "sha256:f93d09f33069efea24567f7b735556bd3f08186ff2900bf5f0130b5fa04b1585",
+      "evidenceUrl": "https://github.com/The-Running-Dev/SubZeroDev.Adventures/actions/runs/48408550148",
+      "detail": "Adventures 42d55e1, engine submodule at the candidate. server job on postgres:17: 40 files, 499 of 499, 0 skipped. offline-e2e and compose passed; every other check passed or skipped by design. Content tree e06cceacc4b66c2f862b942aa959a55e97d0dd1d (14 entries), unchanged from 0.17.0; the manifest digest was not recomputed. Merges after the tag."
+    },
+    {
+      "name": "ServiceContract",
+      "status": "Passed",
+      "command": "npm ci; npm run typecheck; npm run build; npm test",
+      "exitCode": 0,
+      "durationSeconds": null,
+      "artifactDigest": null,
+      "evidenceUrl": "https://github.com/The-Running-Dev/SubZeroDev.ServiceContract/pull/23",
+      "detail": "Merged as 6703c2d. Against the candidate archive: typecheck, build, 3 files, 64 of 64; package / Build passed on the pull request (run 48408372915). Contract 0.12.0 -> 0.13.0. Its npm pack at 6703c2d is sha256 bcc9b28ee1e04b2e415ec8615943e9b0c358020c0964c420392d901a27885fbc, vendored by Platform."
+    },
+    {
+      "name": "Platform game-service",
+      "status": "Passed",
+      "command": "CI on The-Running-Dev/SubZeroDev.Platform#475",
+      "exitCode": 0,
+      "durationSeconds": null,
+      "artifactDigest": null,
+      "evidenceUrl": "https://github.com/The-Running-Dev/SubZeroDev.Platform/pull/475",
+      "detail": "Merged as ee0972c. CI run 48411742475 at 54c230d: game-service on Postgres, 48 files, 589 of 589, with the replay, replay-edge, durable-replay and conformance steps passing alone first; game-service-isolation 2 files, 54 of 54; every other required check passed. Typecheck passed locally; local tests need Postgres and the .NET edge, so they were not counted. The golden transcript regenerated without a diff; the previous-release guard moved to 0.18.0."
+    },
+    {
+      "name": "GameOfLife",
+      "status": "Passed",
+      "command": "npm ci; npm run setup; npm run typecheck; vitest run --testTimeout=60000; npm run export:content; npm run check:clean; tools/Test-SpecSet.ps1",
+      "exitCode": 0,
+      "durationSeconds": 34,
+      "artifactDigest": null,
+      "evidenceUrl": "local scratch clone at 0b2c99c",
+      "detail": "Engine submodule at the candidate. Typecheck clean, 4 files 77 of 77 tests, export:content and check:clean pass, spec set Valid with 0 findings, 8 documents, 936 declarations, 205 references and 8 unresolvable from this repository. durationSeconds excludes Test-SpecSet."
+    },
+    {
+      "name": "Release validation run at the evidence commit",
+      "status": "Passed",
+      "command": "gh workflow run release-engine-package.yml --ref release/0.18.0-evidence -f tag=v0.18.0",
+      "exitCode": 0,
+      "durationSeconds": null,
+      "artifactDigest": "sha256:f93d09f33069efea24567f7b735556bd3f08186ff2900bf5f0130b5fa04b1585",
+      "evidenceUrl": "https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/48413721548",
+      "detail": "Dispatched with tag v0.18.0 at d96458c, the evidence commit. Concluded success, verdict passed: consumer-smoke installed the record's digest; service-contract, platform-game-service, platform-game-service-isolation and adventures passed; the pair negative passed; the four optional entries were not run. Publish skipped. Its consumer-matrix artifact is release/results/consumer-matrix-0.18.0.json. pins in publish mode: 6 pins, unreachable=0, Adventures' pin held by branch engine-0.18.0-candidate only."
+    }
+  ],
+  "conclusion": "0.18.0 readiness is not blocked. Every gate that ran passed; the local registry guard is unevaluated and CI evaluated it. ServiceContract and Platform carry the 0.18.0 archive on their main branches; Adventures#160 is green and waits for the tag. Publication is not authorized: it needs the owner's explicit \"Publish 0.18.0\", then RELEASE.md section 6."
+}
