@@ -361,29 +361,28 @@ work is implementation. Not philosophy.
 
 The deterministic core and its kinds (<!-- fact:kinds -->simulation, story-graph, world-graph<!-- /fact -->)
 are all built and tested, including the world graph's deterministic tick pipeline, playable guest
-journey, validation, and replay guard. `0.16.0` is the latest published
-`@the-running-dev/game-engine`; it is the exact build Hollow Moon's Windows pilot pins, and a
-story-graph choice can now wait for a result its host reports.
+journey, validation, and replay guard. `0.17.0` is the latest published
+`@the-running-dev/game-engine`; it carries the whole of Hollow Moon's journey as engine content,
+and Tier 3 reachability now explores named choice parameters and host results.
 
-The source is at <!-- fact:package-version -->0.17.0<!-- /fact -->, the candidate for the next release, which is not published. A clean consumer test installs the packed artifact rather than trusting this checkout; its newest record
+The source is at <!-- fact:package-version -->0.17.0<!-- /fact -->, the published release. A clean consumer test installs the packed artifact rather than trusting this checkout; its newest record
 shows these consumers passing: <!-- fact:consumers -->consumer-smoke, service-contract, platform-game-service, platform-game-service-isolation, adventures<!-- /fact -->. Story adventures
 now live at <a href="https://adventures.subzerodev.com/"><code>adventures.subzerodev.com</code></a>;
 this repository retains the deterministic engine, its fixtures, authoring tools, and contracts.
 
-### Current — `0.16.0` is published
+### Current — `0.17.0` is published
 
-`0.15.0` was published on 2026-11-26. `0.16.0` is the exact build Hollow Moon's Windows pilot
-pins. A story-graph choice can declare `params` that a submission supplies and a `set_param`
-consequence writes; a choice node can `await` a result its host reports through `reportResult`,
-accepted once even when the host retries; and a `branch` node routes on state. A stored session may
-carry `checkpoints`, and the session event tap reports what a session does.
-`SessionStoreErrorCode` gains `history_not_replayable`, so a host that switches exhaustively on it
-must handle one more member. The package adds the `./campaigns/hollow-moon.campaign.json` subpath,
-and `getStrings` grows from 263 to 278 keys. Every `0.15.0` document is still valid,
-`formatVersion` stays 2, and for code that *plays* the engine `0.16.0` is a compatible superset.
-All of it is deliberate and recorded in `design/90-decisions.md`.
+`0.16.0` was published on 2026-12-04. In `0.17.0` the bundled `hollow-moon` campaign goes from
+`1.1.0` to `1.2.0`: its journey variables are projected with labels, a mid-wave `use-potion`
+declares an `hp` parameter, so a host that sends it without one is refused with `invalid_param`, and
+it carries the whole journey of Hollow Moon's released main, ending at `king-fallen`. A host pinned
+to `1.1.0`'s digest is unaffected until it adopts `1.2.0`. Tier 3 reachability takes named choice
+parameters and host results as the runtime accepts them, and its explored-states cap rises from
+20,000 to 50,000. No type, export, signature or `SessionStore` shape changes, `formatVersion`
+stays 2, and for code that *plays* the engine `0.17.0` is a compatible superset of `0.16.0`. All
+of it is deliberate and recorded in `design/90-decisions.md`.
 
-`0.16.0` was published on 2026-12-04. See
+`0.17.0` was published on 2026-12-09. See
 [`RELEASE.md`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/RELEASE.md) for the commit, the archive and its digest, and what was verified after publication.
 
 ---

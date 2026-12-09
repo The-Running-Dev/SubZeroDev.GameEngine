@@ -12,8 +12,8 @@ explicit action that nothing in this repository performs.**
 > **The owner instructed "Publish 0.17.0" on 2026-12-09.** That instruction authorizes the steps
 > in [§6](#6-publication--the-separate-explicit-action) for `0.17.0` and no other version.
 >
-> **`0.16.0` was published on 2026-12-04**, by the action the previous checklist records (§9).
-> `0.17.0` is not published until §6 says it was.
+> **`0.17.0` was published on 2026-12-09** by that separate action; see §6 for what was done and
+> §7 for what was verified after publication.
 
 `0.17.0` supersedes nothing. It is the next candidate after the published `0.16.0`. It carries
 Tier 3's parameters and host results, the measured durable-storage and capture budgets, and
@@ -108,8 +108,8 @@ An absent credential, a 401, a 403 or an unreachable registry all exit **2** —
 evaluated" — and never `publishable`. A failing availability check is not proof that publication
 is possible, and this guard will not let it read as one.
 
-**The registry is level with the last tag.** `0.16.0` was published on 2026-12-04 by
-[run 47361752446](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/47361752446)
+**The registry is level with the last tag.** `0.17.0` was published on 2026-12-09 by
+[run 48391763194](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/48391763194)
 and is the latest published version.
 
 ## 3. Non-publishing validation commands
@@ -164,9 +164,23 @@ entries in that range as the release notes. Do not retype them.
 
 ## 6. Publication — the separate explicit action
 
-**Not yet performed.** The owner instructed "Publish 0.17.0" on 2026-12-09 (§8); the steps
-below are what that instruction authorizes. What `0.16.0`'s publication did, including its three
-attempts, is in the previous checklist (§9).
+**Done on 2026-12-09**, on the owner's explicit instruction recorded in §8, in this order:
+
+1. [#746](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/746), the evidence pull
+   request, merged as `1ba92e7`. Its `src/engine` tree equals the candidate's.
+2. Tag `v0.17.0` (lightweight) pushed at `1ba92e7`. It has not moved since.
+3. Publish run
+   [48391763194](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/48391763194)
+   published on its first attempt. Every consumer job and the verdict passed; the `publish` job
+   re-verified the archive digest `929553bb…5f02116`, and npm reported shasum
+   `9ecee64a22b4e2e560e83b341132de2f54fa1d12`, 385 files, and
+   `+ @the-running-dev/game-engine@0.17.0` at 20:04:37Z.
+4. GitHub release [v0.17.0](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.17.0)
+   created against the tag, with notes generated since `v0.16.0`.
+5. [SubZeroDev.Adventures#159](https://github.com/The-Running-Dev/SubZeroDev.Adventures/pull/159)
+   merged as `eff1ed9`, after the tag. Adventures deletes a merged branch automatically, so
+   `engine-0.17.0-candidate` was recreated at `8fddf18` straight after the merge; it holds the pin
+   for the window below.
 
 The steps as written, for the next release. Two files carry the consumer proof: **`release/consumer-matrix.json` is the
 identity record** — the version, the candidate, its archive digest and each consumer's revision —
@@ -256,7 +270,7 @@ run be re-run, and a re-run checks every pin out again; §7's recovery needs the
 branch does not qualify on its own: a squash merge rewrites its commits and deleting the branch
 leaves the pin unreachable. A source pin's owner therefore keeps a named ref at the pinned commit
 for that window — for `0.17.0`, Adventures' branch `engine-0.17.0-candidate` at `8fddf18`, kept
-through the merge of #159 and for 30 days after the publish run. `0.16.0`'s branch
+through the merge of #159 and until 2027-01-08, 30 days after the publish run. `0.16.0`'s branch
 `engine-0.16.0-candidate` at `bbd3e0b` stays until 2027-01-03. The `pins`
 check names a pin held by branches only, so a fragile hold is visible before it is lost. Nothing
 here writes to a companion repository; the ref is its owner's to push and to delete.
@@ -278,8 +292,18 @@ not run, as their details record. Its artifact is
 
 ## 7. After publication — verification and recovery
 
-**Verified after publication:** not yet; the post-publication record fills this in from the
-checks below. A check that could not run is recorded as unevaluated, never as a pass.
+**Verified after publication (2026-12-09):**
+
+- **Registry.** The package's version list shows `0.17.0`. The local registry guard (step 1) was
+  unevaluated without a package-read token, and `npm pack` from the registry (step 2) needs one
+  too, so neither was run; nothing here counts them as passes.
+- **Byte identity.** The shasum npm reported on publish, `9ecee64a…54fa1d12`, is the SHA-1 of the
+  §1.1 archive, and the `publish` job verified its SHA-256 `929553bb…5f02116` before uploading it.
+- **Isolated install and smoke.** The same archive (SHA-256 `929553bb…5f02116`, 385 entries,
+  archive guard OK) installed into a clean directory: `build` exit 0, `smoke` exit 0.
+- **Entry points.** `.` (40 exports), `./authoring` (17) and
+  `./campaigns/hollow-moon.campaign.json` (`hollow-moon` `1.2.0`) resolve; deep `dist/` paths and
+  `package.json` are refused with `ERR_PACKAGE_PATH_NOT_EXPORTED`.
 
 **Verify (separately executed):**
 
@@ -324,8 +348,9 @@ needed; it is not a precondition for this procedure.
 
 ## 8. Authorization
 
-**Authorized, not yet published.** The owner instructed "Publish 0.17.0" on 2026-12-09, after the
-candidate was cut (#745). Publishing is the §6 steps; nothing in this file performs them.
+**Authorized, and published.** The owner instructed "Publish 0.17.0" on 2026-12-09, after the
+candidate was cut (#745). Publishing was the §6 steps; nothing in this file performs them.
+`0.17.0` was published the same day (§6).
 
 The whole matrix was rerun against the candidate in §1.1. Nothing was carried forward from the
 `0.16.0` record.
@@ -358,8 +383,8 @@ The whole matrix was rerun against the candidate in §1.1. Nothing was carried f
 On `postgres:17`, the `server` job ran 40 files and **499 tests, all passed, none skipped**. Every
 DB-gated suite in Adventures is declared `databaseUrl ? describe : describe.skip`, so a skip would
 appear in that count; there is none. The `offline-e2e` and `compose` jobs passed, and every other
-check on the pull request passed or was skipped by design. That pull request is held until the
-`v0.17.0` tag exists (§6 step 9), and its branch is kept for 30 days after publication.
+check on the pull request passed or was skipped by design. That pull request was held until the
+`v0.17.0` tag existed and merged after it (§6), and its branch is kept until 2027-01-08.
 
 **Compatibility with `0.16.0`.** For code that plays the engine, `0.17.0` is a compatible
 superset: the sweep's replay oracle and the packed consumer pass, `formatVersion` stays 2, and no
@@ -384,6 +409,10 @@ regenerates unchanged. Its previous-release guard moved to `0.17.0`; the previou
 itself stays at the G2-shape adapter.
 
 ## 9. History
+
+`0.17.0` was qualified at `0559f78`, tagged at `1ba92e7`, published on 2026-12-09 and released as
+[v0.17.0](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.17.0). Its
+checklist, with its publication record, is this file.
 
 `0.16.0` was qualified at `68b8acb`, tagged at `9a67c39`, published on 2026-12-04 and released as
 [v0.16.0](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.16.0). Its
