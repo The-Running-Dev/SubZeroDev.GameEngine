@@ -619,6 +619,23 @@ review names three costs it can see in the source:
     actions for a final blob of 83 KiB.
   - **world-graph-history:** the row wrote 110.8 MiB over 1,024 actions. Its command time grew
     less than the spread between the two recordings.
+- **found by S186, 2026-12-09:** every accepted action also fingerprints the whole state for its
+  checkpoint and copies the session's checkpoint list. `checkpointOf`, added by S176 in
+  `src/engine/src/core/session/checkpoints.ts`, canonicalizes the state and hashes it with
+  `subzerodev-data-json`'s pure-JS SHA-256. On the development machine that costs about 0.1 ms per
+  KiB of state: 4.3 ms to canonicalize and 4.0 ms to hash 81 KiB, where `node:crypto` hashes it in
+  0.08 ms. A same-machine rerun of S151's commit, `691c4af`, separated it:
+
+  | Row and history | S151's commit | S186's commit, `63d0299` |
+  |---|---|---|
+  | simulation-long-horizon, 0–99 | 0.49 ms | 1.69 ms |
+  | simulation-long-horizon, 1,000 and over | 2.51 ms | 10.24 ms |
+  | world-graph-history, 0–99 | 10.77 ms | 18.38 ms |
+  | world-graph-density-map-64, 0–49 | 385 ms | 559 ms |
+
+  These are command p50s. Engine-only and adapter times matched between the two commits, and the
+  rerun matched S151's own baseline. The core imports no module (I1) and has no hash port, so a
+  faster hash is a contract change, not a local fix.
 
 The proposal is to measure before optimizing: fixed seeds, several map and population sizes,
 short and long histories, p50/p95 action latency, state bytes, per-session memory and save time,
@@ -639,7 +656,12 @@ it. Both are summarized in that directory's README, with the spread between them
 no limit. Budgets and a supported configuration are for the first consumer's owner to set against
 this baseline. This entry, and D05 with it, stay open until those are recorded or a bounded
 failed-target result is. The growth paths above are registered and not optimised (decision log,
-2026-12-01).
+2026-12-01). **Measured through a host's durable storage by S186, 2026-12-09:** the matrix ran
+through Adventures' Postgres `SessionPersistence` from Linux, with an in-memory run beside it
+(`src/engine/benchmarks/results/README.md`, *Recorded durable-adapter run*). Storage added about
+2.5 ms a command plus about 0.1 ms per KiB of blob, and changed no digest. A configuration and
+budgets are proposed for Adventures' owner to accept (decision log, 2026-12-09). This entry stays
+open until the owner records them.
 
 **Large modules carry several responsibilities each.** Simulation's resolvers
 (`src/engine/src/kinds/simulation/resolvers.ts`) and end-of-week systems (`endOfWeek.ts`),
@@ -938,6 +960,15 @@ is host-owned:
   kind's slice at once can lose one fold. Only `simulation` declares `profileData`.
   **Revisit** when a host serves it from more than one instance.
 
+**Two-instance evidence recorded by S186, 2026-12-09.** The first item is met by the host.
+Adventures' `server/src/profile-concurrency.test.ts` (its #146, closing #133) runs two host
+instances over one Postgres and holds both profile writes at an advisory-lock barrier. Both unlocks
+survive, one achievement stays one row, a stale save keeps an unlock, a repeated save is a no-op,
+and a failed profile write is reported. The suite also pins that Adventures stores achievements
+only: terminal and `kindData` records are not stored, and endings are derived from session rows.
+It passed in Adventures CI run 48258418903 on `f0de0c2`, against Postgres 17. The `kindData` fold
+stays open: no host serves `simulation` from more than one instance.
+
 ### Found by the 2026-11-29 and 2026-11-30 assessments
 
 Two private assessments, of `main` at `70b9c1c` (package 0.15.0), were matched against `main` at
@@ -953,6 +984,20 @@ when an acknowledged save is durable, or injects a fault before and after commit
 acknowledged saves and revisions survive, that a stale writer is refused, and that an unknown
 commit is handled explicitly. The engine ships only the in-memory adapter, so this is host-owned.
 **Revisit** when a host names a supported durable backend.
+**Partly covered by the host, recorded by S186, 2026-12-09.** Adventures runs Postgres, and its
+suite covers part of this:
+
+- `server/src/content/recovery.test.ts` (its #144, closing #132) restores a whole-database backup
+  into a fresh host and checks that identity, play and replay survive. It boots over a tampered,
+  missing or unsupported content epoch, and continues an older release's save after a restore
+  (#134). `docs/content-epochs.md` documents the backup and restore.
+- `server/src/persistence.test.ts` pins the session revision compare-and-swap, so a stale writer
+  is refused, and `server/src/content/admission.test.ts` fences a revision-0 write.
+
+All of it passed in Adventures CI run 48258418903. No test injects a fault before or after a
+commit, and none handles an unknown commit, where the client never learns whether a write landed.
+Both stay host-owned. S186 proposes Adventures' Postgres 17 as the supported backend (decision log,
+2026-12-09); this entry stays open until the owner accepts it and the host covers those two cases.
 
 **Parallel publication is unmeasured (2026-11-30, experiment 4).** Publishing work in parallel would
 need committed states and projections equal to serial execution at every boundary, under any
@@ -3694,3 +3739,24 @@ Chosen: the search enumerates each choice's assignments with `resolveParams` aga
 Rejected: **Sampling each domain's endpoints only.** It misses a gate on an interior value and would report a definite `unreachable` it never proved. **Raising the explored-states cap for Hollow Moon.** Its import domain is astronomically large; no cap turns its unknowns into proofs, and the search's cost would rise for every campaign. **Leaving results out and calling result-only nodes `unknown`.** The host-only boundary is about who may report, not what an author may check; Tier 2 already follows the edge.
 Also: Tier 3 stays opt-in and outside registry load; no type, signature or save format changes.
 Reversibility: one module and its tests; reverting restores the throw and the false `unreachable`.
+
+### 2026-12-09 — D05's budgets are proposed from a host's durable storage, for the owner to accept
+Context: GE-05 of the 2026-12-09 repository review asked for D05's durable-adapter matrix against the owner's budgets. No budget was recorded, and S151's baseline measured only the in-memory adapter (*No supported operating envelope*). Adventures is the one host that stores sessions durably, in Postgres. S186 ran the full matrix through its `SessionPersistence` and through the in-memory adapter, from Linux Node 24 beside Postgres 17 on the development machine, twice for Postgres. Every digest, byte count and call count matched S151's. The results and their limits are in `src/engine/benchmarks/results/README.md`, *Recorded durable-adapter run*.
+Chosen: record the measurements and **propose**, not set, a supported configuration and budgets. The owner of the first consumer accepts, changes or rejects them; D05 stays open until that is recorded. The proposal:
+
+- **Configuration.** Adventures' Postgres `SessionPersistence` with its publication fence on, PostgreSQL 17, Node.js 24 on Linux, and one engine session store per host instance. Story-graph sessions, simulation sessions to about 1,000 actions, and world-graph sessions on maps to 32×32 and to about 1,000 actions.
+- **Command budgets,** as p95 of `store.submitAction`, each about twice the p95 measured: story-graph 15 ms; simulation 60 ms; world-graph 40 ms on an 8×8 map, 100 ms on 16×16, 300 ms on 32×32.
+- **Many sessions.** At least 100 commands per second through one store with four or more 8×8 sessions. A p95 of 400 ms with four sessions' commands arriving at once. A cache limit of 16 sessions per instance, budgeting 64 KiB of heap per cached session and 256 KiB per session pinned over the limit.
+- **Outside the configuration:** 64×64 maps, whose one-tick command took 433–570 ms at p50, of which storage was 92–130 ms; histories past about 1,000 actions, which nothing measured; and 16 or more sessions' commands arriving at once, whose p95 reached 700–846 ms.
+
+Rejected: **Setting the budgets in the engine.** D05 assigns them to the consumer's owner, and an engine that sets its own budgets grades its own work. **Waiting to measure until the owner names budgets.** The owner needs the measurements to name them; GE-05 asks for this order. **Budgets from the Windows run.** Docker Desktop's port forward stalled writes of 16–64 KiB at about 48 ms; it measured the transport, not storage. **Optimising the whole-blob write or S176's checkpoint digest first.** Both are registered growth paths; measuring before optimising is D05's own rule.
+Also: the run leaves out the publication fence, a network hop and a tuned database, so the proposed budgets assume production costs more than this run. Before accepting them, the owner should have the matrix rerun with the fence on, on the production database class. Still open, each for its owner:
+
+- D05's budgets and configuration: Adventures' owner.
+- D13's consumer, kind and scenario: the owner. Sun Trap has documents and no code, so no world-graph consumer exists yet.
+- Fault injection around a commit, and an unknown commit: host-owned (*Durable adapter recovery is unproven*).
+- The `kindData` fold under two instances: host-owned (D06).
+- Hollow Moon #11 and #12: Hollow Moon's own issues, gated on its owner.
+
+No MCP smoke ran. No host calls the engine's MCP tools: Adventures' only mention is a comment in `src/play/remote-store.ts`.
+Reversibility: measurement files, documentation and one adapter folder outside the package; nothing ships. The proposal binds nothing until the owner records it.

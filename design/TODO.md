@@ -136,4 +136,6 @@
 
 ## S183 — The Windows Pilot Has an Exact, Hashed Engine Candidate
 
+## S186 — A Host's Durable Storage Is Measured, and Budgets Are Proposed From It
+
 ## Landed

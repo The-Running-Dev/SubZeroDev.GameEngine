@@ -324,3 +324,22 @@ version 2's.
 short row of each kind, and the many-session rows, through a test adapter loaded by the flag,
 expecting the reference adapter's final states. The scripts are not in the package's `files`, so
 the flag adds no package export: a host runs it from the checkout, not from `node_modules`.
+
+**One host's storage, measured from here.** `benchmarks/adapters/adventures-postgres/` holds the
+factory S186 used to run this matrix through Adventures' Postgres `SessionPersistence`. It is
+measurement only: outside the package, typecheck and lint. `prepare.mjs` copies Adventures'
+`server/src/persistence.ts` beside the factory with its two import specifiers rewritten, so the
+run measures this checkout's engine. It prints the copied file's SHA-256 and the commit that last
+changed it; the copy itself is ignored by git. `probe.mjs` times single-row writes from 1 to 256
+KiB, which tells the database's cost from the client's transport. With Adventures' migrations
+applied to an empty database:
+
+```bash
+ADVENTURES_ROOT=<checkout> node benchmarks/adapters/adventures-postgres/prepare.mjs
+ADVENTURES_ROOT=<checkout> BENCH_DATABASE_URL=postgres://… node benchmarks/adapters/adventures-postgres/probe.mjs
+ADVENTURES_ROOT=<checkout> BENCH_DATABASE_URL=postgres://… node --expose-gc --import tsx scripts/bench-session.ts --persistence benchmarks/adapters/adventures-postgres/factory.ts --out <file>
+```
+
+The factory empties Adventures' session and save tables on every call, so point it only at a
+disposable database. Why the fence is off and the ids are mapped is in the factory's header; the
+recorded run, and what it does not measure, is in `results/README.md`.
