@@ -2492,6 +2492,7 @@ Delivers: Two defects the Windows pilot found in `hollow-moon` 1.1.0. The projec
 Touches: `src/engine/src/campaigns/hollow-moon.ts` and its tests;
          `src/engine/campaigns/hollow-moon.campaign.json`; `src/engine/scripts/export-hollow-moon.test.ts`;
          `src/engine/fixtures/replay/hollow-moon-*.fixture.json`;
+         `src/engine/fixtures/replay-acknowledgements.json`;
          `src/engine/src/authoring/reachability.ts` and its test; `design/20-contract.md`;
          `design/90-decisions.md`
 Depends on: S178, S181, S183, S184
@@ -2508,6 +2509,8 @@ Acceptance:
     at maximum health, as before.
   - S188.4 The campaign's version is `1.2.0`; the packed file, its digest test and the two replay
     fixtures' `campaignVersion` follow it, and both fixtures replay to their committed outcomes.
+    Both fixtures are acknowledged against `v0.16.0`, the release that first published them, so
+    the release guard's cross-version replay passes.
   - S188.5 Tier 3 explores at most 50,000 states and proves both `fallen` and `debt-fang`
     reachable on the packaged campaign.
   - S188.6 `engine / Result` and `docs / Build` pass.
