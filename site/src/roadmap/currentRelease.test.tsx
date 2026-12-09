@@ -53,12 +53,17 @@ describe("the current release, as every surface states it", () => {
       banner,
       "RELEASE.md has no '> **`x.y.z` was published on …**' banner",
     ).not.toBeNull();
-    expect(release).toMatch(
-      new RegExp(
-        `^# Release Checklist — \`@the-running-dev/game-engine@${latest.replace(/\./g, "\\.")}\``,
-        "m",
-      ),
-    );
+    // The checklist is the latest publication's, or a later candidate's while it is prepared
+    // and not yet published. A checklist titled below the banner is a stale one.
+    const title =
+      /^# Release Checklist — `@the-running-dev\/game-engine@(\d+\.\d+\.\d+)`/m.exec(
+        release,
+      );
+    expect(title, "RELEASE.md has no release checklist title").not.toBeNull();
+    expect(
+      compare(title?.[1] ?? "", latest),
+      `the checklist is titled ${title?.[1]}, older than the latest publication ${latest}`,
+    ).toBeGreaterThanOrEqual(0);
   });
 
   it.each(Object.keys(surfaces))(
