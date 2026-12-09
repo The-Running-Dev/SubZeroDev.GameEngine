@@ -9,9 +9,8 @@ explicit action that nothing in this repository performs.**
 > deploy the site, change DNS, or release anything in a companion repository. None of those
 > happened while this checklist was produced.
 >
-> **Publication of `0.18.0` is not authorized.** The owner has not instructed "Publish 0.18.0".
-> Until that instruction is given and recorded in [§8](#8-authorization), nothing in
-> [§6](#6-publication--the-separate-explicit-action) may be performed for `0.18.0`.
+> **The owner instructed "Publish 0.18.0" on 2026-12-10.** That instruction authorizes the steps
+> in [§6](#6-publication--the-separate-explicit-action) for `0.18.0` and no other version.
 >
 > **`0.17.0` was published on 2026-12-09**, by the action the previous checklist records (§9).
 > `0.18.0` is not published until §6 says it was.
@@ -165,8 +164,9 @@ entries in that range as the release notes. Do not retype them.
 
 ## 6. Publication — the separate explicit action
 
-**Not yet performed, and not authorized.** The owner has not instructed "Publish 0.18.0" (§8).
-What `0.17.0`'s publication did is in the previous checklist (§9).
+**Not yet performed.** The owner instructed "Publish 0.18.0" on 2026-12-10 (§8); the steps
+below are what that instruction authorizes. What `0.17.0`'s publication did is in the previous
+checklist (§9).
 
 The steps as written, for the next release. Two files carry the consumer proof: **`release/consumer-matrix.json` is the
 identity record** — the version, the candidate, its archive digest and each consumer's revision —
@@ -325,9 +325,9 @@ needed; it is not a precondition for this procedure.
 
 ## 8. Authorization
 
-**Not authorized yet.** Readiness is not blocked: every gate below that ran passed against the
-candidate in §1.1. Publication still needs the owner's explicit instruction, "Publish 0.18.0",
-recorded here with its date before any §6 step is performed. Nothing in this file performs them.
+**Authorized, not yet published.** The owner instructed "Publish 0.18.0" on 2026-12-10, after the
+evidence was merged (#750). Every gate below that ran passed against the candidate in §1.1.
+Publishing is the §6 steps; nothing in this file performs them.
 
 The whole matrix was rerun against the candidate in §1.1. Nothing was carried forward from the
 `0.17.0` record.
