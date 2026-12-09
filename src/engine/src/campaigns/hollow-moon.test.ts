@@ -1,5 +1,5 @@
 /**
- * S181 — Hollow Moon's first route as an engine-owned story-graph campaign.
+ * S181 — Hollow Moon as an engine-owned story-graph campaign; S189 — its whole journey.
  *
  * S181.7–S181.9 check the campaign's shape and rules directly against the engine. S181.10 plays
  * every path of the S177 transcript (`fixtures/hollow-moon/characterization.json`) through the
@@ -27,6 +27,11 @@ import { storyGraphKind } from "../kinds/story-graph/kind.js";
 import { buildHollowMoonCampaign, HOLLOW_MOON_CAMPAIGN_ID } from "./hollow-moon.js";
 
 const kinds = { "story-graph": storyGraphKind } as unknown as KindRegistry;
+
+const ITEMS = ["debtfang", "hartheart", "bellmantle", "saintveil", "wyrmscale", "brokencrown", "sword", "arming", "cleaver", "moonsteel", "leather", "mail", "plate", "charm", "potion", "elixir"] as const;
+const PLACES = ["town", "road", "forest", "camp", "cross", "ruins", "quarry", "barrow", "marsh", "woods", "crypt", "spring", "gate"] as const;
+const SECRETS = ["toll", "hunt", "bell", "moth"] as const;
+const SEARCHABLE = ["town", "forest", "ruins", "marsh", "spring"] as const;
 
 function built() {
   const result = buildHollowMoonCampaign();
@@ -87,20 +92,23 @@ describe("S181.7 — the campaign", () => {
 
   it("holds the game's state in its own variables, with the game's ids and starting values, and no run or step", () => {
     const content = built().campaign.content as StoryGraphCampaign;
-    expect(Object.keys(content.variables).sort()).toEqual([
-      "armor", "cleared_road", "gold", "hp", "item_arming", "item_debtfang", "item_leather", "item_potion", "item_sword",
-      "journey_turn", "level", "location", "max_hp", "pending_encounter", "pending_wave", "visited_road", "visited_town",
-      "weapon", "won_toll", "xp",
-    ]);
-    expect(content.variables["location"]).toMatchObject({ type: "enum", values: ["town", "road"] });
-    expect(content.variables["weapon"]).toMatchObject({ type: "enum", values: ["sword", "arming", "debtfang"] });
-    expect(content.variables["armor"]).toMatchObject({ type: "enum", values: ["leather"] });
-    expect(vars(started(engineOf()))).toEqual({
-      location: "town", visited_town: true, visited_road: false, pending_encounter: "none", pending_wave: 0,
-      hp: 110, max_hp: 110, level: 1, xp: 0, gold: 25,
-      item_sword: 1, item_leather: 1, item_potion: 2, item_arming: 0, item_debtfang: 0,
-      weapon: "sword", armor: "leather", cleared_road: false, won_toll: false, journey_turn: 0,
-    });
+    const clearable = PLACES.filter((p) => p !== "town");
+    const expected: Record<string, unknown> = {
+      location: "town", pending_encounter: "none", pending_wave: 0, hp: 110, max_hp: 110, level: 1, xp: 0, gold: 25,
+      weapon: "sword", armor: "leather", boss_defeated: false, journey_turn: 0,
+      ...Object.fromEntries(PLACES.map((p) => [`visited_${p}`, p === "town"])),
+      ...Object.fromEntries(clearable.map((p) => [`cleared_${p}`, false])),
+      ...Object.fromEntries(SECRETS.map((q) => [`won_${q}`, false])),
+      ...Object.fromEntries(ITEMS.map((i) => [`item_${i}`, i === "potion" ? 2 : i === "sword" || i === "leather" ? 1 : 0])),
+      ...Object.fromEntries(SEARCHABLE.map((p) => [`discovery_${p}`, "none"])),
+    };
+    expect(Object.keys(content.variables).sort()).toEqual(Object.keys(expected).sort());
+    expect(content.variables["location"]).toMatchObject({ type: "enum", values: [...PLACES] });
+    expect(content.variables["pending_encounter"]).toMatchObject({ type: "enum", values: ["none", ...clearable.filter((p) => p !== "spring"), ...SECRETS] });
+    expect(content.variables["weapon"]).toMatchObject({ type: "enum", values: ["debtfang", "sword", "arming", "cleaver", "moonsteel"] });
+    expect(content.variables["armor"]).toMatchObject({ type: "enum", values: ["bellmantle", "wyrmscale", "leather", "mail", "plate"] });
+    expect(content.variables["discovery_town"]).toMatchObject({ type: "enum", values: ["none", "0", "1"] });
+    expect(vars(started(engineOf()))).toEqual(expected);
   });
 
   it("has no random node, so nothing on the route can draw the stream", () => {
@@ -110,11 +118,17 @@ describe("S181.7 — the campaign", () => {
 });
 
 describe("S181.8 — player actions are offered where the game allows them and refused where it refuses", () => {
-  it("Briarhaven offers the road, and a potion only below maximum health", () => {
+  it("Briarhaven offers its three roads, its search, rest and the smith, and a potion only below maximum health", () => {
     const engine = engineOf();
     const town = started(engine);
-    expect(offered(engine, town)).toEqual(["travel-road", "use-potion"]);
-    expect(offeredAvailable(engine, town)).toEqual(["travel-road"]);
+    expect(offered(engine, town)).toEqual([
+      "travel-road", "travel-cross", "travel-barrow", "use-potion", "use-elixir", "explore-0", "explore-1", "rest",
+      "buy-arming", "buy-cleaver", "buy-mail", "buy-plate", "buy-charm", "buy-potion", "buy-elixir",
+    ]);
+    // Twenty-five gold buys only a potion; the sword and leather already owned are not for sale.
+    expect(offeredAvailable(engine, town)).toEqual(["travel-road", "travel-cross", "travel-barrow", "explore-0", "explore-1", "rest", "buy-potion"]);
+    expect(refusedWith(engine, town, "buy-plate")).toEqual(["requirement_unmet"]);
+    expect(refusedWith(engine, town, "buy-sword")).toEqual(["unknown_action"]);
     expect(refusedWith(engine, town, "use-potion")).toEqual(["requirement_unmet"]);
     expect(refusedWith(engine, town, "travel-forest")).toEqual(["unknown_action"]);
   });
@@ -124,7 +138,7 @@ describe("S181.8 — player actions are offered where the game allows them and r
     const pending = act(engine, started(engine), "travel-road");
     // Ticket 1 was the start node's import (S182); the first wave is owed under ticket 2.
     expect(engine.pendingResult(pending)).toEqual({ resultId: "wave", ticket: 2, values: { hp: { type: "int", min: 0, max: 110 } } });
-    expect(offered(engine, pending)).toEqual(["abandon", "use-potion", "travel-town"]);
+    expect(offered(engine, pending)).toEqual(["abandon", "use-potion", "use-elixir", "travel-town", "travel-forest", "travel-quarry"]);
     // S188: at the engine's full health the draught is still offered — the arena's may be lower.
     expect(offeredAvailable(engine, pending)).toEqual(["abandon", "use-potion"]);
     expect(refusedWith(engine, pending, "travel-town")).toEqual(["requirement_unmet"]);
@@ -171,7 +185,8 @@ describe("S181.8 — player actions are offered where the game allows them and r
     const dry = { ...pending, kindState: { ...kindStateOf(pending), variables: { ...vars(pending), item_potion: 0 } } };
     expect(refusedWith(engine, dry, "use-potion", { hp: 40 })).toEqual(["requirement_unmet"]);
     const view = engine.view(pending, "player").kindView as StoryGraphView;
-    expect(view.choiceParams).toEqual({ "use-potion": { hp: { type: "int", min: 1, max: 110 } } });
+    const arena = { hp: { type: "int", min: 1, max: 110 } };
+    expect(view.choiceParams).toEqual({ "use-potion": arena, "use-elixir": arena });
   });
 
   it("projects the journey's place, equipment, items and cleared encounters, so a host need not read kindState (#738)", () => {
@@ -179,10 +194,12 @@ describe("S181.8 — player actions are offered where the game allows them and r
     const town = started(engine);
     const stats = (state: GameState) =>
       Object.fromEntries((engine.view(state, "player").kindView as StoryGraphView).stats.map((s) => [s.var, s.value]));
-    expect(stats(town)).toEqual({
+    expect(stats(town)).toMatchObject({
       hp: 110, max_hp: 110, level: 1, xp: 0, gold: 25, location: "town", weapon: "sword", armor: "leather",
       item_sword: 1, item_leather: 1, item_potion: 2, item_arming: 0, item_debtfang: 0, cleared_road: false, won_toll: false,
+      boss_defeated: false, discovery_town: "none",
     });
+    for (const item of ITEMS) expect(stats(town), item).toHaveProperty(`item_${item}`);
     const won = wave(engine, act(engine, wave(engine, act(engine, town, "travel-road"), 50), "begin-toll"), 80);
     expect(stats(won)).toMatchObject({ location: "road", item_arming: 1, item_debtfang: 1, cleared_road: true, won_toll: true });
   });
@@ -190,7 +207,7 @@ describe("S181.8 — player actions are offered where the game allows them and r
   it("the toll opens once the road is cleared, and not before", () => {
     const engine = engineOf();
     const cleared = wave(engine, act(engine, started(engine), "travel-road"), 50);
-    expect(offered(engine, cleared)).toEqual(["travel-town", "use-potion", "begin-toll"]);
+    expect(offered(engine, cleared)).toEqual(["travel-town", "travel-forest", "travel-quarry", "use-potion", "use-elixir", "begin-toll"]);
     const toll = act(engine, cleared, "begin-toll");
     expect(vars(toll)).toMatchObject({ pending_encounter: "toll", journey_turn: 2 });
     expect(engine.pendingResult(toll)).toMatchObject({ resultId: "wave", ticket: 3 });
@@ -215,16 +232,33 @@ describe("S181.9 — the engine decides what a wave report means", () => {
     expect(vars(fallen)).toMatchObject({ hp: 0, pending_encounter: "road", cleared_road: false });
   });
 
-  it("the last wave applies gold, experience, the reward, the relic and a potion in one commit, and ends at debt-fang", () => {
+  it("the last wave applies gold, experience, the reward, the relic and a potion in one commit, and the journey goes on", () => {
     const engine = engineOf();
     const toll = act(engine, wave(engine, act(engine, started(engine), "travel-road"), 50), "begin-toll");
     const won = wave(engine, toll, 80);
-    expect(won.status).toBe("ended");
-    expect(kindStateOf(won).endingId).toBe("debt-fang");
+    expect(won.status).toBe("active");
+    expect(kindStateOf(won).currentNodeId).toBe("road");
     expect(vars(won)).toMatchObject({
       hp: 80, gold: 75, xp: 54, level: 1, item_potion: 4, item_arming: 1, item_debtfang: 1, won_toll: true, pending_encounter: "none",
     });
     expect(won.actionLog.length - toll.actionLog.length).toBe(1);
+    // A secret is laid to rest once.
+    expect(refusedWith(engine, won, "begin-toll")).toEqual(["unknown_action"]);
+  });
+
+  it("the keep opens on the three moon seals, and the Hollow King's last wave ends the journey at king-fallen", () => {
+    const engine = engineOf();
+    const town = started(engine);
+    const at = (state: GameState, changes: Record<string, unknown>): GameState =>
+      ({ ...state, kindState: { ...kindStateOf(state), currentNodeId: "woods", variables: { ...vars(state), ...changes } } });
+    const woods = { location: "woods", visited_woods: true, cleared_woods: true, cleared_camp: true, cleared_quarry: true };
+    expect(refusedWith(engine, at(town, { ...woods, cleared_crypt: false }), "travel-gate")).toEqual(["requirement_unmet"]);
+    const keep = act(engine, at(town, { ...woods, cleared_crypt: true }), "travel-gate");
+    expect(vars(keep)).toMatchObject({ location: "gate", pending_encounter: "gate", pending_wave: 0 });
+    const fallen = wave(engine, wave(engine, keep, 100), 90);
+    expect(fallen.status).toBe("ended");
+    expect(kindStateOf(fallen).endingId).toBe("king-fallen");
+    expect(vars(fallen)).toMatchObject({ boss_defeated: true, cleared_gate: true, item_brokencrown: 1, pending_encounter: "none" });
   });
 
   it("experience past the curve levels once per threshold: +14 maximum, +30 health capped at the new maximum", () => {
@@ -261,6 +295,7 @@ interface TranscriptState {
   pending: { location: string; wave: number; secret?: string } | null;
   dead: boolean;
   secretsWon?: string[];
+  discoveries?: Record<string, number>;
 }
 interface TranscriptStep { id: string; call: string; args: unknown[]; refused: boolean; state: TranscriptState }
 interface TranscriptPath { id: string; from: string | null; steps: TranscriptStep[] }
@@ -290,39 +325,53 @@ function asTranscript(state: GameState): TranscriptState {
   const num = (key: string): number => v[key] as number;
   const str = (key: string): string => v[key] as string;
   const ended = kindStateOf(state).endingId;
-  const counts = (["sword", "leather", "potion", "arming", "debtfang"] as const).flatMap((item) => Array<string>(num(`item_${item}`)).fill(item));
-  const pending = str("pending_encounter") === "none"
+  const encounter = str("pending_encounter");
+  const pending = encounter === "none"
     ? null
-    : str("pending_encounter") === "road"
-      ? { location: "road", wave: num("pending_wave") }
-      : { location: str("location"), wave: num("pending_wave"), secret: str("pending_encounter") };
+    : (SECRETS as readonly string[]).includes(encounter)
+      ? { location: str("location"), wave: num("pending_wave"), secret: encounter }
+      : { location: encounter, wave: num("pending_wave") };
+  const discoveries: Record<string, number> = {};
+  for (const place of SEARCHABLE) if (str(`discovery_${place}`) !== "none") discoveries[place] = Number(str(`discovery_${place}`));
   return {
     player: { hp: num("hp"), maxHp: num("max_hp"), level: num("level"), xp: num("xp"), gold: num("gold"), weapon: str("weapon"), armor: str("armor") },
     currentLocationId: str("location"),
-    inventory: counts.sort(),
-    defeatedEncounters: v["cleared_road"] === true ? ["road"] : [],
-    visited: ["town", "road"].filter((l) => v[`visited_${l}`] === true),
-    bossDefeated: false,
+    inventory: ITEMS.flatMap((item) => Array<string>(num(`item_${item}`)).fill(item)).sort(),
+    defeatedEncounters: PLACES.filter((p) => v[`cleared_${p}`] === true),
+    visited: PLACES.filter((p) => v[`visited_${p}`] === true),
+    bossDefeated: v["boss_defeated"] === true,
     turn: num("journey_turn"),
     pending,
     dead: ended === "fallen",
-    secretsWon: v["won_toll"] === true ? ["toll"] : [],
+    secretsWon: SECRETS.filter((q) => v[`won_${q}`] === true),
+    discoveries,
   };
 }
 
-/** Fields the game records that this route never changes; S181.10 checks they hold one value throughout. */
-const CONSTANT_ON_THE_ROUTE = { version: 1, discoveries: {}, rngSeed: 73921, seconds: 0 } as const;
+/** Fields the game records that no path changes; S181.10 checks they hold one value throughout. */
+const CONSTANT_ON_THE_ROUTE = { version: 1, rngSeed: 73921, seconds: 0 } as const;
 
 function normalised(state: TranscriptState): TranscriptState {
   const compared: Record<string, unknown> = { ...state };
   for (const key of Object.keys(CONSTANT_ON_THE_ROUTE)) delete compared[key];
-  return { ...(compared as unknown as TranscriptState), inventory: [...state.inventory].sort(), visited: [...state.visited].sort(), secretsWon: state.secretsWon ?? [] };
+  return {
+    ...(compared as unknown as TranscriptState),
+    inventory: [...state.inventory].sort(),
+    visited: [...state.visited].sort(),
+    defeatedEncounters: [...state.defeatedEncounters].sort(),
+    secretsWon: [...(state.secretsWon ?? [])].sort(),
+    discoveries: state.discoveries ?? {},
+  };
 }
 
 const ACTION_FOR: Record<string, (args: unknown[]) => string> = {
   travel: ([to]) => `travel-${String(to)}`,
   beginSecret: ([secret]) => `begin-${String(secret)}`,
   consume: ([item]) => `use-${String(item)}`,
+  buy: ([item]) => `buy-${String(item)}`,
+  equip: ([item]) => `equip-${String(item)}`,
+  explore: ([choice]) => `explore-${String(choice)}`,
+  rest: () => "rest",
 };
 
 /** The engine's refusal for each step the game refuses: what differs is only the reason's spelling. */
@@ -330,10 +379,17 @@ const EXPECTED_REFUSAL: Record<string, string> = {
   "travel-while-pending.0": "requirement_unmet",
   "unconnected-destination.0": "unknown_action",
   "toll-before-road-cleared.0": "unknown_action",
-  "toll-after-won.0": "session_ended",
+  "toll-after-won.0": "unknown_action",
   "potion-at-full-health.0": "requirement_unmet",
   "defeat.3": "session_ended",
   "defeat.4": "session_ended",
+  // S189 — the whole journey's refusals.
+  "buy-unaffordable.0": "requirement_unmet",
+  "search-twice.0": "unknown_action",
+  "equip-charm.0": "unknown_action",
+  "hunt-unsearched.0": "unknown_action",
+  "gate-without-seals.3": "requirement_unmet",
+  "travel-after-king.0": "session_ended",
 };
 
 /** A session layer over an engine that records every event, and the engine to replay captures with. */

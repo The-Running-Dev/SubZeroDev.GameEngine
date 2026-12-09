@@ -1,10 +1,11 @@
 /**
  * S181.5 — the Hollow Moon route in the replay corpus: one wave abandoned and owed again under a
  * new ticket, one host report retried after it was accepted, a potion between the waves, and the
- * Tollkeeper's wave ending the pilot at `debt-fang`.
+ * Tollkeeper's wave. S189 — the route goes on along the S177 journey to the Hollow King's fall,
+ * `king-fallen`.
  *
- * S182.2 — `hollow-moon-import` starts from an imported save instead: the journey reported at the
- * Tollkeeper's door, the import retried, the wave abandoned and then won.
+ * S182.2 — `hollow-moon-import` starts from an imported save instead: S189 — the journey reported
+ * at the King's last wave, the import retried, the wave abandoned and then won.
  */
 
 import { describe, expect, it } from "vitest";
@@ -92,10 +93,19 @@ describe("S181.5 — the route replays to the same canonical state", () => {
     const second = finalState(makeContext().engine, fixture);
     const { engine } = makeContext();
     expect(engine.serialize(second)).toBe(engine.serialize(first));
-    expect(first.actionLog).toHaveLength(6);
-    expect((first.kindState as StoryGraphKindState).endingId).toBe("debt-fang");
-    // 60 after the road, +45 from the potion = 105; the Tollkeeper's wave leaves 70.
+    expect(first.actionLog).toHaveLength(62);
+    expect((first.kindState as StoryGraphKindState).endingId).toBe("king-fallen");
     expect((first.kindState as StoryGraphKindState).variables).toMatchObject({
+      hp: 170, boss_defeated: true, item_brokencrown: 1, won_toll: true, won_hunt: true, won_bell: true, won_moth: true, location: "gate",
+    });
+  });
+
+  it("the Tollkeeper's wave pays once and leaves the journey open", () => {
+    const tollkeeper: ReplayFixture = { ...fixture, submissions: fixture.submissions.slice(0, 7) };
+    const state = finalState(makeContext().engine, tollkeeper);
+    expect(state.status).toBe("active");
+    // 60 after the road, +45 from the potion = 105; the Tollkeeper's wave leaves 70.
+    expect((state.kindState as StoryGraphKindState).variables).toMatchObject({
       hp: 70, gold: 75, xp: 54, item_potion: 3, item_arming: 1, item_debtfang: 1, cleared_road: true, won_toll: true, journey_turn: 2,
     });
   });
@@ -122,10 +132,9 @@ describe("S182.2 — an imported session replays from its log to the same canoni
     const { engine } = makeContext();
     expect(engine.serialize(second)).toBe(engine.serialize(first));
     expect(first.actionLog).toHaveLength(3);
-    expect((first.kindState as StoryGraphKindState).endingId).toBe("debt-fang");
-    // Imported at 47 gold, 24 experience and three draughts; the Tollkeeper pays 28, 30 and one.
+    expect((first.kindState as StoryGraphKindState).endingId).toBe("king-fallen");
     expect((first.kindState as StoryGraphKindState).variables).toMatchObject({
-      hp: 80, gold: 75, xp: 54, item_potion: 4, item_arming: 1, item_debtfang: 1, cleared_road: true, won_toll: true, journey_turn: 2,
+      hp: 170, boss_defeated: true, cleared_gate: true, item_brokencrown: 1, pending_encounter: "none",
     });
   });
 

@@ -665,18 +665,18 @@ describe("checkCampaignReachability — results a host reports (GE-02)", () => {
 });
 
 describe("checkCampaignReachability — the packaged Hollow Moon campaign (GE-01, GE-02)", () => {
-  // Its start node awaits an imported journey whose nineteen values no search can enumerate,
-  // and the waves report any health up to the maximum: the search is bounded, so what it did
-  // not reach stays unknown — but both endings, the replay route's `debt-fang` among them,
-  // are proved reachable.
-  // S188: the waves' draught takes the arena's health too, which is what the 50,000 cap is for.
-  it("does not throw, and proves both endings reachable, the replay route's debt-fang among them", { timeout: 120_000 }, () => {
+  // Its start node awaits an imported journey whose values no search can enumerate, and the
+  // waves report any health up to the maximum: the search is bounded, so what it did not reach
+  // stays unknown. S189: the King's fall lies some sixty steps past the start, beyond the
+  // 50,000-state cap, so it is `unknown` here — the S177 journey transcript, replayed through
+  // the session layer in S181.10, is what proves it reachable.
+  it("does not throw, proves fallen reachable, and leaves the King's fall to the journey transcript", { timeout: 120_000 }, () => {
     const report = checkCampaignReachability(built(buildHollowMoonCampaign));
 
     expect(report.bounded).toBe(true);
     expect(report.endings).toEqual([
       { endingId: "fallen", nodeId: "fallen", status: "reachable" },
-      { endingId: "debt-fang", nodeId: "debt-fang", status: "reachable" },
+      { endingId: "king-fallen", nodeId: "king-fallen", status: "unknown" },
     ]);
     expect(reportHasFailures(report)).toBe(false);
   });

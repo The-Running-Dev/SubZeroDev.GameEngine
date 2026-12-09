@@ -40,9 +40,13 @@ interface Campaign {
   beginSecret(state: JourneyState, secretId: string): string;
   resolveWave(state: JourneyState, hp: number): WaveResult;
   consume(state: JourneyState, itemId: string): boolean;
+  buy(state: JourneyState, itemId: string): boolean;
+  equip(state: JourneyState, itemId: string): boolean;
+  rest(state: JourneyState): boolean;
+  explore(state: JourneyState, choice: number): string;
 }
 
-type Call = "fresh" | "travel" | "beginSecret" | "resolveWave" | "consume";
+type Call = "fresh" | "travel" | "beginSecret" | "resolveWave" | "consume" | "buy" | "equip" | "rest" | "explore";
 
 interface Step {
   /** `<path>.<index>` — stable, so a test or a later slice can name one. */
@@ -189,6 +193,107 @@ export function characterize(game: Campaign): Transcript {
   if (dead === undefined) throw new Error("characterize-hollow-moon: the defeat path recorded nothing");
   branch("wave-after-death", dead, "resolveWave", [50], (s) => game.resolveWave(s, 50)).note =
     "resolveWave does not check dead; the game's own client never calls it after a death, because loading a dead save shows the death screen";
+
+  // S189 — the whole journey on the game's main: every place, every secret, a search wherever
+  // the journey offers one, the smith, rest and equipment, to the Hollow King's fall. The health
+  // reported after each wave is the arena's; each is within the maximum the journey has reached.
+  const journey = recorder.path("journey", null);
+  const knight = game.fresh();
+  const at: Record<string, Step> = {};
+  const play = (call: Call, args: (string | number)[], run: () => Step["result"], mark?: string): Step => {
+    const taken = step(journey, "journey", knight, call, args, run);
+    if (mark !== undefined) at[mark] = taken;
+    return taken;
+  };
+  const go = (to: string, mark?: string) => play("travel", [to], () => game.travel(knight, to), mark);
+  const wave = (hp: number, mark?: string) => play("resolveWave", [hp], () => game.resolveWave(knight, hp), mark);
+  const secret = (id: string) => play("beginSecret", [id], () => game.beginSecret(knight, id));
+  const search = (choice: number, mark?: string) => play("explore", [choice], () => game.explore(knight, choice), mark);
+  const buy = (id: string, mark?: string) => play("buy", [id], () => game.buy(knight, id), mark);
+  const wear = (id: string) => play("equip", [id], () => game.equip(knight, id));
+  const drink = (id: string) => play("consume", [id], () => game.consume(knight, id));
+
+  play("fresh", [], () => null, "fresh");
+  search(1, "town-searched");
+  buy("potion");
+  go("road");
+  wave(70);
+  secret("toll");
+  wave(60);
+  wear("debtfang");
+  drink("potion");
+  go("quarry");
+  wave(80);
+  wave(70);
+  wave(65);
+  wear("mail");
+  go("road");
+  go("town");
+  play("rest", [], () => game.rest(knight));
+  buy("charm", "charm-bought");
+  go("barrow");
+  wave(90);
+  wave(80);
+  wear("moonsteel");
+  wear("wyrmscale");
+  go("marsh");
+  wave(100);
+  wave(90, "marsh-cleared");
+  search(0);
+  secret("moth");
+  wave(100);
+  wave(95);
+  go("cross");
+  wave(90);
+  go("forest");
+  wave(100);
+  wave(110, "forest-cleared");
+  search(0);
+  secret("hunt");
+  wave(120);
+  go("camp");
+  wave(120);
+  wave(110);
+  wave(100);
+  go("ruins");
+  wave(110);
+  wave(100);
+  search(1);
+  secret("bell");
+  wave(120);
+  wave(110);
+  wear("bellmantle");
+  go("spring");
+  search(1);
+  go("crypt");
+  wave(150);
+  wave(140);
+  wave(130);
+  drink("elixir");
+  go("woods");
+  wave(150);
+  wave(140);
+  go("gate");
+  wave(150);
+  wave(140, "king");
+
+  const mark = (name: string): Step => {
+    const found = at[name];
+    if (found === undefined) throw new Error(`characterize-hollow-moon: the journey never reached ${name}`);
+    return found;
+  };
+  // Refusals the journey makes possible, each from the step where the game would be asked it.
+  branch("buy-unaffordable", mark("fresh"), "buy", ["plate"], (s) => game.buy(s, "plate"));
+  branch("search-twice", mark("town-searched"), "explore", [0], (s) => game.explore(s, 0));
+  branch("equip-charm", mark("charm-bought"), "equip", ["charm"], (s) => game.equip(s, "charm"));
+  branch("hunt-unsearched", mark("forest-cleared"), "beginSecret", ["hunt"], (s) => game.beginSecret(s, "hunt"));
+  const unsealed = recorder.path("gate-without-seals", mark("marsh-cleared"));
+  const early = structuredClone(mark("marsh-cleared").state);
+  step(unsealed, "gate-without-seals", early, "travel", ["woods"], () => game.travel(early, "woods"));
+  step(unsealed, "gate-without-seals", early, "resolveWave", [90], () => game.resolveWave(early, 90));
+  step(unsealed, "gate-without-seals", early, "resolveWave", [80], () => game.resolveWave(early, 80));
+  step(unsealed, "gate-without-seals", early, "travel", ["gate"], () => game.travel(early, "gate"));
+  branch("travel-after-king", mark("king"), "travel", ["woods"], (s) => game.travel(s, "woods"));
 
   // S177.5 — the generator the route never draws from, so S181 can carry it without a draw.
   const seeded = game.fresh();

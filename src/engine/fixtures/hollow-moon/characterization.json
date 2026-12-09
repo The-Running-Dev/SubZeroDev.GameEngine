@@ -812,10 +812,5320 @@
           "note": "resolveWave does not check dead; the game's own client never calls it after a death, because loading a dead save shows the death screen"
         }
       ]
+    },
+    {
+      "id": "journey",
+      "from": null,
+      "steps": [
+        {
+          "id": "journey.0",
+          "call": "fresh",
+          "args": [],
+          "result": null,
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {},
+            "player": {
+              "hp": 110,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 0,
+              "gold": 25,
+              "weapon": "sword",
+              "armor": "leather"
+            },
+            "currentLocationId": "town",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [],
+            "visited": [
+              "town"
+            ],
+            "bossDefeated": false,
+            "turn": 0,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0
+          }
+        },
+        {
+          "id": "journey.1",
+          "call": "explore",
+          "args": [
+            1
+          ],
+          "result": "Twelve coins for the living. The bellkeeper’s candle burns alone.",
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 110,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 0,
+              "gold": 37,
+              "weapon": "sword",
+              "armor": "leather"
+            },
+            "currentLocationId": "town",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [],
+            "visited": [
+              "town"
+            ],
+            "bossDefeated": false,
+            "turn": 0,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0
+          }
+        },
+        {
+          "id": "journey.2",
+          "call": "buy",
+          "args": [
+            "potion"
+          ],
+          "result": true,
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 110,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 0,
+              "gold": 22,
+              "weapon": "sword",
+              "armor": "leather"
+            },
+            "currentLocationId": "town",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [],
+            "visited": [
+              "town"
+            ],
+            "bossDefeated": false,
+            "turn": 0,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0
+          }
+        },
+        {
+          "id": "journey.3",
+          "call": "travel",
+          "args": [
+            "road"
+          ],
+          "result": "A lone raider watches the western road. A good place to learn your blade.",
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 110,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 0,
+              "gold": 22,
+              "weapon": "sword",
+              "armor": "leather"
+            },
+            "currentLocationId": "road",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [],
+            "visited": [
+              "town",
+              "road"
+            ],
+            "bossDefeated": false,
+            "turn": 1,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "road",
+              "wave": 0
+            },
+            "dead": false,
+            "seconds": 0
+          }
+        },
+        {
+          "id": "journey.4",
+          "call": "resolveWave",
+          "args": [
+            70
+          ],
+          "result": {
+            "outcome": "victory",
+            "loot": "+22 gold · +24 XP · Red draught"
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 70,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 24,
+              "gold": 44,
+              "weapon": "sword",
+              "armor": "leather"
+            },
+            "currentLocationId": "road",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road"
+            ],
+            "visited": [
+              "town",
+              "road"
+            ],
+            "bossDefeated": false,
+            "turn": 1,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0
+          }
+        },
+        {
+          "id": "journey.5",
+          "call": "beginSecret",
+          "args": [
+            "toll"
+          ],
+          "result": "The Chained Collector bows over his blade before a long tithe thrust. A debt cut follows, then a raised shield demands the iron levy. Sidestep the thrust and levy: the latter devours a held guard. Answer his slow recovery.",
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 70,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 24,
+              "gold": 44,
+              "weapon": "sword",
+              "armor": "leather"
+            },
+            "currentLocationId": "road",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road"
+            ],
+            "visited": [
+              "town",
+              "road"
+            ],
+            "bossDefeated": false,
+            "turn": 2,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "road",
+              "wave": 0,
+              "secret": "toll"
+            },
+            "dead": false,
+            "seconds": 0
+          }
+        },
+        {
+          "id": "journey.6",
+          "call": "resolveWave",
+          "args": [
+            60
+          ],
+          "result": {
+            "outcome": "victory",
+            "loot": "+28 gold · +30 XP · Red draught · Arming sword<br>Relic claimed: Debt-Fang — +7 damage. Parry to charge your next confirmed hit with +10 damage for 4 seconds. Hooked crossguard and blood-red blade runes."
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 60,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 54,
+              "gold": 72,
+              "weapon": "sword",
+              "armor": "leather"
+            },
+            "currentLocationId": "road",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road"
+            ],
+            "visited": [
+              "town",
+              "road"
+            ],
+            "bossDefeated": false,
+            "turn": 2,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        },
+        {
+          "id": "journey.7",
+          "call": "equip",
+          "args": [
+            "debtfang"
+          ],
+          "result": true,
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 60,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 54,
+              "gold": 72,
+              "weapon": "debtfang",
+              "armor": "leather"
+            },
+            "currentLocationId": "road",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road"
+            ],
+            "visited": [
+              "town",
+              "road"
+            ],
+            "bossDefeated": false,
+            "turn": 2,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        },
+        {
+          "id": "journey.8",
+          "call": "consume",
+          "args": [
+            "potion"
+          ],
+          "result": true,
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 105,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 54,
+              "gold": 72,
+              "weapon": "debtfang",
+              "armor": "leather"
+            },
+            "currentLocationId": "road",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road"
+            ],
+            "visited": [
+              "town",
+              "road"
+            ],
+            "bossDefeated": false,
+            "turn": 2,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        },
+        {
+          "id": "journey.9",
+          "call": "travel",
+          "args": [
+            "quarry"
+          ],
+          "result": "The second moon seal lies beneath the iron chieftains. Slow steel, heavy wounds.",
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 105,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 54,
+              "gold": 72,
+              "weapon": "debtfang",
+              "armor": "leather"
+            },
+            "currentLocationId": "quarry",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry"
+            ],
+            "bossDefeated": false,
+            "turn": 3,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "quarry",
+              "wave": 0
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        },
+        {
+          "id": "journey.10",
+          "call": "resolveWave",
+          "args": [
+            80
+          ],
+          "result": {
+            "outcome": "next",
+            "loot": ""
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 80,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 54,
+              "gold": 72,
+              "weapon": "debtfang",
+              "armor": "leather"
+            },
+            "currentLocationId": "quarry",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry"
+            ],
+            "bossDefeated": false,
+            "turn": 3,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "quarry",
+              "wave": 1
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        },
+        {
+          "id": "journey.11",
+          "call": "resolveWave",
+          "args": [
+            70
+          ],
+          "result": {
+            "outcome": "next",
+            "loot": ""
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 70,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 54,
+              "gold": 72,
+              "weapon": "debtfang",
+              "armor": "leather"
+            },
+            "currentLocationId": "quarry",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry"
+            ],
+            "bossDefeated": false,
+            "turn": 3,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "quarry",
+              "wave": 2
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        },
+        {
+          "id": "journey.12",
+          "call": "resolveWave",
+          "args": [
+            65
+          ],
+          "result": {
+            "outcome": "victory",
+            "loot": "+75 gold · +100 XP · Red draught · Riveted mail · Level 2!"
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 95,
+              "maxHp": 124,
+              "level": 2,
+              "xp": 89,
+              "gold": 147,
+              "weapon": "debtfang",
+              "armor": "leather"
+            },
+            "currentLocationId": "quarry",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry"
+            ],
+            "bossDefeated": false,
+            "turn": 3,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        },
+        {
+          "id": "journey.13",
+          "call": "equip",
+          "args": [
+            "mail"
+          ],
+          "result": true,
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 95,
+              "maxHp": 124,
+              "level": 2,
+              "xp": 89,
+              "gold": 147,
+              "weapon": "debtfang",
+              "armor": "mail"
+            },
+            "currentLocationId": "quarry",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry"
+            ],
+            "bossDefeated": false,
+            "turn": 3,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        },
+        {
+          "id": "journey.14",
+          "call": "travel",
+          "args": [
+            "road"
+          ],
+          "result": "A cleared road. The March remembers your victories.",
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 95,
+              "maxHp": 124,
+              "level": 2,
+              "xp": 89,
+              "gold": 147,
+              "weapon": "debtfang",
+              "armor": "mail"
+            },
+            "currentLocationId": "road",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry"
+            ],
+            "bossDefeated": false,
+            "turn": 4,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        },
+        {
+          "id": "journey.15",
+          "call": "travel",
+          "args": [
+            "town"
+          ],
+          "result": "Briarhaven welcomes you. Rest and prepare.",
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 95,
+              "maxHp": 124,
+              "level": 2,
+              "xp": 89,
+              "gold": 147,
+              "weapon": "debtfang",
+              "armor": "mail"
+            },
+            "currentLocationId": "town",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry"
+            ],
+            "bossDefeated": false,
+            "turn": 5,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        },
+        {
+          "id": "journey.16",
+          "call": "rest",
+          "args": [],
+          "result": true,
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 124,
+              "maxHp": 124,
+              "level": 2,
+              "xp": 89,
+              "gold": 147,
+              "weapon": "debtfang",
+              "armor": "mail"
+            },
+            "currentLocationId": "town",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry"
+            ],
+            "bossDefeated": false,
+            "turn": 7,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        },
+        {
+          "id": "journey.17",
+          "call": "buy",
+          "args": [
+            "charm"
+          ],
+          "result": true,
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 124,
+              "maxHp": 124,
+              "level": 2,
+              "xp": 89,
+              "gold": 82,
+              "weapon": "debtfang",
+              "armor": "mail"
+            },
+            "currentLocationId": "town",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry"
+            ],
+            "bossDefeated": false,
+            "turn": 7,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        },
+        {
+          "id": "journey.18",
+          "call": "travel",
+          "args": [
+            "barrow"
+          ],
+          "result": "An optional detour. Crouch under the Ash Wyrm’s fire and strike upward to claim Moonsteel.",
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 124,
+              "maxHp": 124,
+              "level": 2,
+              "xp": 89,
+              "gold": 82,
+              "weapon": "debtfang",
+              "armor": "mail"
+            },
+            "currentLocationId": "barrow",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow"
+            ],
+            "bossDefeated": false,
+            "turn": 8,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "barrow",
+              "wave": 0
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        },
+        {
+          "id": "journey.19",
+          "call": "resolveWave",
+          "args": [
+            90
+          ],
+          "result": {
+            "outcome": "next",
+            "loot": ""
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 90,
+              "maxHp": 124,
+              "level": 2,
+              "xp": 89,
+              "gold": 82,
+              "weapon": "debtfang",
+              "armor": "mail"
+            },
+            "currentLocationId": "barrow",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow"
+            ],
+            "bossDefeated": false,
+            "turn": 8,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "barrow",
+              "wave": 1
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        },
+        {
+          "id": "journey.20",
+          "call": "resolveWave",
+          "args": [
+            80
+          ],
+          "result": {
+            "outcome": "victory",
+            "loot": "+35 gold · +65 XP · Red draught · Moonsteel<br>Relic claimed: Ash-Wyrm Cuirass — Reduces each wound by 6. Successful guarding charges the next overhead or rising hit with +8 damage for 4 seconds. Black scales and ember seams. · Level 3!"
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 110,
+              "maxHp": 138,
+              "level": 3,
+              "xp": 24,
+              "gold": 117,
+              "weapon": "debtfang",
+              "armor": "mail"
+            },
+            "currentLocationId": "barrow",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow"
+            ],
+            "bossDefeated": false,
+            "turn": 8,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        },
+        {
+          "id": "journey.21",
+          "call": "equip",
+          "args": [
+            "moonsteel"
+          ],
+          "result": true,
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 110,
+              "maxHp": 138,
+              "level": 3,
+              "xp": 24,
+              "gold": 117,
+              "weapon": "moonsteel",
+              "armor": "mail"
+            },
+            "currentLocationId": "barrow",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow"
+            ],
+            "bossDefeated": false,
+            "turn": 8,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        },
+        {
+          "id": "journey.22",
+          "call": "equip",
+          "args": [
+            "wyrmscale"
+          ],
+          "result": true,
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 110,
+              "maxHp": 138,
+              "level": 3,
+              "xp": 24,
+              "gold": 117,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "barrow",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow"
+            ],
+            "bossDefeated": false,
+            "turn": 8,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        },
+        {
+          "id": "journey.23",
+          "call": "travel",
+          "args": [
+            "marsh"
+          ],
+          "result": "The Thornbound Witch raises her staff above the black water. Sidestep her hex and evade the briar snare; her brood waits beyond.",
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 110,
+              "maxHp": 138,
+              "level": 3,
+              "xp": 24,
+              "gold": 117,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "marsh",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh"
+            ],
+            "bossDefeated": false,
+            "turn": 9,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "marsh",
+              "wave": 0
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        },
+        {
+          "id": "journey.24",
+          "call": "resolveWave",
+          "args": [
+            100
+          ],
+          "result": {
+            "outcome": "next",
+            "loot": ""
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 100,
+              "maxHp": 138,
+              "level": 3,
+              "xp": 24,
+              "gold": 117,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "marsh",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh"
+            ],
+            "bossDefeated": false,
+            "turn": 9,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "marsh",
+              "wave": 1
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        },
+        {
+          "id": "journey.25",
+          "call": "resolveWave",
+          "args": [
+            90
+          ],
+          "result": {
+            "outcome": "victory",
+            "loot": "+48 gold · +60 XP · Red draught"
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 90,
+              "maxHp": 138,
+              "level": 3,
+              "xp": 84,
+              "gold": 165,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "marsh",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh"
+            ],
+            "bossDefeated": false,
+            "turn": 9,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        },
+        {
+          "id": "journey.26",
+          "call": "explore",
+          "args": [
+            0
+          ],
+          "result": "The lights rise like moths. The pilgrim’s blessing mends you: 45 health and 30 XP.",
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0
+            },
+            "player": {
+              "hp": 135,
+              "maxHp": 138,
+              "level": 3,
+              "xp": 114,
+              "gold": 165,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "marsh",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh"
+            ],
+            "bossDefeated": false,
+            "turn": 9,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        },
+        {
+          "id": "journey.27",
+          "call": "beginSecret",
+          "args": [
+            "moth"
+          ],
+          "result": "The Veiled Saint rises with arms spread for a broad requiem. Hands folded high announce the candle vigil: a delayed, long but narrow lash. Sidestep it; flee the red open-armed embrace. Wounding the Saint brings more grabs. Its unveiled form is joined by a Candle Eater.",
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0
+            },
+            "player": {
+              "hp": 135,
+              "maxHp": 138,
+              "level": 3,
+              "xp": 114,
+              "gold": 165,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "marsh",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh"
+            ],
+            "bossDefeated": false,
+            "turn": 10,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "marsh",
+              "wave": 0,
+              "secret": "moth"
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        },
+        {
+          "id": "journey.28",
+          "call": "resolveWave",
+          "args": [
+            100
+          ],
+          "result": {
+            "outcome": "next",
+            "loot": ""
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0
+            },
+            "player": {
+              "hp": 100,
+              "maxHp": 138,
+              "level": 3,
+              "xp": 114,
+              "gold": 165,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "marsh",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh"
+            ],
+            "bossDefeated": false,
+            "turn": 10,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "marsh",
+              "wave": 1,
+              "secret": "moth"
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        },
+        {
+          "id": "journey.29",
+          "call": "resolveWave",
+          "args": [
+            95
+          ],
+          "result": {
+            "outcome": "victory",
+            "loot": "+65 gold · +80 XP · Red draught · Moon elixir<br>Relic claimed: Veil of the Unshriven — Reduces each wound by 2 while carried. Dodges cost 18 stamina instead of 24. A torn mourning veil trails from the helm."
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0
+            },
+            "player": {
+              "hp": 95,
+              "maxHp": 138,
+              "level": 3,
+              "xp": 194,
+              "gold": 230,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "marsh",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh"
+            ],
+            "bossDefeated": false,
+            "turn": 10,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth"
+            ]
+          }
+        },
+        {
+          "id": "journey.30",
+          "call": "travel",
+          "args": [
+            "cross"
+          ],
+          "result": "The Crypt Executioner holds the gallows bridge. Sidestep the falling axe; evade its red sweep and punish the recovery.",
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0
+            },
+            "player": {
+              "hp": 95,
+              "maxHp": 138,
+              "level": 3,
+              "xp": 194,
+              "gold": 230,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "cross",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross"
+            ],
+            "bossDefeated": false,
+            "turn": 11,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "cross",
+              "wave": 0
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth"
+            ]
+          }
+        },
+        {
+          "id": "journey.31",
+          "call": "resolveWave",
+          "args": [
+            90
+          ],
+          "result": {
+            "outcome": "victory",
+            "loot": "+35 gold · +40 XP · Red draught · Level 4!"
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0
+            },
+            "player": {
+              "hp": 120,
+              "maxHp": 152,
+              "level": 4,
+              "xp": 39,
+              "gold": 265,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "cross",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross"
+            ],
+            "bossDefeated": false,
+            "turn": 11,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth"
+            ]
+          }
+        },
+        {
+          "id": "journey.32",
+          "call": "travel",
+          "args": [
+            "forest"
+          ],
+          "result": "A Carrion Hound feeds beneath the trees. Bait its lunge, then beware the raider following its trail.",
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0
+            },
+            "player": {
+              "hp": 120,
+              "maxHp": 152,
+              "level": 4,
+              "xp": 39,
+              "gold": 265,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "forest",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest"
+            ],
+            "bossDefeated": false,
+            "turn": 12,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "forest",
+              "wave": 0
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth"
+            ]
+          }
+        },
+        {
+          "id": "journey.33",
+          "call": "resolveWave",
+          "args": [
+            100
+          ],
+          "result": {
+            "outcome": "next",
+            "loot": ""
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0
+            },
+            "player": {
+              "hp": 100,
+              "maxHp": 152,
+              "level": 4,
+              "xp": 39,
+              "gold": 265,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "forest",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest"
+            ],
+            "bossDefeated": false,
+            "turn": 12,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "forest",
+              "wave": 1
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth"
+            ]
+          }
+        },
+        {
+          "id": "journey.34",
+          "call": "resolveWave",
+          "args": [
+            110
+          ],
+          "result": {
+            "outcome": "victory",
+            "loot": "+30 gold · +38 XP · Red draught"
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0
+            },
+            "player": {
+              "hp": 110,
+              "maxHp": 152,
+              "level": 4,
+              "xp": 77,
+              "gold": 295,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "forest",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest"
+            ],
+            "bossDefeated": false,
+            "turn": 12,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth"
+            ]
+          }
+        },
+        {
+          "id": "journey.35",
+          "call": "explore",
+          "args": [
+            0
+          ],
+          "result": "The ember gutters as your wounds close. A carved warning points east: never follow the marsh lanterns.",
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0
+            },
+            "player": {
+              "hp": 150,
+              "maxHp": 152,
+              "level": 4,
+              "xp": 77,
+              "gold": 295,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "forest",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest"
+            ],
+            "bossDefeated": false,
+            "turn": 12,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth"
+            ]
+          }
+        },
+        {
+          "id": "journey.36",
+          "call": "beginSecret",
+          "args": [
+            "hunt"
+          ],
+          "result": "The Red Hart lowers its antlers and crouches before a committed red rush. Its outstretched claws warn of the broad thorn harrow: guard or retreat. A Threadbound hunter circles behind. Below half health, two rushes bracket each harrow.",
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0
+            },
+            "player": {
+              "hp": 150,
+              "maxHp": 152,
+              "level": 4,
+              "xp": 77,
+              "gold": 295,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "forest",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest"
+            ],
+            "bossDefeated": false,
+            "turn": 13,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "forest",
+              "wave": 0,
+              "secret": "hunt"
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth"
+            ]
+          }
+        },
+        {
+          "id": "journey.37",
+          "call": "resolveWave",
+          "args": [
+            120
+          ],
+          "result": {
+            "outcome": "victory",
+            "loot": "+38 gold · +45 XP · Red draught · Ashen talisman<br>Relic claimed: Red Hart’s Heart — +3 damage while carried. Thrust hits restore 8 stamina. Wear the hunter’s antlers and a red heart reliquary."
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0
+            },
+            "player": {
+              "hp": 120,
+              "maxHp": 152,
+              "level": 4,
+              "xp": 122,
+              "gold": 333,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "forest",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion",
+              "hartheart",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest"
+            ],
+            "bossDefeated": false,
+            "turn": 13,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth",
+              "hunt"
+            ]
+          }
+        },
+        {
+          "id": "journey.38",
+          "call": "travel",
+          "args": [
+            "camp"
+          ],
+          "result": "The first moon seal. Break the raiders’ line and face their captain.",
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0
+            },
+            "player": {
+              "hp": 120,
+              "maxHp": 152,
+              "level": 4,
+              "xp": 122,
+              "gold": 333,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "camp",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion",
+              "hartheart",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp"
+            ],
+            "bossDefeated": false,
+            "turn": 14,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "camp",
+              "wave": 0
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth",
+              "hunt"
+            ]
+          }
+        },
+        {
+          "id": "journey.39",
+          "call": "resolveWave",
+          "args": [
+            120
+          ],
+          "result": {
+            "outcome": "next",
+            "loot": ""
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0
+            },
+            "player": {
+              "hp": 120,
+              "maxHp": 152,
+              "level": 4,
+              "xp": 122,
+              "gold": 333,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "camp",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion",
+              "hartheart",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp"
+            ],
+            "bossDefeated": false,
+            "turn": 14,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "camp",
+              "wave": 1
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth",
+              "hunt"
+            ]
+          }
+        },
+        {
+          "id": "journey.40",
+          "call": "resolveWave",
+          "args": [
+            110
+          ],
+          "result": {
+            "outcome": "next",
+            "loot": ""
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0
+            },
+            "player": {
+              "hp": 110,
+              "maxHp": 152,
+              "level": 4,
+              "xp": 122,
+              "gold": 333,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "camp",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion",
+              "hartheart",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp"
+            ],
+            "bossDefeated": false,
+            "turn": 14,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "camp",
+              "wave": 2
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth",
+              "hunt"
+            ]
+          }
+        },
+        {
+          "id": "journey.41",
+          "call": "resolveWave",
+          "args": [
+            100
+          ],
+          "result": {
+            "outcome": "victory",
+            "loot": "+60 gold · +80 XP · Red draught · Arming sword"
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0
+            },
+            "player": {
+              "hp": 100,
+              "maxHp": 152,
+              "level": 4,
+              "xp": 202,
+              "gold": 393,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "camp",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion",
+              "hartheart",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp"
+            ],
+            "bossDefeated": false,
+            "turn": 14,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth",
+              "hunt"
+            ]
+          }
+        },
+        {
+          "id": "journey.42",
+          "call": "travel",
+          "args": [
+            "ruins"
+          ],
+          "result": "A Belfry Gargoyle guards the broken arches. Dodge its rush before facing the dead within.",
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0
+            },
+            "player": {
+              "hp": 100,
+              "maxHp": 152,
+              "level": 4,
+              "xp": 202,
+              "gold": 393,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "ruins",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion",
+              "hartheart",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins"
+            ],
+            "bossDefeated": false,
+            "turn": 15,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "ruins",
+              "wave": 0
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth",
+              "hunt"
+            ]
+          }
+        },
+        {
+          "id": "journey.43",
+          "call": "resolveWave",
+          "args": [
+            110
+          ],
+          "result": {
+            "outcome": "next",
+            "loot": ""
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0
+            },
+            "player": {
+              "hp": 110,
+              "maxHp": 152,
+              "level": 4,
+              "xp": 202,
+              "gold": 393,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "ruins",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion",
+              "hartheart",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins"
+            ],
+            "bossDefeated": false,
+            "turn": 15,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "ruins",
+              "wave": 1
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth",
+              "hunt"
+            ]
+          }
+        },
+        {
+          "id": "journey.44",
+          "call": "resolveWave",
+          "args": [
+            100
+          ],
+          "result": {
+            "outcome": "victory",
+            "loot": "+45 gold · +60 XP · Red draught · Level 5!"
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0
+            },
+            "player": {
+              "hp": 130,
+              "maxHp": 166,
+              "level": 5,
+              "xp": 2,
+              "gold": 438,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "ruins",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion",
+              "hartheart",
+              "potion",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins"
+            ],
+            "bossDefeated": false,
+            "turn": 15,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth",
+              "hunt"
+            ]
+          }
+        },
+        {
+          "id": "journey.45",
+          "call": "explore",
+          "args": [
+            1
+          ],
+          "result": "You take eighteen tarnished coins. From the crypt road comes the echo of a bell.",
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0,
+              "ruins": 1
+            },
+            "player": {
+              "hp": 130,
+              "maxHp": 166,
+              "level": 5,
+              "xp": 2,
+              "gold": 456,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "ruins",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion",
+              "hartheart",
+              "potion",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins"
+            ],
+            "bossDefeated": false,
+            "turn": 15,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth",
+              "hunt"
+            ]
+          }
+        },
+        {
+          "id": "journey.46",
+          "call": "beginSecret",
+          "args": [
+            "bell"
+          ],
+          "result": "The Mute Cantor raises one hand to toll a broad knell, then bows into a narrow thrust. Beyond him, the Bell Headsman braces for a shield crusher, draws a wide gallows arc, then lifts his blade for a red death sentence. Guard the arc; evade the sentence and punish the heavy recovery.",
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0,
+              "ruins": 1
+            },
+            "player": {
+              "hp": 130,
+              "maxHp": 166,
+              "level": 5,
+              "xp": 2,
+              "gold": 456,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "ruins",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion",
+              "hartheart",
+              "potion",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins"
+            ],
+            "bossDefeated": false,
+            "turn": 16,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "ruins",
+              "wave": 0,
+              "secret": "bell"
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth",
+              "hunt"
+            ]
+          }
+        },
+        {
+          "id": "journey.47",
+          "call": "resolveWave",
+          "args": [
+            120
+          ],
+          "result": {
+            "outcome": "next",
+            "loot": ""
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0,
+              "ruins": 1
+            },
+            "player": {
+              "hp": 120,
+              "maxHp": 166,
+              "level": 5,
+              "xp": 2,
+              "gold": 456,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "ruins",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion",
+              "hartheart",
+              "potion",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins"
+            ],
+            "bossDefeated": false,
+            "turn": 16,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "ruins",
+              "wave": 1,
+              "secret": "bell"
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth",
+              "hunt"
+            ]
+          }
+        },
+        {
+          "id": "journey.48",
+          "call": "resolveWave",
+          "args": [
+            110
+          ],
+          "result": {
+            "outcome": "victory",
+            "loot": "+55 gold · +70 XP · Red draught · Blackened plate<br>Relic claimed: Mantle of the Last Toll — Reduces each wound by 9. Guarding costs 25% less stamina, including parries. Black cathedral pauldrons and funeral brass."
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0,
+              "ruins": 1
+            },
+            "player": {
+              "hp": 110,
+              "maxHp": 166,
+              "level": 5,
+              "xp": 72,
+              "gold": 511,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "ruins",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion",
+              "hartheart",
+              "potion",
+              "potion",
+              "potion",
+              "plate",
+              "bellmantle",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins"
+            ],
+            "bossDefeated": false,
+            "turn": 16,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth",
+              "hunt",
+              "bell"
+            ]
+          }
+        },
+        {
+          "id": "journey.49",
+          "call": "equip",
+          "args": [
+            "bellmantle"
+          ],
+          "result": true,
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0,
+              "ruins": 1
+            },
+            "player": {
+              "hp": 110,
+              "maxHp": 166,
+              "level": 5,
+              "xp": 72,
+              "gold": 511,
+              "weapon": "moonsteel",
+              "armor": "bellmantle"
+            },
+            "currentLocationId": "ruins",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion",
+              "hartheart",
+              "potion",
+              "potion",
+              "potion",
+              "plate",
+              "bellmantle",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins"
+            ],
+            "bossDefeated": false,
+            "turn": 16,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth",
+              "hunt",
+              "bell"
+            ]
+          }
+        },
+        {
+          "id": "journey.50",
+          "call": "travel",
+          "args": [
+            "spring"
+          ],
+          "result": "The spring restores you. Two red draughts added to your satchel.",
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0,
+              "ruins": 1
+            },
+            "player": {
+              "hp": 166,
+              "maxHp": 166,
+              "level": 5,
+              "xp": 87,
+              "gold": 511,
+              "weapon": "moonsteel",
+              "armor": "bellmantle"
+            },
+            "currentLocationId": "spring",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion",
+              "hartheart",
+              "potion",
+              "potion",
+              "potion",
+              "plate",
+              "bellmantle",
+              "potion",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring"
+            ],
+            "bossDefeated": false,
+            "turn": 17,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth",
+              "hunt",
+              "bell"
+            ]
+          }
+        },
+        {
+          "id": "journey.51",
+          "call": "explore",
+          "args": [
+            1
+          ],
+          "result": "A moon elixir waits under the stepping stone. It can restore all health from your satchel.",
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0,
+              "ruins": 1,
+              "spring": 1
+            },
+            "player": {
+              "hp": 166,
+              "maxHp": 166,
+              "level": 5,
+              "xp": 87,
+              "gold": 511,
+              "weapon": "moonsteel",
+              "armor": "bellmantle"
+            },
+            "currentLocationId": "spring",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion",
+              "hartheart",
+              "potion",
+              "potion",
+              "potion",
+              "plate",
+              "bellmantle",
+              "potion",
+              "potion",
+              "potion",
+              "elixir"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring"
+            ],
+            "bossDefeated": false,
+            "turn": 17,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth",
+              "hunt",
+              "bell"
+            ]
+          }
+        },
+        {
+          "id": "journey.52",
+          "call": "travel",
+          "args": [
+            "crypt"
+          ],
+          "result": "The third moon seal. Defensive knights punish reckless light attacks.",
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0,
+              "ruins": 1,
+              "spring": 1
+            },
+            "player": {
+              "hp": 166,
+              "maxHp": 166,
+              "level": 5,
+              "xp": 87,
+              "gold": 511,
+              "weapon": "moonsteel",
+              "armor": "bellmantle"
+            },
+            "currentLocationId": "crypt",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion",
+              "hartheart",
+              "potion",
+              "potion",
+              "potion",
+              "plate",
+              "bellmantle",
+              "potion",
+              "potion",
+              "potion",
+              "elixir"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring",
+              "crypt"
+            ],
+            "bossDefeated": false,
+            "turn": 18,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "crypt",
+              "wave": 0
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth",
+              "hunt",
+              "bell"
+            ]
+          }
+        },
+        {
+          "id": "journey.53",
+          "call": "resolveWave",
+          "args": [
+            150
+          ],
+          "result": {
+            "outcome": "next",
+            "loot": ""
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0,
+              "ruins": 1,
+              "spring": 1
+            },
+            "player": {
+              "hp": 150,
+              "maxHp": 166,
+              "level": 5,
+              "xp": 87,
+              "gold": 511,
+              "weapon": "moonsteel",
+              "armor": "bellmantle"
+            },
+            "currentLocationId": "crypt",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion",
+              "hartheart",
+              "potion",
+              "potion",
+              "potion",
+              "plate",
+              "bellmantle",
+              "potion",
+              "potion",
+              "potion",
+              "elixir"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring",
+              "crypt"
+            ],
+            "bossDefeated": false,
+            "turn": 18,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "crypt",
+              "wave": 1
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth",
+              "hunt",
+              "bell"
+            ]
+          }
+        },
+        {
+          "id": "journey.54",
+          "call": "resolveWave",
+          "args": [
+            140
+          ],
+          "result": {
+            "outcome": "next",
+            "loot": ""
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0,
+              "ruins": 1,
+              "spring": 1
+            },
+            "player": {
+              "hp": 140,
+              "maxHp": 166,
+              "level": 5,
+              "xp": 87,
+              "gold": 511,
+              "weapon": "moonsteel",
+              "armor": "bellmantle"
+            },
+            "currentLocationId": "crypt",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion",
+              "hartheart",
+              "potion",
+              "potion",
+              "potion",
+              "plate",
+              "bellmantle",
+              "potion",
+              "potion",
+              "potion",
+              "elixir"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring",
+              "crypt"
+            ],
+            "bossDefeated": false,
+            "turn": 18,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "crypt",
+              "wave": 2
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth",
+              "hunt",
+              "bell"
+            ]
+          }
+        },
+        {
+          "id": "journey.55",
+          "call": "resolveWave",
+          "args": [
+            130
+          ],
+          "result": {
+            "outcome": "victory",
+            "loot": "+85 gold · +115 XP · Red draught · Blackened plate"
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0,
+              "ruins": 1,
+              "spring": 1
+            },
+            "player": {
+              "hp": 130,
+              "maxHp": 166,
+              "level": 5,
+              "xp": 202,
+              "gold": 596,
+              "weapon": "moonsteel",
+              "armor": "bellmantle"
+            },
+            "currentLocationId": "crypt",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion",
+              "hartheart",
+              "potion",
+              "potion",
+              "potion",
+              "plate",
+              "bellmantle",
+              "potion",
+              "potion",
+              "potion",
+              "elixir",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring",
+              "crypt"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring",
+              "crypt"
+            ],
+            "bossDefeated": false,
+            "turn": 18,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth",
+              "hunt",
+              "bell"
+            ]
+          }
+        },
+        {
+          "id": "journey.56",
+          "call": "consume",
+          "args": [
+            "elixir"
+          ],
+          "result": true,
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0,
+              "ruins": 1,
+              "spring": 1
+            },
+            "player": {
+              "hp": 166,
+              "maxHp": 166,
+              "level": 5,
+              "xp": 202,
+              "gold": 596,
+              "weapon": "moonsteel",
+              "armor": "bellmantle"
+            },
+            "currentLocationId": "crypt",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion",
+              "hartheart",
+              "potion",
+              "potion",
+              "potion",
+              "plate",
+              "bellmantle",
+              "potion",
+              "potion",
+              "potion",
+              "elixir",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring",
+              "crypt"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring",
+              "crypt"
+            ],
+            "bossDefeated": false,
+            "turn": 18,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth",
+              "hunt",
+              "bell"
+            ]
+          }
+        },
+        {
+          "id": "journey.57",
+          "call": "travel",
+          "args": [
+            "woods"
+          ],
+          "result": "The last stretch before the keep. The dead and the living hunt together.",
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0,
+              "ruins": 1,
+              "spring": 1
+            },
+            "player": {
+              "hp": 166,
+              "maxHp": 166,
+              "level": 5,
+              "xp": 202,
+              "gold": 596,
+              "weapon": "moonsteel",
+              "armor": "bellmantle"
+            },
+            "currentLocationId": "woods",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion",
+              "hartheart",
+              "potion",
+              "potion",
+              "potion",
+              "plate",
+              "bellmantle",
+              "potion",
+              "potion",
+              "potion",
+              "elixir",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring",
+              "crypt"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring",
+              "crypt",
+              "woods"
+            ],
+            "bossDefeated": false,
+            "turn": 19,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "woods",
+              "wave": 0
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth",
+              "hunt",
+              "bell"
+            ]
+          }
+        },
+        {
+          "id": "journey.58",
+          "call": "resolveWave",
+          "args": [
+            150
+          ],
+          "result": {
+            "outcome": "next",
+            "loot": ""
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0,
+              "ruins": 1,
+              "spring": 1
+            },
+            "player": {
+              "hp": 150,
+              "maxHp": 166,
+              "level": 5,
+              "xp": 202,
+              "gold": 596,
+              "weapon": "moonsteel",
+              "armor": "bellmantle"
+            },
+            "currentLocationId": "woods",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion",
+              "hartheart",
+              "potion",
+              "potion",
+              "potion",
+              "plate",
+              "bellmantle",
+              "potion",
+              "potion",
+              "potion",
+              "elixir",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring",
+              "crypt"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring",
+              "crypt",
+              "woods"
+            ],
+            "bossDefeated": false,
+            "turn": 19,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "woods",
+              "wave": 1
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth",
+              "hunt",
+              "bell"
+            ]
+          }
+        },
+        {
+          "id": "journey.59",
+          "call": "resolveWave",
+          "args": [
+            140
+          ],
+          "result": {
+            "outcome": "victory",
+            "loot": "+60 gold · +80 XP · Red draught"
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0,
+              "ruins": 1,
+              "spring": 1
+            },
+            "player": {
+              "hp": 140,
+              "maxHp": 166,
+              "level": 5,
+              "xp": 282,
+              "gold": 656,
+              "weapon": "moonsteel",
+              "armor": "bellmantle"
+            },
+            "currentLocationId": "woods",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion",
+              "hartheart",
+              "potion",
+              "potion",
+              "potion",
+              "plate",
+              "bellmantle",
+              "potion",
+              "potion",
+              "potion",
+              "elixir",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring",
+              "crypt",
+              "woods"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring",
+              "crypt",
+              "woods"
+            ],
+            "bossDefeated": false,
+            "turn": 19,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth",
+              "hunt",
+              "bell"
+            ]
+          }
+        },
+        {
+          "id": "journey.60",
+          "call": "travel",
+          "args": [
+            "gate"
+          ],
+          "result": "Three moon seals open the gate. Survive the vanguard, then face the Hollow King.",
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0,
+              "ruins": 1,
+              "spring": 1
+            },
+            "player": {
+              "hp": 140,
+              "maxHp": 166,
+              "level": 5,
+              "xp": 282,
+              "gold": 656,
+              "weapon": "moonsteel",
+              "armor": "bellmantle"
+            },
+            "currentLocationId": "gate",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion",
+              "hartheart",
+              "potion",
+              "potion",
+              "potion",
+              "plate",
+              "bellmantle",
+              "potion",
+              "potion",
+              "potion",
+              "elixir",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring",
+              "crypt",
+              "woods"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring",
+              "crypt",
+              "woods",
+              "gate"
+            ],
+            "bossDefeated": false,
+            "turn": 20,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "gate",
+              "wave": 0
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth",
+              "hunt",
+              "bell"
+            ]
+          }
+        },
+        {
+          "id": "journey.61",
+          "call": "resolveWave",
+          "args": [
+            150
+          ],
+          "result": {
+            "outcome": "next",
+            "loot": ""
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0,
+              "ruins": 1,
+              "spring": 1
+            },
+            "player": {
+              "hp": 150,
+              "maxHp": 166,
+              "level": 5,
+              "xp": 282,
+              "gold": 656,
+              "weapon": "moonsteel",
+              "armor": "bellmantle"
+            },
+            "currentLocationId": "gate",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion",
+              "hartheart",
+              "potion",
+              "potion",
+              "potion",
+              "plate",
+              "bellmantle",
+              "potion",
+              "potion",
+              "potion",
+              "elixir",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring",
+              "crypt",
+              "woods"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring",
+              "crypt",
+              "woods",
+              "gate"
+            ],
+            "bossDefeated": false,
+            "turn": 20,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "gate",
+              "wave": 1
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth",
+              "hunt",
+              "bell"
+            ]
+          }
+        },
+        {
+          "id": "journey.62",
+          "call": "resolveWave",
+          "args": [
+            140
+          ],
+          "result": {
+            "outcome": "victory",
+            "loot": "+150 gold · +200 XP · Red draught<br>Relic claimed: The Hollow Crown — Wear the broken crown. A parry blesses your next confirmed hit within 4 seconds to restore 6 health. · Level 6!"
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0,
+              "ruins": 1,
+              "spring": 1
+            },
+            "player": {
+              "hp": 170,
+              "maxHp": 180,
+              "level": 6,
+              "xp": 157,
+              "gold": 806,
+              "weapon": "moonsteel",
+              "armor": "bellmantle"
+            },
+            "currentLocationId": "gate",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion",
+              "hartheart",
+              "potion",
+              "potion",
+              "potion",
+              "plate",
+              "bellmantle",
+              "potion",
+              "potion",
+              "potion",
+              "elixir",
+              "potion",
+              "potion",
+              "brokencrown",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring",
+              "crypt",
+              "woods",
+              "gate"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring",
+              "crypt",
+              "woods",
+              "gate"
+            ],
+            "bossDefeated": true,
+            "turn": 20,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth",
+              "hunt",
+              "bell"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "buy-unaffordable",
+      "from": "journey.0",
+      "steps": [
+        {
+          "id": "buy-unaffordable.0",
+          "call": "buy",
+          "args": [
+            "plate"
+          ],
+          "result": false,
+          "refused": true,
+          "state": {
+            "version": 1,
+            "discoveries": {},
+            "player": {
+              "hp": 110,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 0,
+              "gold": 25,
+              "weapon": "sword",
+              "armor": "leather"
+            },
+            "currentLocationId": "town",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [],
+            "visited": [
+              "town"
+            ],
+            "bossDefeated": false,
+            "turn": 0,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "search-twice",
+      "from": "journey.1",
+      "steps": [
+        {
+          "id": "search-twice.0",
+          "call": "explore",
+          "args": [
+            0
+          ],
+          "result": "You have already searched this place.",
+          "refused": true,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 110,
+              "maxHp": 110,
+              "level": 1,
+              "xp": 0,
+              "gold": 37,
+              "weapon": "sword",
+              "armor": "leather"
+            },
+            "currentLocationId": "town",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [],
+            "visited": [
+              "town"
+            ],
+            "bossDefeated": false,
+            "turn": 0,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "equip-charm",
+      "from": "journey.17",
+      "steps": [
+        {
+          "id": "equip-charm.0",
+          "call": "equip",
+          "args": [
+            "charm"
+          ],
+          "result": false,
+          "refused": true,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 124,
+              "maxHp": 124,
+              "level": 2,
+              "xp": 89,
+              "gold": 82,
+              "weapon": "debtfang",
+              "armor": "mail"
+            },
+            "currentLocationId": "town",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry"
+            ],
+            "bossDefeated": false,
+            "turn": 7,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "hunt-unsearched",
+      "from": "journey.34",
+      "steps": [
+        {
+          "id": "hunt-unsearched.0",
+          "call": "beginSecret",
+          "args": [
+            "hunt"
+          ],
+          "result": "This hidden path is not open yet.",
+          "refused": true,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0
+            },
+            "player": {
+              "hp": 110,
+              "maxHp": 152,
+              "level": 4,
+              "xp": 77,
+              "gold": 295,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "forest",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "elixir",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest"
+            ],
+            "bossDefeated": false,
+            "turn": 12,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "gate-without-seals",
+      "from": "journey.25",
+      "steps": [
+        {
+          "id": "gate-without-seals.0",
+          "call": "travel",
+          "args": [
+            "woods"
+          ],
+          "result": "The last stretch before the keep. The dead and the living hunt together.",
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 90,
+              "maxHp": 138,
+              "level": 3,
+              "xp": 84,
+              "gold": 165,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "woods",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "woods"
+            ],
+            "bossDefeated": false,
+            "turn": 10,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "woods",
+              "wave": 0
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        },
+        {
+          "id": "gate-without-seals.1",
+          "call": "resolveWave",
+          "args": [
+            90
+          ],
+          "result": {
+            "outcome": "next",
+            "loot": ""
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 90,
+              "maxHp": 138,
+              "level": 3,
+              "xp": 84,
+              "gold": 165,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "woods",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "woods"
+            ],
+            "bossDefeated": false,
+            "turn": 10,
+            "rngSeed": 73921,
+            "pending": {
+              "location": "woods",
+              "wave": 1
+            },
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        },
+        {
+          "id": "gate-without-seals.2",
+          "call": "resolveWave",
+          "args": [
+            80
+          ],
+          "result": {
+            "outcome": "victory",
+            "loot": "+60 gold · +80 XP · Red draught"
+          },
+          "refused": false,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 80,
+              "maxHp": 138,
+              "level": 3,
+              "xp": 164,
+              "gold": 225,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "woods",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "woods"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "woods"
+            ],
+            "bossDefeated": false,
+            "turn": 10,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        },
+        {
+          "id": "gate-without-seals.3",
+          "call": "travel",
+          "args": [
+            "gate"
+          ],
+          "result": "Find the three moon seals in the lairs first.",
+          "refused": true,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1
+            },
+            "player": {
+              "hp": 80,
+              "maxHp": 138,
+              "level": 3,
+              "xp": 164,
+              "gold": 225,
+              "weapon": "moonsteel",
+              "armor": "wyrmscale"
+            },
+            "currentLocationId": "woods",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "woods"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "woods"
+            ],
+            "bossDefeated": false,
+            "turn": 10,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "travel-after-king",
+      "from": "journey.62",
+      "steps": [
+        {
+          "id": "travel-after-king.0",
+          "call": "travel",
+          "args": [
+            "woods"
+          ],
+          "result": "Finish the current encounter first.",
+          "refused": true,
+          "state": {
+            "version": 1,
+            "discoveries": {
+              "town": 1,
+              "marsh": 0,
+              "forest": 0,
+              "ruins": 1,
+              "spring": 1
+            },
+            "player": {
+              "hp": 170,
+              "maxHp": 180,
+              "level": 6,
+              "xp": 157,
+              "gold": 806,
+              "weapon": "moonsteel",
+              "armor": "bellmantle"
+            },
+            "currentLocationId": "gate",
+            "inventory": [
+              "sword",
+              "leather",
+              "potion",
+              "potion",
+              "arming",
+              "debtfang",
+              "potion",
+              "mail",
+              "potion",
+              "charm",
+              "moonsteel",
+              "wyrmscale",
+              "potion",
+              "potion",
+              "saintveil",
+              "potion",
+              "potion",
+              "potion",
+              "hartheart",
+              "potion",
+              "potion",
+              "potion",
+              "plate",
+              "bellmantle",
+              "potion",
+              "potion",
+              "potion",
+              "elixir",
+              "potion",
+              "potion",
+              "brokencrown",
+              "potion"
+            ],
+            "defeatedEncounters": [
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring",
+              "crypt",
+              "woods",
+              "gate"
+            ],
+            "visited": [
+              "town",
+              "road",
+              "quarry",
+              "barrow",
+              "marsh",
+              "cross",
+              "forest",
+              "camp",
+              "ruins",
+              "spring",
+              "crypt",
+              "woods",
+              "gate"
+            ],
+            "bossDefeated": true,
+            "turn": 20,
+            "rngSeed": 73921,
+            "pending": null,
+            "dead": false,
+            "seconds": 0,
+            "secretsWon": [
+              "toll",
+              "moth",
+              "hunt",
+              "bell"
+            ]
+          }
+        }
+      ]
     }
   ],
   "counts": {
-    "steps": 17,
-    "refusals": 7
+    "steps": 89,
+    "refusals": 13
   }
 }
