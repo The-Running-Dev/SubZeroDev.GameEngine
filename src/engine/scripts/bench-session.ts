@@ -54,14 +54,14 @@ export async function main(args: readonly string[]): Promise<void> {
     manySessionResults.push(await runManySessions(row, options, globalThis.gc, source.create));
   }
   const report = {
-    schemaVersion: 3, benchmark: "session-history", recordedAt: new Date().toISOString(),
+    schemaVersion: 4, benchmark: "session-history", recordedAt: new Date().toISOString(),
     source: { commit, dirty: status.length > 0, status,
       harnessDigest: digest(HARNESS.map((p) => readFileSync(resolve(packageRoot, "scripts", p), "utf8"))),
       lockfileDigest: digest(readFileSync(resolve(packageRoot, "package-lock.json"), "utf8")) },
     runtime: { node: process.version, versions: process.versions, execArgv: process.execArgv, platform: platform(), release: release(), arch: arch(),
       cpu: cpus()[0]?.model ?? "unknown", logicalCpus: cpus().length, availableParallelism: availableParallelism(), totalMemoryBytes: totalmem() },
     options, arguments: args, matrixVersion: SESSION_MATRIX_VERSION, adapter: source.adapter,
-    measurement: { unit: "ms", entrypoint: "SessionStore.submitAction", store: `createInMemorySessionStore over ${source.adapter.source === "host" ? "the host's" : "the in-memory reference"} SessionPersistence, instrumented`,
+    measurement: { unit: "ms", entrypoint: "SessionStore.submitAction", store: `createSessionLayer over ${source.adapter.source === "host" ? "the host's" : "the in-memory reference"} SessionPersistence, instrumented`,
       engineOnly: "the same accepted sequence through engine.submitAction, no store", adapter: `time inside SessionPersistence calls, part of command time; ${source.adapter.storageTime}`,
       fixtureSetupTimed: false, sample: "one accepted action, labelled with its prior history length",
       percentile: "nearest rank: sorted[ceil(q * n) - 1]", heap: typeof globalThis.gc === "function" ? "process.memoryUsage().heapUsed after a forced collection" : "not measured: started without --expose-gc",
@@ -70,6 +70,10 @@ export async function main(args: readonly string[]): Promise<void> {
         lockWait: "call to the store binding the command's emitter (engine.withEmitter), about one microtask after it takes the session lock",
         lockHold: "that binding to settle", occupancy: "inferred from per-session sessions.get calls: a read is a cache miss",
         evictions: "inferred: sessions created + reloads - cacheLimit, the probe showing cacheLimit remain" },
+      captureReplay: { capture: "SessionLayer.captureSession once per run, after the last action and save; adapter time is its read under the session lock",
+        replay: "buildReplayOutcome on the captured fixture, a fresh engine and replay context per run, context setup untimed",
+        checkpointCompare: "compareCheckpoints on the same fixture, a second whole replay that digests each entry",
+        fixtureBytes: "UTF-8 length of the fixture's JSON", retention: "not measured: how long a host keeps fixtures is its owner's policy" },
       limitsEstablished: false },
     results, manySessionResults,
   };

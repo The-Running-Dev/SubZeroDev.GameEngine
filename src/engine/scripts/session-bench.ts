@@ -7,11 +7,13 @@ import { performance } from "node:perf_hooks";
 import { createEngine } from "../src/core/kernel/engine.js";
 import type { GameState } from "../src/core/kernel/types.js";
 import { createCountingIds } from "../src/core/determinism/counting-ids.js";
-import { createInMemorySessionStore } from "../src/core/session/store.js";
+import { createSessionLayer } from "../src/core/session/store.js";
+import { buildReplayOutcome, compareCheckpoints, createReplayContext, type ReplayResult } from "../src/core/replay/runner.js";
+import type { CheckpointComparison, ReplayFixture } from "../src/core/replay/types.js";
 import type { Clock, RecordIdSource } from "../src/core/composition/types.js";
 import { buildValidatedContentRegistry } from "../src/core/validation/tiered.js";
 import { SESSION_KINDS, SESSION_MATRIX_VERSION, type PreparedScenario } from "./session-bench-fixture.js";
-import { createMemoryPersistence, difference, instrument, totalTimeMs, type AdapterTotals, type PersistenceFactory } from "./session-bench-persistence.js";
+import { createMemoryPersistence, difference, instrument, totalTimeMs, type AdapterOperation, type AdapterTotals, type PersistenceFactory } from "./session-bench-persistence.js";
 import { digest } from "./world-graph-bench.js";
 
 export interface SessionBenchOptions { readonly runs: number; readonly warmups: number; readonly seed: string }
@@ -77,7 +79,7 @@ async function storeRun(prepared: PreparedScenario, create: PersistenceFactory, 
   const registry = registryFor(prepared);
   const engine = createEngine({ kinds: SESSION_KINDS, registry, ids: createCountingIds() });
   const instrumented = await instrument(create);
-  const store = createInMemorySessionStore({ engine, registry, clock: countingClock(), recordIds: countingRecordIds(), persistence: instrumented.persistence });
+  const store = createSessionLayer({ engine, registry, clock: countingClock(), recordIds: countingRecordIds(), persistence: instrumented.persistence });
 
   const created = instrumented.totals();
   const createStart = performance.now();
@@ -130,9 +132,18 @@ async function storeRun(prepared: PreparedScenario, create: PersistenceFactory, 
   }
   if (saves.at(-1)?.history !== samples.length) await save(samples.length);
 
+  // S187.1: the played session as a replay fixture, read under its lock; a capture writes nothing.
+  const beforeCapture = instrumented.totals();
+  const captureStart = performance.now();
+  const fixture = await store.captureSession(sessionId, scenario.id);
+  const captureMs = performance.now() - captureStart;
+  const captureDelta = difference(instrumented.totals(), beforeCapture);
+  assertCaptureReadOnly(scenario.id, captureDelta.calls);
+  const capture = { captureMs, adapterMs: totalTimeMs(captureDelta), adapterCalls: captureDelta.calls };
+
   const finalBlob = await instrumented.storedBlob(sessionId);
   if (finalBlob === undefined) throw new Error(`${scenario.id}: no stored session`);
-  return { samples, saves, heap, accepted, createSession, initialBytes, finalStateSha256: sha256(finalBlob), totals: instrumented.totals() };
+  return { samples, saves, heap, accepted, createSession, initialBytes, finalStateSha256: sha256(finalBlob), totals: instrumented.totals(), fixture, capture };
 }
 
 function engineRun(prepared: PreparedScenario, accepted: readonly boolean[]) {
@@ -155,6 +166,47 @@ function engineRun(prepared: PreparedScenario, accepted: readonly boolean[]) {
   return { samples, status: state.status, finalStateSha256: sha256(engine.serialize(state)) };
 }
 
+/** S187.1: a capture reads the stored session and writes nothing. */
+export function assertCaptureReadOnly(scenarioId: string, calls: Readonly<Record<AdapterOperation, number>>): void {
+  if (calls["sessions.put"] + calls["saves.put"] + calls["saves.delete"] !== 0) throw new Error(`${scenarioId}: a capture wrote to persistence`);
+}
+
+/**
+ * S187.2: the replay reaches the store's outcome and every recorded checkpoint compares equal.
+ * Returns the checkpoints compared.
+ */
+export function assertReplayMatches(
+  scenarioId: string, fixture: ReplayFixture, replayed: ReplayResult, compared: CheckpointComparison,
+  expected: { readonly status: string; readonly acceptedActions: number },
+): number {
+  if (replayed.kind !== "outcome") throw new Error(`${scenarioId}: the captured fixture is unrunnable: ${replayed.reason}`);
+  if (replayed.outcome.finalStatus !== expected.status || replayed.outcome.acceptedActions !== expected.acceptedActions) {
+    throw new Error(`${scenarioId}: the captured fixture replays to another outcome`);
+  }
+  const checkpoints = fixture.checkpoints?.length ?? 0;
+  if (compared.kind !== "equal" || compared.compared !== checkpoints) throw new Error(`${scenarioId}: the captured fixture's checkpoints do not compare equal (${compared.kind})`);
+  return compared.compared;
+}
+
+/**
+ * S187.2: the captured fixture through the replay oracle on a fresh engine, then the S176
+ * checkpoint diagnostic, each timed on its own. Context and engine setup are not timed.
+ */
+async function replayRun(prepared: PreparedScenario, fixture: ReplayFixture, expected: { status: string; acceptedActions: number }) {
+  const { scenario } = prepared;
+  const registry = registryFor(prepared);
+  const engine = () => createEngine({ kinds: SESSION_KINDS, registry, ids: createCountingIds() });
+  const replayContext = createReplayContext(engine(), registry);
+  const replayStart = performance.now();
+  const replayed = await buildReplayOutcome(replayContext, fixture);
+  const replayMs = performance.now() - replayStart;
+  const compareContext = createReplayContext(engine(), registry);
+  const compareStart = performance.now();
+  const compared = await compareCheckpoints(compareContext, fixture);
+  const checkpointCompareMs = performance.now() - compareStart;
+  return { replayMs, checkpointCompareMs, checkpointsCompared: assertReplayMatches(scenario.id, fixture, replayed, compared, expected) };
+}
+
 const sameTotals = (a: AdapterTotals, b: AdapterTotals): boolean =>
   JSON.stringify([a.calls, a.bytesWritten]) === JSON.stringify([b.calls, b.bytesWritten]);
 
@@ -166,13 +218,23 @@ export async function runScenario(
   const digests: string[] = [];
   const measured: Awaited<ReturnType<typeof storeRun>>[] = [];
   const engineMeasured: ReturnType<typeof engineRun>[] = [];
+  const fixtures: ReplayFixture[] = [];
   for (let i = 0; i < options.warmups + options.runs; i += 1) {
     const store = await storeRun(prepared, create, collect);
     const engine = engineRun(prepared, store.accepted);
     digests.push(store.finalStateSha256, engine.finalStateSha256);
+    fixtures.push(store.fixture);
     if (i >= options.warmups) { measured.push(store); engineMeasured.push(engine); }
   }
   const finalStateSha256 = assertIdentical(scenario.id, digests);
+  const fixtureSha256 = assertIdentical(`${scenario.id} fixture`, fixtures.map((f) => sha256(JSON.stringify(f))));
+  // Replays run once the runs are known to agree, warm-ups discarded the same way.
+  const replayMeasured: Awaited<ReturnType<typeof replayRun>>[] = [];
+  const expected = { status: engineMeasured[0]!.status, acceptedActions: measured[0]!.samples.length };
+  for (const [i, fixture] of fixtures.entries()) {
+    const replay = await replayRun(prepared, fixture, expected);
+    if (i >= options.warmups) replayMeasured.push(replay);
+  }
   const first = measured[0]!;
   if (measured.some((run) => !sameTotals(run.totals, first.totals) || run.samples.length !== first.samples.length)) throw new Error(`${scenario.id}: adapter calls or bytes differ between runs`);
 
@@ -197,6 +259,7 @@ export async function runScenario(
     };
   });
   const growth = first.samples.map((s) => s.growthBytes);
+  const fixtureJson = JSON.stringify(first.fixture);
   const { calls, bytesWritten } = first.totals;
 
   return {
@@ -209,12 +272,22 @@ export async function runScenario(
     bytesWritten: { ...bytesWritten, total: bytesWritten.sessions + bytesWritten.saves },
     adapterCalls: calls,
     adapterTimeMs: measured.map((run) => run.totals.timeMs),
+    // S187: one capture and one replay per run, so these are per-run values, not distributions.
+    captureReplay: {
+      fixture: { bytes: Buffer.byteLength(fixtureJson, "utf8"), submissions: first.fixture.submissions.length,
+        checkpoints: first.fixture.checkpoints?.length ?? 0, sha256: fixtureSha256 },
+      captureMs: measured.map((run) => run.capture.captureMs),
+      captureAdapterMs: measured.map((run) => run.capture.adapterMs),
+      captureAdapterCalls: first.capture.adapterCalls,
+      replayMs: replayMeasured.map((run) => run.replayMs),
+      checkpointCompareMs: replayMeasured.map((run) => run.checkpointCompareMs),
+    },
     heap: collect ? { measured: true, collection: "forced before the first action of each bucket, outside the timed command" }
       : { measured: false, reason: "started without --expose-gc" },
     verification: { finalStateSha256, storeRuns: options.warmups + options.runs, engineOnlyRuns: options.warmups + options.runs,
-      identicalFinalState: true, warmupRunsDiscarded: options.warmups },
+      identicalFinalState: true, identicalFixture: true, warmupRunsDiscarded: options.warmups },
     rawSamples: measured.map((run, index) => ({
-      createSession: run.createSession, store: run.samples, saves: run.saves, heap: run.heap, engineOnly: engineMeasured[index]!.samples,
+      createSession: run.createSession, capture: run.capture, replay: replayMeasured[index]!, store: run.samples, saves: run.saves, heap: run.heap, engineOnly: engineMeasured[index]!.samples,
     })),
   };
 }

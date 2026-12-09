@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { SESSION_SCENARIOS, prepareScenario, validateScenario, type PreparedScenario, type SessionScenario } from "./session-bench-fixture.js";
 import { createInstrumentedPersistence } from "./session-bench-persistence.js";
-import { assertIdentical, distribution, runScenario } from "./session-bench.js";
+import { assertCaptureReadOnly, assertIdentical, assertReplayMatches, distribution, runScenario } from "./session-bench.js";
 import { parseArgs } from "./bench-session.js";
 import { WORKLOADS } from "./world-graph-bench-fixture.js";
 import { WORLD_GRAPH_SYSTEMS } from "../src/kinds/world-graph/tick/pipeline.js";
@@ -69,6 +69,38 @@ describe("session benchmark correctness (no latency thresholds)", () => {
     expect(first.rawSamples[0]!.store.at(-1)!.blobBytes).toBe(first.blob.finalBytes);
     expect(first.heap).toEqual({ measured: false, reason: "started without --expose-gc" });
     expect(first.buckets.every((b) => b.heapUsedBytes === null)).toBe(true);
+    // S187: the played session captures, replays to the same outcome, and compares every checkpoint.
+    expect(first.verification.identicalFixture).toBe(true);
+    expect(first.captureReplay.fixture.sha256).toBe(second.captureReplay.fixture.sha256);
+    expect(first.captureReplay.fixture.submissions).toBe(first.submissions);
+    expect(first.captureReplay.fixture.checkpoints).toBeGreaterThan(0);
+    expect(first.captureReplay.fixture.bytes).toBeGreaterThan(0);
+    expect(first.captureReplay.captureAdapterCalls).toMatchObject({ "sessions.get": 1, "sessions.put": 0, "saves.put": 0, "saves.delete": 0 });
+    for (const series of [first.captureReplay.captureMs, first.captureReplay.replayMs, first.captureReplay.checkpointCompareMs]) {
+      expect(series).toHaveLength(2);
+      expect(series.every((ms) => Number.isFinite(ms) && ms >= 0)).toBe(true);
+    }
+    expect(first.rawSamples[0]!.replay.checkpointsCompared).toBe(first.captureReplay.fixture.checkpoints);
+   }, 30_000);
+
+  it("refuses a capture that writes and a replay that reaches another outcome or checkpoint", () => {
+    const reads = { "sessions.get": 1, "sessions.put": 0, "saves.get": 0, "saves.put": 0, "saves.listByProfile": 0, "saves.delete": 0 };
+    expect(() => assertCaptureReadOnly("row", reads)).not.toThrow();
+    for (const op of ["sessions.put", "saves.put", "saves.delete"] as const) {
+      expect(() => assertCaptureReadOnly("row", { ...reads, [op]: 1 })).toThrow("a capture wrote to persistence");
+    }
+    const fixture = { checkpoints: [{}, {}] } as never;
+    const outcome = { kind: "outcome", outcome: { finalStatus: "active", acceptedActions: 5, decisions: [], achievements: [] } } as const;
+    const equal = { kind: "equal", compared: 2, skipped: 0 } as const;
+    const expected = { status: "active", acceptedActions: 5 };
+    expect(assertReplayMatches("row", fixture, outcome, equal, expected)).toBe(2);
+    expect(() => assertReplayMatches("row", fixture, { kind: "unrunnable", reason: "campaign_withdrawn" }, equal, expected)).toThrow("unrunnable");
+    expect(() => assertReplayMatches("row", fixture, outcome, equal, { ...expected, acceptedActions: 4 })).toThrow("another outcome");
+    expect(() => assertReplayMatches("row", fixture, outcome, equal, { ...expected, status: "ended" })).toThrow("another outcome");
+    expect(() => assertReplayMatches("row", fixture, outcome, { ...equal, compared: 1 }, expected)).toThrow("do not compare equal");
+    expect(() => assertReplayMatches("row", fixture, outcome, { kind: "not_comparable", skipped: 2 }, expected)).toThrow("do not compare equal");
+    expect(() => assertReplayMatches("row", fixture, outcome,
+      { kind: "differs", index: 0, seq: 0, digest: "state", expected: "a", actual: "b" }, expected)).toThrow("do not compare equal");
   });
 
   it("plays a replay row to its terminal and rejects one that stops short", async () => {
@@ -138,7 +170,7 @@ describe("session benchmark correctness (no latency thresholds)", () => {
         cwd: fileURLToPath(new URL("../", import.meta.url)), stdio: "pipe",
       });
       const result = JSON.parse(readFileSync(output, "utf8"));
-      expect(result.schemaVersion).toBe(3);
+      expect(result.schemaVersion).toBe(4);
       expect(result.adapter).toMatchObject({ source: "engine", module: null, sha256: null });
       expect(result.matrixVersion).toBe(2);
       expect(result.manySessionResults).toEqual([]);
