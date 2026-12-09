@@ -652,6 +652,10 @@ through Adventures' Postgres `SessionPersistence` from Linux, with an in-memory 
 2.5 ms a command plus about 0.1 ms per KiB of blob, and changed no digest. A configuration and
 budgets are proposed for Adventures' owner to accept (decision log, 2026-12-09). This entry stays
 open until the owner records them.
+**Provisionally settled by the owner, 2026-12-09:** S186's configuration and budgets are accepted
+as D05's pilot envelope (decision log, *The owner settles the review's open items*). They are
+provisional. **Revisit** when the first production database class is named: rerun the matrix with
+Adventures' publication fence on against it, then confirm or change the budgets.
 
 **Large modules carry several responsibilities each.** Simulation's resolvers
 (`src/engine/src/kinds/simulation/resolvers.ts`) and end-of-week systems (`endOfWeek.ts`),
@@ -958,6 +962,10 @@ and a failed profile write is reported. The suite also pins that Adventures stor
 only: terminal and `kindData` records are not stored, and endings are derived from session rows.
 It passed in Adventures CI run 48258418903 on `f0de0c2`, against Postgres 17. The `kindData` fold
 stays open: no host serves `simulation` from more than one instance.
+**Dormant by the owner's decision, 2026-12-09.** No host action is owed now. The trigger above
+stands: the first host to serve `simulation`'s profile data from more than one instance resolves
+it. Routing a profile to one instance, and a revision on each slice, were both rejected as binding
+hosts that do not exist.
 
 ### Found by the 2026-11-29 and 2026-11-30 assessments
 
@@ -988,6 +996,11 @@ All of it passed in Adventures CI run 48258418903. No test injects a fault befor
 commit, and none handles an unknown commit, where the client never learns whether a write landed.
 Both stay host-owned. S186 proposes Adventures' Postgres 17 as the supported backend (decision log,
 2026-12-09); this entry stays open until the owner accepts it and the host covers those two cases.
+**Assigned by the owner, 2026-12-09:** the backend is accepted, provisionally, with D05. The two
+cases go to one Adventures slice of in-process fault tests: its Postgres persistence is wrapped to
+fail before `COMMIT`, after it, and between `COMMIT` and the reply, and an unknown commit is settled
+by re-reading the session revision. A network fault proxy was rejected as a new dependency for
+little extra realism. This entry closes when that slice merges.
 
 **Parallel publication is unmeasured (2026-11-30, experiment 4).** Publishing work in parallel would
 need committed states and projections equal to serial execution at every boundary, under any
@@ -1043,6 +1056,8 @@ for world-graph-history's 1,024 and 19 s for 100 actions on a 64×64 map, in mem
 (`src/engine/benchmarks/results/README.md`, *Capture and replay*). A host that captures on a
 fault, inside the process serving players, pays that stall during play. **Revisit** when a host
 captures in the serving process, or when D05's owner sets a budget that a capture must fit.
+**Bounded by the owner's retention policy, 2026-12-09:** hosts capture on demand only, on a fault
+or a support request, never routinely, so the stall is paid per incident, not per session.
 
 ---
 

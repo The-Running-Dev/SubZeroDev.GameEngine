@@ -662,6 +662,10 @@ through Adventures' Postgres `SessionPersistence` from Linux, with an in-memory 
 2.5 ms a command plus about 0.1 ms per KiB of blob, and changed no digest. A configuration and
 budgets are proposed for Adventures' owner to accept (decision log, 2026-12-09). This entry stays
 open until the owner records them.
+**Provisionally settled by the owner, 2026-12-09:** S186's configuration and budgets are accepted
+as D05's pilot envelope (decision log, *The owner settles the review's open items*). They are
+provisional. **Revisit** when the first production database class is named: rerun the matrix with
+Adventures' publication fence on against it, then confirm or change the budgets.
 
 **Large modules carry several responsibilities each.** Simulation's resolvers
 (`src/engine/src/kinds/simulation/resolvers.ts`) and end-of-week systems (`endOfWeek.ts`),
@@ -968,6 +972,10 @@ and a failed profile write is reported. The suite also pins that Adventures stor
 only: terminal and `kindData` records are not stored, and endings are derived from session rows.
 It passed in Adventures CI run 48258418903 on `f0de0c2`, against Postgres 17. The `kindData` fold
 stays open: no host serves `simulation` from more than one instance.
+**Dormant by the owner's decision, 2026-12-09.** No host action is owed now. The trigger above
+stands: the first host to serve `simulation`'s profile data from more than one instance resolves
+it. Routing a profile to one instance, and a revision on each slice, were both rejected as binding
+hosts that do not exist.
 
 ### Found by the 2026-11-29 and 2026-11-30 assessments
 
@@ -998,6 +1006,11 @@ All of it passed in Adventures CI run 48258418903. No test injects a fault befor
 commit, and none handles an unknown commit, where the client never learns whether a write landed.
 Both stay host-owned. S186 proposes Adventures' Postgres 17 as the supported backend (decision log,
 2026-12-09); this entry stays open until the owner accepts it and the host covers those two cases.
+**Assigned by the owner, 2026-12-09:** the backend is accepted, provisionally, with D05. The two
+cases go to one Adventures slice of in-process fault tests: its Postgres persistence is wrapped to
+fail before `COMMIT`, after it, and between `COMMIT` and the reply, and an unknown commit is settled
+by re-reading the session revision. A network fault proxy was rejected as a new dependency for
+little extra realism. This entry closes when that slice merges.
 
 **Parallel publication is unmeasured (2026-11-30, experiment 4).** Publishing work in parallel would
 need committed states and projections equal to serial execution at every boundary, under any
@@ -1053,6 +1066,8 @@ for world-graph-history's 1,024 and 19 s for 100 actions on a 64×64 map, in mem
 (`src/engine/benchmarks/results/README.md`, *Capture and replay*). A host that captures on a
 fault, inside the process serving players, pays that stall during play. **Revisit** when a host
 captures in the serving process, or when D05's owner sets a budget that a capture must fit.
+**Bounded by the owner's retention policy, 2026-12-09:** hosts capture on demand only, on a fault
+or a support request, never routinely, so the stall is paid per incident, not per session.
 
 ---
 
@@ -3779,3 +3794,18 @@ Chosen: after the last action and save, each run captures through `SessionLayer.
 Rejected: **Measuring retention.** How long a host keeps fixtures, and in what form, is its policy (08 §8; S139), so there is nothing engine-owned to time; it joins the owner list above. **Timing `branchSession`.** It replays through the same plan; the review asked for capture and replay. **Replaying inside each run, before the runs are compared.** The checkpoint comparison then caught a non-repeatable state before the final-state check did, so that check's own test could no longer fail it; replays now run after the runs agree. **Making capture asynchronous or chunked.** That is optimisation, and D05 measures first.
 Also: adapter call counts now include the capture's one `sessions.get`, so a schema 4 row's read count is one higher than S186's. The full test suite's git-spawning release tests timed out under this machine's load and pass alone; S187's two slowest benchmark tests have explicit 30 s timeouts.
 Reversibility: benchmark scripts, tests, measurement files and documentation; nothing ships.
+
+### 2026-12-09 — The owner settles the review's open items
+Context: S186 and S187 left six items for their owners (the S186 entry above). The owner decided each on 2026-12-09, one at a time, from a recommendation and its alternatives.
+Chosen:
+
+- **D05.** S186's configuration and budgets are accepted as the pilot envelope, provisional until the matrix reruns with the publication fence on, against the first production database class (*No supported operating envelope*).
+- **Retention.** A host captures a fixture only on a fault or a support request, stores it compressed and deletes it after 90 days. A fixture kept longer must first be promoted into a regression corpus with the player's identity removed. The policy is the host's, so the engine records it and enforces nothing.
+- **D13.** Adventures hosts the engine's own `world-graph-mvp` campaign (`buildWorldGraphMvpCampaign`, exported from the package) through its Postgres store. The slice plays one bounded objective from a seed, restarts the host, resumes, and replays to the same digest and projection. It lives in Adventures; the engine records defects it finds.
+- **Commit faults.** One Adventures slice of in-process fault tests (*Durable adapter recovery is unproven*).
+- **The `kindData` fold.** Dormant until a host serves `simulation`'s profile data from more than one instance (D06).
+- **Hollow Moon #11 and #12.** #11 starts now in the Hollow Moon repository, in parallel with the Adventures work; #12 follows it, as that issue already requires.
+
+Rejected: for D05, **holding acceptance until the fence-on rerun**, which has no database class to run against yet, and **deferring D05**, which leaves releases with no envelope. For retention, **keeping fixtures indefinitely**, which keeps players' inputs with no deletion date, and **capturing routinely**, which makes every session pay a full replay that stalls its instance. For D13, **starting Sun Trap or GameOfLife**, both design-only, which would need a consumer built before anything is proven. For commit faults, **a network fault proxy**, a new dependency for little extra realism. For the fold, **contracting a single routing instance or a revision on each slice**, both binding hosts that do not exist.
+Also: Sun Trap and GameOfLife have design documents and no code as of 2026-12-09. D13's slice proves the host path, not a game's design; a game's own played slice is still wanted when one exists.
+Reversibility: register and decision-log text only. Each choice can be reopened by its owner.
