@@ -3772,12 +3772,18 @@ Invariants:
   (`SETTLE_STEPS`), so what lies only beyond that is `unknown` and the report `bounded`
   (`90-decisions.md`, S165). It is a breadth-first search over every random branch and every
   visible, satisfiable choice, deduplicated by node, variables, visits and achievements, never by
-  turn. Achievements are evaluated where the engine evaluates them — after the settle that
-  follows a choice, never after `initialState`'s — so a choice gated on `achieved.<id>` is
-  judged as real play offers it. It explores at most 20,000 states to at most 200 turns, and
-  stops when the next new state would exceed the first cap, so `exploredStates` never does.
-  Those caps are not exported and may rise in a minor version, which can turn an
-  `unknown` into a definite verdict but never one definite verdict into the other.
+  turn. A choice that declares `params` is taken once per assignment the runtime accepts, its
+  bounds resolved against the state it is taken in, so an impossible bound takes it never; a
+  node that `awaits` a result is also left once per acceptable value set, through the result's
+  `effects` and `goto`, as `acceptResult` applies them. Only parameters a `set_param` reads are
+  enumerated, and at most 1,024 assignments per choice or result; past that the report is
+  `bounded`. Achievements are evaluated where the engine evaluates them — after the settle that
+  follows a choice or a result, never after `initialState`'s — so a choice gated on
+  `achieved.<id>` is judged as real play offers it. It explores at most 20,000 states to at most
+  200 turns; a state is counted when it is first queued, and none is queued past the first cap,
+  so `exploredStates` never exceeds it. Those caps are not exported and may rise in a minor
+  version, which can turn an `unknown` into a definite verdict but never one definite verdict
+  into the other.
 - **The campaign is checked as given.** Composition (§10.4) is the registry build's and needs
   the modules a host includes, which a `BuiltCampaign` does not carry. A host with `includes`
   is checked as a validated registry holds it: `content` composed, `includes` kept as provenance.
@@ -4880,9 +4886,9 @@ Tiered as in the architecture §9.
 state can satisfy; an ending no path reaches. The search follows only the arm each state it
 explores takes, as settle does, so an ending behind an arm no reachable state satisfies is
 reported here.
-It does not follow an `awaits` block's `goto` (S184): the search has no host to ask for the
-reported values, so a node reachable only through a result is reported unreachable here, a
-false positive Tier 2 does not share (`90-decisions.md`, the open register).
+It follows an `awaits` block's `goto` once for every value set the declarations accept, as a
+host could report it, so a node reachable only through a result is reachable here as in Tier 2
+(`90-decisions.md`, 2026-12-09).
 
 ---
 

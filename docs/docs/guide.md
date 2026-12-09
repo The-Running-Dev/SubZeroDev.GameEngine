@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 4c4c6de7499394b8b101e82b409cd65c8aee7a59bbaf42dbd8156f593fe1ea48 -->
+<!-- design-digest: 1219c4bb43d43fdaa5bf6b480ce7e7bfbad15c238a346a3b7225ef15410ef9f6 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -862,7 +862,9 @@ type, with its own random stream, and replays like an action; a log that carries
 text or MCP, human or AI — sees only which result is awaited (`awaitedResult` in the view) and
 has no way to send one: the session store and its MCP tools do not carry the operation, and the
 result id submitted as an action is refused like any action the scene does not offer. The
-authoring reachability check does not yet follow a result's destination.
+authoring reachability check follows a result's destination once for every value set the host
+could report, and takes a parameterized choice once for every assignment the runtime accepts;
+a domain too large to search leaves the report bounded, so what it did not reach is unknown.
 
 A host may send the same report twice — a retry after a timeout, or a reload mid-request — so
 the engine keeps a receipt of the last result it accepted, which survives a save and reload
