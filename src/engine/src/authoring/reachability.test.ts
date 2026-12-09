@@ -667,16 +667,16 @@ describe("checkCampaignReachability — results a host reports (GE-02)", () => {
 describe("checkCampaignReachability — the packaged Hollow Moon campaign (GE-01, GE-02)", () => {
   // Its start node awaits an imported journey whose values no search can enumerate, and the
   // waves report any health up to the maximum: the search is bounded, so what it did not reach
-  // stays unknown. S189: the King's fall lies some sixty steps past the start, beyond the
+  // stays unknown. S190: the beacon lies some eighty steps past the start, beyond the
   // 50,000-state cap, so it is `unknown` here — the S177 journey transcript, replayed through
   // the session layer in S181.10, is what proves it reachable.
-  it("does not throw, proves fallen reachable, and leaves the King's fall to the journey transcript", { timeout: 120_000 }, () => {
+  it("does not throw, proves fallen reachable, and leaves the beacon to the journey transcript", { timeout: 120_000 }, () => {
     const report = checkCampaignReachability(built(buildHollowMoonCampaign));
 
     expect(report.bounded).toBe(true);
     expect(report.endings).toEqual([
       { endingId: "fallen", nodeId: "fallen", status: "reachable" },
-      { endingId: "king-fallen", nodeId: "king-fallen", status: "unknown" },
+      { endingId: "beacon-lit", nodeId: "beacon-lit", status: "unknown" },
     ]);
     expect(reportHasFailures(report)).toBe(false);
   });

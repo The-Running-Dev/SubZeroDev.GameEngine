@@ -47,9 +47,9 @@ describe("S177 stored Hollow Moon transcript", () => {
     expect(transcript.format).toBe("hollow-moon-characterization/1");
     expect(transcript.source).toEqual({
       repository: "AbsoluteZeroDev/SubZeroDev.HollowMoon",
-      commit: "05932437b8d51254ae9faf4ffdc7ab53010092c1",
+      commit: "2dc34fa21176cb312029beaeb4e82cc6ccc2fd2d",
       path: "outputs/moonstone-mvp/src/campaign.ts",
-      sha256: "1d1cd1b98e28fbc4f955de74249cae970bee64926a770fb9483f29521d871dd3",
+      sha256: "88ac0e3201e0a1537e947fa97c558d8170fae0d2909fc158755db97ced3c00c4",
     });
   });
 
@@ -99,7 +99,7 @@ describe("S177 stored Hollow Moon transcript", () => {
       ["equip-charm.0", false],
       ["hunt-unsearched.0", "This hidden path is not open yet."],
       ["gate-without-seals.3", "Find the three moon seals in the lairs first."],
-      ["travel-after-king.0", "Finish the current encounter first."],
+      ["beacon-without-wick.0", "Recover the lamp glass at Brine Kiln and the wick at Whitecap Ossuary."],
     ];
     for (const [id, message] of refusals) {
       const refused = step(id);
@@ -109,25 +109,34 @@ describe("S177 stored Hollow Moon transcript", () => {
     }
     const recorded = transcript.paths.flatMap((p) => p.steps).filter((s) => s.refused).map((s) => s.id);
     expect(recorded.sort()).toEqual(refusals.map(([id]) => id).sort());
-    expect(transcript.counts).toEqual({ steps: 89, refusals: refusals.length });
+    expect(transcript.counts).toEqual({ steps: 108, refusals: refusals.length });
   });
 
-  it("S189: the journey visits all thirteen places, wins all four secrets, refuses nothing, and ends at the King's fall", () => {
+  it("S189/S190: the journey visits all seventeen places, wins all four secrets, refuses nothing, and ends at the beacon", () => {
     const journey = transcript.paths.find((p) => p.id === "journey");
     if (!journey) throw new Error("no journey path");
     expect(journey.from).toBeNull();
     expect(journey.steps.filter((s) => s.refused).map((s) => s.id)).toEqual([]);
     const calls = new Set(journey.steps.map((s) => s.call));
     expect([...calls].sort()).toEqual(["beginSecret", "buy", "consume", "equip", "explore", "fresh", "resolveWave", "rest", "travel"]);
-    const last = (journey.steps.at(-1) as unknown as { state: State }).state;
-    const places = ["town", "road", "forest", "camp", "cross", "ruins", "quarry", "barrow", "marsh", "woods", "crypt", "spring", "gate"];
+    const lastStep = journey.steps.at(-1) as unknown as { args: unknown[]; result: { outcome: string }; state: State };
+    const last = lastStep.state;
+    const places = ["town", "road", "forest", "camp", "cross", "ruins", "quarry", "barrow", "marsh", "woods", "crypt", "spring", "gate", "ferry", "kiln", "ossuary", "beacon"];
     expect([...last.visited].sort()).toEqual([...places].sort());
     expect([...last.defeatedEncounters].sort()).toEqual(places.filter((p) => p !== "town").sort());
     expect([...(last.secretsWon ?? [])].sort()).toEqual(["bell", "hunt", "moth", "toll"]);
     expect(last.bossDefeated).toBe(true);
     expect(last.dead).toBe(false);
     expect(last.pending).toBeNull();
-    for (const relic of ["debtfang", "hartheart", "bellmantle", "saintveil", "wyrmscale", "brokencrown"]) expect(last.inventory, relic).toContain(relic);
+    expect(lastStep.result.outcome).toBe("victory");
+    expect(last.discoveries).toHaveProperty("ferry", 0);
+    for (const relic of ["debtfang", "hartheart", "bellmantle", "saintveil", "wyrmscale", "brokencrown", "soundiron", "wickblade"]) expect(last.inventory, relic).toContain(relic);
+  });
+
+  it("S190: past the King's fall the game no longer refuses the road back into the March", () => {
+    const back = step("travel-after-king.0");
+    expect(back.refused).toBe(false);
+    expect(back.state).toMatchObject({ bossDefeated: true, currentLocationId: "woods" });
   });
 
   it("S177.3: a potion after a wave restores 45 and is spent", () => {
@@ -195,7 +204,7 @@ describe.skipIf(checkout === undefined)("S177 transcript regenerated from HOLLOW
       execFileSync("git", ["init", "-q", dir]);
       const result = spawnSync(process.execPath, [script, "--repo", dir], { encoding: "utf8" });
       expect(result.status).toBe(1);
-      expect(result.stderr).toContain("does not hold commit 05932437b8d51254ae9faf4ffdc7ab53010092c1");
+      expect(result.stderr).toContain("does not hold commit 2dc34fa21176cb312029beaeb4e82cc6ccc2fd2d");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

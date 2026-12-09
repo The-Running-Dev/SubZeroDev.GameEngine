@@ -24,9 +24,9 @@ import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
 const REPOSITORY = "AbsoluteZeroDev/SubZeroDev.HollowMoon";
-const COMMIT = "05932437b8d51254ae9faf4ffdc7ab53010092c1";
+const COMMIT = "2dc34fa21176cb312029beaeb4e82cc6ccc2fd2d";
 const SOURCE_PATH = "outputs/moonstone-mvp/src/campaign.ts";
-const SOURCE_SHA256 = "1d1cd1b98e28fbc4f955de74249cae970bee64926a770fb9483f29521d871dd3";
+const SOURCE_SHA256 = "88ac0e3201e0a1537e947fa97c558d8170fae0d2909fc158755db97ced3c00c4";
 const FORMAT = "hollow-moon-characterization/1";
 
 type JourneyState = { rngSeed: number } & Record<string, unknown>;
@@ -276,6 +276,26 @@ export function characterize(game: Campaign): Transcript {
   go("gate");
   wave(150);
   wave(140, "king");
+  // S190 — past the King, on the game's Wick Coast: the ferry and its search, the kiln and the
+  // ossuary in either order, then the beacon, whose last wave is where the game stops its clock.
+  go("ferry");
+  wave(140);
+  wave(130);
+  search(0);
+  go("kiln");
+  wave(150);
+  wave(140);
+  wave(130, "kiln-cleared");
+  wear("soundiron");
+  go("ferry");
+  go("ossuary");
+  wave(150);
+  wave(140);
+  wave(130);
+  go("beacon");
+  wave(150);
+  wave(140);
+  wave(130, "beacon-lit");
 
   const mark = (name: string): Step => {
     const found = at[name];
@@ -293,7 +313,9 @@ export function characterize(game: Campaign): Transcript {
   step(unsealed, "gate-without-seals", early, "resolveWave", [90], () => game.resolveWave(early, 90));
   step(unsealed, "gate-without-seals", early, "resolveWave", [80], () => game.resolveWave(early, 80));
   step(unsealed, "gate-without-seals", early, "travel", ["gate"], () => game.travel(early, "gate"));
+  // The King's fall no longer closes the March: the road back is open (S190).
   branch("travel-after-king", mark("king"), "travel", ["woods"], (s) => game.travel(s, "woods"));
+  branch("beacon-without-wick", mark("kiln-cleared"), "travel", ["beacon"], (s) => game.travel(s, "beacon"));
 
   // S177.5 — the generator the route never draws from, so S181 can carry it without a draw.
   const seeded = game.fresh();

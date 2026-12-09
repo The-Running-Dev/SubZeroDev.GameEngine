@@ -1,11 +1,11 @@
 /**
  * S181.5 — the Hollow Moon route in the replay corpus: one wave abandoned and owed again under a
  * new ticket, one host report retried after it was accepted, a potion between the waves, and the
- * Tollkeeper's wave. S189 — the route goes on along the S177 journey to the Hollow King's fall,
- * `king-fallen`.
+ * Tollkeeper's wave. S189 — the route goes on along the S177 journey to the Hollow King's fall;
+ * S190 — past it, along the Wick Coast to `beacon-lit`, with `king-fallen` unlocked on the way.
  *
- * S182.2 — `hollow-moon-import` starts from an imported save instead: S189 — the journey reported
- * at the King's last wave, the import retried, the wave abandoned and then won.
+ * S182.2 — `hollow-moon-import` starts from an imported save instead: S190 — the journey reported
+ * at the beacon's last wave, the import retried, the wave abandoned and then won.
  */
 
 import { describe, expect, it } from "vitest";
@@ -93,10 +93,12 @@ describe("S181.5 — the route replays to the same canonical state", () => {
     const second = finalState(makeContext().engine, fixture);
     const { engine } = makeContext();
     expect(engine.serialize(second)).toBe(engine.serialize(first));
-    expect(first.actionLog).toHaveLength(62);
-    expect((first.kindState as StoryGraphKindState).endingId).toBe("king-fallen");
+    expect(first.actionLog).toHaveLength(80);
+    expect((first.kindState as StoryGraphKindState).endingId).toBe("beacon-lit");
+    expect((first.kindState as StoryGraphKindState).unlockedAchievements).toEqual(["king-fallen"]);
     expect((first.kindState as StoryGraphKindState).variables).toMatchObject({
-      hp: 170, boss_defeated: true, item_brokencrown: 1, won_toll: true, won_hunt: true, won_bell: true, won_moth: true, location: "gate",
+      boss_defeated: true, item_brokencrown: 1, won_toll: true, won_hunt: true, won_bell: true, won_moth: true,
+      cleared_kiln: true, cleared_ossuary: true, cleared_beacon: true, item_wickblade: 1, armor: "soundiron", location: "beacon",
     });
   });
 
@@ -132,9 +134,10 @@ describe("S182.2 — an imported session replays from its log to the same canoni
     const { engine } = makeContext();
     expect(engine.serialize(second)).toBe(engine.serialize(first));
     expect(first.actionLog).toHaveLength(3);
-    expect((first.kindState as StoryGraphKindState).endingId).toBe("king-fallen");
+    expect((first.kindState as StoryGraphKindState).endingId).toBe("beacon-lit");
+    expect((first.kindState as StoryGraphKindState).unlockedAchievements).toEqual(["king-fallen"]);
     expect((first.kindState as StoryGraphKindState).variables).toMatchObject({
-      hp: 170, boss_defeated: true, cleared_gate: true, item_brokencrown: 1, pending_encounter: "none",
+      hp: 130, boss_defeated: true, cleared_beacon: true, item_wickblade: 1, pending_encounter: "none",
     });
   });
 

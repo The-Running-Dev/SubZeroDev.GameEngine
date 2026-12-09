@@ -31,7 +31,7 @@ describe("S183 — the packed hollow-moon campaign file", () => {
   it("hydrates through fromPortable to a campaign a story-graph host registers", () => {
     const { built } = hydrated();
     expect(built.campaign.id).toBe(HOLLOW_MOON_CAMPAIGN_ID);
-    expect(built.campaign.version).toBe("1.2.0");
+    expect(built.campaign.version).toBe("1.3.0");
     const kinds = { "story-graph": storyGraphKind } as unknown as KindRegistry;
     expect(buildValidatedContentRegistry([built], kinds).ok).toBe(true);
   });

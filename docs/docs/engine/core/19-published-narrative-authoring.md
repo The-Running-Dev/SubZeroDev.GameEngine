@@ -128,10 +128,11 @@ enforces in both directions. A second kind adding a reference campaign to the ro
 sentence; a second reference campaign for one kind does not, and wants its own decision.
 
 **`hollow-moon` is engine-owned content in a fourth position: a pilot, packed as a portable
-file rather than exported as code** (design/30-slices.md, S181, S183, S189). It is the story-graph campaign for Hollow Moon's
-whole journey — Briarhaven, the thirteen places of the March, the four secrets and the Hollow King,
-whose fall ends it at `king-fallen` — built by `buildHollowMoonCampaign` with id
-`HOLLOW_MOON_CAMPAIGN_ID` (`"hollow-moon"`) at version `1.2.0`. It keeps the game's own ids and
+file rather than exported as code** (design/30-slices.md, S181, S183, S189, S190). It is the story-graph campaign for Hollow Moon's
+whole journey — Briarhaven, the thirteen places of the March, the four secrets, the Hollow King,
+whose fall unlocks the achievement `king-fallen` and opens the coast road, and the four places of
+the Wick Coast, whose beacon's last wave ends it at `beacon-lit` — built by `buildHollowMoonCampaign`
+with id `HOLLOW_MOON_CAMPAIGN_ID` (`"hollow-moon"`) at version `1.3.0`. It keeps the game's own ids and
 numbers, so its source is the engine's rather than Content's. Its waves are S184 results: each
 awaiting node waits on result `wave`, whose one value `hp` is an `int` from 0 to the variable
 `max_hp`, and only a host's `SessionLayer.reportResult` supplies it. A wave's `use-potion` takes
