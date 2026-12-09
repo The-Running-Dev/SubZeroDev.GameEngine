@@ -228,3 +228,147 @@ session count or cache size. They are not a budget, a frame rate or a promise. T
 machine at one commit, with in-memory storage. Budgets and a supported configuration are for the
 first consumer's owner to set against them (`design/90-decisions.md`, *No supported operating
 envelope*).
+
+# Recorded durable-adapter run
+
+S186 runs the same matrix through a host's own durable storage: Adventures' Postgres
+`SessionPersistence`, loaded by `--persistence` from
+[`benchmarks/adapters/adventures-postgres/`](../adapters/adventures-postgres/factory.ts). It is
+the evidence D05's budgets are proposed from (`design/90-decisions.md`, 2026-12-09).
+[The Postgres run](session-node24-linux-postgres-run-1.json) has
+[an in-memory run](session-node24-linux-memory.json) beside it from the same environment, so
+storage's share of each command is the difference between the two.
+[A second Postgres run](session-node24-linux-postgres-run-2.json) repeats it, to show the spread.
+The tables below are run 1's.
+
+Every run measured clean commit `63d0299ea6fa2715a2ff565f9862ca997e1f1fb7`, cloned fresh inside a
+`node:24` container:
+
+- Node.js `v24.23.0`, Linux x64 under WSL2 (kernel `6.18.58.1-microsoft-standard-WSL2`)
+- Docker Desktop 29.10.1 on the same development machine as S151: 11th Gen Intel Core i7-11850H
+  @ 2.50GHz, 16 logical CPUs, 15.5 GiB visible to the container
+- PostgreSQL 17.12 (`postgres:17-alpine`), the version Adventures' CI uses, in a second container
+  whose network namespace the benchmark shares, so the client reaches it over loopback. Its
+  configuration was the image's default: `fsync` and `synchronous_commit` on,
+  `shared_buffers` 128 MB. Adventures' 21 migrations were applied to an empty database.
+- Adventures' `server/src/persistence.ts`, SHA-256
+  `e9c88660581a3c67cdb50ebda12a43ef6fc0e28a4607855f6b852668abb00dda`, last changed in
+  `47677f7b375d1b3cd1779951acbdf68b4834f1e8`, over its own `pg` 8.23.0. The report's `adapter`
+  block holds the factory's SHA-256.
+
+The in-memory run finished at 2026-12-09T10:41:52Z and Postgres run 1 at 10:58:13Z. Each ran
+every row once as a warm-up and then five measured times, with `--expose-gc`. The commands are in
+the [benchmarks README](../README.md#a-hosts-own-storage).
+
+## What this run does not measure
+
+- **The publication fence is off.** Adventures fences a session write against its published
+  content, which locks and checks content rows. The benchmark's campaigns are not Adventures
+  content, so the factory passes `fence: false`. Production writes cost more than these.
+- **The ids are mapped.** Adventures' columns take UUIDs, so the factory maps each benchmark id
+  to a deterministic UUID and back. The map is in memory and costs microseconds.
+- **The storage is Adventures' own.** The blob is a `text` column with a stored generated
+  `jsonb` column beside it, and a `BEFORE UPDATE` trigger runs on every write. Another host's
+  schema would cost differently.
+- **The database is local and untuned.** Both containers share one machine, so no network lies
+  between them and the database competes with the benchmark for CPU. A production host
+  would pay a network hop and might tune Postgres.
+- **No fault is injected.** Every write commits. Recovery is covered, in part, by Adventures' own
+  tests (`design/90-decisions.md`, *Durable adapter recovery is unproven*).
+
+## Latency and storage cost
+
+Each cell gives p50 / p95 in milliseconds, by nearest rank over all five measured runs. The
+command and its adapter calls are timed as in S151's baseline. The last column is the Postgres
+command p50 minus the in-memory command p50.
+
+| Row | History | In-memory command | Postgres command | Postgres adapter | Difference, p50 |
+|---|---|---|---|---|---|
+| simulation-long-horizon | 0–99 | 1.54 / 3.84 | 4.91 / 7.02 | 3.63 / 4.78 | 3.37 |
+| simulation-long-horizon | 100–249 | 3.12 / 5.63 | 7.42 / 12.51 | 4.70 / 8.27 | 4.30 |
+| simulation-long-horizon | 250–499 | 5.16 / 9.10 | 10.78 / 17.90 | 6.15 / 10.62 | 5.62 |
+| simulation-long-horizon | 500–999 | 9.02 / 15.88 | 18.15 / 27.08 | 9.06 / 14.13 | 9.12 |
+| simulation-long-horizon | 1000+ | 11.76 / 16.64 | 21.32 / 31.33 | 10.11 / 15.00 | 9.56 |
+| world-graph-history | 0–99 | 21.93 / 37.87 | 29.73 / 47.65 | 11.53 / 18.05 | 7.80 |
+| world-graph-history | 100–249 | 23.92 / 40.78 | 31.59 / 45.29 | 12.54 / 18.43 | 7.67 |
+| world-graph-history | 250–499 | 24.87 / 40.19 | 33.36 / 53.78 | 13.34 / 21.04 | 8.49 |
+| world-graph-history | 500–999 | 27.80 / 42.94 | 37.95 / 48.53 | 15.10 / 20.10 | 10.16 |
+| world-graph-history | 1000+ | 32.03 / 47.87 | 37.96 / 46.03 | 15.11 / 20.04 | 5.92 |
+| story-bureaucracy | 0+ | 0.57 / 1.17 | 3.01 / 5.12 | 2.59 / 4.79 | 2.44 |
+| world-graph-density-map-8 | 0–49 | 7.12 / 12.27 | 10.98 / 14.60 | 5.44 / 6.79 | 3.86 |
+| world-graph-density-map-8 | 50+ | 7.09 / 12.20 | 11.83 / 17.21 | 5.92 / 8.86 | 4.75 |
+| world-graph-density-map-16 | 0–49 | 22.12 / 32.66 | 32.97 / 51.88 | 12.40 / 19.38 | 10.85 |
+| world-graph-density-map-16 | 50+ | 20.72 / 28.70 | 29.60 / 36.63 | 11.52 / 15.51 | 8.88 |
+| world-graph-density-map-32 | 0–49 | 84.16 / 114.99 | 118.93 / 151.77 | 34.87 / 47.41 | 34.77 |
+| world-graph-density-map-32 | 50+ | 72.94 / 86.24 | 101.67 / 143.24 | 34.82 / 49.38 | 28.72 |
+| world-graph-density-map-64 | 0–49 | 439.98 / 599.43 | 570.36 / 733.45 | 127.15 / 170.14 | 130.37 |
+| world-graph-density-map-64 | 50+ | 340.82 / 431.10 | 464.16 / 606.71 | 128.54 / 154.15 | 123.35 |
+
+The Postgres adapter's p50 is close to the difference in every row: storage adds its own time and
+changes nothing else. That time is about 2.5 ms for a write of 1 KiB, and grows by about 0.1 ms
+per KiB of blob, to 128 ms for the 1.3 MB map-64 blob. A bare `update` of one `text` column, timed
+by `probe.mjs` over the same connection, took 2.3 ms at 1 KiB and 4.9 ms at 256 KiB, so most of a
+large write's time is not the database writing a row. It is Adventures' adapter's own work, the
+generated `jsonb` column, or the trigger; this run does not separate them.
+
+Every final-state digest, session and save byte count, and call count equals S151's and the
+in-memory run's. Each row wrote one `sessions.put` when it created the session and one per accepted action, and read nothing back.
+
+**In-memory, this run is slower than S151's baseline.** Simulation's command p50 at history 0–99
+is 1.54 ms here and 0.54 ms there. Most of that gap appeared between the two commits, not between
+the two environments: a same-machine rerun of S151's commit measured 0.49 ms, and this commit
+1.69 ms on Windows. S176's per-action checkpoint digest accounts for it, at about 0.1 ms per KiB
+of state (`design/90-decisions.md`, *No supported operating envelope*). Do not compare this
+section's figures with S151's as if only the storage changed.
+
+## Many sessions
+
+The many-session rows run the `map-8` campaign, as in S151, and each passed its correctness
+check. Latency is p50 / p95 / p99 in milliseconds; throughput is the median of five runs.
+
+| Sessions | Commands | Postgres command | Lock wait | Lock hold | Commands/s | In-memory commands/s |
+|---|---|---|---|---|---|---|
+| 1 | 8 | 49.36 / 84.89 / 89.90 | 33.98 / 71.43 / 79.67 | 14.48 / 18.45 / 21.29 | 97.9 | 151.5 |
+| 4 | 32 | 116.02 / 199.78 / 215.44 | 85.56 / 184.52 / 204.15 | 24.05 / 45.37 / 48.08 | 160.2 | 172.3 |
+| 16 | 128 | 485.46 / 845.78 / 901.13 | 363.13 / 806.51 / 867.97 | 103.81 / 153.60 / 241.73 | 150.7 | 116.5 |
+| 64 | 512 | 2,347.25 / 4,438.13 / 5,116.79 | 1,769.45 / 4,117.64 / 4,788.97 | 522.79 / 706.70 / 884.90 | 117.5 | 145.5 |
+
+Every command is issued at once, so latency is mostly the wait for the session's lock. Throughput
+stays between 98 and 160 commands per second through one store. One store serves a session's
+commands one at a time; the store, not Postgres, sets that ceiling.
+
+| Cache limit | Hits | Reloads | Hit command | Reload command | Heap per cached session |
+|---|---|---|---|---|---|
+| 8 | 68 | 188 | 12.17 / 18.47 / 29.51 | 12.50 / 18.53 / 25.41 | 52.0 KiB (33.0–96.8) |
+| 16 | 141 | 115 | 12.49 / 18.21 / 23.37 | 12.71 / 19.58 / 23.33 | 27.9 KiB (27.4–28.8) |
+| 24 | 196 | 60 | 11.94 / 18.21 / 22.37 | 12.00 / 17.06 / 22.86 | 28.2 KiB (27.9–28.8) |
+
+A reload costs about what a hit does: the `sessions.get` it adds is small beside the write every
+command makes. The pinned-excess row again held **24 sessions over a cache limit of 8**, with heap
+at 23.7–23.8 MiB in flight against 20.7–20.8 MiB settled, about 129 KiB per excess session, and
+final blobs identical to an unbounded cache.
+
+## A run from Windows, kept as a diagnosis
+
+The first Postgres run used a Windows client, Node.js `v26.12.1`, reaching the same container
+through Docker Desktop's port forward. Its simulation row spent 44.8 s per run in the adapter
+against 8.4 s from Linux, and map-8's 5.1 s against 0.6 s. The probe found why: from Windows, a
+single-row update took 3.2–3.5 ms at 1–12 KiB, 47.9–48.3 ms at 16–64 KiB, and 5.7–5.8 ms at
+96–128 KiB, while Postgres inside the container did the same updates in 3.3–6.0 ms. The stall is
+the client's transport, and the rows whose blobs fall in that band paid it on every write. No
+figure is taken from that run, and its JSON is not committed. A host measuring from Windows
+should run the probe first.
+
+## Run to run
+
+Postgres run 2 finished at 2026-12-09T11:14:11Z, from the same commit and containers. Every digest,
+byte count and call count matched run 1's. Over the single-session rows, the command's p50 moved
+by a median of 5.1 % and at most 13.7 %, and its p50, p95 and p99 together by a median of 9.9 %
+and at most 44.9 %. The adapter's figures moved by about as much. The concurrency rows' command
+figures moved by a median of 14.0 % and at most 39.6 %; run 2's throughput was 94–182 commands per
+second. No proposed budget is closer to either run's figure than this spread.
+
+**These measurements establish no limit.** They describe one machine, one commit and one host's
+storage, configured as above. Budgets and a supported configuration are for the first consumer's
+owner to set. S186 proposes them in `design/90-decisions.md`, 2026-12-09; until the owner records
+them, D05 stays open.

@@ -7,7 +7,7 @@ slug: todo
 <!-- Generated from design/30-slices.md by build/ConvertTo-HumanDocumentation.ps1. Do not edit directly. -->
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->65<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->66<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -44,6 +44,8 @@ makes a capture at least as new as the stored session, and S170 gives a log this
 its own refusal code. S171 lets the demo play world-graph. S172 proves a saved session continues
 exactly like a live one, S173 adds a test-only trace checker, and S174 emits what replay and
 persistence cost.
+S186 comes from the 2026-12-09 repository review. It runs the session matrix through Adventures'
+own Postgres storage and proposes D05's budgets from it for the owner to accept.
 
 > **Where a retired unit's full text is.** Every W unit's body — what it delivers, its numbered
 > acceptance criteria, its scope, and the programme prose that grouped units together — is in this
@@ -2408,6 +2410,42 @@ Acceptance:
     compared with the record's, and a difference is stated, not overwritten.
   - S183.4 `engine / Result` and `docs / Build` pass.
 Out of scope: Publishing; Hollow Moon's own adoption of the candidate (HollowMoon #11).
+
+## S186 — A Host's Durable Storage Is Measured, and Budgets Are Proposed From It
+
+Status: done
+Delivers: GE-05 of the 2026-12-09 repository review. S151's baseline measured only the in-memory
+          adapter. This runs the same matrix through Adventures' own Postgres `SessionPersistence`,
+          from Linux Node 24 beside Postgres 17 as Adventures' CI runs it. It commits the raw
+          evidence with an in-memory run from the same environment, and proposes D05 budgets and a
+          supported configuration from it for the owner to accept. It also records what Adventures
+          already proves of durable recovery and concurrent profile writes, and which owner
+          decisions remain.
+Touches: `src/engine/benchmarks/adapters/adventures-postgres/` (measurement only, not packaged);
+         `src/engine/benchmarks/results/`; `src/engine/benchmarks/README.md`;
+         `design/90-decisions.md`
+Depends on: S150, S151
+Acceptance:
+  - S186.1 A factory loaded by `--persistence` runs Adventures' `server/src/persistence.ts`,
+    copied with only its two import specifiers rewritten, against a database with Adventures'
+    migrations applied. The run names that file's SHA-256 and the commit that last changed it.
+  - S186.2 The full matrix runs from a clean commit through that adapter and through the
+    in-memory adapter, in one environment. Every final-state digest, byte count and call count
+    equals S151's.
+  - S186.3 The results README states the configuration, the storage cost of each row against the
+    in-memory run, and that no limit is established. A run whose client a transport stall
+    distorted is reported with the probe that diagnosed it, and no figure is taken from it.
+  - S186.4 A session-layer cost that appeared since S151 is attributed with a same-machine rerun of
+    S151's commit, and registered, not optimised.
+  - S186.5 The decision log proposes budgets and a supported configuration from these
+    measurements, and lists each owner decision still needed. D05 stays open until the owner
+    records them.
+  - S186.6 The register records Adventures' two-instance profile test and recovery tests against
+    D06 and *Durable adapter recovery is unproven*, and what stays host-owned.
+  - S186.7 `engine / Result` and `docs / Build` pass.
+Out of scope: Setting budgets; shipping an adapter in the package; a new dependency; optimising the
+              checkpoint digest or the whole-blob write; fault injection around a commit; D13's
+              consumer; Hollow Moon #11 and #12; an MCP smoke, since no host calls the MCP tools.
 
 ## Landed
 
