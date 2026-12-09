@@ -1043,6 +1043,17 @@ result only (Hollow Moon's S181 route will), by exploring each `awaits` with val
 its resolved declarations' bounds.
 **Settled 2026-12-09** by the "Tier 3 takes parameters and host results" entry.
 
+### Found by S187
+
+**A capture or branch stalls every session on its instance.** `captureSession` holds the
+session's lock only to read the record, then replays the whole log synchronously on the host's
+event loop; `branchSession` replays the same way. While it runs, no other session on that store
+instance makes progress. S187 measured a capture at 54 ms for simulation's 1,066 actions, 3.7 s
+for world-graph-history's 1,024 and 19 s for 100 actions on a 64×64 map, in memory on Linux
+(`src/engine/benchmarks/results/README.md`, *Capture and replay*). A host that captures on a
+fault, inside the process serving players, pays that stall during play. **Revisit** when a host
+captures in the serving process, or when D05's owner sets a budget that a capture must fit.
+
 ---
 
 ## 3. Judgement Calls to Revisit (Settled for the MVP)
@@ -3753,6 +3764,7 @@ Rejected: **Setting the budgets in the engine.** D05 assigns them to the consume
 Also: the run leaves out the publication fence, a network hop and a tuned database, so the proposed budgets assume production costs more than this run. Before accepting them, the owner should have the matrix rerun with the fence on, on the production database class. Still open, each for its owner:
 
 - D05's budgets and configuration: Adventures' owner.
+- Retention of captured fixtures, how long and in what form: the host's owner (S187).
 - D13's consumer, kind and scenario: the owner. Sun Trap has documents and no code, so no world-graph consumer exists yet.
 - Fault injection around a commit, and an unknown commit: host-owned (*Durable adapter recovery is unproven*).
 - The `kindData` fold under two instances: host-owned (D06).
@@ -3760,3 +3772,10 @@ Also: the run leaves out the publication fence, a network hop and a tuned databa
 
 No MCP smoke ran. No host calls the engine's MCP tools: Adventures' only mention is a comment in `src/play/remote-store.ts`.
 Reversibility: measurement files, documentation and one adapter folder outside the package; nothing ships. The proposal binds nothing until the owner records it.
+
+### 2026-12-09 — Capture and replay are timed beside the commands, and retention stays the host's
+Context: GE-05 also asked for capture and replay time and for retention; S186 measured commands only. S187 adds both timings to every single-session row and reruns the Linux matrix, in memory and over Adventures' Postgres, at clean commit `b59aa470`. Every final state, byte count and write matched S186's. The results are in `src/engine/benchmarks/results/README.md`, *Capture and replay*.
+Chosen: after the last action and save, each run captures through `SessionLayer.captureSession`, timed with its adapter calls; a capture that writes fails the run. Once every run agrees, each fixture is replayed through `buildReplayOutcome` and its checkpoints compared through `compareCheckpoints`, each on a fresh engine and timed. The replay must reach the store's final status and action count, every checkpoint must compare equal, and every run's fixture must serialize to one SHA-256. The report, now schema 4, gives the fixture's bytes, submissions and checkpoints. The run found that a capture costs a whole replay, 54 ms for simulation's 1,066 actions and 19 s for 100 actions on a 64×64 map, run synchronously on the host's event loop; the open register records it (*A capture or branch stalls every session on its instance*). A fixture is 250–270 bytes per action.
+Rejected: **Measuring retention.** How long a host keeps fixtures, and in what form, is its policy (08 §8; S139), so there is nothing engine-owned to time; it joins the owner list above. **Timing `branchSession`.** It replays through the same plan; the review asked for capture and replay. **Replaying inside each run, before the runs are compared.** The checkpoint comparison then caught a non-repeatable state before the final-state check did, so that check's own test could no longer fail it; replays now run after the runs agree. **Making capture asynchronous or chunked.** That is optimisation, and D05 measures first.
+Also: adapter call counts now include the capture's one `sessions.get`, so a schema 4 row's read count is one higher than S186's. The full test suite's git-spawning release tests timed out under this machine's load and pass alone; S187's two slowest benchmark tests have explicit 30 s timeouts.
+Reversibility: benchmark scripts, tests, measurement files and documentation; nothing ships.

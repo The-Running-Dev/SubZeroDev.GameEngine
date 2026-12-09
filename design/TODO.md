@@ -138,4 +138,6 @@
 
 ## S186 — A Host's Durable Storage Is Measured, and Budgets Are Proposed From It
 
+## S187 — Capture and Replay Are Timed Beside the Commands
+
 ## Landed

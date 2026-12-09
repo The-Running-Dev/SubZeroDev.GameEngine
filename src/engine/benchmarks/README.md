@@ -171,6 +171,13 @@ counting record ids, so every run writes the same records. Then:
   with no store, no serialization and no adapter.
 - `createSession` and each `saveGame` (at every bucket boundary and at the end) are timed as their
   own entries, never mixed into the action samples.
+- **Capture time** (S187) — after the final save, one `captureSession` call, with its adapter
+  calls and time. Capture reads the stored session and replays its whole log; it must write
+  nothing, and a write fails the run.
+- **Replay time** (S187) — once every run is known to agree, each run's captured fixture through
+  `buildReplayOutcome` on a fresh engine, and separately through `compareCheckpoints`. The replay
+  must reach the store's final status and accepted-action count, and every recorded checkpoint must
+  compare equal. Setting up the replay context is not timed.
 
 Campaign building, validation, registry construction, hashing, heap collection and JSON output
 are not timed. A forced collection, when available, runs before the first action of each bucket,
@@ -180,7 +187,7 @@ Every store run, warm-up included, and every engine-only replay must end at the 
 the serialized final state — the store's last committed blob against `engine.serialize` of the
 replay. Any difference fails the run. The adapter must also see exactly one `sessions.put` per
 accepted action, none for a rejected one, and identical call counts and bytes across measured
-runs.
+runs. Every run's captured fixture must serialize to the same SHA-256.
 
 ## Reading the JSON
 
@@ -198,10 +205,16 @@ Per row:
   accepted action. Growth can be negative: state shrinks when, for instance, a plan is cleared.
 - `bytesWritten` — the bytes written to sessions and to saves, and their total, for one run.
 - `adapterCalls` — the count of each of the six adapter operations for one run; `adapterTimeMs`
-  holds each measured run's time per operation.
+  holds each measured run's time per operation. From schema 4 they include the capture's one
+  `sessions.get`.
+- `captureReplay` — the fixture's serialized `bytes`, `submissions`, `checkpoints` and `sha256`,
+  and per measured run `captureMs`, `captureAdapterMs`, `replayMs` and `checkpointCompareMs`, with
+  the capture's `captureAdapterCalls`. What a host retains, and for how long, is the host's policy
+  and is not measured.
 - `rawSamples[]` — per measured run, every action sample (`history`, `commandMs`, `adapterMs`,
   `blobBytes`, `growthBytes`), every save, every heap reading and every engine-only sample.
-- `verification` — the shared final-state digest and how many runs it covers.
+- `verification` — the shared final-state digest and how many runs it covers, and
+  `identicalFixture`.
 
 With the default single measured run, a small bucket's p99 is its maximum; use `--runs 3` or more
 for a less coarse tail. The in-memory adapter's cost is a floor, not a database's; a host measures

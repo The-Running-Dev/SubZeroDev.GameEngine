@@ -372,3 +372,56 @@ second. No proposed budget is closer to either run's figure than this spread.
 storage, configured as above. Budgets and a supported configuration are for the first consumer's
 owner to set. S186 proposes them in `design/90-decisions.md`, 2026-12-09; until the owner records
 them, D05 stays open.
+
+# Capture and replay
+
+S187 times what the 2026-12-09 review also asked for: capturing a session as a replay fixture and
+replaying it. Each row, after its last action and save, captures through
+`SessionLayer.captureSession`, then replays the fixture through `buildReplayOutcome` and compares
+its checkpoints through `compareCheckpoints`, each on a fresh engine. How this is timed and checked
+is in the [benchmarks README](../README.md#what-is-timed).
+[The in-memory run](session-node24-linux-capture-memory.json) and
+[the Postgres run](session-node24-linux-capture-postgres.json) measured clean commit
+`b59aa470ff06c4e6fcfc0bce63ca1aee249b9034`, in the containers, database and Adventures adapter
+described under *Recorded durable-adapter run*, with Adventures' 21 migrations applied afresh.
+They finished at 2026-12-09T13:40:33Z and 14:09:49Z, each one warm-up and five measured runs.
+
+Every final-state digest, byte count and write equals S186's. Each row now reads once more: the
+capture's one `sessions.get`, its only adapter call. Every run's fixture serialized to the same
+SHA-256, in memory and over Postgres alike, every replay reached the store's final status and
+action count, and every recorded checkpoint compared equal.
+
+## Time and size
+
+Times are p50 / maximum over the five measured runs, in milliseconds unless marked. Replay and
+checkpoint comparison are the in-memory run's; they read no storage. The last column is the
+in-memory run's commands summed over one run, at p50, for scale.
+
+| Row | Actions | Fixture KiB | Capture, in-memory | Capture, Postgres | Postgres read, p50 | Replay | Checkpoint comparison | Commands, one run |
+|---|---|---|---|---|---|---|---|---|
+| simulation-long-horizon | 1066 | 280.6 | 53.9 / 101 | 43.2 / 111 | 1.68 | 40.8 / 72.8 | 5.7 s / 6.6 s | 8.8 s |
+| world-graph-history | 1024 | 254.1 | 3.7 s / 5.4 s | 3.6 s / 7.4 s | 1.92 | 3.9 s / 6.2 s | 17.6 s / 21.8 s | 25.1 s |
+| story-bureaucracy | 7 | 1.8 | 1.01 / 8.52 | 2.09 / 2.26 | 0.92 | 1.15 / 1.47 | 2.96 / 3.44 | 7.49 |
+| world-graph-density-map-8 | 100 | 24.9 | 151 / 202 | 186 / 268 | 1.13 | 143 / 279 | 581 / 765 | 991 |
+| world-graph-density-map-16 | 100 | 24.9 | 441 / 595 | 450 / 587 | 1.10 | 575 / 1.1 s | 1.9 s / 2.6 s | 2.2 s |
+| world-graph-density-map-32 | 100 | 24.9 | 1.8 s / 2.7 s | 1.7 s / 2.0 s | 2.83 | 1.8 s / 2.4 s | 5.8 s / 6.8 s | 10.1 s |
+| world-graph-density-map-64 | 100 | 24.9 | 19.0 s / 33.8 s | 15.1 s / 16.5 s | 7.11 | 20.2 s / 26.4 s | 40.5 s / 42.4 s | 54.7 s |
+
+**A capture costs a replay.** It reads the record once, in 1–7 ms from Postgres, and then replays
+the whole log, so its time tracks the replay's and not the storage's. A world-graph capture grows
+with the map: 151 ms on 8×8 and 19 s on 64×64 for the same 100 actions.
+
+**The replay runs on the host's event loop.** The capture holds the session's lock only for the
+read, but the replay that follows is synchronous, so no other session on the instance progresses
+while it runs. The open register records this (`design/90-decisions.md`, *A capture or branch
+stalls every session on its instance*).
+
+**Comparing checkpoints costs two to four and a half replays** on world-graph rows and about
+140 on simulation's. It replays again and digests the state after every entry, and every row records a
+checkpoint per action.
+
+**A fixture is 250–270 bytes per action**, checkpoints included, and does not grow with the map
+or the state: map-8's and map-64's are the same size. 1,000 actions make about 260 KiB. What a host
+retains, for how long, and whether it compresses it is the host's policy, and is not measured here.
+
+These figures are one machine at one commit, like the rest of this file; they set no budget.

@@ -13,7 +13,7 @@ slug: todo
 # TODO
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->66<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->67<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -51,7 +51,8 @@ its own refusal code. S171 lets the demo play world-graph. S172 proves a saved s
 exactly like a live one, S173 adds a test-only trace checker, and S174 emits what replay and
 persistence cost.
 S186 comes from the 2026-12-09 repository review. It runs the session matrix through Adventures'
-own Postgres storage and proposes D05's budgets from it for the owner to accept.
+own Postgres storage and proposes D05's budgets from it for the owner to accept. S187 adds the
+capture and replay time that review also asked for, and the size of what a host would retain.
 
 > **Where a retired unit's full text is.** Every W unit's body — what it delivers, its numbered
 > acceptance criteria, its scope, and the programme prose that grouped units together — is in this
@@ -2452,6 +2453,33 @@ Acceptance:
 Out of scope: Setting budgets; shipping an adapter in the package; a new dependency; optimising the
               checkpoint digest or the whole-blob write; fault injection around a commit; D13's
               consumer; Hollow Moon #11 and #12; an MCP smoke, since no host calls the MCP tools.
+
+## S187 — Capture and Replay Are Timed Beside the Commands
+
+Status: done
+Delivers: GE-05 of the 2026-12-09 repository review also asked for capture and replay time and
+          for retention. S186 measured neither. Each session row now captures its played session
+          through `captureSession` and replays the fixture through the oracle, both timed, and
+          reports the fixture's size. The Linux in-memory and Postgres runs are repeated with them.
+          How long a host keeps fixtures stays the owner's decision.
+Touches: `src/engine/scripts/session-bench.ts`; `src/engine/scripts/bench-session.ts`;
+         `src/engine/scripts/session-bench.test.ts`; `src/engine/scripts/session-bench-host.test.ts`;
+         `src/engine/benchmarks/README.md`; `src/engine/benchmarks/results/`;
+         `design/90-decisions.md`
+Depends on: S139, S176, S186
+Acceptance:
+  - S187.1 After a row's last action and save, its session is captured through the session
+    layer's `captureSession`. The capture is timed with the adapter calls and time inside it, and
+    a capture that writes anything fails the run.
+  - S187.2 The fixture replays through `buildReplayOutcome` on a fresh engine to the store's final
+    status and accepted-action count, and `compareCheckpoints` finds every recorded checkpoint
+    equal. Both are timed. A fixture whose digest differs between runs fails the run.
+  - S187.3 Each row reports the fixture's bytes and checkpoints. The results README records a
+    Linux in-memory and a Postgres run, and the decision log lists retention among the owner's
+    decisions.
+  - S187.4 `engine / Result` and `docs / Build` pass.
+Out of scope: A retention policy; optimising capture, replay or the checkpoint digest; timing
+              `branchSession`; changing the matrix's rows.
 
 ## Landed
 

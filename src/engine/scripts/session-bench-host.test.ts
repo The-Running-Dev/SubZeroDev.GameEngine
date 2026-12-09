@@ -80,7 +80,7 @@ describe("a host's own SessionPersistence (S150)", () => {
     expect(host.verification.finalStateSha256).toBe(reference.verification.finalStateSha256);
     expect(host.adapterCalls).toEqual(reference.adapterCalls);
     expect(host.bytesWritten).toEqual(reference.bytesWritten);
-  });
+  }, 30_000);
 
   it("many sessions: evicted sessions reload from the host's adapter and reach the reference states", async () => {
     const { create } = await load("test-adapter");
@@ -100,7 +100,7 @@ describe("a host's own SessionPersistence (S150)", () => {
       execFileSync(process.execPath, ["--import", "tsx", "scripts/bench-session.ts", "--scenario", "story-bureaucracy",
         "--persistence", fixture("test-adapter"), "--out", output], { cwd: packageRoot, stdio: "pipe" });
       const result = JSON.parse(readFileSync(output, "utf8"));
-      expect(result.schemaVersion).toBe(3);
+      expect(result.schemaVersion).toBe(4);
       expect(result.adapter).toMatchObject({ source: "host", module: fixture("test-adapter"), sha256: expect.stringMatching(/^[a-f0-9]{64}$/) });
       expect(result.measurement.store).toContain("the host's SessionPersistence");
       expect(result.measurement.adapter).toContain("the host's storage, not the engine's");
