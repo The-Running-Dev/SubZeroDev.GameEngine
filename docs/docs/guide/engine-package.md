@@ -102,7 +102,7 @@ The package is `@the-running-dev/game-engine`, published publicly to GitHub Pack
 registry holds `0.4.0`, `0.5.0`, `0.8.0`, `0.12.0`, `0.13.0`, `0.14.0`, `0.15.0`, `0.16.0` and
 `0.17.0`, so the latest published version is **`0.17.0`**, published on 2026-12-09.
 
-The source is at <!-- fact:package-version -->0.17.0<!-- /fact -->, the published release. `0.10.0` was tagged and never published — its release run failed before the publish step — and `0.9.0` and `0.11.0`
+The source is at <!-- fact:package-version -->0.18.0<!-- /fact -->, the candidate for the next release, which is not published. `0.10.0` was tagged and never published — its release run failed before the publish step — and `0.9.0` and `0.11.0`
 were never released.
 
 `release-engine-package.yml` runs on a `v*` tag push and ships whatever
