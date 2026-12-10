@@ -2631,7 +2631,7 @@ Out of scope: what a schema cannot express (references between ids, reachability
 
 ## S192 — An Agent Plays Every Kind to an Ending Through the MCP Tools Alone
 
-Status: todo
+Status: done
 Delivers: The brief puts agents first (the 2026-12-10 MCP-first entry in 90-decisions) and claims
           that a game played through MCP refuses illegal moves with a typed reason and replays byte
           for byte. The tools are tested one by one, and one run plays a story to its end by always

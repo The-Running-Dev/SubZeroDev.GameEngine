@@ -1093,7 +1093,22 @@ agent on its own machine therefore has no local server to play against. A local 
 
 The owner chose to prove the MCP-first claims through the tools first (S192) and design this
 afterwards. **Revisit** when S192 lands, or when someone names a need to play locally without
-Platform.
+Platform. **S192 landed 2026-12-10:** the tools alone take an agent to an ending in every kind, so
+what is left is this transport question on its own.
+
+### Found by S192
+
+**A simulation plan accepts a move that `end_week` will refuse, and the refusal does not say
+which.** `plan.add` takes any action type the view offers with no other values, including a type
+that has a target (`shop`, `apply_for_job`) and leaves out `targetId`; an absent target is
+`end_week`'s to refuse, by S138's design. When `end_week` resolves the plan, the first resolver
+that cannot execute refuses the whole week as `unknown_action`, and the result names neither the
+planned action nor its index. An agent playing through the tools can only find the culprit by
+previewing `end_week` after each `plan.add` and taking the add back when the preview fails, which
+is what S192's test agent does. Two answers, both contract changes: refuse a targeted type without
+its target at `plan.add`, or give `end_week`'s refusal a reason code and the failing plan index.
+**Revisit** when a client or agent plans a week of more than one action, or when the simulation's
+reason codes next change.
 
 ---
 

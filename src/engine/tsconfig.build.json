@@ -1,4 +1,4 @@
 {
   "extends": "./tsconfig.json",
-  "exclude": ["**/*.test.ts", "src/campaigns/**"]
+  "exclude": ["**/*.test.ts", "src/campaigns/**", "src/mcp/tools-only-agent.ts"]
 }
