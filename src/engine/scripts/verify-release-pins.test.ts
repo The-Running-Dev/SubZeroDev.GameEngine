@@ -14,7 +14,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+// These guards spawn git and node, and `spawnSync` blocks vitest's timer, so under a full parallel
+// run on a loaded machine a hook or test outlasts the 10 s / 5 s defaults while passing alone.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
 
 const SCRIPT = fileURLToPath(new URL("./verify-release.mjs", import.meta.url));
 
