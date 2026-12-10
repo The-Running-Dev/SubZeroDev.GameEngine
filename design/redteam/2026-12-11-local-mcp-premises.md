@@ -62,7 +62,7 @@ Cost: Cheap before a second schema ships. Later changes affect generated contrac
 
 Severity: BLOCKING
 
-Status: unadjudicated
+Status: defect
 
 Claim: The proposed startup gate attributes validation to a conversion function that discards the format version.
 
