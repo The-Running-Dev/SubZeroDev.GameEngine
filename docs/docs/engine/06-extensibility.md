@@ -201,11 +201,12 @@ function createSessionLayer(host: SessionHost): SessionLayer;
 > cleared encounters are visible stats, so a host draws them from the projection.
 >
 > **A save made before the engine owned the journey imports the same way (S182).** A new
-> session's start node waits on result `import`. Its values are the journey variables a
-> first-route save can hold: location, visited flags, the pending encounter and wave, health,
-> level, experience, gold, item counts, equipment, the cleared road, the won toll and the
-> journey turn. Each is bounded to the route's ids, and counts with no maximum are capped at
-> 9,999, so an out-of-route save is `invalid_result`. Maximum health is not reported: the engine
+> session's start node waits on result `import`. Its values are the journey's variables, which
+> since S189 and S190 cover the whole journey through the Wick Coast: location, visited flags,
+> the pending encounter and wave, health, level, experience, gold, item counts, equipment, the
+> cleared places, the won secrets, the King's fall, the discoveries and the journey turn. Each is
+> bounded to the journey's ids, and counts with no maximum are capped at 9,999, so a save naming
+> anything outside the journey is `invalid_result`. Maximum health is not reported: the engine
 > derives it from the imported level and caps imported health at it. The import is the
 > session's baseline. It is logged like any result, so an imported session replays from its
 > seed and log exactly as one that never imported does. The game's own `rngSeed` is not
