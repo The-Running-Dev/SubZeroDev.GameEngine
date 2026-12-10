@@ -142,7 +142,7 @@ Cost: Cheap at the initial protocol boundary. Costly once clients depend on diff
 
 Severity: LOCAL
 
-Status: unadjudicated
+Status: defect
 
 Claim: The stated packaging reason for excluding all TypeScript-built campaigns is false.
 
