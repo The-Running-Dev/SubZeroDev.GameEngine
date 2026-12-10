@@ -30,7 +30,7 @@ Cost: Cheap to settle before files ship. Expensive once two different campaigns 
 
 Severity: BLOCKING
 
-Status: unadjudicated
+Status: defect
 
 Claim: The single local profile and unchanged tool behavior disagree about who owns a save.
 
