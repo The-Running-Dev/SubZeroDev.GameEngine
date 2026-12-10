@@ -78,7 +78,7 @@ Cost: Cheap at the startup boundary. Later, accepted files become a compatibilit
 
 Severity: STRUCTURAL
 
-Status: unadjudicated
+Status: defect
 
 Claim: A newer engine version alone cannot establish whether an older file will load.
 
