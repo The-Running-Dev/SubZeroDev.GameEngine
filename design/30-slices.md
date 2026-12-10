@@ -13,7 +13,7 @@ slug: todo
 # TODO
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->71<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->72<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -2634,6 +2634,50 @@ Acceptance:
 Out of scope: what a schema cannot express (references between ids, reachability); schemas for
               saves or packs; validating against the schema inside the engine; publishing a
               release.
+
+## S192 — An Agent Plays Every Kind to an Ending Through the MCP Tools Alone
+
+Status: todo
+Delivers: The brief puts agents first (the 2026-12-10 MCP-first entry in 90-decisions) and claims
+          that a game played through MCP refuses illegal moves with a typed reason and replays byte
+          for byte. The tools are tested one by one, and one run plays a story to its end by always
+          taking the first offered action, but nothing shows that an agent can play from what the
+          tools tell it and nothing else. A test agent that starts knowing only the tools plays a
+          story-graph, a simulation and a world-graph campaign to an ending. It finds the campaign,
+          the actions, the values an action takes and every player-facing string in the tools'
+          own results. A move the game refuses comes back with a typed reason and changes nothing,
+          and each session the agent played replays to the same state byte for byte. No tool,
+          argument or contract type changes. If the tools' results do not tell an agent enough to
+          reach an ending in some kind, the slice stops there and records the gap in the open
+          register as a contract question, rather than widening a type.
+Touches: a new agent-journey test and a test-only agent under `src/engine/src/mcp/`;
+         `design/90-decisions.md`
+Depends on: none
+Acceptance:
+  - S192.1 The agent imports only the MCP module and type-only declarations, and a test fails if
+    its source imports a campaign builder, a kind module or the session store. It takes every
+    campaign id, action id and value it submits from an earlier tool result in the same run.
+  - S192.2 From a fixed seed, the agent plays the Bulgaria Bureaucracy campaign to an ended
+    scene, choosing among the offered available actions by a rule seeded from that seed, and
+    every string key on every scene and view it receives resolves through `get_strings`.
+  - S192.3 From a fixed seed, the agent plays Stable Life to an ended scene, taking every planned
+    action type from the action types the simulation view offers, with every string key
+    resolved.
+  - S192.4 From a fixed seed, the agent plays the world-graph MVP to an ended scene, win or
+    failure, taking every value it submits from the world-graph view, with every string key
+    resolved.
+  - S192.5 In each of the three runs, `choose` with an action id no scene offered returns
+    `ok: false` with a code from the core's registered reasons. In the Stable Life run, an
+    action type the view does not offer is also refused with a registered code. After each
+    refusal, `get_scene` and `get_state` return what they returned before it.
+  - S192.6 Each run's session, captured on the host side, replays to a canonical state that
+    serializes byte for byte the same as the live session's. Two runs from the same seed produce
+    byte-identical JSON for every tool result, in order.
+  - S192.7 `engine / Result` and `docs / Build` pass.
+Out of scope: a transport, stdio or HTTP (Platform's game service serves these tools over HTTP;
+              a local stdio server is in the open register, *Found by planning S192*); results
+              only a host reports, such as Hollow Moon's waves; new tools or tool arguments; a
+              language model as the agent; publishing a release.
 
 ## Landed
 

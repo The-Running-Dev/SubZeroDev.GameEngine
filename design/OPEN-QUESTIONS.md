@@ -30,4 +30,6 @@
 
 ### Found by D13's played slice
 
+### Found by planning S192
+
 ## 3. Judgement Calls to Revisit (Settled for the MVP)
