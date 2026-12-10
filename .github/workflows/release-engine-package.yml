@@ -100,7 +100,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           registry-url: https://npm.pkg.github.com
@@ -138,7 +138,7 @@ jobs:
         run: pwsh -NoProfile -File ./build/Invoke-EngineRelease.ps1 -Stage RegistryOutcome
 
       - name: Verify engine
-        uses: The-Running-Dev/GitHub-ActionTemplates/actions/node-scripts@v1
+        uses: The-Running-Dev/GitHub-ActionTemplates/actions/node-scripts@v2
         with:
           path: src/engine
           scripts: typecheck lint test
@@ -260,7 +260,7 @@ jobs:
 
       # No registry-url: that would write an .npmrc expecting NODE_AUTH_TOKEN into the job.
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
@@ -336,7 +336,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
@@ -408,7 +408,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           registry-url: https://npm.pkg.github.com
