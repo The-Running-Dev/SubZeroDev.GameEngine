@@ -46,7 +46,7 @@ Cost: Cheap to classify now. Existing anonymous saves cannot reveal which profil
 
 Severity: BLOCKING
 
-Status: unadjudicated
+Status: defect
 
 Claim: The engine and Platform already disagree about the accepted arguments to `start_game`.
 
