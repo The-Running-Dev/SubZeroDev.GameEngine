@@ -50,8 +50,8 @@ capture and replay time that review also asked for, and the size of what a host 
 S188 fixes two defects Hollow Moon's Windows pilot found in the packaged campaign,
 [issue 738](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/issues/738) and
 [issue 739](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/issues/739).
-S191 publishes a JSON Schema for the portable campaign document, for the JSON authoring direction
-the owner recorded on 2026-12-10.
+S191 is dropped: the portable campaign schema it would have built already exists in
+ServiceContract (2026-12-10).
 
 > **Where a retired unit's full text is.** Every W unit's body — what it delivers, its numbered
 > acceptance criteria, its scope, and the programme prose that grouped units together — is in this
@@ -2603,7 +2603,7 @@ Out of scope: publishing a release; Hollow Moon adopting `1.3.0`; the game's jou
 
 ## S191 — A Portable Campaign Has a Published JSON Schema
 
-Status: todo
+Status: dropped (2026-12-10, ServiceContract already builds this schema; see 90-decisions)
 Delivers: An editor or a model writing a portable campaign document has nothing to check it
           against before the engine reads it. The package ships a JSON Schema for the document at
           format version 2, derived from the `Portable*` types, so a file can be validated before
