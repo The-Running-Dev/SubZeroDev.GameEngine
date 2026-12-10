@@ -56,6 +56,15 @@ with interchangeable clients**. One engine powers many games; one API serves eve
 client — web, mobile, CLI, Discord, chat, and MCP-compatible AI agents. The UI is a
 replaceable client that holds no game logic.
 
+**Positioning: agent-playable environments, MCP first.** The engine's lead audience is AI
+agents that need a game they can play, measure and replay. A game played through MCP is
+deterministic from its seed and inputs, refuses an illegal move with a typed reason, and
+replays byte for byte, so an agent's run is evidence rather than an anecdote. Human clients
+play the identical game through the same API, and nothing is built for agents that a human
+client does not also get. What a new game reuses is that plumbing — determinism, saves,
+replay, the projection and the MCP surface — not its mechanics: a kind writes its own rules
+once, and never writes saves, replay or an AI interface.
+
 The central principle, unchanged from the source specification:
 
 > The engine owns the truth. The UI is disposable. Campaigns are content. Build once,
@@ -123,7 +132,7 @@ decision, is in [`02-architecture.md`](02-architecture.md).
 - Persistent sessions with save and resume.
 - Platform-independent: one API, many clients.
 - AI-friendly and human-friendly through the *same* game — no special AI version.
-- MCP as a first-class client, not an afterthought.
+- MCP first: agents are the lead audience, and they play through the API every client uses.
 - Extensible through content (new campaigns) without touching the engine.
 
 ---
@@ -177,7 +186,8 @@ Prove the core and all three kinds through automated tests, replay fixtures, and
 that remain presentation-only. Once that works, every client is presentation and every
 new game is content.
 
-The engine is the product. Campaigns are the catalogue.
+The engine is the product, agents playing it through MCP are its lead audience, and campaigns
+are the catalogue.
 <!-- human-doc:end -->
 
 <!-- human-doc:start path="engine/MVP.md" -->

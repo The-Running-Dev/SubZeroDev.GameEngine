@@ -146,4 +146,6 @@
 
 ## S190 — Hollow Moon's Wick Coast Is Engine Content
 
+## S191 — A Portable Campaign Has a Published JSON Schema
+
 ## Landed
