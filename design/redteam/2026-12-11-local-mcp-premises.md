@@ -126,7 +126,7 @@ Cost: Cheap while the directory ownership and write semantics are undecided. Exp
 
 Severity: STRUCTURAL
 
-Status: unadjudicated
+Status: defect
 
 Claim: Identical game operations do not define the SDK's request descriptors, results or failures.
 
