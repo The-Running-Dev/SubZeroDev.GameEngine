@@ -110,7 +110,7 @@ Cost: Cheap to settle the trust placed in local records now. Later, previously a
 
 Severity: STRUCTURAL
 
-Status: unadjudicated
+Status: defect
 
 Claim: One user can run two stdio clients against one directory. The in-process lock then cannot enforce conditional deletion.
 
