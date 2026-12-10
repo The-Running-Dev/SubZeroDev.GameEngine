@@ -14,7 +14,7 @@ Coverage: Partial. All five premises assessed against the player contract, campa
 
 Severity: BLOCKING
 
-Status: unadjudicated
+Status: defect
 
 Claim: Editing a startup file without changing its version can silently invalidate a save's replay guarantee.
 
