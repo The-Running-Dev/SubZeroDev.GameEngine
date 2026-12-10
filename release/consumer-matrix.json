@@ -36,7 +36,7 @@
     {
       "id": "platform-game-service",
       "repository": "The-Running-Dev/SubZeroDev.Platform",
-      "commit": "ee0972c196b0f76624bec257dfa194b14e5fad76",
+      "commit": "f33d3f5805a58b12cdc0bfd54ee51379da84b014",
       "requirement": "required",
       "reason": "The hosted game service: replays, golden transcripts, the durable Postgres store and contract conformance against the archive it vendors.",
       "commands": [
@@ -54,7 +54,7 @@
     {
       "id": "platform-game-service-isolation",
       "repository": "The-Running-Dev/SubZeroDev.Platform",
-      "commit": "ee0972c196b0f76624bec257dfa194b14e5fad76",
+      "commit": "f33d3f5805a58b12cdc0bfd54ee51379da84b014",
       "requirement": "required",
       "reason": "The game service's offline proof: the edge and credential suites run as a user whose every non-loopback packet is refused.",
       "commands": [
@@ -130,7 +130,7 @@
     {
       "id": "platform-adventures-proof",
       "repository": "The-Running-Dev/SubZeroDev.Platform",
-      "commit": "ee0972c196b0f76624bec257dfa194b14e5fad76",
+      "commit": "f33d3f5805a58b12cdc0bfd54ee51379da84b014",
       "requirement": "optional",
       "reason": "Platform's adventures-proof job runs Adventures without the candidate's engine, so its result says nothing about this release.",
       "commands": [
