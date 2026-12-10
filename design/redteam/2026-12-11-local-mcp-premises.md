@@ -94,7 +94,7 @@ Cost: Cheap to distinguish the guarantees before release. Costly after files dep
 
 Severity: STRUCTURAL
 
-Status: unadjudicated
+Status: defect
 
 Claim: A local save can restore an audience and profile that the MCP start path did not select.
 
