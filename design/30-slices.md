@@ -13,7 +13,7 @@ slug: todo
 # TODO
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->70<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->71<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -56,6 +56,8 @@ capture and replay time that review also asked for, and the size of what a host 
 S188 fixes two defects Hollow Moon's Windows pilot found in the packaged campaign,
 [issue 738](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/issues/738) and
 [issue 739](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/issues/739).
+S191 publishes a JSON Schema for the portable campaign document, for the JSON authoring direction
+the owner recorded on 2026-12-10.
 
 > **Where a retired unit's full text is.** Every W unit's body — what it delivers, its numbered
 > acceptance criteria, its scope, and the programme prose that grouped units together — is in this
@@ -2604,6 +2606,34 @@ Acceptance:
   - S190.7 `engine / Result` and `docs / Build` pass.
 Out of scope: publishing a release; Hollow Moon adopting `1.3.0`; the game's journey timer, which
               S189 already leaves to the host.
+
+## S191 — A Portable Campaign Has a Published JSON Schema
+
+Status: todo
+Delivers: An editor or a model writing a portable campaign document has nothing to check it
+          against before the engine reads it. The package ships a JSON Schema for the document at
+          format version 2, derived from the `Portable*` types, so a file can be validated before
+          `fromPortable` sees it. The schema is a pre-check: `fromPortable` and the validator stay
+          the authority, and a document the schema accepts can still be refused.
+Touches: a schema script under `src/engine/scripts/` and its test; the schema file under
+         `src/engine/`; `src/engine/package.json`; `design/20-contract.md`;
+         `design/90-decisions.md`
+Depends on: none
+Acceptance:
+  - S191.1 Before any code, a decision entry chooses how the schema is produced and how the tests
+    validate against it, a dependency or hand-written, and names the alternatives rejected.
+  - S191.2 The schema accepts `campaigns/hollow-moon.campaign.json` and the `toPortable` document
+    of every campaign builder the package exports, with the count stated.
+  - S191.3 It rejects a document with a missing required field, a wrong `formatVersion`, an
+    unknown kind and a field of the wrong type, each a committed negative fixture, with the count
+    stated.
+  - S191.4 A check fails when the `Portable*` types change and the committed schema does not.
+  - S191.5 The package exports the schema at a documented path, and the packed-consumer smoke
+    resolves it from the installed archive.
+  - S191.6 `engine / Result` and `docs / Build` pass.
+Out of scope: what a schema cannot express (references between ids, reachability); schemas for
+              saves or packs; validating against the schema inside the engine; publishing a
+              release.
 
 ## Landed
 

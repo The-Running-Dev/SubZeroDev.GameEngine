@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 88c0aaefa47c5d0a0f0c9487979935af5a0a21b922f0a68ab71956f8170cb6f3 -->
+<!-- design-digest: b9972a1616a6d78e2674d14e65f87811792c81dd7d6481425292067c7597cac9 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -18,7 +18,9 @@ directly.
 SubZeroDev.GameEngine is a deterministic narrative-game engine written in TypeScript. It
 separates game-independent execution (the core) from game-category rules (a kind) and campaign
 data, then exposes every game through one session API. Text, MCP, and browser clients are
-siblings over that API; none owns rules or holds authoritative state.
+siblings over that API; none owns rules or holds authoritative state. Its lead audience is AI agents
+playing through MCP: a game they play is deterministic, refuses an illegal move with a typed
+reason and replays byte for byte, and a human client plays the identical game.
 
 Use this guide when integrating the package, implementing a client, authoring a campaign, or
 extending an engine-owned kind. The exact public types, signatures, error tables, persisted
