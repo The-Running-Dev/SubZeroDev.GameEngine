@@ -1088,6 +1088,23 @@ port's types and an in-memory adapter, but no conformance suite a host can run a
 adapter, so the next adapter can drop a field the same way. **Revisit** when a second durable
 adapter is written, or when the port next changes.
 
+### Found by planning S192
+
+**No agent can reach the engine package without Platform.** The thirteen MCP tools are a façade
+over the session store with no transport (`src/engine/src/mcp/server.ts`). The only place that
+serves them over the wire is Platform's game service, over HTTP with sign-in and Postgres. An
+agent on its own machine therefore has no local server to play against. A local stdio server, a
+`game-engine mcp` command, would close that gap, but it needs three things first:
+
+- a public entry point and tool input schemas, neither of which the contract names (ServiceContract's
+  `dist/contract.json` already describes the thirteen operations' inputs);
+- a transport, either a hand-written JSON-RPC loop or the MCP SDK as a new dependency;
+- a decision on whether it overlaps Platform's role as the place the tools are served.
+
+The owner chose to prove the MCP-first claims through the tools first (S192) and design this
+afterwards. **Revisit** when S192 lands, or when someone names a need to play locally without
+Platform.
+
 ---
 
 ## 3. Judgement Calls to Revisit (Settled for the MVP)
