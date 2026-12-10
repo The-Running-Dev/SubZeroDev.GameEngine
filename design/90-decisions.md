@@ -1103,7 +1103,22 @@ agent on its own machine therefore has no local server to play against. A local 
 
 The owner chose to prove the MCP-first claims through the tools first (S192) and design this
 afterwards. **Revisit** when S192 lands, or when someone names a need to play locally without
-Platform.
+Platform. **S192 landed 2026-12-10:** the tools alone take an agent to an ending in every kind, so
+what is left is this transport question on its own.
+
+### Found by S192
+
+**A simulation plan accepts a move that `end_week` will refuse, and the refusal does not say
+which.** `plan.add` takes any action type the view offers with no other values, including a type
+that has a target (`shop`, `apply_for_job`) and leaves out `targetId`; an absent target is
+`end_week`'s to refuse, by S138's design. When `end_week` resolves the plan, the first resolver
+that cannot execute refuses the whole week as `unknown_action`, and the result names neither the
+planned action nor its index. An agent playing through the tools can only find the culprit by
+previewing `end_week` after each `plan.add` and taking the add back when the preview fails, which
+is what S192's test agent does. Two answers, both contract changes: refuse a targeted type without
+its target at `plan.add`, or give `end_week`'s refusal a reason code and the failing plan index.
+**Revisit** when a client or agent plans a week of more than one action, or when the simulation's
+reason codes next change.
 
 ---
 
@@ -3885,3 +3900,9 @@ Context: The entry above says the repository has no JSON Schema and plans S191 t
 Chosen: drop S191. ServiceContract's campaign schema is the one schema for the portable document, and the JSON authoring direction above stands with that schema as its pre-check; `fromPortable` and the validator stay the authority. Making that schema reachable to an editor or a model, as a standalone file, is ServiceContract's work: [ServiceContract issue 24](https://github.com/The-Running-Dev/SubZeroDev.ServiceContract/issues/24). That issue landed the same day ([ServiceContract pull request 25](https://github.com/The-Running-Dev/SubZeroDev.ServiceContract/pull/25)): the campaign and manifest schemas are committed at `schemas/content-contract/v2/campaign.json` and `manifest.json`, each at the path its `$id` names, with a `$comment` naming the engine version they were generated from. An author points `$schema` at the raw file pinned to a ServiceContract commit; the package is still not on npm.
 Rejected: **building S191 as planned**, a second schema generated from the same types, which this repository's single-ownership rule forbids and which would drift from ServiceContract's. **Moving ownership to the engine**, generating the schema here and having ServiceContract consume it: two repositories change, the engine takes a schema-generator dependency, and ServiceContract's check that the schema covers every kind (`KNOWN_KIND_IDS`) would have to be rebuilt here, all to move a schema that already works.
 Reversibility: cheap. Nothing was built; a later slice can still move ownership to the engine with its own decision entry.
+
+### 2026-12-10 — S192 lands: an agent reaches an ending in every kind from the tools' own results
+Context: The brief puts agents first and claims that a game played through MCP refuses illegal moves with a typed reason and replays byte for byte (the MCP-first entry above). S192 tested that with a test agent, `src/engine/src/mcp/tools-only-agent.ts`, whose only imports are type-only ones of `./server.js` and `../index.js`; `agent-journey.test.ts` fails if that changes. From a fixed seed it found each campaign in `list_campaigns`, played the Bulgaria Bureaucracy (7 moves), Stable Life (9) and the world-graph MVP (4) to ended scenes, and resolved every `…Key` string in every scene and view through `get_strings`. An unoffered action id, and in Stable Life an unoffered plan type, came back `ok: false` with a registered `core.reason.*` code and left `get_scene` and `get_state` unchanged. Each session, captured on the host, compared equal to its replay, and two same-seed runs produced the same JSON for all of their tool results.
+Chosen: no tool, argument or contract type changes. The agent reads each kind's parameter domain from its view, which 20-contract.md already makes the projection's job: `AvailableAction` names a verb, not its parameters. That is the one thing the agent knows per kind, and any client of the tools needs the same knowledge. The one gap it found, a simulation plan that `end_week` refuses without naming the move, is recorded in the open register under *Found by S192* as a contract question, as the slice required, rather than fixed here. The agent is excluded from `tsconfig.build.json`, so the package does not ship it.
+Rejected: **a generic agent that probes parameters blind**, guessing keys and values from refusals, which the tools cannot support because a parameter domain is a view field and not something a refusal describes. **Giving `AvailableAction` a parameter schema**, a contract change the slice ruled out, and one that is combinatorial for the world-graph's map.
+Reversibility: cheap. The change is test code plus two register entries; nothing a host consumes moved.
