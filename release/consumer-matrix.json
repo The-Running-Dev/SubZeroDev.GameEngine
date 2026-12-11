@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "package": "@the-running-dev/game-engine",
-  "version": "0.18.0",
-  "candidate": "ae0702429d81d44eee9a97093bc5283dcb965801",
-  "archiveSha256": "f93d09f33069efea24567f7b735556bd3f08186ff2900bf5f0130b5fa04b1585",
+  "version": "0.19.0",
+  "candidate": "0716ae79def527d009c5993dad1d0edace1d4e5a",
+  "archiveSha256": "614a5e276495420ff72133c4d5447736c93c33cca1363391c27fe6d01dffadbf",
   "consumers": [
     {
       "id": "consumer-smoke",
       "repository": "The-Running-Dev/SubZeroDev.GameEngine",
-      "commit": "ae0702429d81d44eee9a97093bc5283dcb965801",
+      "commit": "0716ae79def527d009c5993dad1d0edace1d4e5a",
       "requirement": "required",
       "reason": "The engine's own packed consumer: installs the release archive, type-checks against its declarations and runs a session through the public API.",
       "commands": [
@@ -22,7 +22,7 @@
     {
       "id": "service-contract",
       "repository": "The-Running-Dev/SubZeroDev.ServiceContract",
-      "commit": "6703c2d77ab674e811c05ac30a891b342a10ea7c",
+      "commit": "03bfa922791eaea741a6ab7617b318ee7311bf04",
       "requirement": "required",
       "reason": "The wire contract every engine host speaks: its generator reads the engine's types and refuses an engine version other than the one it declares.",
       "commands": [
@@ -36,7 +36,7 @@
     {
       "id": "platform-game-service",
       "repository": "The-Running-Dev/SubZeroDev.Platform",
-      "commit": "f33d3f5805a58b12cdc0bfd54ee51379da84b014",
+      "commit": "51b5ddb999b4bda55f3016beeb6acafb19b97622",
       "requirement": "required",
       "reason": "The hosted game service: replays, golden transcripts, the durable Postgres store and contract conformance against the archive it vendors.",
       "commands": [
@@ -54,7 +54,7 @@
     {
       "id": "platform-game-service-isolation",
       "repository": "The-Running-Dev/SubZeroDev.Platform",
-      "commit": "f33d3f5805a58b12cdc0bfd54ee51379da84b014",
+      "commit": "51b5ddb999b4bda55f3016beeb6acafb19b97622",
       "requirement": "required",
       "reason": "The game service's offline proof: the edge and credential suites run as a user whose every non-loopback packet is refused.",
       "commands": [
@@ -66,7 +66,7 @@
     {
       "id": "adventures",
       "repository": "The-Running-Dev/SubZeroDev.Adventures",
-      "commit": "42d55e143425bb2b8ee3a1b5ad0101a5042a46d4",
+      "commit": "cac81f00f3928e99db0e9475f28ec200e0e27612",
       "requirement": "required",
       "reason": "The browser client and its hosted server: built from the engine submodule pinned at the candidate, not from the archive.",
       "commands": [
@@ -85,7 +85,7 @@
     {
       "id": "adventures-browser",
       "repository": "The-Running-Dev/SubZeroDev.Adventures",
-      "commit": "42d55e143425bb2b8ee3a1b5ad0101a5042a46d4",
+      "commit": "cac81f00f3928e99db0e9475f28ec200e0e27612",
       "requirement": "optional",
       "mode": "source-pin",
       "reason": "Chromium screenshot and interaction tests, visual baselines included: they prove no engine claim and no browser support.",
@@ -99,7 +99,7 @@
     {
       "id": "adventures-offline",
       "repository": "The-Running-Dev/SubZeroDev.Adventures",
-      "commit": "42d55e143425bb2b8ee3a1b5ad0101a5042a46d4",
+      "commit": "cac81f00f3928e99db0e9475f28ec200e0e27612",
       "requirement": "optional",
       "mode": "source-pin",
       "reason": "Chromium offline-play tests against the hosted server: they prove no engine claim and no browser support.",
@@ -116,7 +116,7 @@
     {
       "id": "adventures-pwa",
       "repository": "The-Running-Dev/SubZeroDev.Adventures",
-      "commit": "42d55e143425bb2b8ee3a1b5ad0101a5042a46d4",
+      "commit": "cac81f00f3928e99db0e9475f28ec200e0e27612",
       "requirement": "optional",
       "mode": "source-pin",
       "reason": "Chromium tests of the installed shell, offline launch and prompted updates: they prove no engine claim and no browser support.",
@@ -130,7 +130,7 @@
     {
       "id": "platform-adventures-proof",
       "repository": "The-Running-Dev/SubZeroDev.Platform",
-      "commit": "f33d3f5805a58b12cdc0bfd54ee51379da84b014",
+      "commit": "51b5ddb999b4bda55f3016beeb6acafb19b97622",
       "requirement": "optional",
       "reason": "Platform's adventures-proof job runs Adventures without the candidate's engine, so its result says nothing about this release.",
       "commands": [
