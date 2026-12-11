@@ -9,11 +9,11 @@ explicit action that nothing in this repository performs.**
 > deploy the site, change DNS, or release anything in a companion repository. None of those
 > happened while this checklist was produced.
 >
-> **Publication of `0.19.0` is not authorized.** It needs the owner's explicit instruction,
-> recorded in [§8](#8-authorization), naming `0.19.0`. `0.18.0`'s authorization does not carry
-> over.
+> **The owner instructed "Publish 0.19.0" on 2026-12-11.** That instruction authorizes the steps
+> in [§6](#6-publication--the-separate-explicit-action) for `0.19.0` and no other version.
 >
-> **`0.18.0` was published on 2026-12-10**; its record is in §9.
+> **`0.18.0` was published on 2026-12-10**; its record is in §9. `0.19.0` is not published until
+> §6 says it was.
 
 `0.19.0` supersedes nothing. It is the next candidate after the published `0.18.0`. It carries
 one change a host can see: the package ships a command, `game-engine`, whose `mcp` subcommand
@@ -166,8 +166,9 @@ entries in that range as the release notes. Do not retype them.
 
 ## 6. Publication — the separate explicit action
 
-**Not done for `0.19.0`.** Steps 1–3 below are prepared; nothing from step 6 on has been performed.
-No tag was pushed, nothing was published and no GitHub release exists.
+**Not yet performed.** The owner instructed "Publish 0.19.0" on 2026-12-11 (§8); the steps
+below are what that instruction authorizes. Steps 1–5 are done; nothing from step 6 on has been
+performed. No tag was pushed, nothing was published and no GitHub release exists.
 
 The steps as written. Two files carry the consumer proof: **`release/consumer-matrix.json` is the
 identity record** — the version, the candidate, its archive digest and each consumer's revision —
@@ -342,9 +343,9 @@ needed; it is not a precondition for this procedure.
 
 ## 8. Authorization
 
-**Not authorized.** Publication of `0.19.0` needs the owner's explicit instruction naming `0.19.0`,
-recorded here, after this evidence is merged. Every gate below that ran passed against the
-candidate in §1.1. Publishing is the §6 steps; nothing in this file performs them.
+**Authorized, not yet published.** The owner instructed "Publish 0.19.0" on 2026-12-11, after the
+evidence was merged (#771). Every gate below that ran passed against the candidate in §1.1.
+Publishing is the §6 steps; nothing in this file performs them.
 
 The whole matrix was rerun against the candidate in §1.1. Nothing was carried forward from the
 `0.18.0` record.
