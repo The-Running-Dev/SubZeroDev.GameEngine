@@ -2759,7 +2759,7 @@ Out of scope: writing anything into the data directory, and the lock (S194–S19
 
 ## S194 — One Process Owns a Local Data Directory
 
-Status: todo
+Status: done
 Delivers: Two runs pointed at one directory could each write it, and a crashed run must not leave
           the next one locked out. The first start gives the directory a permanent identity, and
           each start makes the process its only owner. A second start on the same directory,

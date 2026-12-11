@@ -7,8 +7,9 @@ sidebar_label: Local MCP Server
 <!-- Generated from design/10-design.md by build/ConvertTo-HumanDocumentation.ps1. Do not edit directly. -->
 
 **Document status:** Revision 1 — designed 2026-12-11. S193 built the command, its input checks,
-the descriptors export and the wire, with profiles and saves held in memory; the directory (§5–§9)
-is S194–S196 and the packed distribution S197. Its premises were red-teamed
+the descriptors export and the wire, with profiles and saves held in memory. S194 built the
+directory's identity and lock (§5 steps 4–5, §9); its files (§6–§8) are S195–S196 and the packed
+distribution S197. Its premises were red-teamed
 first (`design/redteam/2026-12-11-local-mcp-premises.md`, F1–F9, every finding resolved), then amended by the owner's handoff of the same day. The public
 surface it adds is contracted in [`04-core.md`](04-core.md) §13; the decisions are in
 `design/90-decisions.md` under 2026-12-11.
