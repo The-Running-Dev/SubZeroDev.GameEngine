@@ -29,7 +29,7 @@ import { EXIT, runMcp, validateNamedInputs } from "../mcp/startup.js";
 import { establishIdentity, HOLDER_FILE, LAYOUT_FILE, randomHex } from "./directory.js";
 import { classifyRestore, epochBytes, epochKey, restoreEpochFiles, writeEpoch } from "./epochs.js";
 import { lockScope, lockSupported } from "./lock.js";
-import { createFileSaveStore, createMemorySessionStore, saveKey, type LocalSaveFile } from "./saves.js";
+import { checkSave, createFileSaveStore, createMemorySessionStore, saveKey, type LocalSaveFile } from "./saves.js";
 
 const PACKAGE_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const HOLLOW_MOON = "campaigns/hollow-moon.campaign.json";
@@ -331,10 +331,32 @@ describe("S196.5 — a save whose references are not its log's", () => {
     const { tools, lines } = compose(root, [editedHollowMoon()]);
     expect(await tools.list_saves({ profileId: "local" })).toEqual([]);
     expect(lines.join("\n")).toContain("is refused: it is corrupt");
+    // load_game is the only way a save becomes a session, so with it refused no branch can replay
+    // the save under the edited content.
     expect(await codeOf(tools.load_game({ saveId }))).toBe("storage_failure");
-    // Nothing loaded, so no session exists from which a branch could replay under the edited content.
-    expect(lines.join("\n")).not.toContain("written back");
   }
+
+  it("a reference not held does not hide a later one held with another digest: the conflict wins", async () => {
+    const root = identified();
+    const { saveId } = await savedRoad(compose(root).tools);
+    const { archive } = compose(root);
+    const held = archive.stored("hollow-moon", "1.3.0")!;
+    const file = readSave(root, saveId);
+    const envelope = JSON.parse(file.record.blob) as { state: { actionLog: unknown[] } };
+    envelope.state.actionLog.unshift({ system: "content", from: "1.0.0", to: "1.3.0" });
+    const twoEpochs: LocalSaveFile = {
+      ...file,
+      record: { ...file.record, blob: JSON.stringify(envelope) },
+      epochs: [
+        { campaignId: "hollow-moon", campaignVersion: "1.0.0", epochDigest: "0".repeat(64) },
+        { campaignId: "hollow-moon", campaignVersion: "1.3.0", epochDigest: "f".repeat(64) },
+      ],
+    };
+    writeFileSync(saveFile(root, saveId), JSON.stringify(twoEpochs));
+    expect(held.digest).not.toBe("f".repeat(64));
+    const check = checkSave(root, saveKey(saveId), { archive, unsupported: new Map() });
+    expect(check.kind).toBe("conflict");
+  });
 
   it("epochs replaced with []", () => tampered((file) => void (file.epochs = [])));
   it("epochs replaced with another campaign's genuine reference", () =>
@@ -451,6 +473,17 @@ describe.runIf(LOCKABLE)("S196.8 — a missing epoch file is written back", () =
     expect(readFileSync(epochFile(root), "utf8")).toBe(bytes);
     expect((await compose(root).tools.list_saves({ profileId: "local" })).map((save) => save.saveId)).toEqual([saveId]);
   });
+
+  it("and not on a start refused at step 7", async () => {
+    const root = identified();
+    await savedRoad(compose(root).tools);
+    rmSync(epochFile(root));
+
+    const { code, stderr } = await startOnce(root, [editedHollowMoon()]);
+    expect(code, stderr).toBe(EXIT.evidence);
+    expect(stderr).not.toContain("written back");
+    expect(existsSync(epochFile(root))).toBe(false);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -517,6 +550,19 @@ describe("S196.10 — delete_save", () => {
     ]);
     expect(outcomes.filter((outcome) => outcome === "resolved")).toHaveLength(1);
     expect(existsSync(saveFile(root, saveId))).toBe(false);
+  });
+
+  it("the store's own compare: a second store's delete of a save already gone, or resaved, is a conflict", async () => {
+    const root = identified();
+    const { saveId } = await savedRoad(compose(root).tools);
+    const savedAt = readSave(root, saveId).record.savedAt;
+    const first = compose(root).saves;
+    const second = compose(root).saves;
+
+    await expect(second.delete(saveId, `${savedAt}x`)).rejects.toMatchObject({ name: "SessionPersistenceConflict" });
+    expect(existsSync(saveFile(root, saveId))).toBe(true);
+    await first.delete(saveId, savedAt);
+    await expect(second.delete(saveId, savedAt)).rejects.toMatchObject({ name: "SessionPersistenceConflict", message: expect.stringContaining("already gone") });
   });
 });
 

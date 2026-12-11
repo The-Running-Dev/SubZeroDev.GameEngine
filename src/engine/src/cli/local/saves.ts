@@ -166,21 +166,24 @@ export function checkSave(root: string, stem: string, context: SaveCheckContext)
     return { kind: "unloadable", reason: `it is corrupt: its epochs are not exactly the keys its log depends on (${wanted})` };
   }
 
+  // Every reference is checked, and a conflict wins over a reference not held: stopping at the
+  // first unheld one would let step 8 write an edited input's epoch under a later key this save
+  // also depends on, and the next start could then never load it.
+  let unheld: string | undefined;
   for (const ref of file.epochs) {
     const key = describeKey(ref.campaignId, ref.campaignVersion);
     const held = context.archive.stored(ref.campaignId, ref.campaignVersion);
     if (held === undefined) {
       const unsupported = context.unsupported.get(epochKey(ref.campaignId, ref.campaignVersion));
-      if (unsupported !== undefined) return { kind: "unloadable", reason: `it was made under epoch ${key}, which is unsupported by this build` };
-      return { kind: "unloadable", reason: `it was made under epoch ${key}, which neither an epoch file nor a named input supplies` };
-    }
-    if (held.digest !== ref.epochDigest) {
+      unheld ??= unsupported !== undefined ? `it was made under epoch ${key}, which is unsupported by this build` : `it was made under epoch ${key}, which neither an epoch file nor a named input supplies`;
+    } else if (held.digest !== ref.epochDigest) {
       return {
         kind: "conflict",
         reason: `it was made under epoch ${key} with digest ${ref.epochDigest}, but the key is now held with digest ${held.digest}: a named input reuses the version for different content (C23); give the edited campaign a new version`,
       };
     }
   }
+  if (unheld !== undefined) return { kind: "unloadable", reason: unheld };
   return { kind: "valid", file };
 }
 
@@ -328,7 +331,12 @@ export function createFileSaveStore(root: string, options: FileSaveStoreOptions)
       }
       if (savedAt !== expectedSavedAt) throw conflict(`save ${JSON.stringify(saveId)} was saved at ${String(savedAt)}, not ${expectedSavedAt}`);
       unlinkSync(path);
-      flushDirectory(join(root, SAVES_DIR));
+      try {
+        flushDirectory(join(root, SAVES_DIR));
+      } catch {
+        // The save is gone either way: a failed flush must not report a deletion that happened
+        // as a storage failure (publishReplace makes the same choice).
+      }
     },
   };
 }
