@@ -24,7 +24,7 @@ import { linkSync, lstatSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decodePlayerProfile } from "../../core/session/profile-store.js";
 import type { PlayerProfile, ProfileLoadResult, ProfileSaveResult, ProfileStore } from "../../core/session/types.js";
-import { publishReplace } from "./directory.js";
+import { flushDirectory, publishReplace } from "./directory.js";
 
 export const PROFILES_DIR = "profiles";
 
@@ -99,6 +99,9 @@ function setAside(root: string, key: string): string {
     const name = `${key}.corrupt-${n}.json`;
     try {
       linkSync(join(root, PROFILES_DIR, `${key}.json`), join(root, PROFILES_DIR, name));
+      // On disk before the rename replaces the original, or power loss could keep the rename
+      // and lose the only other name the corrupt bytes have.
+      flushDirectory(join(root, PROFILES_DIR));
       return name;
     } catch (error) {
       if (codeOf(error) !== "EEXIST") throw error;
@@ -121,7 +124,7 @@ export function createFileProfileStore(root: string, options: FileProfileStoreOp
 
   return {
     async load(profileId: string): Promise<ProfileLoadResult> {
-      if (!isWellFormed(profileId)) return corrupt(profileId, "the id is not well-formed UTF-16, so it names no file");
+      if (typeof profileId !== "string" || !isWellFormed(profileId)) return corrupt(profileId, "the id is not well-formed UTF-16, so it names no file");
       const read = readProfile(root, profileId, `${profileKey(profileId)}.json`);
       switch (read.kind) {
         case "missing":
@@ -135,11 +138,12 @@ export function createFileProfileStore(root: string, options: FileProfileStoreOp
 
     async save(profile: PlayerProfile): Promise<ProfileSaveResult> {
       const { profileId } = profile;
-      if (!isWellFormed(profileId)) return failed(profileId, "the id is not well-formed UTF-16, so it names no file");
-      const key = profileKey(profileId);
       try {
+        if (typeof profileId !== "string" || !isWellFormed(profileId)) return failed(profileId, "the id is not well-formed UTF-16, so it names no file");
+        const key = profileKey(profileId);
         checkDirectory(root);
-        mkdirSync(join(root, PROFILES_DIR), { recursive: true });
+        // A new `profiles/` is an entry of the root, flushed so a profile in it is reachable.
+        if (mkdirSync(join(root, PROFILES_DIR), { recursive: true }) !== undefined) flushDirectory(root);
         const current = readProfile(root, profileId, `${key}.json`);
         if (current.kind === "corrupt") {
           if (lstatSync(join(root, PROFILES_DIR, `${key}.json`)).isSymbolicLink()) return failed(profileId, `its file ${current.reason}`);

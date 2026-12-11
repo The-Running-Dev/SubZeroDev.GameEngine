@@ -17,7 +17,7 @@
 
 import { randomBytes } from "node:crypto";
 import { closeSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, unlinkSync, writeSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 export const LAYOUT_FILE = "layout.json";
 export const HOLDER_FILE = "holder.json";
@@ -98,10 +98,11 @@ function removeQuietly(path: string): void {
   }
 }
 
-/** Linux flushes the directory after a rename or link; Windows offers no directory flush (18 §8). */
-function flushDirectory(root: string): void {
+/** Linux flushes the directory after a rename or link; Windows offers no directory flush (18 §8).
+ *  The directory flushed is the one whose entries changed: the target's own, not the root. */
+export function flushDirectory(directory: string): void {
   if (process.platform !== "linux") return;
-  const fd = openSync(root, "r");
+  const fd = openSync(directory, "r");
   try {
     fsyncSync(fd);
   } finally {
@@ -120,7 +121,7 @@ export function publishOnce(root: string, name: string, bytes: string): OnceOutc
   const temp = writeTemp(root, bytes);
   try {
     linkSync(temp, join(root, name));
-    flushDirectory(root);
+    flushDirectory(dirname(join(root, name)));
     return { kind: "published" };
   } catch (error) {
     if (codeOf(error) !== "EEXIST") throw error;
@@ -131,7 +132,9 @@ export function publishOnce(root: string, name: string, bytes: string): OnceOutc
 }
 
 /** Replaceable publication (18 §8): rename a complete temp file over `name`. `beforeRename` runs
- *  between the two, where a test interrupts a write; a throw from it is a failed write. */
+ *  between the two, where a test interrupts a write; a throw from it is a failed write. Once the
+ *  rename has returned the new file is in place, so a failed flush after it is not a failed
+ *  write: it weakens only the power-loss promise 18 §8 already limits. */
 export function publishReplace(root: string, name: string, bytes: string, beforeRename?: () => void): void {
   const temp = writeTemp(root, bytes);
   try {
@@ -141,7 +144,11 @@ export function publishReplace(root: string, name: string, bytes: string, before
     removeQuietly(temp);
     throw error;
   }
-  flushDirectory(root);
+  try {
+    flushDirectory(dirname(join(root, name)));
+  } catch {
+    // The rename stands; see above.
+  }
 }
 
 /**

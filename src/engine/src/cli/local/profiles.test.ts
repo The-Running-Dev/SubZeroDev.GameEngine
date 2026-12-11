@@ -6,7 +6,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -229,6 +229,21 @@ describe("S195.2 — missing and corrupt profiles", () => {
     expect(await s.save(profileOf("p1"))).toEqual({ ok: false, warnings: [{ code: "profile_write_failed", profileId: "p1" }] });
     expect(lines.some((line) => line.includes("was not written"))).toBe(true);
     expect(readdirSync(join(root, "profiles"))).toEqual([`${sha256("p1")}.json`]);
+  });
+
+  it("a profiles/ that is a link is followed by neither load nor save", async () => {
+    const root = identified();
+    const elsewhere = temporaryDirectory();
+    writeFileSync(join(elsewhere, `${sha256("p1")}.json`), `${JSON.stringify(profileOf("p1"))}\n`);
+    // A junction needs no privilege on Windows; elsewhere the type is ignored and it is a symlink.
+    symlinkSync(elsewhere, join(root, "profiles"), "junction");
+    const { store: s, lines } = store(root);
+
+    expect((await s.load("p1")).warnings).toEqual([{ code: "profile_corrupt", profileId: "p1" }]);
+    expect(lines.some((line) => line.includes("symbolic link or junction"))).toBe(true);
+    expect(await s.save(profileOf("p1", "other"))).toEqual({ ok: false, warnings: [{ code: "profile_write_failed", profileId: "p1" }] });
+    expect(readdirSync(elsewhere)).toEqual([`${sha256("p1")}.json`]);
+    expect(JSON.parse(readFileSync(join(elsewhere, `${sha256("p1")}.json`), "utf8"))).toEqual(profileOf("p1"));
   });
 });
 
