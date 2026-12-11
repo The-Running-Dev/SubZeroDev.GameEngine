@@ -1,11 +1,11 @@
 /**
  * `game-engine mcp` — design 18 §5's startup sequence, then the stdio wire.
  *
- * Contract: 04 §13.1 (the command, its exit codes). This revision runs steps 1–3 and 9: parse the
+ * Contract: 04 §13.1 (the command, its exit codes). This revision runs steps 1–5 and 9: parse the
  * command line, validate every named input touching no directory, create and canonicalize the
- * data directory, then compose and serve. Profiles and saves live in memory and end with the
- * run; the directory's identity, lock, epochs and files are S194–S196, and until they land
- * nothing is written into it.
+ * data directory, establish its identity, take its lock, then compose and serve. Profiles and
+ * saves live in memory and end with the run; epochs, saves and profiles on disk are S195–S196,
+ * and until they land the directory holds only `layout.json`, `holder.json` and `tmp/`.
  *
  * Every diagnostic goes to the `stderr` sink. Stdout carries JSON-RPC frames and nothing else
  * (C32): the engine writes nothing to the console, and this module writes only through the
@@ -19,6 +19,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { createEngine } from "../../core/kernel/engine.js";
 import type { KindRegistry } from "../../core/kernel/types.js";
 import type { BuiltCampaign, ContentRegistry } from "../../core/registry/types.js";
+import { defaultClock } from "../../core/composition/defaults.js";
 import { createInMemoryProfileStore } from "../../core/session/profile-store.js";
 import { createSessionLayer } from "../../core/session/store.js";
 import type { ValidationError } from "../../core/validation/types.js";
@@ -28,13 +29,14 @@ import { storyGraphKind } from "../../kinds/story-graph/kind.js";
 import { worldGraphKind } from "../../kinds/world-graph/kind.js";
 import { createMcpTools } from "../../mcp/server.js";
 import { fromPortable, type PortableCampaign } from "../../portable/format.js";
+import { establishIdentity, randomHex } from "../local/directory.js";
+import { acquireEndpoint, claimHolder, describeNotice, endpointName, lockScope, lockSupported, releaseEndpoint, releaseHolder, type LocalHolder } from "../local/lock.js";
 import { readDescriptors } from "./arguments.js";
 import { compileCampaignSchema } from "./campaign-schema.js";
 import { createWireServer, screenFrames } from "./wire.js";
 
-/** 04 §13.1's exit codes this revision can produce. 3 is only a directory that cannot be created
- *  or resolved until S194 adds the rest of its refusals; 4, 6 and 7 arrive with S194–S196. */
-export const EXIT = { ok: 0, fault: 1, usage: 2, directory: 3, input: 5 } as const;
+/** 04 §13.1's exit codes this revision can produce; 6 arrives with S196. */
+export const EXIT = { ok: 0, fault: 1, usage: 2, directory: 3, held: 4, input: 5, platform: 7 } as const;
 
 export interface HostIo {
   readonly stdin: Readable;
@@ -43,6 +45,8 @@ export interface HostIo {
   readonly stderr: (line: string) => void;
   /** What `--data` and every `--campaign` resolve against. */
   readonly cwd: string;
+  /** The platform the lock is chosen for; `process.platform` when absent. */
+  readonly platform?: NodeJS.Platform;
 }
 
 export interface McpArguments {
@@ -200,6 +204,11 @@ export async function runMcp(argv: readonly string[], io: HostIo): Promise<numbe
     return EXIT.usage;
   }
   const { data, campaigns, profile } = parsed.value;
+  const platform = io.platform ?? process.platform;
+  if (!lockSupported(platform)) {
+    io.stderr(`game-engine mcp: refused: this revision has no data-directory lock on ${platform}; it runs on Windows and Linux`);
+    return EXIT.platform;
+  }
 
   const kinds = shippedKinds();
   const registry = validateNamedInputs(campaigns, io.cwd, kinds, (line) => io.stderr(`game-engine mcp: ${line}`));
@@ -208,13 +217,53 @@ export async function runMcp(argv: readonly string[], io: HostIo): Promise<numbe
     return EXIT.input;
   }
 
+  let root: string;
   try {
-    canonicalizeDirectory(data, io.cwd);
+    root = canonicalizeDirectory(data, io.cwd);
   } catch (error) {
     io.stderr(`game-engine mcp: the data directory ${JSON.stringify(data)} cannot be created or resolved: ${messageOf(error)}`);
     return EXIT.directory;
   }
 
+  const identity = establishIdentity(root);
+  if (!identity.ok) {
+    io.stderr(`game-engine mcp: refused: the data directory ${root}: ${identity.reason}`);
+    return EXIT.directory;
+  }
+
+  const holder: LocalHolder = {
+    pid: process.pid,
+    host: lockScope(platform),
+    directoryId: identity.value.directoryId,
+    startedAt: defaultClock.now(),
+    engineVersion: packageVersion(),
+    ownerToken: randomHex(),
+  };
+  const endpoint = await acquireEndpoint(endpointName(holder.directoryId, platform), {
+    pid: holder.pid,
+    host: holder.host,
+    startedAt: holder.startedAt,
+    engineVersion: holder.engineVersion,
+  });
+  if (!endpoint.held) {
+    io.stderr(`game-engine mcp: refused: the data directory ${root} is held by a live process (${describeNotice(endpoint.notice)}); there is no override`);
+    return EXIT.held;
+  }
+  try {
+    const claimed = claimHolder(root, holder);
+    if (!claimed.ok) {
+      io.stderr(`game-engine mcp: refused: the data directory ${root}: ${claimed.reason}`);
+      return EXIT.directory;
+    }
+    return await serve(io, registry, kinds, profile);
+  } finally {
+    releaseHolder(root, holder.ownerToken);
+    await releaseEndpoint(endpoint.server);
+  }
+}
+
+/** Step 9 (18 §5): compose the engine and the session layer, then answer stdio until it closes. */
+async function serve(io: HostIo, registry: ContentRegistry, kinds: KindRegistry, profile: string): Promise<number> {
   const layer = createSessionLayer({
     engine: createEngine({ kinds, registry }),
     registry,

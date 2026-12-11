@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: ce451e080996af3968d952a6d79302b7f63de95519fabe98cdf6d28a0cc000d7 -->
+<!-- design-digest: 525f8f298578285d6be9d06e7d630211fb73a8478846de38d12ff75982b85dc1 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -384,9 +384,11 @@ path into the store.
 
 **A local MCP host is being built.** `game-engine mcp`, a `bin` in this package, serves those
 thirteen tools over stdio to one local agent, with campaign files validated against
-ServiceContract's pinned schema before any tool is served. Today a run's profiles and saves live
-in memory and end with it; persisting them, and content epochs, in one data directory owned by one
-process is the next slices' work. Its command, descriptors export, wire mapping and directory
+ServiceContract's pinned schema before any tool is served. Its data directory has a permanent
+identity and one owning process: a second start on it, through any path, is refused while the
+first lives and succeeds after it exits or crashes. Today a run's profiles and saves still live in
+memory and end with it; persisting them, and content epochs, in that directory is the next
+slices' work. Its command, descriptors export, wire mapping and directory
 format are contracted in [Core Specification](/docs/engine/core) §13; the design, including what
 stays open, is [Local MCP Server](/docs/engine/local-mcp-server). The host's two runtime
 dependencies, the MCP SDK and Ajv, are reachable only from the `bin`: nothing here changes the
