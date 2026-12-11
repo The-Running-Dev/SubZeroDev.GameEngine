@@ -29,7 +29,7 @@ A consumer citation names a specific results file, so a release that did not rer
 - Contract: [20-contract.md#7-the-session-store-and-the-platform-api](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/design/20-contract.md#7-the-session-store-and-the-platform-api)
 - Planned: none
 - Implemented: [`src/engine/src/core/session/store.ts`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/src/engine/src/core/session/store.ts)
-- Consumer: `adventures` in [v0.18.0](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/release/results/consumer-matrix-0.18.0.json), [The-Running-Dev/SubZeroDev.Adventures@42d55e14](https://github.com/The-Running-Dev/SubZeroDev.Adventures/commit/42d55e143425bb2b8ee3a1b5ad0101a5042a46d4)
+- Consumer: `adventures` in [v0.19.0](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/release/results/consumer-matrix-0.19.0.json), [The-Running-Dev/SubZeroDev.Adventures@cac81f00](https://github.com/The-Running-Dev/SubZeroDev.Adventures/commit/cac81f00f3928e99db0e9475f28ec200e0e27612)
 - Playtested: none
 
 ### An MCP server exposes the store to an agent {#mcp-surface}
@@ -52,7 +52,7 @@ A consumer citation names a specific results file, so a release that did not rer
 - Contract: [20-contract.md#8-runtime-state-and-the-turn](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/design/20-contract.md#8-runtime-state-and-the-turn)
 - Planned: none
 - Implemented: [`src/engine/src/kinds/story-graph/kind.ts`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/src/engine/src/kinds/story-graph/kind.ts), [`src/engine/src/campaigns/bulgaria-bureaucracy.ts`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/src/engine/src/campaigns/bulgaria-bureaucracy.ts), [`src/engine/src/campaigns/bulgaria-bureaucracy.replay.test.ts`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/src/engine/src/campaigns/bulgaria-bureaucracy.replay.test.ts)
-- Consumer: `adventures` in [v0.18.0](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/release/results/consumer-matrix-0.18.0.json), [The-Running-Dev/SubZeroDev.Adventures@42d55e14](https://github.com/The-Running-Dev/SubZeroDev.Adventures/commit/42d55e143425bb2b8ee3a1b5ad0101a5042a46d4)
+- Consumer: `adventures` in [v0.19.0](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/release/results/consumer-matrix-0.19.0.json), [The-Running-Dev/SubZeroDev.Adventures@cac81f00](https://github.com/The-Running-Dev/SubZeroDev.Adventures/commit/cac81f00f3928e99db0e9475f28ec200e0e27612)
 - Playtested: none
 
 
@@ -101,7 +101,7 @@ A consumer citation names a specific results file, so a release that did not rer
 - Contract: [20-contract.md#19-published-narrative-authoring](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/design/20-contract.md#19-published-narrative-authoring)
 - Planned: none
 - Implemented: [`src/engine/src/portable/format.ts`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/src/engine/src/portable/format.ts), [`src/engine/src/portable/digest.test.ts`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/src/engine/src/portable/digest.test.ts)
-- Consumer: `adventures` in [v0.18.0](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/release/results/consumer-matrix-0.18.0.json), [The-Running-Dev/SubZeroDev.Adventures@42d55e14](https://github.com/The-Running-Dev/SubZeroDev.Adventures/commit/42d55e143425bb2b8ee3a1b5ad0101a5042a46d4)
+- Consumer: `adventures` in [v0.19.0](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/release/results/consumer-matrix-0.19.0.json), [The-Running-Dev/SubZeroDev.Adventures@cac81f00](https://github.com/The-Running-Dev/SubZeroDev.Adventures/commit/cac81f00f3928e99db0e9475f28ec200e0e27612)
 - Playtested: none
 
 ### An author runs the validator and reachability check on a campaign {#campaign-validation}
@@ -144,7 +144,7 @@ A consumer citation names a specific results file, so a release that did not rer
 - Contract: [20-contract.md#7-the-session-store-and-the-platform-api](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/design/20-contract.md#7-the-session-store-and-the-platform-api)
 - Planned: none
 - Implemented: none
-- Consumer: `platform-game-service` in [v0.18.0](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/release/results/consumer-matrix-0.18.0.json), [The-Running-Dev/SubZeroDev.Platform@ee0972c1](https://github.com/The-Running-Dev/SubZeroDev.Platform/commit/ee0972c196b0f76624bec257dfa194b14e5fad76)
+- Consumer: `platform-game-service` in [v0.19.0](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/release/results/consumer-matrix-0.19.0.json), [The-Running-Dev/SubZeroDev.Platform@51b5ddb9](https://github.com/The-Running-Dev/SubZeroDev.Platform/commit/51b5ddb999b4bda55f3016beeb6acafb19b97622)
 - Playtested: none
 
 ### The docs and the play route ship as one container image {#static-host-image}
