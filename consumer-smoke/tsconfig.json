@@ -15,5 +15,5 @@
     "isolatedModules": true,
     "skipLibCheck": true
   },
-  "include": ["smoke.ts"]
+  "include": ["smoke.ts", "mcp-journey.ts"]
 }

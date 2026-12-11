@@ -2893,7 +2893,7 @@ Out of scope: a distinct code for *held but not loadable* (open register); migra
 
 ## S197 — The Packaged Command Runs From a Clean Install
 
-Status: todo
+Status: done
 Delivers: The command works from the repository, but nothing yet shows it works for someone who
           only installs the package. The packed package is checked for the command, its
           descriptors and its schema. A clean consumer on Windows and on Linux installs it and

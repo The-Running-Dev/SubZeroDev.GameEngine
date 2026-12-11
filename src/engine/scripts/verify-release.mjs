@@ -24,6 +24,7 @@
  *   node scripts/verify-release.mjs tag      --tag <vX.Y.Z> [--manifest <path>]
  *   node scripts/verify-release.mjs clean    [--root <path>] [--path <pathspec>]...
  *   node scripts/verify-release.mjs archive  --archive <path> [--expect <sha256>]
+ *   node scripts/verify-release.mjs surface  --archive <path> [--root <path>]
  *   node scripts/verify-release.mjs registry --package <name> --version <x.y.z> [--registry <url>]
  *   node scripts/verify-release.mjs replay-baseline --tag <vX.Y.Z> (--package <name> [--registry <url>] | --published <x.y.z,...>) [--root <path>]
  *   node scripts/verify-release.mjs replay-corpus   --baseline <vX.Y.Z> --out <dir> [--root <path>]
@@ -41,7 +42,8 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { matrixProblems, tarEntryNames } from "./release-record.mjs";
+import { BIN_NAME, BIN_TARGET, packageSurfaceProblems } from "./package-surface.mjs";
+import { matrixProblems, tarEntries, tarEntryNames } from "./release-record.mjs";
 
 const DEFAULT_REGISTRY = "https://npm.pkg.github.com";
 
@@ -229,6 +231,38 @@ function commandArchive(options) {
   }
 
   return { archive: archivePath, digest, entries: names.length };
+}
+
+/**
+ * S197.1 and S197.2, on the archive a consumer installs: the `bin` and its shebang, the
+ * vendored schema against its pin, `mcp/tools.json` against the repository's and through its
+ * export, and the library entries' import graphs (scripts/package-surface.mjs). Separate from
+ * `archive` so that guard's well-formedness cases keep meaning what they say.
+ */
+function commandSurface(options) {
+  const archivePath = resolve(required(options, "archive"));
+  const root = resolve(typeof options.root === "string" ? options.root : engineRoot);
+
+  let entries;
+  try {
+    entries = tarEntries(readFileSync(archivePath));
+  } catch (error) {
+    throw new Unevaluated(`Could not read the archive at ${archivePath}: ${error.message}`);
+  }
+
+  let repository;
+  try {
+    repository = {
+      tools: readFileSync(join(root, "mcp/tools.json")),
+      pin: JSON.parse(readFileSync(join(root, "schemas/content-contract/v2/campaign.pin.json"), "utf8")),
+    };
+  } catch (error) {
+    throw new Unevaluated(`Could not read the repository's mcp/tools.json or schema pin under ${root}: ${error.message}`);
+  }
+
+  const problems = packageSurfaceProblems(entries, repository);
+  if (problems.length > 0) throw new Rejected(`Archive ${archivePath}: ${problems.join("; ")}.`);
+  return { archive: archivePath, bin: `${BIN_NAME} -> ${BIN_TARGET}`, schema: repository.pin.sha256, tools: "matches the repository" };
 }
 
 /**
@@ -889,6 +923,7 @@ const commands = {
   tag: commandTag,
   clean: commandClean,
   archive: commandArchive,
+  surface: commandSurface,
   registry: commandRegistry,
   "replay-baseline": commandReplayBaseline,
   "replay-corpus": commandReplayCorpus,

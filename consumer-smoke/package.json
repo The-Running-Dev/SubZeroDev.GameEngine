@@ -6,9 +6,11 @@
     "install:engine": "node install-engine.mjs",
     "build": "tsc -p tsconfig.json",
     "smoke": "node dist/smoke.js",
-    "example": "node copy-example.mjs && tsc -p tsconfig.example.json && node dist/first-campaign/main.js"
+    "example": "node copy-example.mjs && tsc -p tsconfig.example.json && node dist/first-campaign/main.js",
+    "mcp": "node dist/mcp-journey.js"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.5.0",
     "@types/node": "^24.0.0",
     "typescript": "^5.6.0"
   }

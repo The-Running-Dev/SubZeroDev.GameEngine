@@ -57,6 +57,47 @@ npm run typecheck
 
 All three run in CI on every push and pull request (the `engine` job).
 
+## Playing a Campaign From an MCP Client
+
+The package ships one command, `game-engine mcp`, a local stdio MCP server that plays portable
+campaign files and keeps saves in a folder you name. Install the package from GitHub Packages,
+which needs your own registry authentication; the command needs none when it runs:
+
+```bash
+npm config set @the-running-dev:registry https://npm.pkg.github.com
+npm install --global @the-running-dev/game-engine@<version>
+```
+
+Then configure it in the client like any stdio server: the command, then `mcp`, `--data` and one
+or more `--campaign`.
+
+```json
+{
+  "mcpServers": {
+    "game-engine": {
+      "command": "game-engine",
+      "args": [
+        "mcp",
+        "--data", "/absolute/path/to/game-data",
+        "--campaign", "/absolute/path/to/first.campaign.json",
+        "--campaign", "/absolute/path/to/second.campaign.json"
+      ]
+    }
+  }
+}
+```
+
+- `--data` is required and is never defaulted to the working directory, because a client starts
+  servers from wherever it likes. One process owns a data folder at a time.
+- `--campaign` names a portable campaign file and repeats; only the files named are playable.
+- `--profile <id>` sets the default profile. Absent, it is `local`.
+
+Use absolute paths: a relative one resolves against whatever working directory the client chose.
+The server exposes thirteen tools, described in the packaged `mcp/tools.json`
+(`@the-running-dev/game-engine/mcp/tools.json`). Windows and Linux are supported; on macOS the
+command refuses to start. The full contract is the local MCP server design in
+`design/10-design.md`.
+
 ## Full-tick performance measurements
 
 The opt-in [world-graph benchmark](benchmarks/README.md) runs seeded, validated workloads

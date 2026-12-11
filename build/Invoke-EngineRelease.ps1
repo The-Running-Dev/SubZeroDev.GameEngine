@@ -147,12 +147,15 @@ switch ($Stage) {
     }
 
     # Without DIGEST this inspects the archive and records its digest. With DIGEST it
-    # re-checks that the archive the consumer smoke used is still the inspected one.
+    # re-checks that the archive the consumer smoke used is still the inspected one. Both times
+    # it also checks the packed command's surface (S197.1, S197.2): the bin, the schema against
+    # its pin, mcp/tools.json against the repository's and the library entries' import graphs.
     'Archive' {
         $arguments = @('archive', '--archive', (Get-Required 'TARBALL'))
         $digest = Get-EnvironmentValue 'DIGEST'
         if ($digest) { $arguments += @('--expect', $digest) }
         $result = Assert-Guard $arguments
+        [void] (Assert-Guard @('surface', '--archive', (Get-Required 'TARBALL')))
         if (-not $digest) {
             foreach ($line in $result.Lines | Where-Object { $_ -match '^digest=' }) { Add-Output $line }
         }
@@ -172,12 +175,13 @@ switch ($Stage) {
     # The packed consumer smoke (S175). install-engine.mjs hashes the exact file it hands to
     # `npm install`, before installing it, and this stage publishes that digest as `installed`:
     # the consumer-matrix verdict credits consumer-smoke only when it is the record's archive.
+    # `mcp` then drives the installed `game-engine` command through a real SDK client (S197.3).
     'Consumer' {
         $env:ENGINE_TARBALL = Join-Path $enginePath (Get-Required 'TARBALL')
         $installedFile = Join-Path ([System.IO.Path]::GetTempPath()) "engine-installed-$([guid]::NewGuid().ToString('N')).sha256"
         $env:ENGINE_INSTALLED_SHA256 = $installedFile
         try {
-            foreach ($arguments in @(@('ci'), @('run', 'install:engine'), @('run', 'build'), @('run', 'smoke'))) {
+            foreach ($arguments in @(@('ci'), @('run', 'install:engine'), @('run', 'build'), @('run', 'smoke'), @('run', 'mcp'))) {
                 npm --prefix (Join-Path $repoRoot 'consumer-smoke') @arguments
                 if ($LASTEXITCODE -ne 0) { throw "'npm $($arguments -join ' ')' failed with exit code $LASTEXITCODE." }
                 if ($arguments[-1] -eq 'install:engine') {
