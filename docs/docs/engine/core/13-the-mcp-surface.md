@@ -22,7 +22,8 @@ for one local user and one data directory, designed in
 [`18-local-mcp-server.md`](../18-local-mcp-server.md). §13.1–§13.4 are its whole public surface —
 the command, the descriptors export, the wire mapping and the directory format. Constructing the
 host is not public: no subpath exports it, and nothing under the root or `/authoring` entry
-reaches it (C30). Designed 2026-12-11; not built.
+reaches it (C30). Designed 2026-12-11. S193 built §13.1–§13.3 with profiles and saves held in
+memory; §13.4's directory format is S194–S196.
 
 ### 13.1 The command
 

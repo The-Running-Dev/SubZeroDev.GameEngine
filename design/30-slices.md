@@ -2685,7 +2685,7 @@ Out of scope: a transport, stdio or HTTP (Platform's game service serves these t
 
 ## S193 — An Agent Plays a Local Campaign File Over Stdio
 
-Status: todo
+Status: done
 Delivers: The engine's tools have no transport of their own, so playing a campaign through MCP
           means running Platform's hosted service. A person points any MCP client at
           `game-engine mcp` with one or more campaign files and plays. Each file is checked

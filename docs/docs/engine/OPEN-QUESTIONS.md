@@ -1106,10 +1106,6 @@ not built. The three needs above are answered there, and the questions it leaves
 - **No tool declares an `outputSchema`.** Agents get structured content with no schema for it.
   Declaring them freezes every result shape on the wire, including each kind's view. **Revisit**
   when a client needs result schemas, or when ServiceContract's parity corpus covers results.
-- **The brief's *Portable* evidence line counts one runtime dependency.** It becomes three when the
-  host lands, two of them Node-only behind the `bin`. The criterion holds for the root and
-  `/authoring` graphs (C30). **Revisit** in the slice that adds the dependencies: rewrite the
-  evidence sentence there.
 - **Parity in ServiceContract and Platform.** ServiceContract should narrow `kindProfileData`
   beside `audience` in `src/rows.ts`, keeping the `createSession` root `$ref`, and run a semantic
   parity corpus over all thirteen tools against this package's descriptors. Platform should update

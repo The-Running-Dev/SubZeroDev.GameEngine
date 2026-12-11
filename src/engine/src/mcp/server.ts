@@ -11,10 +11,10 @@
  * player, sees the identical projection, and gets the same `unknown_action` for a hidden
  * choice a human client would.
  *
- * No transport, no `@modelcontextprotocol/sdk` — see `plans/24-w17-mcp-server.md`,
- * "What This Unit Actually Builds." The package's one runtime dependency is
- * `subzerodev-data-json` (canonical JSON and SHA-256; `src/engine/package.json`), and
- * nothing in W17's own done-when needs a running stdio/HTTP process.
+ * No transport here — see `plans/24-w17-mcp-server.md`, "What This Unit Actually Builds."
+ * This module still imports no runtime dependency: the stdio transport, the MCP SDK and
+ * Ajv live behind the `game-engine` `bin` (`src/cli/mcp/`, S193), and nothing reachable
+ * from the package's root or `/authoring` entry imports them (C30).
  *
  * `McpTools`' keys are the literal wire-level tool identifiers the contract assigns
  * (snake_case by contract, not a TypeScript style choice) — the object's own shape is

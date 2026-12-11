@@ -13,6 +13,11 @@
  * `files` and the declaration emit were all still broken — proving nothing about the
  * artefact that actually ships.
  *
+ * The tarball brings three runtime dependencies from the public registry:
+ * `subzerodev-data-json`, which the root entry imports, and `@modelcontextprotocol/server`
+ * and `ajv`, which only the `game-engine` `bin` reaches (S193). The smoke imports the root,
+ * so it exercises the first; S197's clean consumer runs the `bin`.
+ *
  * CI does the same thing in `build/Test-EnginePackage.ps1` (the `engine` job of
  * `.github/workflows/ci.yml`); this script is the local equivalent, so `npm run install:engine && npm run build &&
  * npm run smoke` works from a clean checkout.

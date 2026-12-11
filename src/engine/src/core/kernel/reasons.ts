@@ -123,6 +123,11 @@ export type ReasonCode = string;
  * epoch the running kind rejects. The last is host-produced — a host that cannot serve a
  * requested version says so in the engine's vocabulary. Base because the archive and the
  * epoch identity are core-owned.
+ *
+ * `invalid_arguments` was added with S193 — the local MCP host (`game-engine mcp`, 04 §13.3)
+ * answers a tool call whose arguments fail the tool's input schema with it, before any store
+ * call. Base rather than a `SessionStoreErrorCode` because the store never sees the call, and a
+ * client renders it through the string table like every other code.
  */
 export const BASE_REASON_CODES = [
   "action_not_available",
@@ -186,6 +191,8 @@ export const BASE_REASON_CODES = [
   "no_pending_result",
   "invalid_result",
   "stale_result",
+  // the local MCP host (S193; 04 §13.3) — a tool call's arguments failed its input schema
+  "invalid_arguments",
 ] as const;
 
 export type BaseReasonCode = (typeof BASE_REASON_CODES)[number];
@@ -253,6 +260,7 @@ const CORE_REASON_TEXT: Readonly<Record<BaseReasonCode, string>> = {
   no_pending_result: "The game isn't waiting for that result.",
   invalid_result: "That result doesn't match what the game is waiting for.",
   stale_result: "That result answers a wait the game has already moved past.",
+  invalid_arguments: "That request's arguments don't match what the tool accepts.",
 };
 
 /** `core.reason.<code>` → its shipped default-English message, for every base code. */
