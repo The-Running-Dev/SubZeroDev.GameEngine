@@ -544,22 +544,44 @@ export const shippedChapters: readonly RoadmapChapter[] = [
       },
     ],
   },
-];
-
-export const nextActs: readonly RoadmapChapter[] = [
   {
     id: "release-018",
     workUnits: "S190",
     ledgerAnchor: "s190--hollow-moons-wick-coast-is-engine-content",
     release: true,
-    status: "now",
-    title: "0.18.0 carries Hollow Moon's Wick Coast",
+    status: "done",
+    title: "0.18.0: Hollow Moon's Wick Coast",
     summary:
-      "The bundled hollow-moon campaign reaches 1.3.0: it carries the Wick Coast's four places, the ferry's discoveries and two relics, and the journey now ends when the Widowlight Beacon is lit after its last wave. The King's fall is kept as an achievement rather than an ending. The whole matrix was rerun against the exact candidate, and 0.18.0 was published on 10 December. No milestone is scheduled after it yet.",
+      "The bundled hollow-moon campaign reaches 1.3.0: it carries the Wick Coast's four places, the ferry's discoveries and two relics, and the journey now ends when the Widowlight Beacon is lit after its last wave. The King's fall is kept as an achievement rather than an ending. The whole matrix was rerun against the exact candidate, and 0.18.0 was published on 10 December.",
     links: [
       {
         label: "Wick Coast ledger",
         href: "/docs/engine/todo#s190--hollow-moons-wick-coast-is-engine-content",
+        kind: "site",
+      },
+      {
+        label: "Release checklist",
+        href: `${repo}/blob/main/RELEASE.md`,
+        kind: "repository",
+      },
+    ],
+  },
+];
+
+export const nextActs: readonly RoadmapChapter[] = [
+  {
+    id: "release-019",
+    workUnits: "S192–S197",
+    ledgerAnchor: "s197--the-packaged-command-runs-from-a-clean-install",
+    release: true,
+    status: "now",
+    title: "0.19.0 serves the engine to an agent over stdio",
+    summary:
+      "An agent plays every kind to an ending through the MCP tools alone, and the package ships a game-engine command whose mcp subcommand serves those tools over stdio from a local data directory. One process owns the directory, and a player's profile, saves and the content they were made under survive a restart; a clean install of the packed package runs the command. The whole matrix was rerun against the exact candidate, and 0.19.0 was published on 11 December. No milestone is scheduled after it yet.",
+    links: [
+      {
+        label: "Local MCP server ledger",
+        href: "/docs/engine/todo#s197--the-packaged-command-runs-from-a-clean-install",
         kind: "site",
       },
       {

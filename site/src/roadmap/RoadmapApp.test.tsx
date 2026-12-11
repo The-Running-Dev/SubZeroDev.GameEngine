@@ -16,7 +16,7 @@ describe("roadmap page", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
       `How a Quick Question Became ${completedWorkUnitCount} Work Units.`,
     );
-    expect(screen.getAllByText("DONE")).toHaveLength(29);
+    expect(screen.getAllByText("DONE")).toHaveLength(30);
     expect(screen.queryAllByText("NEXT")).toHaveLength(0);
     expect(screen.getAllByText("LATER")).toHaveLength(3);
     const checkpoint = screen.getByText("02 / NOW").closest("section");
@@ -33,7 +33,7 @@ describe("roadmap page", () => {
       }),
     ).toHaveAttribute(
       "href",
-      "/docs/engine/todo#s190--hollow-moons-wick-coast-is-engine-content",
+      "/docs/engine/todo#s197--the-packaged-command-runs-from-a-clean-install",
     );
     const future = screen.getByText("03 / NEXT").closest("section");
     expect(future).not.toBeNull();
@@ -81,10 +81,11 @@ describe("roadmap page", () => {
       "S141",
       "S177–S185",
       "S186–S189",
+      "S190",
     ]);
-    expect(nextActs.map((chapter) => chapter.workUnits)).toEqual(["S190"]);
+    expect(nextActs.map((chapter) => chapter.workUnits)).toEqual(["S192–S197"]);
     expect(nextActs.every((chapter) => chapter.status !== "done")).toBe(true);
-    expect(currentAct.workUnits).toBe("S190");
+    expect(currentAct.workUnits).toBe("S192–S197");
     expect(futureActs).toEqual([]);
     expect(shippedChapters[0]?.links[0]?.href).toMatch(
       /^https:\/\/github\.com\/The-Running-Dev\/SubZeroDev\.GameEngine\/commit\/[0-9a-f]{40}$/,

@@ -91,7 +91,7 @@
                 @{ Path = 'src/engine/src/core/session/store.ts'; Name = 'SessionStore' }
             )
             Consumer    = @(
-                @{ Results = 'release/results/consumer-matrix-0.18.0.json'; Entry = 'adventures' }
+                @{ Results = 'release/results/consumer-matrix-0.19.0.json'; Entry = 'adventures' }
             )
             Playtested  = @()
             Planned     = $null
@@ -150,7 +150,7 @@
                 @{ Path = 'src/engine/src/campaigns/bulgaria-bureaucracy.replay.test.ts' }
             )
             Consumer    = @(
-                @{ Results = 'release/results/consumer-matrix-0.18.0.json'; Entry = 'adventures' }
+                @{ Results = 'release/results/consumer-matrix-0.19.0.json'; Entry = 'adventures' }
             )
             Playtested  = @()
             Planned     = $null
@@ -210,7 +210,7 @@
                 @{ Path = 'src/engine/src/portable/digest.test.ts' }
             )
             Consumer    = @(
-                @{ Results = 'release/results/consumer-matrix-0.18.0.json'; Entry = 'adventures' }
+                @{ Results = 'release/results/consumer-matrix-0.19.0.json'; Entry = 'adventures' }
             )
             Playtested  = @()
             Planned     = $null
@@ -266,7 +266,7 @@
             Contract    = 'design/20-contract.md#7-the-session-store-and-the-platform-api'
             Implemented = @()
             Consumer    = @(
-                @{ Results = 'release/results/consumer-matrix-0.18.0.json'; Entry = 'platform-game-service' }
+                @{ Results = 'release/results/consumer-matrix-0.19.0.json'; Entry = 'platform-game-service' }
             )
             Playtested  = @()
             Planned     = $null
