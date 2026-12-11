@@ -13,7 +13,7 @@ slug: todo
 # TODO
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->72<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->77<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -58,6 +58,10 @@ S188 fixes two defects Hollow Moon's Windows pilot found in the packaged campaig
 [issue 739](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/issues/739).
 S191 is dropped: the portable campaign schema it would have built already exists in
 ServiceContract (2026-12-10).
+S193–S197 build the local stdio MCP server,
+[`18-local-mcp-server.md`](18-local-mcp-server.md): the command and its wire, the directory's
+owner, persistent profiles, persistent saves with the content they were made under, and the
+packaged command checked from a clean install.
 
 > **Where a retired unit's full text is.** Every W unit's body — what it delivers, its numbered
 > acceptance criteria, its scope, and the programme prose that grouped units together — is in this
@@ -2678,6 +2682,244 @@ Out of scope: a transport, stdio or HTTP (Platform's game service serves these t
               a local stdio server is in the open register, *Found by planning S192*); results
               only a host reports, such as Hollow Moon's waves; new tools or tool arguments; a
               language model as the agent; publishing a release.
+
+## S193 — An Agent Plays a Local Campaign File Over Stdio
+
+Status: todo
+Delivers: The engine's tools have no transport of their own, so playing a campaign through MCP
+          means running Platform's hosted service. A person points any MCP client at
+          `game-engine mcp` with one or more campaign files and plays. Each file is checked
+          against the pinned campaign schema before the engine converts it, and a bad file
+          refuses the start with a diagnostic naming that file, before any tool is served. The
+          thirteen tools are served over stdio on exactly the two specified protocol revisions.
+          A malformed argument, a store failure and a refused move each come back on their own
+          channel. The tools' descriptors ship as a JSON file a client or a contract repository
+          can read. In this slice a run's profiles and saves live in memory and end with it; the
+          data directory is created but nothing is written into it. S194–S196 make it the
+          directory's own.
+Touches: `src/engine/src/cli/main.ts`; `src/engine/src/cli/mcp/` (`startup`, `wire`, `arguments`,
+         `campaign-schema`); `src/engine/mcp/tools.json`;
+         `src/engine/schemas/content-contract/v2/` (`campaign.json`, `campaign.pin.json`);
+         the base reason codes and their shipped strings; `src/engine/package.json` and its lock
+         file; `consumer-smoke/install-engine.mjs`; `design/00-brief.md`; the design and guide
+         sentences that count the engine's runtime dependencies; `design/90-decisions.md`
+Depends on: none
+Acceptance:
+  - S193.1 A real SDK client completes a handshake with
+    `game-engine mcp --data <temp> --campaign campaigns/hollow-moon.campaign.json` on `2025-11-25`
+    and on `2025-06-18`. Offers of `2025-03-26` and `2024-11-05` are each answered with
+    `2025-11-25`. A test asserts the server's supported set equals exactly those two revisions.
+  - S193.2 `ping` returns an empty result. `resources/list`, `prompts/list` and any other method
+    outside `initialize`, `ping`, `tools/list` and `tools/call` return method-not-found.
+  - S193.3 `tools/list` returns thirteen tools, sorted by name, equal as JSON to the `tools` of
+    `mcp/tools.json`. Each input schema is `type: "object"` with `additionalProperties: false` and
+    no `$ref` or `$id`. A test fails if the names differ, as a set, from `McpTools`' keys.
+    `start_game` accepts `campaignId`, `seed` and `profileId`, and `audience` or
+    `kindProfileData` is `invalid_arguments`.
+  - S193.4 On both revisions, a call whose arguments fail its schema returns `isError: true` and
+    `{ code: "invalid_arguments", paths }`, with the paths RFC 6901, sorted and unique. A spy on
+    the store counts zero calls. A thrown `SessionStoreError` returns `isError: true` and
+    `{ code, operation }`. A `choose` or `preview_action` returning `ok: false` is a normal result
+    carrying the whole `SessionActionResult`. `list_saves` returns `{ saves }`, and `delete_save`
+    returns `{}`. Every `structuredContent` is an object mirrored by exactly one text block holding
+    the same JSON.
+  - S193.5 An unknown tool, a malformed request and an injected internal fault each return a
+    JSON-RPC error. Its message contains neither the call's argument values nor the exception's
+    text, and the detail is on stderr.
+  - S193.6 `profileId` values `"\ud800"` and `"\ud801"` return `invalid_arguments` at
+    `/profileId` with zero store calls, and so does an ill-formed `saveId` at `/saveId` and
+    `campaignId` at `/campaignId`. `"�"` plays and saves under its own profile.
+  - S193.7 `start_game` and `list_campaigns` with no `profileId` use `--profile`'s value, else
+    `"local"`. An explicit `""` is used as given. No other tool is defaulted.
+  - S193.8 `branch_session` with `atActionCount` `-1` and `0.5` reaches the store and returns
+    `isError: true` with `invalid_fork_point`.
+  - S193.9 One start names Hollow Moon and four bad files: one with `formatVersion` 999, one with
+    a missing start node, two sharing one campaign id, and one malformed JSON. It exits 5 with a
+    stderr diagnostic per bad file, and no tool is served. The SHA-256 of the vendored schema
+    equals the pin record's, and a test fails on a one-byte change.
+  - S193.10 A missing `--data`, no `--campaign`, a repeated `--data` or `--profile`, an unknown
+    flag and a flag missing its value each exit 2. A start refused at its inputs leaves an absent
+    `--data` path absent.
+  - S193.11 A whole session's stdout is parsed line by line: the handshake, the tool list, play
+    to a save, and one refused move. Every line is a JSON-RPC frame, and nothing else is written
+    to stdout (C32).
+  - S193.12 An import-graph walk over the built `dist/index.js` and `dist/authoring.js` reaches no
+    `dist/cli/` module, no `@modelcontextprotocol/*`, no `ajv`, and no `node:` module the root did
+    not import before this slice (C30). `package.json` maps `bin` `game-engine` to
+    `dist/cli/main.js` and exports `./mcp/tools.json`, with no `./server` or `./cli` subpath.
+  - S193.13 `invalid_arguments` is a registered base reason code with a shipped `core.reason.*`
+    string. The brief's *Portable* evidence sentence names three runtime dependencies, two of
+    them reachable only from the `bin`. Its open-register entry is closed with a decision entry,
+    and every document that counts the engine's runtime dependencies, and
+    `consumer-smoke/install-engine.mjs`, agrees.
+  - S193.14 `engine / Result` and `docs / Build` pass.
+Out of scope: writing anything into the data directory, and the lock (S194–S196); the packed
+              tarball and the clean-consumer run (S197); `outputSchema`; macOS; ServiceContract
+              and Platform parity; publishing a release.
+
+## S194 — One Process Owns a Local Data Directory
+
+Status: todo
+Delivers: Two runs pointed at one directory could each write it, and a crashed run must not leave
+          the next one locked out. The first start gives the directory a permanent identity, and
+          each start makes the process its only owner. A second start on the same directory,
+          through any path that reaches it, is refused while the first lives, and it succeeds as
+          soon as the first exits, even after a crash, with nothing to clean up. A directory
+          holding data that has lost its identity is refused rather than given a new one. A
+          refused start leaves the directory as it found it.
+Touches: `src/engine/src/cli/local/` (`directory`, `lock`); `src/engine/src/cli/mcp/startup.ts`;
+         their tests
+Depends on: S193
+Acceptance:
+  - S194.1 A first start on an empty directory writes `layout.json` as
+    `{ layoutVersion: 1, directoryId }`, with 32 lowercase hex digits. A later start leaves it
+    byte-identical. Two first starts racing create one `layout.json`, and both read the same
+    `directoryId`.
+  - S194.2 With a live owner, a second start exits 4. Its stderr names the holder's `pid`, `host`,
+    `startedAt` and `engineVersion`. After the owner exits cleanly, and after it is killed, the
+    next start serves with no manual step.
+  - S194.3 Two processes racing for a dead owner's directory leave exactly one serving, and the
+    other exits 4.
+  - S194.4 On Windows, a second start through another case of the path, its 8.3 short name, a
+    `\\?\` prefix, a junction to it and a substituted drive letter each exits 4 while the owner
+    lives.
+  - S194.5 With a live owner, moving `layout.json` aside makes a second start exit 3 without
+    writing a new one. A directory that holds any of `holder.json`, `epochs/`, `saves/` or
+    `profiles/`, but no `layout.json`, exits 3 the same way. An unknown `layoutVersion`, an
+    unreadable `layout.json`, and a symbolic link or junction below the root each exit 3.
+  - S194.6 An absent `holder.json` is published no-clobber with a random `ownerToken`. Two
+    contenders that both read it as absent are driven through that interleaving: exactly one
+    publishes and serves, and the other exits 3. A record from this scope and this `directoryId`
+    is replaced. A record naming another host, another network namespace on Linux, or another
+    `directoryId`, and an unreadable record, each exit 3.
+  - S194.7 A clean exit removes `holder.json` only when its `ownerToken` is still the process's
+    own. A stale release after another process reacquired the directory removes nothing.
+  - S194.8 A start refused at step 2, at step 4 and at step 5 runs over a directory holding a stale
+    holder and leftover `tmp/` files. Each leaves every pre-existing file except that holder
+    byte-identical, `tmp/` included.
+  - S194.9 On macOS the command exits 7 before touching `--data`, tested through the platform
+    check.
+  - S194.10 S194.2, S194.3 and S194.5–S194.8 run on the Windows and the Linux legs of
+    `engine / Result`, and S194.4 on the Windows leg. `engine / Result` and `docs / Build` pass.
+Out of scope: a macOS lock (open register); profile, save and epoch files (S195, S196); a
+              `--break-lock` flag or any other override; publishing a release.
+
+## S195 — A Player's Profile Survives a Restart
+
+Status: todo
+Delivers: Progress a player earns across sessions, such as unlocks and counters, is lost when the
+          process exits. Profiles persist in the data directory under any id a client chooses,
+          the default included. A missing or damaged profile loads empty with its warning, and a
+          damaged file is set aside, never deleted. A write that fails warns and leaves the action
+          standing, as the profile contract already requires of every host.
+Touches: `src/engine/src/cli/local/` (`profiles`, `directory`); `profile-store.ts`, extracting
+         `decodePlayerProfile`; `src/engine/src/cli/mcp/startup.ts`; their tests
+Depends on: S194
+Acceptance:
+  - S195.1 The default profile and an explicit profile each carry their state across a restart.
+    Each is stored as `profiles/<h(profileId)>.json` embedding its `profileId`.
+  - S195.2 A missing profile loads as an empty format-3 profile with `profile_missing`. A
+    malformed one loads empty with `profile_corrupt` and a stderr diagnostic, and the bad bytes
+    are preserved under `.corrupt-<n>.json` before anything is written in their place. So is a
+    file whose embedded `profileId` differs from the one asked for, and one whose embedded id is
+    not well-formed UTF-16.
+  - S195.3 An injected write failure returns `profile_write_failed`, and the action it followed
+    stands.
+  - S195.4 `"�"` round-trips its own profile across a restart, separate from every other
+    id. `""`, `"a/b"`, `"CON"`, and two ids differing only in case each get their own file, and
+    every filename has the same length.
+  - S195.5 Profile files at `formatVersion` 1 and 2 load through `decodePlayerProfile`, which the
+    in-memory store also uses. The in-memory store's existing tests pass unchanged.
+  - S195.6 A write interrupted between the temp file and the rename leaves the old profile
+    intact. The next start sweeps the leftover `tmp/` file after its last refusal check.
+  - S195.7 `engine / Result` and `docs / Build` pass.
+Out of scope: saves and epochs (S196); more than one writer per profile; publishing a release.
+
+## S196 — Saves, and the Content They Were Made Under, Survive a Restart
+
+Status: todo
+Delivers: A save made through the local command is gone when the process exits, and nothing
+          would stop a campaign file edited under an old version from silently replaying a
+          different history. Saves persist in the data directory. Each one records the exact
+          content it was made under, which is kept write-once beside it. A later start loads and
+          branches it byte for byte, even when that campaign is no longer named. A start whose
+          named file conflicts with what a save was made under is refused. A save whose recorded
+          content does not match its own history is refused rather than loaded.
+Touches: `src/engine/src/cli/local/` (`epochs`, `saves`); `src/engine/src/cli/mcp/startup.ts`,
+         steps 6–8; their tests and fixtures
+Depends on: S195
+Acceptance:
+  - S196.1 A run plays Hollow Moon 1.3.0, chooses `travel-road`, and saves. After a restart,
+    `list_saves` lists the save under its profile. `load_game` loads it, and branching at action
+    count 1 serializes byte-identically to the same branch taken before the restart. A session id
+    the first run never saved is `unknown_session` after the restart.
+  - S196.2 Each active epoch is written once to `epochs/<h(campaignId, campaignVersion)>.json`,
+    and a second write with equal bytes is a no-op. Every epoch a save references is on disk
+    before the save file is published. A save file is `{ localFormat: 1, record, epochs }`, with
+    `epochs` sorted and without duplicates.
+  - S196.3 The input is edited: `campaign.content.nodes.start.choices[0].effects[2].by` goes from
+    1 to 7, and the start is repeated. With the epoch file present, the start exits 6 naming the
+    input file, the key and both digests, and the epoch file is unchanged. With it removed, the
+    start exits 6 at the save check, before any content is substituted.
+  - S196.4 A restart names only another campaign. The old id is absent from `list_campaigns` and
+    refused by `start_game`. Its save still loads by save id and branches at action count 1
+    byte-identically.
+  - S196.5 With the epoch file removed and the edited input named, the save's `epochs` is replaced
+    with `[]`, then with a genuine reference to another campaign's epoch. Each is corrupt: it is
+    absent from `list_saves` with a stderr diagnostic, `load_game` refuses it with
+    `storage_failure`, and no branch reaches `journey_turn` 7. Editing only the save's outer
+    `campaignId` behaves the same.
+  - S196.6 A save of an archived campaign whose kind version differs from the running kind's
+    refuses with `unknown_campaign`.
+  - S196.7 The restore table is closed. A digest that does not match its form, a
+    `protected_string_key`, and an injected unknown integrity reason each exit 6 naming the cause.
+    An `unsupported` epoch lets the start continue, and its saves refuse to load with a diagnostic
+    saying *unsupported by this build*.
+  - S196.8 A missing epoch file whose key and digest a named input still matches is written back
+    after the last refusal check, and stderr says so.
+  - S196.9 A record with no `profileId`, a record whose audience is not `player`, and a file with
+    an unknown `localFormat` each refuse with `storage_failure` and are never relabelled. After
+    `--profile` changes, old saves stay listed under their own profile.
+  - S196.10 `delete_save` through the wrong profile refuses. A mismatched `expectedSavedAt`
+    returns `concurrent_modification`. Of two racing conditional deletes of one save, at most one
+    succeeds.
+  - S196.11 A start refused at step 6 and one refused at step 7 run over a directory with a stale
+    holder and leftover `tmp/` files. Each leaves every pre-existing file except that holder
+    byte-identical.
+  - S196.12 A save write interrupted before its rename leaves the previous save file intact.
+  - S196.13 `engine / Result` and `docs / Build` pass.
+Out of scope: a distinct code for *held but not loadable* (open register); migrating or branching
+              across a migration of archived content; persisting sessions; publishing a release.
+
+## S197 — The Packaged Command Runs From a Clean Install
+
+Status: todo
+Delivers: The command works from the repository, but nothing yet shows it works for someone who
+          only installs the package. The packed package is checked for the command, its
+          descriptors and its schema. A clean consumer on Windows and on Linux installs it and
+          plays a whole save-restart-load journey through a real MCP client, run from a folder
+          that is not the package's. Release validation runs these checks without publishing.
+Touches: `consumer-smoke/`; the packing checks under `src/engine/scripts/`;
+         `.github/workflows/ci.yml` and `release-engine-package.yml`; `src/engine/README.md`;
+         the developer guide
+Depends on: S196
+Acceptance:
+  - S197.1 In the packed tarball, the `game-engine` `bin` resolves to `dist/cli/main.js`, which
+    begins with `#!/usr/bin/env node`. The packed schema's SHA-256 equals the pin record's. The
+    packed `mcp/tools.json` is byte-equal to the repository's, and the `./mcp/tools.json` export
+    resolves to it. A one-byte change to either file fails the check.
+  - S197.2 The import-graph walk of S193.12 runs over the packed `dist/` and reaches no CLI
+    module, SDK or Ajv.
+  - S197.3 On Node 24, on Windows and on Linux, a clean consumer installs the tarball. From an
+    unrelated working directory, it drives the installed command through a real SDK client:
+    initialize, list thirteen tools, play, save, exit, restart, load, branch and delete.
+  - S197.4 The release workflow's validation runs S197.1–S197.3 without publishing, and
+    publishing is unchanged.
+  - S197.5 The package README shows how a client configures the command: `game-engine`, then
+    `mcp`, `--data` and one or more `--campaign`.
+  - S197.6 `engine / Result` and `docs / Build` pass.
+Out of scope: publishing a release; macOS; the ServiceContract and Platform parity work (open
+              register); registry authentication beyond the user's own.
 
 ## Landed
 

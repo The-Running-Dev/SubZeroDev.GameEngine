@@ -150,4 +150,14 @@
 
 ## S192 — An Agent Plays Every Kind to an Ending Through the MCP Tools Alone
 
+## S193 — An Agent Plays a Local Campaign File Over Stdio
+
+## S194 — One Process Owns a Local Data Directory
+
+## S195 — A Player's Profile Survives a Restart
+
+## S196 — Saves, and the Content They Were Made Under, Survive a Restart
+
+## S197 — The Packaged Command Runs From a Clean Install
+
 ## Landed
