@@ -180,6 +180,23 @@ credential. A consumer needs no token while the package is public; if it is made
 (see the visibility note above), companion workflows will need a repository-scoped token with
 package read permission.
 
+### The `game-engine` Command
+
+The package also ships a local stdio MCP server, `game-engine mcp`, reached only through its
+`bin`; the two library entries never import it. How a client configures it is in the package
+README (`src/engine/README.md`, *Playing a Campaign From an MCP Client*). Two checks hold it to
+the archive a consumer installs (S197), and both run in the `engine` CI job on Windows and Linux
+(`build/Test-EnginePackage.ps1`) and in the release workflow's validation:
+
+- `verify-release.mjs surface` checks the packed archive: the `game-engine` `bin` and its
+  shebang, the vendored campaign schema against its pin, `mcp/tools.json` byte-for-byte against
+  the repository's and through its export, and the import graphs of the root and `./authoring`,
+  which must reach no CLI module, MCP SDK or Ajv. Its own fixtures live in
+  `scripts/package-surface.test.ts`.
+- `consumer-smoke`'s `npm run mcp` (`consumer-smoke/mcp-journey.ts`) drives the installed
+  command through the real MCP SDK client from an unrelated working directory: it lists the
+  thirteen tools, plays, saves, exits, restarts, loads, branches and deletes.
+
 ## Where the work is going
 
 [TODO](/docs/engine/todo) breaks the work into ordered units. The MVP, the replay oracle and
