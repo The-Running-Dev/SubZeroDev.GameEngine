@@ -20,7 +20,7 @@
 
 import { createHash } from "node:crypto";
 import { readFileSync, readlinkSync, unlinkSync } from "node:fs";
-import { createConnection, createServer, type Server } from "node:net";
+import { createConnection, createServer, type Server, type Socket } from "node:net";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { HOLDER_FILE, publishOnce, publishReplace, type Checked } from "./directory.js";
@@ -56,8 +56,13 @@ export function endpointName(directoryId: string, platform: NodeJS.Platform): st
  * since abstract socket names are per namespace. The namespace is read as its link text,
  * `net:[<inode>]`.
  */
-export function lockScope(platform: NodeJS.Platform): string {
-  return platform === "linux" ? `${hostname()} ${readlinkSync("/proc/self/ns/net")}` : hostname();
+export function lockScope(platform: NodeJS.Platform): Checked<string> {
+  if (platform !== "linux") return { ok: true, value: hostname() };
+  try {
+    return { ok: true, value: `${hostname()} ${readlinkSync("/proc/self/ns/net")}` };
+  } catch (error) {
+    return { ok: false, reason: `this process cannot read its network namespace, which scopes the lock on Linux: ${messageOf(error)}` };
+  }
 }
 
 /** How long a refused starter waits for the live holder's notice. Diagnostics only. */
@@ -65,7 +70,16 @@ const NOTICE_TIMEOUT_MS = 2000;
 /** Listen attempts when the name is taken but nobody answers: the holder exited in between. */
 const LISTEN_ATTEMPTS = 5;
 
-type Listened = { readonly held: true; readonly server: Server } | { readonly held: false; readonly notice: string | undefined };
+type Listened =
+  | { readonly held: true; readonly server: Server }
+  | { readonly held: false; readonly notice: string | undefined; readonly code: string | undefined };
+
+/** The accepted connections of each held endpoint, closed with it. */
+const connections = new WeakMap<Server, Set<Socket>>();
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
 
 function codeOf(error: unknown): string | undefined {
   return typeof error === "object" && error !== null && "code" in error ? String((error as { code: unknown }).code) : undefined;
@@ -113,8 +127,15 @@ function listen(server: Server, name: string): Promise<Error | undefined> {
  */
 export async function acquireEndpoint(name: string, notice: HolderNotice): Promise<Listened> {
   const line = `${JSON.stringify(notice)}\n`;
+  let code: string | undefined;
   for (let attempt = 0; attempt < LISTEN_ATTEMPTS; attempt++) {
+    const open = new Set<Socket>();
     const server = createServer((socket) => {
+      // A connection never keeps this process alive, and one that is never read is closed
+      // with the endpoint rather than holding the process open after it has served.
+      socket.unref();
+      open.add(socket);
+      socket.on("close", () => open.delete(socket));
       socket.on("error", () => undefined);
       socket.end(line);
     });
@@ -122,24 +143,30 @@ export async function acquireEndpoint(name: string, notice: HolderNotice): Promi
     if (failure === undefined) {
       server.on("error", () => undefined);
       server.unref();
+      connections.set(server, open);
       return { held: true, server };
     }
     // libuv reports a taken pipe name as EADDRINUSE; EACCES is the same refusal on some Windows builds.
-    if (codeOf(failure) !== "EADDRINUSE" && codeOf(failure) !== "EACCES") throw failure;
+    code = codeOf(failure);
+    if (code !== "EADDRINUSE" && code !== "EACCES") throw failure;
     const answer = await readNotice(name);
-    if (answer.connected) return { held: false, notice: answer.line };
+    if (answer.connected) return { held: false, notice: answer.line, code };
   }
-  return { held: false, notice: undefined };
+  return { held: false, notice: undefined, code };
 }
 
-/** Closes the endpoint; the name is free once this resolves. */
+/** Closes the endpoint and its open connections; the name is free once this resolves. */
 export function releaseEndpoint(server: Server): Promise<void> {
+  for (const socket of connections.get(server) ?? []) socket.destroy();
   return new Promise((settle) => server.close(() => settle()));
 }
 
-/** A refused starter's sentence about the live holder, from its notice line. */
-export function describeNotice(line: string | undefined): string {
-  if (line === undefined) return "it did not say who it is";
+/**
+ * A refused starter's sentence about the live holder, from its notice line. With no line, `code`
+ * is how listening failed: EACCES can also mean a name taken by another user, so it is named.
+ */
+export function describeNotice(line: string | undefined, code?: string): string {
+  if (line === undefined) return `it did not say who it is${code === undefined ? "" : `; listening on its endpoint failed with ${code}`}`;
   try {
     const notice = JSON.parse(line) as Partial<HolderNotice>;
     return `pid ${String(notice.pid)} on host ${JSON.stringify(notice.host)}, started ${String(notice.startedAt)}, engine ${String(notice.engineVersion)}`;
@@ -153,7 +180,7 @@ function readHolderText(root: string): { kind: "absent" } | { kind: "text"; text
     return { kind: "text", text: readFileSync(join(root, HOLDER_FILE), "utf8") };
   } catch (error) {
     if (codeOf(error) === "ENOENT") return { kind: "absent" };
-    return { kind: "unreadable", reason: error instanceof Error ? error.message : String(error) };
+    return { kind: "unreadable", reason: messageOf(error) };
   }
 }
 
@@ -188,7 +215,12 @@ export function claimHolder(root: string, record: LocalHolder, hooks: ClaimHooks
   if (read.kind === "unreadable") return { ok: false, reason: `${HOLDER_FILE} cannot be read (${read.reason}); ${OFFLINE_RECOVERY}` };
   if (read.kind === "absent") {
     hooks.afterAbsentRead?.();
-    const outcome = publishOnce(root, HOLDER_FILE, bytes);
+    let outcome: ReturnType<typeof publishOnce>;
+    try {
+      outcome = publishOnce(root, HOLDER_FILE, bytes);
+    } catch (error) {
+      return { ok: false, reason: `${HOLDER_FILE} cannot be written: ${messageOf(error)}` };
+    }
     if (outcome.kind === "published") return { ok: true, value: undefined };
     return { ok: false, reason: `${HOLDER_FILE} was published by another owner between this process's read and its write; ${OFFLINE_RECOVERY}` };
   }
@@ -197,7 +229,11 @@ export function claimHolder(root: string, record: LocalHolder, hooks: ClaimHooks
   if (found.host !== record.host) return { ok: false, reason: `${HOLDER_FILE} names host ${JSON.stringify(found.host)}, not this one (${JSON.stringify(record.host)}); ${OFFLINE_RECOVERY}` };
   if (found.directoryId !== record.directoryId) return { ok: false, reason: `${HOLDER_FILE} was written for directory ${JSON.stringify(found.directoryId)}, not this one (${record.directoryId}); ${OFFLINE_RECOVERY}` };
   // This scope's kernel just granted the endpoint, so the record's writer is dead.
-  publishReplace(root, HOLDER_FILE, bytes);
+  try {
+    publishReplace(root, HOLDER_FILE, bytes);
+  } catch (error) {
+    return { ok: false, reason: `${HOLDER_FILE} cannot be written: ${messageOf(error)}` };
+  }
   return { ok: true, value: undefined };
 }
 

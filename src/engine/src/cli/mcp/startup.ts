@@ -231,9 +231,14 @@ export async function runMcp(argv: readonly string[], io: HostIo): Promise<numbe
     return EXIT.directory;
   }
 
+  const scope = lockScope(platform);
+  if (!scope.ok) {
+    io.stderr(`game-engine mcp: refused: the data directory ${root}: ${scope.reason}`);
+    return EXIT.directory;
+  }
   const holder: LocalHolder = {
     pid: process.pid,
-    host: lockScope(platform),
+    host: scope.value,
     directoryId: identity.value.directoryId,
     startedAt: defaultClock.now(),
     engineVersion: packageVersion(),
@@ -246,7 +251,7 @@ export async function runMcp(argv: readonly string[], io: HostIo): Promise<numbe
     engineVersion: holder.engineVersion,
   });
   if (!endpoint.held) {
-    io.stderr(`game-engine mcp: refused: the data directory ${root} is held by a live process (${describeNotice(endpoint.notice)}); there is no override`);
+    io.stderr(`game-engine mcp: refused: the data directory ${root} is held by a live process (${describeNotice(endpoint.notice, endpoint.code)}); there is no override`);
     return EXIT.held;
   }
   try {
@@ -292,6 +297,10 @@ async function serve(io: HostIo, registry: ContentRegistry, kinds: KindRegistry,
   } finally {
     process.off("SIGINT", stop);
     process.off("SIGTERM", stop);
+    // A stop by signal closes the transport while stdin is still open, and an open stdin keeps
+    // the process alive: it is let go here, so the lock is released and the process ends.
+    io.stdin.unpipe();
+    io.stdin.destroy();
   }
   return EXIT.ok;
 }

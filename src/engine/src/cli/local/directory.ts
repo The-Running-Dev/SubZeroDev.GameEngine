@@ -158,15 +158,29 @@ function decodeLayout(text: string): Checked<LocalLayout> {
  * loser reads the winner's file, so both see one identity. Needs no lock.
  */
 export function establishIdentity(root: string): Checked<LocalLayout> {
+  try {
+    return identityOf(root);
+  } catch (error) {
+    // An error no branch anticipated, such as a read-only directory or a `tmp` that is a file,
+    // is still a directory this process cannot use: a refusal, not a fault.
+    return refuse(`it cannot be used: ${messageOf(error)}`);
+  }
+}
+
+function identityOf(root: string): Checked<LocalLayout> {
   const link = linkBelowRoot(root);
   if (link !== undefined) return refuse(`${link} is a symbolic link or junction; nothing below the data directory may be a link, and none is followed`);
 
+  // The data entries are listed before layout.json is read. A racing first start publishes
+  // layout.json before it acquires the lock and only then holder.json, so an entry seen here
+  // means layout.json is already readable below; the reverse order could read layout.json as
+  // absent, then see the winner's holder.json and refuse a directory that has its identity.
+  const held = DATA_ENTRIES.filter((name) => entryKind(root, name) !== "absent");
   let text: string;
   try {
     text = readFileSync(join(root, LAYOUT_FILE), "utf8");
   } catch (error) {
     if (codeOf(error) !== "ENOENT") return refuse(`${LAYOUT_FILE} cannot be read: ${messageOf(error)}`);
-    const held = DATA_ENTRIES.filter((name) => entryKind(root, name) !== "absent");
     if (held.length > 0) {
       return refuse(
         `the directory holds ${held.join(", ")} but no ${LAYOUT_FILE}: it has data but has lost its identity, and a new one is never minted over data. ` +

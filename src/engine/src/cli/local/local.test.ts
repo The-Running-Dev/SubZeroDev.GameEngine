@@ -6,6 +6,7 @@
 
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createConnection } from "node:net";
 import { hostname, tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -28,7 +29,7 @@ function temporaryDirectory(): string {
   return path;
 }
 afterEach(() => {
-  for (const child of children.splice(0)) child.kill();
+  for (const child of children.splice(0)) child.kill("SIGKILL");
   for (const path of temporary.splice(0)) rmSync(path, { recursive: true, force: true });
 });
 
@@ -98,6 +99,12 @@ function snapshot(root: string): Map<string, string> {
   };
   walk(root);
   return files;
+}
+
+function scope(): string {
+  const found = lockScope(process.platform);
+  if (!found.ok) throw new Error(found.reason);
+  return found.value;
 }
 
 function holderOf(root: string): LocalHolder {
@@ -203,6 +210,15 @@ describe("S194.5 — an identity is never minted over data, nor guessed", () => 
     expect(readFileSync(join(root, LAYOUT_FILE), "utf8")).toBe(text);
   });
 
+  it("refuses, rather than throws, on a filesystem error no branch anticipated", () => {
+    const root = temporaryDirectory();
+    writeFileSync(join(root, "tmp"), "a file where the temp directory belongs");
+    const outcome = establishIdentity(root);
+    expect(outcome.ok).toBe(false);
+    expect(outcome.ok ? "" : outcome.reason).toContain("cannot be used");
+    expect(readdirSync(root)).toEqual(["tmp"]);
+  });
+
   it("refuses a layout.json it cannot read", () => {
     const root = temporaryDirectory();
     mkdirSync(join(root, LAYOUT_FILE));
@@ -242,7 +258,7 @@ describe("S194.5 — an identity is never minted over data, nor guessed", () => 
 
 describe.runIf(LOCKABLE)("S194.6 — the holder record", () => {
   function record(root: string, overrides: Partial<LocalHolder> = {}): LocalHolder {
-    return { pid: 4242, host: lockScope(process.platform), directoryId: layoutOf(root).directoryId, startedAt: "2026-12-11T00:00:00.000Z", engineVersion: "0.0.0", ownerToken: randomHex(), ...overrides };
+    return { pid: 4242, host: scope(), directoryId: layoutOf(root).directoryId, startedAt: "2026-12-11T00:00:00.000Z", engineVersion: "0.0.0", ownerToken: randomHex(), ...overrides };
   }
   function identified(): string {
     const root = temporaryDirectory();
@@ -299,7 +315,7 @@ describe.runIf(LOCKABLE)("S194.6 — the holder record", () => {
 
   it.runIf(process.platform === "linux")("refuses a record from another network namespace of this host", () => {
     const root = identified();
-    expect(lockScope("linux")).toMatch(/ net:\[\d+\]$/);
+    expect(scope()).toMatch(/ net:\[\d+\]$/);
     const text = JSON.stringify(record(root, { host: `${hostname()} net:[1]` }));
     writeFileSync(join(root, HOLDER_FILE), text);
     expect(claimHolder(root, record(root)).ok).toBe(false);
@@ -311,7 +327,7 @@ describe.runIf(LOCKABLE)("S194.7 — release removes only the process's own reco
   it("removes its own, and nothing after another process reacquired", () => {
     const root = temporaryDirectory();
     expect(establishIdentity(root).ok).toBe(true);
-    const base = { pid: 1, host: lockScope(process.platform), directoryId: layoutOf(root).directoryId, startedAt: "x", engineVersion: "0" };
+    const base = { pid: 1, host: scope(), directoryId: layoutOf(root).directoryId, startedAt: "x", engineVersion: "0" };
     const mine = { ...base, ownerToken: randomHex() };
     expect(claimHolder(root, mine).ok).toBe(true);
     expect(releaseHolder(root, mine.ownerToken)).toBe(true);
@@ -335,7 +351,7 @@ describe.runIf(LOCKABLE)("S194.2 — the endpoint", () => {
     const first = await acquireEndpoint(name, notice);
     expect(first.held).toBe(true);
     const second = await acquireEndpoint(name, { ...notice, pid: 8 });
-    expect(second).toEqual({ held: false, notice: JSON.stringify(notice) });
+    expect(second).toMatchObject({ held: false, notice: JSON.stringify(notice) });
     if (first.held) await releaseEndpoint(first.server);
     const third = await acquireEndpoint(name, notice);
     expect(third.held).toBe(true);
@@ -361,7 +377,7 @@ describe.runIf(LOCKABLE)("S194.2 — the endpoint", () => {
 
       const next = start(mcpArgs(root));
       expect(await next.serving, next.stderr()).toBe(true);
-      next.child.kill();
+      next.child.kill("SIGKILL");
       await next.exited;
       expect(existsSync(join(root, HOLDER_FILE))).toBe(true);
 
@@ -374,6 +390,43 @@ describe.runIf(LOCKABLE)("S194.2 — the endpoint", () => {
   );
 });
 
+describe.runIf(process.platform === "linux")("S194.7 — a stop by signal releases the directory", () => {
+  it(
+    "exits 0 on SIGTERM with stdin still open and removes its holder record",
+    async () => {
+      const root = temporaryDirectory();
+      const owner = start(mcpArgs(root));
+      expect(await owner.serving, owner.stderr()).toBe(true);
+      owner.child.kill("SIGTERM");
+      expect(await owner.exited, owner.stderr()).toBe(0);
+      expect(existsSync(join(root, HOLDER_FILE))).toBe(false);
+    },
+    SPAWN_TIMEOUT,
+  );
+});
+
+describe.runIf(LOCKABLE)("S194.7 — an open connection to the endpoint", () => {
+  it(
+    "does not keep the owner alive after stdin closes",
+    async () => {
+      const root = temporaryDirectory();
+      const owner = start(mcpArgs(root));
+      expect(await owner.serving, owner.stderr()).toBe(true);
+      const client = createConnection(endpointName(layoutOf(root).directoryId, process.platform));
+      client.on("error", () => undefined);
+      client.pause();
+      await new Promise((settle) => client.once("connect", settle));
+      try {
+        expect(await owner.stop(), owner.stderr()).toBe(0);
+        expect(existsSync(join(root, HOLDER_FILE))).toBe(false);
+      } finally {
+        client.destroy();
+      }
+    },
+    SPAWN_TIMEOUT,
+  );
+});
+
 describe.runIf(LOCKABLE)("S194.3 — racing for a dead owner's directory", () => {
   it(
     "leaves exactly one serving; the other exits 4",
@@ -381,7 +434,7 @@ describe.runIf(LOCKABLE)("S194.3 — racing for a dead owner's directory", () =>
       const root = temporaryDirectory();
       const dead = start(mcpArgs(root));
       expect(await dead.serving, dead.stderr()).toBe(true);
-      dead.child.kill();
+      dead.child.kill("SIGKILL");
       await dead.exited;
       expect(existsSync(join(root, HOLDER_FILE))).toBe(true);
 
@@ -457,7 +510,7 @@ describe.runIf(LOCKABLE)("S194.8 — a refused start writes nothing it does not 
   function staleDirectory(): string {
     const root = temporaryDirectory();
     expect(establishIdentity(root).ok).toBe(true);
-    const stale = { pid: 1, host: lockScope(process.platform), directoryId: layoutOf(root).directoryId, startedAt: "x", engineVersion: "0", ownerToken: randomHex() };
+    const stale = { pid: 1, host: scope(), directoryId: layoutOf(root).directoryId, startedAt: "x", engineVersion: "0", ownerToken: randomHex() };
     writeFileSync(join(root, HOLDER_FILE), JSON.stringify(stale));
     writeFileSync(join(root, "tmp", "leftover-1.tmp"), "half a save");
     writeFileSync(join(root, "tmp", "leftover-2.tmp"), "");
