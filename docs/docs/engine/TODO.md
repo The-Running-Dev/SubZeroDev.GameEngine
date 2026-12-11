@@ -2831,7 +2831,7 @@ Out of scope: saves and epochs (S196); more than one writer per profile; publish
 
 ## S196 — Saves, and the Content They Were Made Under, Survive a Restart
 
-Status: todo
+Status: done
 Delivers: A save made through the local command is gone when the process exits, and nothing
           would stop a campaign file edited under an old version from silently replaying a
           different history. Saves persist in the data directory. Each one records the exact
