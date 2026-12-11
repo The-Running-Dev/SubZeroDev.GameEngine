@@ -1,11 +1,11 @@
 /**
  * `game-engine mcp` — design 18 §5's startup sequence, then the stdio wire.
  *
- * Contract: 04 §13.1 (the command, its exit codes). This revision runs steps 1–5 and 9: parse the
- * command line, validate every named input touching no directory, create and canonicalize the
- * data directory, establish its identity, take its lock, then compose and serve. Profiles and
- * saves live in memory and end with the run; epochs, saves and profiles on disk are S195–S196,
- * and until they land the directory holds only `layout.json`, `holder.json` and `tmp/`.
+ * Contract: 04 §13.1 (the command, its exit codes). This revision runs steps 1–5, 8 and 9: parse
+ * the command line, validate every named input touching no directory, create and canonicalize the
+ * data directory, establish its identity, take its lock, sweep `tmp/`, then compose and serve.
+ * Profiles are files under `profiles/` (S195); saves live in memory and end with the run until
+ * epochs and saves land on disk (S196).
  *
  * Every diagnostic goes to the `stderr` sink. Stdout carries JSON-RPC frames and nothing else
  * (C32): the engine writes nothing to the console, and this module writes only through the
@@ -20,7 +20,6 @@ import { createEngine } from "../../core/kernel/engine.js";
 import type { KindRegistry } from "../../core/kernel/types.js";
 import type { BuiltCampaign, ContentRegistry } from "../../core/registry/types.js";
 import { defaultClock } from "../../core/composition/defaults.js";
-import { createInMemoryProfileStore } from "../../core/session/profile-store.js";
 import { createSessionLayer } from "../../core/session/store.js";
 import type { ValidationError } from "../../core/validation/types.js";
 import { buildValidatedContentRegistry } from "../../core/validation/tiered.js";
@@ -29,8 +28,9 @@ import { storyGraphKind } from "../../kinds/story-graph/kind.js";
 import { worldGraphKind } from "../../kinds/world-graph/kind.js";
 import { createMcpTools } from "../../mcp/server.js";
 import { fromPortable, type PortableCampaign } from "../../portable/format.js";
-import { establishIdentity, randomHex } from "../local/directory.js";
+import { establishIdentity, randomHex, sweepTmp } from "../local/directory.js";
 import { acquireEndpoint, claimHolder, describeNotice, endpointName, lockScope, lockSupported, releaseEndpoint, releaseHolder, type LocalHolder } from "../local/lock.js";
+import { createFileProfileStore } from "../local/profiles.js";
 import { readDescriptors } from "./arguments.js";
 import { compileCampaignSchema } from "./campaign-schema.js";
 import { createWireServer, screenFrames } from "./wire.js";
@@ -260,7 +260,10 @@ export async function runMcp(argv: readonly string[], io: HostIo): Promise<numbe
       io.stderr(`game-engine mcp: refused: the data directory ${root}: ${claimed.reason}`);
       return EXIT.directory;
     }
-    return await serve(io, registry, kinds, profile);
+    // Step 8: the last refusal check has passed, so the leftovers of a stopped writer go.
+    const unswept = sweepTmp(root);
+    if (unswept !== undefined) io.stderr(`game-engine mcp: ${unswept}`);
+    return await serve(io, registry, kinds, profile, root);
   } finally {
     releaseHolder(root, holder.ownerToken);
     await releaseEndpoint(endpoint.server);
@@ -268,11 +271,11 @@ export async function runMcp(argv: readonly string[], io: HostIo): Promise<numbe
 }
 
 /** Step 9 (18 §5): compose the engine and the session layer, then answer stdio until it closes. */
-async function serve(io: HostIo, registry: ContentRegistry, kinds: KindRegistry, profile: string): Promise<number> {
+async function serve(io: HostIo, registry: ContentRegistry, kinds: KindRegistry, profile: string, root: string): Promise<number> {
   const layer = createSessionLayer({
     engine: createEngine({ kinds, registry }),
     registry,
-    profiles: createInMemoryProfileStore(),
+    profiles: createFileProfileStore(root, { diagnostic: (line) => io.stderr(`game-engine mcp: ${line}`) }),
   });
   const server = createWireServer(createMcpTools(layer), readDescriptors(), {
     name: "game-engine",

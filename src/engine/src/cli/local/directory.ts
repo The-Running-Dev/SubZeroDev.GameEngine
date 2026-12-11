@@ -16,7 +16,7 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { closeSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from "node:fs";
+import { closeSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, unlinkSync, writeSync } from "node:fs";
 import { join } from "node:path";
 
 export const LAYOUT_FILE = "layout.json";
@@ -82,6 +82,14 @@ function writeTemp(root: string, bytes: string): string {
   return path;
 }
 
+function readIfPresent(path: string): string | undefined {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
 function removeQuietly(path: string): void {
   try {
     unlinkSync(path);
@@ -122,16 +130,33 @@ export function publishOnce(root: string, name: string, bytes: string): OnceOutc
   }
 }
 
-/** Replaceable publication (18 §8): rename a complete temp file over `name`. */
-export function publishReplace(root: string, name: string, bytes: string): void {
+/** Replaceable publication (18 §8): rename a complete temp file over `name`. `beforeRename` runs
+ *  between the two, where a test interrupts a write; a throw from it is a failed write. */
+export function publishReplace(root: string, name: string, bytes: string, beforeRename?: () => void): void {
   const temp = writeTemp(root, bytes);
   try {
+    beforeRename?.();
     renameSync(temp, join(root, name));
   } catch (error) {
     removeQuietly(temp);
     throw error;
   }
   flushDirectory(root);
+}
+
+/**
+ * 18 §5 step 8: removes `tmp/`, the temp files of writes a stopped process never finished. Called
+ * only by the process that holds the lock, after its last refusal check, so no other process is
+ * writing there; a refused start leaves the leftovers alone. A file that cannot be removed is no
+ * harm to correctness, since nothing reads `tmp/`: it is reported and the start goes on.
+ */
+export function sweepTmp(root: string): string | undefined {
+  try {
+    rmSync(join(root, TMP_DIR), { recursive: true, force: true });
+    return undefined;
+  } catch (error) {
+    return `${TMP_DIR}/ was not swept: ${messageOf(error)}`;
+  }
 }
 
 const DIRECTORY_ID = /^[0-9a-f]{32}$/;
@@ -188,7 +213,17 @@ function identityOf(root: string): Checked<LocalLayout> {
       );
     }
     const layout: LocalLayout = { layoutVersion: 1, directoryId: randomHex() };
-    const outcome = publishOnce(root, LAYOUT_FILE, `${JSON.stringify(layout)}\n`);
+    let outcome: OnceOutcome;
+    try {
+      outcome = publishOnce(root, LAYOUT_FILE, `${JSON.stringify(layout)}\n`);
+    } catch (error) {
+      // A racing first start that won the link may already hold the lock and have swept tmp/
+      // (step 8) from under this one's temp file. Its layout.json is then readable, and is this
+      // directory's identity; any other failure stands.
+      const existing = readIfPresent(join(root, LAYOUT_FILE));
+      if (existing === undefined) throw error;
+      outcome = { kind: "exists", existing };
+    }
     if (outcome.kind === "published") return { ok: true, value: layout };
     text = outcome.existing;
   }
