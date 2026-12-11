@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 525f8f298578285d6be9d06e7d630211fb73a8478846de38d12ff75982b85dc1 -->
+<!-- design-digest: 93819e372021b77f7131e7c6de4e75b7c84a7797a080a1348cabe8e4c3e8dde8 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -386,9 +386,10 @@ path into the store.
 thirteen tools over stdio to one local agent, with campaign files validated against
 ServiceContract's pinned schema before any tool is served. Its data directory has a permanent
 identity and one owning process: a second start on it, through any path, is refused while the
-first lives and succeeds after it exits or crashes. Today a run's profiles and saves still live in
-memory and end with it; persisting them, and content epochs, in that directory is the next
-slices' work. Its command, descriptors export, wire mapping and directory
+first lives and succeeds after it exits or crashes. A player's profile persists there under
+any id a client chooses, and a damaged profile file is set aside, never deleted. Today a run's
+saves still live in memory and end with it; persisting them, and content epochs, is the next
+slice's work. Its command, descriptors export, wire mapping and directory
 format are contracted in [Core Specification](/docs/engine/core) §13; the design, including what
 stays open, is [Local MCP Server](/docs/engine/local-mcp-server). The host's two runtime
 dependencies, the MCP SDK and Ajv, are reachable only from the `bin`: nothing here changes the

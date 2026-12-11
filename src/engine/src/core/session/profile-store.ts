@@ -114,6 +114,19 @@ function emptyProfile(profileId: string): PlayerProfile {
   return { formatVersion: 3, profileId, achievements: [], terminals: [], kindData: [] };
 }
 
+/**
+ * `raw` as a current-format profile filed under `profileId`, or `undefined` when no formatVersion
+ * this build reads accepts it: format 3 as it is, 2 and 1 migrated. The result is a clone, so a
+ * caller mutating it never reaches `raw` (or the stored profile it came from) except by saving.
+ * Shared by every `ProfileStore` adapter, so the in-memory and file stores read one format.
+ */
+export function decodePlayerProfile(raw: unknown, profileId: string): PlayerProfile | undefined {
+  if (isValidPlayerProfile(raw, profileId)) return structuredClone(raw);
+  if (isValidPlayerProfileV2(raw, profileId)) return migrateProfileV2(structuredClone(raw));
+  if (isValidPlayerProfileV1(raw, profileId)) return migrateProfileV1(structuredClone(raw));
+  return undefined;
+}
+
 export function createInMemoryProfileStore(options?: InMemoryProfileStoreOptions): ProfileStore {
   const store = new Map<string, unknown>(options?.raw);
   const onSave = options?.onSave;
@@ -124,18 +137,8 @@ export function createInMemoryProfileStore(options?: InMemoryProfileStoreOptions
         return { profile: emptyProfile(profileId), warnings: [{ code: "profile_missing", profileId }] };
       }
       const raw = store.get(profileId);
-      // Cloned, not returned by reference — a caller mutating the returned profile (or
-      // its achievements array) must not silently mutate persisted state without going
-      // through save().
-      if (isValidPlayerProfile(raw, profileId)) {
-        return { profile: structuredClone(raw), warnings: [] };
-      }
-      if (isValidPlayerProfileV2(raw, profileId)) {
-        return { profile: migrateProfileV2(structuredClone(raw)), warnings: [] };
-      }
-      if (isValidPlayerProfileV1(raw, profileId)) {
-        return { profile: migrateProfileV1(structuredClone(raw)), warnings: [] };
-      }
+      const profile = decodePlayerProfile(raw, profileId);
+      if (profile !== undefined) return { profile, warnings: [] };
       return { profile: emptyProfile(profileId), warnings: [{ code: "profile_corrupt", profileId }] };
     },
 

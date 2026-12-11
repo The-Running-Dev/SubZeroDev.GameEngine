@@ -2806,7 +2806,7 @@ Out of scope: a macOS lock (open register); profile, save and epoch files (S195,
 
 ## S195 — A Player's Profile Survives a Restart
 
-Status: todo
+Status: done
 Delivers: Progress a player earns across sessions, such as unlocks and counters, is lost when the
           process exits. Profiles persist in the data directory under any id a client chooses,
           the default included. A missing or damaged profile loads empty with its warning, and a
