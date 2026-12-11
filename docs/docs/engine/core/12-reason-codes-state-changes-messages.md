@@ -53,6 +53,8 @@ const BASE_REASON_CODES = [
   "campaign_version_unsupported",
   // host-reported results (S184) — refusals of `Engine.reportResult`
   "no_pending_result", "invalid_result", "stale_result",
+  // the local MCP host (§13.3) — a tool call whose arguments fail its input schema
+  "invalid_arguments",
 ] as const;
 ```
 
@@ -63,7 +65,8 @@ const BASE_REASON_CODES = [
 > boundary's two, host persistence's four, session lifecycle's one, the audit vocabulary's
 > one, content-pack resolution's six, campaign composition's seven, content epochs' four, and
 > durable epochs' four, and host-reported results' three (S184: the refusals of
-> `Engine.reportResult`, which only a host reaches). That is the intended
+> `Engine.reportResult`, which only a host reaches), and the local MCP host's one
+> (`invalid_arguments`, §13.3; designed 2026-12-11, not built). That is the intended
 > shape: a code is registered when a real caller produces it, not pre-declared from this list.
 > `campaign_version_unsupported` is the one base code the engine does not itself produce: a
 > host answers it (409) when a request names a version whose restore was `unsupported` (§4),

@@ -84,6 +84,14 @@
 
 ## 13. The MCP Surface
 
+### 13.1 The command
+
+### 13.2 The descriptors export
+
+### 13.3 The wire mapping
+
+### 13.4 The data directory
+
 ## 14. Determinism Harness
 
 ## 15. How the Story-Graph Kind Plugs In

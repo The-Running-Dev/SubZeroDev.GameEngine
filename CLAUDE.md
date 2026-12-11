@@ -286,5 +286,5 @@ to constrain anything.
 ### Imported From the Blog Repository
 
 Two of that repository's rules are inverted here and must not be adopted. They, and the rules
-that do not apply, are in [`design/90-decisions.md`](design/90-decisions.md#2026-12-02--s168-the-working-instructions-are-cut-to-their-budgets-by-moving-and-the-imported-rules-record-lives-here),
+that do not apply, are in [`design/decisions/2026-12-11-2.md`](design/decisions/2026-12-11-2.md#2026-12-02--s168-the-working-instructions-are-cut-to-their-budgets-by-moving-and-the-imported-rules-record-lives-here),
 the S168 entry.
