@@ -201,8 +201,9 @@ unnecessary, not a preference for the standard.
 
 **The dependency is now `subzerodev-data-json`, not `@noble/hashes`.**
 [#528](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/528) moved canonical
-JSON and SHA-256 onto that package, which is the engine's one runtime dependency
-(`src/engine/package.json`); `@noble/hashes` is no longer installed. The reasoning above is
+JSON and SHA-256 onto that package, which is the engine's one portable runtime dependency
+(`src/engine/package.json`; the other two, added by S193, are reachable only from the
+`game-engine` `bin`); `@noble/hashes` is no longer installed. The reasoning above is
 unchanged: the checksum is still synchronous and still SHA-256 over the same canonical
 bytes.
 

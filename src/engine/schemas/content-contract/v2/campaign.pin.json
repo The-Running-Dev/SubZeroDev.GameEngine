@@ -1,0 +1,12 @@
+{
+  "source": "https://github.com/The-Running-Dev/SubZeroDev.ServiceContract",
+  "commit": "db63df4ea4713ccedfd473df91dfd2ab27249760",
+  "path": "schemas/content-contract/v2/campaign.json",
+  "$id": "https://contracts.subzerodev.dev/content-contract/v2/campaign.json",
+  "versions": {
+    "portableFormat": 2,
+    "contentContract": "0.3.0",
+    "engine": "0.18.0"
+  },
+  "sha256": "8dd4483d181a744c7b56505f823d4326c50a64d78613236ad96155b58be5f146"
+}

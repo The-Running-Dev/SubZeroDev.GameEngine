@@ -1,0 +1,256 @@
+{
+  "descriptorVersion": 1,
+  "tools": [
+    {
+      "name": "branch_session",
+      "description": "Start a new session from an existing session's history, replayed to the given number of accepted actions. The original session is unchanged.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          },
+          "atActionCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "sessionId",
+          "atActionCount"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "choose",
+      "description": "Submit one of the current scene's actions. A refused action returns ok: false with its reasons and leaves the session unchanged.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          },
+          "actionId": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          }
+        },
+        "required": [
+          "sessionId",
+          "actionId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "continue_game",
+      "description": "Return the current scene of an existing session.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "delete_save",
+      "description": "Delete one of a profile's saves. expectedSavedAt must equal the save's current savedAt, so a save written since it was listed is not deleted.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string"
+          },
+          "saveId": {
+            "type": "string"
+          },
+          "expectedSavedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "profileId",
+          "saveId",
+          "expectedSavedAt"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_scene",
+      "description": "Return the session's current scene: its text keys and the actions available now.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_state",
+      "description": "Return the player's view of the session's game state.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_strings",
+      "description": "Return the string table that resolves the session's text keys.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_campaigns",
+      "description": "List the campaigns this server can start, with their catalog details.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_saves",
+      "description": "List a profile's saves.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "profileId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "load_game",
+      "description": "Open a new session from a save.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "saveId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "saveId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "preview_action",
+      "description": "Evaluate one of the current scene's actions without applying it. The session is unchanged either way.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          },
+          "actionId": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          }
+        },
+        "required": [
+          "sessionId",
+          "actionId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "save_game",
+      "description": "Save the session and return the new save's id.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "start_game",
+      "description": "Start a new session of a campaign. seed makes the run reproducible; profileId defaults to the server's profile.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "campaignId": {
+            "type": "string"
+          },
+          "seed": {
+            "type": "string"
+          },
+          "profileId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "campaignId"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

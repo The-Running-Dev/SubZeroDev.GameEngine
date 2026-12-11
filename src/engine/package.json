@@ -10,7 +10,9 @@
   },
   "files": [
     "dist",
-    "campaigns"
+    "campaigns",
+    "mcp",
+    "schemas"
   ],
   "publishConfig": {
     "registry": "https://npm.pkg.github.com"
@@ -37,6 +39,9 @@
     "diff-resolution": "tsx scripts/diff-resolution.ts",
     "graph-campaign": "tsx scripts/graph-campaign.ts"
   },
+  "bin": {
+    "game-engine": "./dist/cli/main.js"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -46,9 +51,11 @@
       "types": "./dist/authoring.d.ts",
       "import": "./dist/authoring.js"
     },
-    "./campaigns/hollow-moon.campaign.json": "./campaigns/hollow-moon.campaign.json"
+    "./campaigns/hollow-moon.campaign.json": "./campaigns/hollow-moon.campaign.json",
+    "./mcp/tools.json": "./mcp/tools.json"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.5.0",
     "@types/node": "^24.0.0",
     "eslint": "^10.0.0",
     "tsx": "^4.19.0",
@@ -57,6 +64,8 @@
     "vitest": "^4.0.0"
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "2.5.0",
+    "ajv": "8.20.0",
     "subzerodev-data-json": "^0.3.0"
   }
 }

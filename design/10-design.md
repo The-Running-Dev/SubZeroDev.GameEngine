@@ -3217,8 +3217,9 @@ unnecessary, not a preference for the standard.
 
 **The dependency is now `subzerodev-data-json`, not `@noble/hashes`.**
 [#528](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/528) moved canonical
-JSON and SHA-256 onto that package, which is the engine's one runtime dependency
-(`src/engine/package.json`); `@noble/hashes` is no longer installed. The reasoning above is
+JSON and SHA-256 onto that package, which is the engine's one portable runtime dependency
+(`src/engine/package.json`; the other two, added by S193, are reachable only from the
+`game-engine` `bin`); `@noble/hashes` is no longer installed. The reasoning above is
 unchanged: the checksum is still synchronous and still SHA-256 over the same canonical
 bytes.
 
@@ -5522,7 +5523,9 @@ sidebar_label: Local MCP Server
 
 # Local MCP Server — Stdio Host and Local Directory
 
-**Document status:** Revision 1 — designed 2026-12-11. Not built. Its premises were red-teamed
+**Document status:** Revision 1 — designed 2026-12-11. S193 built the command, its input checks,
+the descriptors export and the wire, with profiles and saves held in memory; the directory (§5–§9)
+is S194–S196 and the packed distribution S197. Its premises were red-teamed
 first (`design/redteam/2026-12-11-local-mcp-premises.md`, F1–F9, every finding resolved), then amended by the owner's handoff of the same day. The public
 surface it adds is contracted in [`04-core.md`](04-core.md) §13; the decisions are in
 `design/90-decisions.md` under 2026-12-11.
@@ -5976,11 +5979,10 @@ Each is recorded in `90-decisions.md`'s open register:
   is chosen the command fails closed there.
 - **Output schemas.** No descriptor declares an `outputSchema`; agents get structured content
   without a schema for it. Declaring them would freeze every result shape on the wire.
-- **The brief's *Portable* evidence line** says the package has one runtime dependency. After
-  this lands it has three, two of them Node-only and reachable only from the `bin`. The criterion
-  itself — no hidden client or provider dependency in the platform — still holds for the root and
-  `/authoring` graphs, and §4's import-graph test is what proves it; the evidence sentence is
-  rewritten by the implementing slice.
+- **The brief's *Portable* evidence line** — resolved by S193. The package has three runtime
+  dependencies, two of them Node-only and reachable only from the `bin`; the criterion itself — no
+  hidden client or provider dependency in the platform — holds for the root and `/authoring`
+  graphs, which §4's import-graph test proves, and the brief's evidence sentence now says so.
 - **A code for *held but not loadable*.** A save whose campaign the archive holds, but whose kind
   version differs, refuses with `unknown_campaign`, indistinguishable from an absent campaign
   (§5.1). A distinct code would let a client tell a recoverable upgrade from missing content, but

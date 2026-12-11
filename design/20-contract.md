@@ -169,8 +169,8 @@ defeat it (§9.1).
   context.*
 - **C30.** Nothing reachable from the package's root or `/authoring` entry imports the local MCP
   host, the MCP SDK, Ajv, or a `node:` module the root does not already import (§13; 18 §4).
-  *Enforced by test once built — an import-graph walk over the packed `dist/`; until the host
-  lands it holds trivially, because the host does not exist.*
+  *Enforced by test — an import-graph walk over a freshly built `dist/` (S193,
+  `src/cli/mcp/package-surface.test.ts`); S197 repeats it over the packed tarball's.*
 - **C31.** A local data directory has at most one writing process, and that process never
   resolves a save's epoch reference to a digest other than the one the save recorded, nor loads
   a save whose references differ from the set its own log derives (§13.4). Across machines or
@@ -180,7 +180,8 @@ defeat it (§9.1).
   existing data, a no-clobber holder record, and the read-time reference check; designed
   2026-12-11, not built.*
 - **C32.** Stdout of `game-engine mcp` carries JSON-RPC frames and nothing else (§13.3).
-  *Enforced by test once built — a full session's stdout parsed line by line.*
+  *Enforced by test — a full session's stdout parsed line by line (S193,
+  `src/cli/mcp/cli.test.ts`).*
 
 
 ## Unresolved
@@ -3138,7 +3139,7 @@ const BASE_REASON_CODES = [
 > one, content-pack resolution's six, campaign composition's seven, content epochs' four, and
 > durable epochs' four, and host-reported results' three (S184: the refusals of
 > `Engine.reportResult`, which only a host reaches), and the local MCP host's one
-> (`invalid_arguments`, §13.3; designed 2026-12-11, not built). That is the intended
+> (`invalid_arguments`, §13.3; S193). That is the intended
 > shape: a code is registered when a real caller produces it, not pre-declared from this list.
 > `campaign_version_unsupported` is the one base code the engine does not itself produce: a
 > host answers it (409) when a request names a version whose restore was `unsupported` (§4),
@@ -3276,7 +3277,8 @@ for one local user and one data directory, designed in
 [`18-local-mcp-server.md`](18-local-mcp-server.md). §13.1–§13.4 are its whole public surface —
 the command, the descriptors export, the wire mapping and the directory format. Constructing the
 host is not public: no subpath exports it, and nothing under the root or `/authoring` entry
-reaches it (C30). Designed 2026-12-11; not built.
+reaches it (C30). Designed 2026-12-11. S193 built §13.1–§13.3 with profiles and saves held in
+memory; §13.4's directory format is S194–S196.
 
 ### 13.1 The command
 

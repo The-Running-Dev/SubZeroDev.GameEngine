@@ -66,7 +66,7 @@ const BASE_REASON_CODES = [
 > one, content-pack resolution's six, campaign composition's seven, content epochs' four, and
 > durable epochs' four, and host-reported results' three (S184: the refusals of
 > `Engine.reportResult`, which only a host reaches), and the local MCP host's one
-> (`invalid_arguments`, §13.3; designed 2026-12-11, not built). That is the intended
+> (`invalid_arguments`, §13.3; S193). That is the intended
 > shape: a code is registered when a real caller produces it, not pre-declared from this list.
 > `campaign_version_unsupported` is the one base code the engine does not itself produce: a
 > host answers it (409) when a request names a version whose restore was `unsupported` (§4),
