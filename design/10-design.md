@@ -5525,8 +5525,9 @@ sidebar_label: Local MCP Server
 
 **Document status:** Revision 1 — designed 2026-12-11. S193 built the command, its input checks,
 the descriptors export and the wire, with profiles and saves held in memory. S194 built the
-directory's identity and lock (§5 steps 4–5, §9), and S195 its profiles (§8) and the `tmp/`
-sweep (§5 step 8); its saves and epochs (§6–§7) are S196 and the packed distribution S197. Its premises were red-teamed
+directory's identity and lock (§5 steps 4–5, §9), S195 its profiles (§8) and the `tmp/` sweep
+(§5 step 8), S196 its saves and epochs (§5 steps 6–8, §8), and S197 the packed distribution
+(§10); every section is built. Its premises were red-teamed
 first (`design/redteam/2026-12-11-local-mcp-premises.md`, F1–F9, every finding resolved), then amended by the owner's handoff of the same day. The public
 surface it adds is contracted in [`04-core.md`](04-core.md) §13; the decisions are in
 `design/90-decisions.md` under 2026-12-11.
@@ -5652,7 +5653,9 @@ diagnostic (04 §13.1's exit codes).
 **What a refused start may write is a closed list.** Until step 7, the last check that can
 refuse, has passed, the directory sees exactly three writes: creating it when absent (step 3), `layout.json`
 in an empty directory (step 4), and `holder.json` (step 5), which a refusing process removes if
-its `ownerToken` is still its own. Every file that existed before a refused start — other than a
+its `ownerToken` is still its own. `layout.json` is published through `tmp/` (§8), so a refused
+first start may leave that directory behind, empty; it is the means of the step-4 write, not a
+fourth one, and it is not a data entry. Every file that existed before a refused start — other than a
 stale `holder.json` that step 5 replaced — is byte-identical after it. The `tmp/` sweep waits for
 step 8 so that this holds.
 
@@ -5709,7 +5712,8 @@ step 8 so that this holds.
      diagnostic. Startup continues; loading it refuses with `storage_failure` (04 §13.4).
 8. **Sweep and publish.** Remove the leftover `tmp/` of an interrupted predecessor, then write a
    `StoredEpoch` file (write-once) for every epoch of the active registry that has none. These
-   are the first writes after the lock.
+   are the first writes after the lock. A sweep that fails is a stderr diagnostic, not a
+   refusal: nothing reads `tmp/`, and every write makes a fresh name there.
 9. **Compose and serve.** `createEngine({ kinds, registry: active, archive })`, then
     `createSessionLayer` with `registry: active`, `persistence: { sessions: <in-memory>, saves:
     <file> }`, `profiles: <file>`, and **no `content` channel** — setting one would enable
@@ -5839,7 +5843,11 @@ store calls; in a file's embedded identity it makes the file corrupt.
 
 **Nothing escapes the root.** Before opening any file, every path component below the canonical
 root is checked not to be a symbolic link, junction or other reparse point, and the opened file's
-real path must lie under the root. A link inside the directory is refused, not followed.
+real path must lie under the root. A link inside the directory is refused, not followed; one
+inside `epochs/` or `saves/` refuses startup as a link below the root (exit 3), not as corrupt
+evidence, since the file it points at is never opened. A file there whose name is not 64
+lowercase hex digits and `.json` is never read, refused or removed; stderr names it once per
+start.
 
 **A write is atomic against process interruption.** Write the whole file under `tmp/`, flush it,
 then publish:
@@ -5936,8 +5944,9 @@ useful. On a clean exit the process removes `holder.json` only if its `ownerToke
 own, so a late release can never remove a successor's record.
 
 macOS has no abstract namespace, and a socket file there has the stale-file problem this design
-exists to avoid. The command refuses to start on macOS in this revision — it fails closed — and
-the alternative is an open question (§12).
+exists to avoid. The command serves on Windows and Linux only and refuses to start on every other
+platform, macOS included, in this revision — it fails closed, before `--data` is touched — and
+the macOS alternative is an open question (§12).
 
 ## 10. Distribution
 
@@ -5947,11 +5956,14 @@ the alternative is an open question (§12).
 - `@modelcontextprotocol/server` and `ajv` are pinned to exact versions and locked. The documents
   that count the engine's runtime dependencies, and `consumer-smoke/install-engine.mjs`, are
   updated with them.
-- The packed tarball is checked for the executable, its shebang, the schema bytes against the pin,
-  and the descriptors export.
+- The packed tarball is checked by `verify-release.mjs surface` for the executable, its shebang,
+  the schema bytes against the pin, and the descriptors export, and for root and `/authoring`
+  import graphs that reach no CLI module, SDK or Ajv.
 - A clean consumer on Node 24 installs the tarball and runs the command from an unrelated working
   directory on Windows and on Linux, through initialize → list 13 tools → play → save → exit →
-  restart → load → branch → delete.
+  restart → load → branch → delete: `consumer-smoke`'s `npm run mcp`, through the SDK's own
+  client. `build/Test-EnginePackage.ps1` runs both checks in CI on both systems; release
+  validation runs them on Linux.
 - Release validation runs without publishing. Publishing remains the existing release workflow.
 
 A client configures it like any stdio server — the command, then `mcp`, `--data` and one or more

@@ -213,7 +213,8 @@ entry removed here never returns.
   unreferenced before retiring it still needs saves and fixtures the engine cannot see. The
   retention rule is stated (`10-design.md`, Content Epochs §6); the signature that would enforce
   it is not.
-- **The local MCP host on macOS.** §13.1 refuses there (exit `7`): the kernel-held endpoint the
+- **The local MCP host on macOS.** §13.1 refuses there, as on every platform but Windows and
+  Linux (exit `7`): the kernel-held endpoint the
   lock depends on (18 §9) has no abstract-namespace equivalent, and a socket file reintroduces
   the stale-file problem the design avoids. The mechanism is undecided, so no signature is.
 - **`adoptContent` for simulation and world-graph.** Neither kind declares the member, so their
@@ -3278,8 +3279,8 @@ for one local user and one data directory, designed in
 the command, the descriptors export, the wire mapping and the directory format. Constructing the
 host is not public: no subpath exports it, and nothing under the root or `/authoring` entry
 reaches it (C30). Designed 2026-12-11. S193 built §13.1–§13.3 with profiles and saves held in
-memory. S194 built §13.4's identity and lock, `layout.json` and `holder.json`, and S195 its
-profile files; its save and epoch files are S196.
+memory. S194 built §13.4's identity and lock, `layout.json` and `holder.json`, S195 its profile
+files, S196 its save and epoch files, and S197 checks the packed command from a clean install.
 
 ### 13.1 The command
 
@@ -3304,12 +3305,13 @@ Any other argument, a repeated `--data` or `--profile`, or a missing value is a 
 | `4` | A live process holds the directory. There is no override. |
 | `5` | A named input was refused: unreadable, unparseable, schema-invalid, rejected by `fromPortable`, or rejected by the combined registry build. |
 | `6` | Persisted evidence was refused: an epoch file failed its integrity check, conflicts with a named input, or a save references a key whose held digest differs. |
-| `7` | Unsupported platform. This revision refuses on macOS. |
+| `7` | Unsupported platform. This revision serves on Windows and Linux only, and refuses on every other platform, macOS included. |
 
 Every refusal writes a diagnostic per offending file to stderr before exiting, and none serves a
 tool. The named inputs are validated before the directory is touched. A refused start writes at
 most: the directory itself when absent, `layout.json` in a directory holding none of
-`holder.json`, `epochs/`, `saves/` or `profiles/`, and `holder.json`, which it removes on exit if
+`holder.json`, `epochs/`, `saves/` or `profiles/` (with the `tmp/` it is published through), and
+`holder.json`, which it removes on exit if
 its `ownerToken` is still its own. Every other pre-existing file — `tmp/` included, whose sweep
 follows the last refusal check — is byte-identical after it (18 §5).
 
