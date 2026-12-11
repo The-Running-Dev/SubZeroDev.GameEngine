@@ -30,7 +30,7 @@ import { createMcpTools } from "../../mcp/server.js";
 import { fromPortable, type PortableCampaign } from "../../portable/format.js";
 import { readDescriptors } from "./arguments.js";
 import { compileCampaignSchema } from "./campaign-schema.js";
-import { createWireServer } from "./wire.js";
+import { createWireServer, screenFrames } from "./wire.js";
 
 /** 04 §13.1's exit codes this revision can produce. 3 is only a directory that cannot be created
  *  or resolved until S194 adds the rest of its refusals; 4, 6 and 7 arrive with S194–S196. */
@@ -122,7 +122,8 @@ export function validateNamedInputs(files: readonly string[], cwd: string, kinds
     }
     let document: unknown;
     try {
-      document = JSON.parse(text);
+      // A UTF-8 byte-order mark is an editor's artifact, not part of the document.
+      document = JSON.parse(text.startsWith("\uFEFF") ? text.slice(1) : text);
     } catch (error) {
       report(`${file}: is not JSON: ${messageOf(error)}`);
       refused = true;
@@ -230,11 +231,14 @@ export async function runMcp(argv: readonly string[], io: HostIo): Promise<numbe
     server.onclose = () => resolveClosed();
   });
   server.onerror = (error) => io.stderr(`game-engine mcp: transport: ${messageOf(error)}`);
-  const stop = (): void => void server.close();
+  const stop = (): void => {
+    server.close().catch((error: unknown) => io.stderr(`game-engine mcp: close: ${messageOf(error)}`));
+  };
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
   try {
-    await server.connect(new StdioServerTransport(io.stdin, io.stdout));
+    const screened = io.stdin.pipe(screenFrames(io.stdout, (line) => io.stderr(`game-engine mcp: ${line}`)));
+    await server.connect(new StdioServerTransport(screened, io.stdout));
     await closed;
   } finally {
     process.off("SIGINT", stop);

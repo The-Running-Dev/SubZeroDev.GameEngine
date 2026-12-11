@@ -201,6 +201,71 @@ describe("S193.10 — usage errors", () => {
   );
 });
 
+describe("S193.5 — a malformed frame on stdin is answered, not dropped", () => {
+  it(
+    "answers a line that is not JSON with -32700, and JSON that is not JSON-RPC with -32600, naming nothing it held",
+    async () => {
+      const SECRET = "SECRET-FRAME-VALUE";
+      const data = join(temporaryDirectory(), "data");
+      const child = spawn(process.execPath, [...ENTRY, "mcp", "--data", data, "--campaign", HOLLOW_MOON], { cwd: PACKAGE_ROOT, stdio: ["pipe", "pipe", "pipe"] });
+      let stdout = "";
+      let stderr = "";
+      child.stderr.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
+      const pinged = new Promise<void>((resolve) =>
+        child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+          stdout += chunk;
+          if (stdout.split("\n").some((line) => line.includes('"id":9'))) resolve();
+        }),
+      );
+      const exited = new Promise<number | null>((resolve) => child.on("close", (code) => resolve(code)));
+      child.stdin.write(
+        [
+          `not json ${SECRET}`,
+          "",
+          JSON.stringify({ id: 1, method: 5, params: { x: SECRET } }),
+          JSON.stringify({ id: "two", method: "ping", params: { x: SECRET } }),
+          JSON.stringify([1, SECRET]),
+          JSON.stringify({ jsonrpc: "2.0", ...initialize(8, "2025-11-25") }),
+          JSON.stringify({ jsonrpc: "2.0", id: 9, method: "ping" }),
+          "",
+        ].join("\r\n"),
+      );
+      await pinged;
+      child.stdin.end();
+      expect(await exited, stderr).toBe(0);
+
+      const frames = stdout.trim().split("\n").map((line) => JSON.parse(line) as { jsonrpc: string; id: unknown; error?: { code: number }; result?: unknown });
+      expect(frames.map((frame) => [frame.id, frame.error?.code ?? "result"])).toEqual([
+        [null, -32700],
+        [1, -32600],
+        ["two", -32600],
+        [null, -32600],
+        [8, "result"],
+        [9, "result"],
+      ]);
+      for (const frame of frames) expect(frame.jsonrpc).toBe("2.0");
+      expect(stdout).not.toContain(SECRET);
+      expect(stderr).toContain("not JSON");
+    },
+    SPAWN_TIMEOUT,
+  );
+});
+
+describe("S193.9 — a byte-order mark is not part of the document", () => {
+  it(
+    "serves a campaign file that starts with a UTF-8 BOM",
+    async () => {
+      const dir = temporaryDirectory();
+      const withMark = join(dir, "hollow-moon-bom.json");
+      writeFileSync(withMark, `\uFEFF${readFileSync(join(PACKAGE_ROOT, HOLLOW_MOON), "utf8")}`);
+      const { answers, code, stderr } = await rawSession(["mcp", "--data", join(dir, "data"), "--campaign", withMark], [initialize(1, "2025-11-25")]);
+      expect(code, stderr).toBe(0);
+      expect(answers.get(1)?.result?.protocolVersion).toBe("2025-11-25");
+    },
+    SPAWN_TIMEOUT,
+  );
+});
+
 describe("S193.11 — stdout carries JSON-RPC frames and nothing else (C32)", () => {
   it(
     "over a whole session: handshake, tool list, a refused move, play to a save",

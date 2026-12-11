@@ -15,7 +15,8 @@
  * it validates, applies the profile default, dispatches to `McpTools` and maps the outcome.
  */
 
-import { ProtocolError, ProtocolErrorCode, Server } from "@modelcontextprotocol/server";
+import { Transform, type Writable } from "node:stream";
+import { deserializeMessage, ProtocolError, ProtocolErrorCode, Server, STDIO_DEFAULT_MAX_BUFFER_SIZE } from "@modelcontextprotocol/server";
 import type { McpTools } from "../../mcp/server.js";
 import { SessionStoreError, type SessionStoreErrorCode } from "../../core/session/types.js";
 import { compileArgumentValidators, type McpToolDescriptorFile } from "./arguments.js";
@@ -107,4 +108,59 @@ export function createWireServer(tools: McpTools, descriptors: McpToolDescriptor
   });
 
   return server;
+}
+
+/**
+ * The screen in front of the stdio transport (04 §13.3, a malformed request). The SDK's transport
+ * drops a line that is not JSON, and reports one that is JSON but not a JSON-RPC message only to
+ * `onerror`, so a client that sent an `id` would wait forever. This passes every well-formed
+ * line through unchanged and answers the rest itself: `-32700` for a line that is not JSON,
+ * `-32600` for one that is (a batch included, which neither revision has), with the frame's own
+ * `id` when it carries a usable one and `null` otherwise. Neither message names anything the
+ * frame held; the detail goes to the diagnostic sink. A blank line is skipped. Each answer is one
+ * `write` of one whole line, so it never interleaves with the transport's own frames (C32).
+ */
+export function screenFrames(stdout: Writable, diagnostic: (line: string) => void): Transform {
+  let pending = Buffer.alloc(0);
+  const answer = (id: string | number | null, code: number, message: string): void => {
+    stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id, error: { code, message } })}\n`);
+  };
+  const screen = (line: string): string | undefined => {
+    if (line.trim() === "") return undefined;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(line);
+    } catch {
+      diagnostic("a frame on stdin is not JSON; answered with a parse error");
+      answer(null, ProtocolErrorCode.ParseError, "Parse error.");
+      return undefined;
+    }
+    try {
+      deserializeMessage(line);
+      return line;
+    } catch (error) {
+      const candidate = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as { id?: unknown }).id : undefined;
+      const id = typeof candidate === "string" || (typeof candidate === "number" && Number.isFinite(candidate)) ? candidate : null;
+      diagnostic(`a frame on stdin is not a JSON-RPC message; answered with an invalid-request error: ${error instanceof Error ? error.message : String(error)}`);
+      answer(id, ProtocolErrorCode.InvalidRequest, "Invalid request.");
+      return undefined;
+    }
+  };
+  return new Transform({
+    transform(chunk: Buffer, _encoding, done) {
+      pending = Buffer.concat([pending, chunk]);
+      let index: number;
+      while ((index = pending.indexOf(0x0a)) !== -1) {
+        const line = pending.toString("utf8", 0, index).replace(/\r$/, "");
+        pending = pending.subarray(index + 1);
+        const passed = screen(line);
+        if (passed !== undefined) this.push(`${passed}\n`);
+      }
+      if (pending.length > STDIO_DEFAULT_MAX_BUFFER_SIZE) {
+        done(new Error(`a frame on stdin exceeded ${STDIO_DEFAULT_MAX_BUFFER_SIZE} bytes`));
+        return;
+      }
+      done();
+    },
+  });
 }
