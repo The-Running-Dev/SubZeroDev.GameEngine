@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: b9972a1616a6d78e2674d14e65f87811792c81dd7d6481425292067c7597cac9 -->
+<!-- design-digest: 9c5a2ef0399f1937a22cbfbfe8605bad24cbe5c010f81f820e32d2007dbb5ca2 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -381,6 +381,14 @@ branching, and save deletion — thirteen operations, one MCP tool each, so "no 
 is checkable by counting. Exact operation signatures live in
 [Core Specification](/docs/engine/core). Every operation is asynchronous; there is no synchronous
 path into the store.
+
+**A local MCP host is designed, not built.** `game-engine mcp`, a `bin` in this package, will
+serve those thirteen tools over stdio to one local agent from one data directory: campaign files
+validated against ServiceContract's pinned schema, profiles, saves and content epochs persisted
+there, sessions in memory, one process per directory. Its command, descriptors export, wire
+mapping and directory format are contracted in [Core Specification](/docs/engine/core) §13; the
+design, including what stays open, is [Local MCP Server](/docs/engine/local-mcp-server). Nothing
+here changes the root or `/authoring` imports.
 
 **Listing campaigns returns a catalog, and it is the one operation you call before a session
 exists.** It hands back the campaign summaries together with a string table that resolves

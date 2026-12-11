@@ -18,8 +18,6 @@ they are *planned, not rediscovered as bugs* — the project's working conventio
 >   [`04-core.md`](04-core.md)
 > - The task list: [`TODO.md`](TODO.md) · the MVP target: [`MVP.md`](MVP.md)
 
----
-
 ## 1. MVP-Relevant Gaps — All Resolved
 
 Every gap that blocked the story-graph MVP has been decided and written into the
@@ -1095,6 +1093,33 @@ The owner chose to prove the MCP-first claims through the tools first (S192) and
 afterwards. **Revisit** when S192 lands, or when someone names a need to play locally without
 Platform. **S192 landed 2026-12-10:** the tools alone take an agent to an ending in every kind, so
 what is left is this transport question on its own.
+**Designed 2026-12-11:** `engine/18-local-mcp-server.md` and Core Specification §13.1–§13.4;
+not built. The three needs above are answered there, and the questions it leaves are under
+*Found by designing the local MCP server*.
+
+### Found by designing the local MCP server
+
+- **macOS has no lock mechanism yet.** The local host's lock is a kernel-held endpoint (18 §9);
+  macOS has no abstract socket namespace, so the command refuses there. Candidates: a socket file
+  with a serialized takeover, or an OS advisory lock through a native module (a dependency).
+  **Revisit** when someone needs the command on macOS.
+- **No tool declares an `outputSchema`.** Agents get structured content with no schema for it.
+  Declaring them freezes every result shape on the wire, including each kind's view. **Revisit**
+  when a client needs result schemas, or when ServiceContract's parity corpus covers results.
+- **The brief's *Portable* evidence line counts one runtime dependency.** It becomes three when the
+  host lands, two of them Node-only behind the `bin`. The criterion holds for the root and
+  `/authoring` graphs (C30). **Revisit** in the slice that adds the dependencies: rewrite the
+  evidence sentence there.
+- **Parity in ServiceContract and Platform.** ServiceContract should narrow `kindProfileData`
+  beside `audience` in `src/rows.ts`, keeping the `createSession` root `$ref`, and run a semantic
+  parity corpus over all thirteen tools against this package's descriptors. Platform should update
+  its vendored contract and lock pins and test MCP and HTTP through its dispatcher with and without
+  the start gate. Not opened as issues. **Revisit** when the descriptors export ships.
+- **Held but not loadable has no code of its own.** A save whose campaign the archive holds but
+  whose kind version differs refuses with `unknown_campaign`, the same code as an absent campaign
+  (18 §5.1; design red team F6). A distinct code would let a client tell a recoverable upgrade from
+  missing content, but it changes the engine's load path for every host. **Revisit** when a client
+  needs to branch on the difference.
 
 ### Found by S192
 
@@ -1109,8 +1134,6 @@ is what S192's test agent does. Two answers, both contract changes: refuse a tar
 its target at `plan.add`, or give `end_week`'s refusal a reason code and the failing plan index.
 **Revisit** when a client or agent plans a week of more than one action, or when the simulation's
 reason codes next change.
-
----
 
 ## 3. Judgement Calls to Revisit (Settled for the MVP)
 

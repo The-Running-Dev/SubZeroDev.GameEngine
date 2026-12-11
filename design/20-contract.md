@@ -167,6 +167,20 @@ defeat it (§9.1).
   member of `ProjectionContext` only (§3.1), never of the `KindContext` given to `initialState`,
   `resolve` or `migrateState`; the golden and replay fixtures run unchanged under the forced-alias
   context.*
+- **C30.** Nothing reachable from the package's root or `/authoring` entry imports the local MCP
+  host, the MCP SDK, Ajv, or a `node:` module the root does not already import (§13; 18 §4).
+  *Enforced by test once built — an import-graph walk over the packed `dist/`; until the host
+  lands it holds trivially, because the host does not exist.*
+- **C31.** A local data directory has at most one writing process, and that process never
+  resolves a save's epoch reference to a digest other than the one the save recorded, nor loads
+  a save whose references differ from the set its own log derives (§13.4). Across machines or
+  network namespaces this holds only on a file system that honours a no-clobber hard link;
+  elsewhere, sharing one directory between them is unsupported. *Enforced by code once built — a
+  kernel-held endpoint keyed by the directory's identity, an identity never re-minted over
+  existing data, a no-clobber holder record, and the read-time reference check; designed
+  2026-12-11, not built.*
+- **C32.** Stdout of `game-engine mcp` carries JSON-RPC frames and nothing else (§13.3).
+  *Enforced by test once built — a full session's stdout parsed line by line.*
 
 
 ## Unresolved
@@ -198,6 +212,9 @@ entry removed here never returns.
   unreferenced before retiring it still needs saves and fixtures the engine cannot see. The
   retention rule is stated (`10-design.md`, Content Epochs §6); the signature that would enforce
   it is not.
+- **The local MCP host on macOS.** §13.1 refuses there (exit `7`): the kernel-held endpoint the
+  lock depends on (18 §9) has no abstract-namespace equivalent, and a socket file reintroduces
+  the stale-file problem the design avoids. The mechanism is undecided, so no signature is.
 - **`adoptContent` for simulation and world-graph.** Neither kind declares the member, so their
   sessions always stay pinned. Each rule is its own design.
 
@@ -3108,6 +3125,8 @@ const BASE_REASON_CODES = [
   "campaign_version_unsupported",
   // host-reported results (S184) — refusals of `Engine.reportResult`
   "no_pending_result", "invalid_result", "stale_result",
+  // the local MCP host (§13.3) — a tool call whose arguments fail its input schema
+  "invalid_arguments",
 ] as const;
 ```
 
@@ -3118,7 +3137,8 @@ const BASE_REASON_CODES = [
 > boundary's two, host persistence's four, session lifecycle's one, the audit vocabulary's
 > one, content-pack resolution's six, campaign composition's seven, content epochs' four, and
 > durable epochs' four, and host-reported results' three (S184: the refusals of
-> `Engine.reportResult`, which only a host reaches). That is the intended
+> `Engine.reportResult`, which only a host reaches), and the local MCP host's one
+> (`invalid_arguments`, §13.3; designed 2026-12-11, not built). That is the intended
 > shape: a code is registered when a real caller produces it, not pre-declared from this list.
 > `campaign_version_unsupported` is the one base code the engine does not itself produce: a
 > host answers it (409) when a request names a version whose restore was `unsupported` (§4),
@@ -3250,6 +3270,184 @@ in `src/engine/src/mcp/server.ts`; see [Engine Package](/docs/guide/engine-packa
 repo's own session store (§7) with no runtime
 dependency, tested end to end against it (`TODO.md` W17). Architecture §10 still holds:
 no game logic in the adapter, no AI-specific path.
+
+**The package also ships one local host of that façade**, `game-engine mcp`: a stdio MCP server
+for one local user and one data directory, designed in
+[`18-local-mcp-server.md`](18-local-mcp-server.md). §13.1–§13.4 are its whole public surface —
+the command, the descriptors export, the wire mapping and the directory format. Constructing the
+host is not public: no subpath exports it, and nothing under the root or `/authoring` entry
+reaches it (C30). Designed 2026-12-11; not built.
+
+### 13.1 The command
+
+```text
+game-engine mcp --data <dir> --campaign <file> [--campaign <file> ...] [--profile <id>]
+```
+
+| Flag | Rule |
+|---|---|
+| `--data <dir>` | Required, once. Resolved against the working directory, created if absent, then canonicalized. Never defaulted. |
+| `--campaign <file>` | Required, repeatable. A portable campaign document (§19). The set is this run's *named inputs*: the only campaigns listed or startable. |
+| `--profile <id>` | Optional, once. The adapter's default profile id (§13.3); absent, `"local"`. Any string, `""` included. |
+
+Any other argument, a repeated `--data` or `--profile`, or a missing value is a usage error.
+
+| Exit | Meaning |
+|---|---|
+| `0` | Served, then stdin closed or the process was asked to stop; the lock was released. |
+| `1` | An unexpected fault. |
+| `2` | Usage error. |
+| `3` | The directory was refused: an unknown `layoutVersion`, a link or junction below the root, an unreadable `layout.json`, a missing `layout.json` in a directory that holds data, or a `holder.json` this process cannot prove stale or could not publish no-clobber. |
+| `4` | A live process holds the directory. There is no override. |
+| `5` | A named input was refused: unreadable, unparseable, schema-invalid, rejected by `fromPortable`, or rejected by the combined registry build. |
+| `6` | Persisted evidence was refused: an epoch file failed its integrity check, conflicts with a named input, or a save references a key whose held digest differs. |
+| `7` | Unsupported platform. This revision refuses on macOS. |
+
+Every refusal writes a diagnostic per offending file to stderr before exiting, and none serves a
+tool. The named inputs are validated before the directory is touched. A refused start writes at
+most: the directory itself when absent, `layout.json` in a directory holding none of
+`holder.json`, `epochs/`, `saves/` or `profiles/`, and `holder.json`, which it removes on exit if
+its `ownerToken` is still its own. Every other pre-existing file — `tmp/` included, whose sweep
+follows the last refusal check — is byte-identical after it (18 §5).
+
+### 13.2 The descriptors export
+
+```typescript
+// "@the-running-dev/game-engine/mcp/tools.json" — a JSON file, no code
+interface McpToolDescriptorFile {
+  descriptorVersion: 1;
+  tools: readonly McpToolDescriptor[];    // exactly 13, sorted by name
+}
+
+interface McpToolDescriptor {
+  name: keyof McpTools;                   // equal, as a set, to McpTools' keys
+  description: string;                    // English, informative only
+  /** JSON Schema 2020-12. `type: "object"`, `additionalProperties: false`, every property
+   *  inline — no `$ref`, no `$id`. */
+  inputSchema: Readonly<Record<string, unknown>>;
+}
+```
+
+| Tool | Required | Optional |
+|---|---|---|
+| `list_campaigns` | — | `profileId: string` |
+| `start_game` | `campaignId: string` | `seed: string`, `profileId: string` |
+| `continue_game`, `get_scene`, `get_state`, `get_strings`, `save_game` | `sessionId: string` | — |
+| `choose`, `preview_action` | `sessionId: string`, `actionId: string` | `params: object` whose values are `string`, `number` or `boolean` (`ActionParams`, §7) |
+| `load_game` | `saveId: string` | — |
+| `list_saves` | `profileId: string` | — |
+| `branch_session` | `sessionId: string`, `atActionCount: number` | — |
+| `delete_save` | `profileId: string`, `saveId: string`, `expectedSavedAt: string` | — |
+
+`start_game` accepts exactly those three keys: `audience`, `kindProfileData` and every other key
+are `invalid_arguments`. `atActionCount` is `number`, as Platform's schema has it, so an
+out-of-range or fractional point reaches the store and refuses with `invalid_fork_point` on both
+hosts. Every `profileId`, `saveId` and `campaignId` argument must also be well-formed UTF-16
+(`String.prototype.isWellFormed`); JSON Schema cannot say so, so the adapter checks it after the
+schema, and a failure is `invalid_arguments` at that property's pointer. No descriptor declares an `outputSchema` (18 §12). The file is additive:
+a new optional property is a minor change, and removing or narrowing one is breaking. It is
+ServiceContract's parity input, never its replacement — SC keeps its own request schemas.
+
+### 13.3 The wire mapping
+
+Protocol revisions exactly `2025-11-25` (preferred) and `2025-06-18`; any other offer is answered
+with `2025-11-25`. Requests `initialize`, `ping` (an empty result), `tools/list` and `tools/call`;
+notifications `notifications/initialized` and `notifications/cancelled`; any other method is
+method-not-found. Stdout carries JSON-RPC frames only.
+
+```typescript
+/** structuredContent of an isError result. Text block: the same object as JSON. */
+type LocalToolError =
+  | { code: "invalid_arguments"; paths: readonly string[] }          // RFC 6901, sorted, unique
+  | { code: SessionStoreErrorCode; operation: string };              // §7.2
+```
+
+| Call outcome | Result |
+|---|---|
+| Malformed request, unknown tool, unexpected fault | JSON-RPC error. Its message names neither an argument value nor an exception's text. |
+| Arguments fail the tool's `inputSchema` | `isError: true`, `{ code: "invalid_arguments", paths }`; no store method is called. |
+| A store method throws `SessionStoreError` | `isError: true`, `{ code, operation }`. |
+| `choose` or `preview_action` returns `ok: false` | Not an error: the whole `SessionActionResult` (§7). |
+| `list_saves` | `{ saves: SaveSummary[] }` |
+| `delete_save` | `{}` |
+| Any other tool | Its `McpTools` return value, unchanged. |
+
+Omitted `arguments` are `{}`. `structuredContent` is always an object and is mirrored by one
+text block holding the same JSON. Validation runs before the profile default: `start_game` and
+`list_campaigns` with no `profileId` property use the `--profile` default, an explicit one is
+used as given, and no other tool is defaulted. `invalid_arguments` is a base reason code (§12)
+because a client renders it like any other; it is not a `SessionStoreErrorCode`, since the store
+never sees the call.
+
+### 13.4 The data directory
+
+```typescript
+interface LocalLayout {                    // layout.json — write-once
+  layoutVersion: 1;
+  directoryId: string;                     // 32 random lowercase hex digits
+}
+
+interface LocalHolder {                    // holder.json — diagnostics, never authority alone
+  pid: number;
+  host: string;                            // the endpoint scope the lock compares: host name, and on Linux the network namespace (18 §9)
+  directoryId: string;                     // the LocalLayout it was written for; a mismatch refuses
+  startedAt: string;                       // ISO 8601, wall clock; diagnostics only
+  engineVersion: string;
+  ownerToken: string;                      // random; release removes only its own
+}
+// holder.json is published no-clobber when absent, and replaced only when its host and
+// directoryId are this process's own (18 §9).
+
+interface LocalEpochRef {
+  campaignId: string;
+  campaignVersion: string;
+  epochDigest: string;
+}
+
+interface LocalSaveFile {                  // saves/<h(saveId)>.json
+  localFormat: 1;
+  record: StoredSaveRecord;                // §7.2, unchanged
+  /** Every epoch the record's log depends on: its starting version and each LoggedContent
+   *  or LoggedMigration entry's `to` (§2). Sorted by campaignId, then campaignVersion;
+   *  no duplicates. */
+  epochs: readonly LocalEpochRef[];
+}
+// epochs/<h(campaignId, campaignVersion)>.json is a StoredEpoch (§4), unchanged.
+// profiles/<h(profileId)>.json is a PlayerProfile (§7.1), any formatVersion 1–3.
+```
+
+`h(x)` is the lowercase hex SHA-256 of `x`'s UTF-8 bytes; an epoch's is over `campaignId`, one
+NUL, then `campaignVersion`. A file whose embedded identity (`record.saveId`, a profile's
+`profileId`, a stored epoch's form's campaign id and version) differs from the one its name was
+derived from is corrupt, and so is one whose embedded identity is not well-formed UTF-16 — UTF-8
+is injective only over well-formed strings. An unknown `layoutVersion` or `localFormat` refuses —
+never reinterpret. A missing `layout.json` is created only in a directory holding none of
+`holder.json`, `epochs/`, `saves/` or `profiles/`; otherwise startup refuses, and the identity
+is never re-minted over existing data.
+
+- **Reading a save.** A record with no `profileId`, or `audience` other than `"player"`, is
+  refused at the read boundary (`storage_failure`); it is never assigned the default profile.
+  The adapter parses `record.blob`'s `SaveEnvelope` and derives the required keys: the embedded
+  `campaignId` with the starting version (the first epoch entry's `from`, else
+  `campaignVersion`) and every `LoggedContent` or `LoggedMigration` entry's `to` (§2). The
+  `epochs` keys must equal that set exactly, and `record.campaignId` must equal the embedded
+  `campaignId`; otherwise the save is corrupt. Then every entry must resolve in the archive to
+  the same digest. A failure of any of these refuses the load (`storage_failure`, and a stderr
+  diagnostic naming the cause) before a session exists, and leaves the save out of `list_saves`.
+- **Writing a save.** Every referenced epoch file is on disk before the save file is published,
+  and the save is acknowledged only after it is.
+- **Deleting a save.** Succeeds only when the file's `record.savedAt` equals `expectedSavedAt`;
+  otherwise `concurrent_modification`. Two racing deletes of one save succeed at most once.
+- **Archived content.** A `StoredEpoch` carries no migrator; `migrateState` is reattached from
+  the same-id named input when one exists. The engine's load path is unchanged: a save resolves
+  its held epoch only when its kind version equals the running kind's; otherwise it resolves
+  against the active registry, so a campaign held only in the archive refuses with
+  `unknown_campaign`, and a save- or serialization-format mismatch with
+  `save_requires_migration`. Loading and branching at a save's own version is promised;
+  migrating into, or branching across a migration of, archived content is not.
+- **Durability.** Every replacement is write-to-temp, flush, rename; every write-once file is
+  published no-clobber. Against process interruption each file is old-complete or new-complete.
+  Against power loss nothing is promised on Windows, which offers no directory flush.
 
 ---
 
