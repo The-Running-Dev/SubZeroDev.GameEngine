@@ -1,7 +1,7 @@
 {
   "unit": "0.19.0 candidate",
   "supersedes": ".claude/release-candidate-0.18.0.json",
-  "note": "The release matrix rerun against the 0.19.0 candidate, cut as #770 after S197. The candidate is a merged commit on main, so no candidate branch was cut. The 0.18.0 record is history: 0.18.0 was published on 2026-12-10. No row here carries a 0.18.0 result forward. Publication of 0.19.0 is not authorized.",
+  "note": "The release matrix rerun against the 0.19.0 candidate, cut as #770 after S197. The candidate is a merged commit on main, so no candidate branch was cut. The 0.18.0 record is history: 0.18.0 was published on 2026-12-10. No row here carries a 0.18.0 result forward. The owner instructed \"Publish 0.19.0\" on 2026-12-11.",
   "candidateCommit": "0716ae79def527d009c5993dad1d0edace1d4e5a",
   "candidateCommittedAt": "2026-12-11T22:00:50+02:00",
   "candidateBranch": "main",
@@ -184,5 +184,5 @@
       "detail": "Dispatched with tag v0.19.0 at 428d99c, the evidence commit. Concluded success, verdict passed: consumer-smoke installed the record's digest; service-contract, platform-game-service, platform-game-service-isolation and adventures passed; the pair negative passed; the four optional entries were not run. Publish skipped. Its consumer-matrix artifact is release/results/consumer-matrix-0.19.0.json. pins in publish mode: 6 pins, unreachable=0, Adventures' pin held by branch engine-0.19.0-candidate only."
     }
   ],
-  "conclusion": "0.19.0 readiness is not blocked. Every gate that ran passed; the local registry guard is unevaluated and CI evaluated it. ServiceContract and Platform carry the 0.19.0 archive on their main branches; Adventures#162 is green and waits for the tag. Publication of 0.19.0 is not authorized; it needs the owner's instruction naming 0.19.0."
+  "conclusion": "0.19.0 readiness is not blocked. Every gate that ran passed; the local registry guard is unevaluated and CI evaluated it. ServiceContract and Platform carry the 0.19.0 archive on their main branches; Adventures#162 is green and waits for the tag. The owner instructed \"Publish 0.19.0\" on 2026-12-11; publication follows RELEASE.md section 6."
 }
