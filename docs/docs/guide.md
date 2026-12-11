@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 93819e372021b77f7131e7c6de4e75b7c84a7797a080a1348cabe8e4c3e8dde8 -->
+<!-- design-digest: 66a3447ffd7ee4a42784ced52c7d6dba387dbb7e22899e982a75e5efe238065c -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -382,14 +382,17 @@ is checkable by counting. Exact operation signatures live in
 [Core Specification](/docs/engine/core). Every operation is asynchronous; there is no synchronous
 path into the store.
 
-**A local MCP host is being built.** `game-engine mcp`, a `bin` in this package, serves those
+**A local MCP host ships in this package.** `game-engine mcp`, a `bin` in this package, serves those
 thirteen tools over stdio to one local agent, with campaign files validated against
 ServiceContract's pinned schema before any tool is served. Its data directory has a permanent
 identity and one owning process: a second start on it, through any path, is refused while the
 first lives and succeeds after it exits or crashes. A player's profile persists there under
-any id a client chooses, and a damaged profile file is set aside, never deleted. Today a run's
-saves still live in memory and end with it; persisting them, and content epochs, is the next
-slice's work. Its command, descriptors export, wire mapping and directory
+any id a client chooses, and a damaged profile file is set aside, never deleted. Saves persist
+too, together with the content epochs they were made under, so a save loads after a restart
+against the exact content it was written for, and an input edited under an old version is
+refused rather than substituted. It runs on Windows and Linux and refuses on every other
+platform; release validation installs the packed archive and plays a save through a restart
+with the SDK's own client. Its command, descriptors export, wire mapping and directory
 format are contracted in [Core Specification](/docs/engine/core) §13; the design, including what
 stays open, is [Local MCP Server](/docs/engine/local-mcp-server). The host's two runtime
 dependencies, the MCP SDK and Ajv, are reachable only from the `bin`: nothing here changes the
