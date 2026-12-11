@@ -369,7 +369,7 @@ journey, validation, and replay guard. `0.18.0` is the latest published
 `@the-running-dev/game-engine`; it carries Hollow Moon's Wick Coast as engine content, and the
 journey now ends at the Widowlight Beacon.
 
-The source is at <!-- fact:package-version -->0.18.0<!-- /fact -->, the published release. A clean consumer test installs the packed artifact rather than trusting this checkout; its newest record
+The source is at <!-- fact:package-version -->0.19.0<!-- /fact -->, the candidate for the next release, which is not published. A clean consumer test installs the packed artifact rather than trusting this checkout; its newest record
 shows these consumers passing: <!-- fact:consumers -->consumer-smoke, service-contract, platform-game-service, platform-game-service-isolation, adventures<!-- /fact -->. Story adventures
 now live at <a href="https://adventures.subzerodev.com/"><code>adventures.subzerodev.com</code></a>;
 this repository retains the deterministic engine, its fixtures, authoring tools, and contracts.

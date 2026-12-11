@@ -1093,8 +1093,8 @@ The owner chose to prove the MCP-first claims through the tools first (S192) and
 afterwards. **Revisit** when S192 lands, or when someone names a need to play locally without
 Platform. **S192 landed 2026-12-10:** the tools alone take an agent to an ending in every kind, so
 what is left is this transport question on its own.
-**Designed 2026-12-11:** `engine/18-local-mcp-server.md` and Core Specification §13.1–§13.4;
-not built. The three needs above are answered there, and the questions it leaves are under
+**Designed 2026-12-11:** `engine/18-local-mcp-server.md` and Core Specification §13.1–§13.4.
+**Built 2026-12-11** by S193–S197 (#764–#768). The three needs above are answered there, and the questions it leaves are under
 *Found by designing the local MCP server*.
 
 ### Found by designing the local MCP server
