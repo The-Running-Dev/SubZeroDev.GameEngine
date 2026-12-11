@@ -1115,6 +1115,11 @@ not built. The three needs above are answered there, and the questions it leaves
   parity corpus over all thirteen tools against this package's descriptors. Platform should update
   its vendored contract and lock pins and test MCP and HTTP through its dispatcher with and without
   the start gate. Not opened as issues. **Revisit** when the descriptors export ships.
+- **Held but not loadable has no code of its own.** A save whose campaign the archive holds but
+  whose kind version differs refuses with `unknown_campaign`, the same code as an absent campaign
+  (18 §5.1; design red team F6). A distinct code would let a client tell a recoverable upgrade from
+  missing content, but it changes the engine's load path for every host. **Revisit** when a client
+  needs to branch on the difference.
 
 ### Found by S192
 

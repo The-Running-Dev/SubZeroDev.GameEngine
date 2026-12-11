@@ -5641,72 +5641,97 @@ rule that *the adapter owns the `formatVersion` migration* is met by reusing it.
 
 ## 5. Control Flow — Startup
 
-Nothing is served, and nothing in the directory is written, until every check that can refuse
-has run. Each step's failure exits nonzero with a stderr diagnostic (04 §13.1's exit codes).
+Nothing is served until every check that can refuse has run, and a refused start changes
+nothing that was already in the directory. Each step's failure exits nonzero with a stderr
+diagnostic (04 §13.1's exit codes).
+
+**What a refused start may write is a closed list.** Until step 7, the last check that can
+refuse, has passed, the directory sees exactly three writes: creating it when absent (step 3), `layout.json`
+in an empty directory (step 4), and `holder.json` (step 5), which a refusing process removes if
+its `ownerToken` is still its own. Every file that existed before a refused start — other than a
+stale `holder.json` that step 5 replaced — is byte-identical after it. The `tmp/` sweep waits for
+step 8 so that this holds.
 
 1. **Parse the command line.** An unknown flag, a missing `--data`, or no `--campaign` is a usage
    error.
-2. **Canonicalize the directory.** Resolve `--data` against the working directory, create it if
-   absent, and take its real path. Everything below addresses files relative to that root.
-3. **Establish the directory's identity.** Read `layout.json`; if absent, create it write-once
-   (§8) with `layoutVersion: 1` and a random `directoryId`. An unknown `layoutVersion` refuses.
-   Creation needs no lock: two first starts race on a no-clobber link, and the loser reads the
-   winner's file.
-4. **Acquire the lock** (§9). A live owner refuses. Everything after this step runs as the
-   directory's only writer, and the leftover `tmp/` from an interrupted predecessor is swept.
-5. **Validate the named inputs** — no writes. Read each `--campaign` file and parse it; validate
-   the *original parsed document* against the pinned schema (§7); convert each valid one with
-   `fromPortable`; then build the combined registry over every converted campaign with
+2. **Validate the named inputs** — touching no directory. Read each `--campaign` file and parse
+   it; validate the *original parsed document* against the pinned schema (§7); convert each valid
+   one with `fromPortable`; then build the combined registry over every converted campaign with
    `buildValidatedContentRegistry`. A duplicate campaign id is reported against every file that
    contributed it. Every error is reported per file; one error of any kind, or zero inputs,
    refuses.
-6. **Build the archive in memory.** `createContentArchive({ kinds, initial: active })`, where
-   `active` is step 5's registry and holds the named inputs only.
-7. **Restore every persisted epoch** — no writes. For each file under `epochs/`, check its outer
-   shape, then `archive.restore(stored, { migrateState })`, where `migrateState` is the
-   same-id named input's migrator if there is one (§5.1). Every outcome is collected before
-   acting on any:
+3. **Canonicalize the directory.** Resolve `--data` against the working directory, create it if
+   absent, and take its real path. Everything below addresses files relative to that root.
+4. **Establish the directory's identity.** Read `layout.json`. An unknown `layoutVersion`, or an
+   unreadable file, refuses. If it is absent:
+   - and the directory holds none of `holder.json`, `epochs/`, `saves/` or `profiles/`, create it
+     write-once (§8) with `layoutVersion: 1` and a random `directoryId`. Creation needs no lock:
+     two first starts race on a no-clobber link, and the loser reads the winner's file.
+   - otherwise **refuse** (exit 3): the directory has data but has lost its identity. Minting a
+     new one would key a different lock endpoint, so a live owner under the old identity could
+     not block this process (§9). Recovery is offline: with every process stopped, restore
+     `layout.json`, or move the data out.
+5. **Acquire the lock** (§9). A live owner refuses, and so does a `holder.json` this process
+   cannot prove stale. From here on this process is the directory's only writer.
+6. **Restore every persisted epoch** — no writes. Build the archive in memory,
+   `createContentArchive({ kinds, initial: active })`, where `active` is step 2's registry and
+   holds the named inputs only. Then, for each file under `epochs/`, check its outer shape and
+   call `archive.restore(stored, { migrateState })`, where `migrateState` is the same-id named
+   input's migrator if there is one (§5.1). Every outcome is collected before acting on any:
    - `integrity_failure` because the file's digest does not match its form → refuse: the
      evidence is corrupt.
+   - `integrity_failure` because the form reserves a key its own strings author
+     (`protected_string_key`, 04 §4) → refuse: the evidence is corrupt, though its digest
+     matches.
    - `integrity_failure` because the key is already held with a different digest → refuse: a
      named input reuses a published `(campaignId, campaignVersion)` for different content, which
      04 C23 forbids. The diagnostic names the input file, the key and both digests. The epoch file
      is left untouched.
+   - `integrity_failure` for any reason not listed here → refuse as corrupt evidence, naming the
+     reason. The table is closed: no restore outcome falls through.
    - `unsupported` → continue. The epoch is not entered; its saves will refuse to load, and the
      diagnostic says *unsupported by this build*, which is distinct from corrupt.
    - `restored` → continue.
-8. **Verify every save's epoch references** — no writes. Each save file carries the
-   `(campaignId, campaignVersion, epochDigest)` of every epoch it depends on (§8). For each
-   reference:
+7. **Verify every save's epoch references** — no writes. Each save file is read as §8's read
+   check says: its `epochs` must equal the set derived from its own log, and its outer
+   `campaignId` the one its envelope embeds; a save failing either is corrupt — marked
+   unloadable for this run, left out of `list_saves`, with a diagnostic. For each reference of
+   a save that passes:
    - the archive holds the key with the same digest → verified;
    - the archive holds the key with a **different** digest → refuse startup, for the same reason
-     as step 7's conflict. This is the case where an epoch file was removed and a named input
+     as step 6's conflict. This is the case where an epoch file was removed and a named input
      was edited under the same version; without the reference it would be silently substituted.
    - the archive does not hold the key → that save is marked unloadable for this run, with a
      diagnostic. Startup continues; loading it refuses with `storage_failure` (04 §13.4).
-9. **Publish.** Write a `StoredEpoch` file (write-once) for every epoch of the active registry
-   that has none. This is the first write to the directory after the lock.
-10. **Compose and serve.** `createEngine({ kinds, registry: active, archive })`, then
+8. **Sweep and publish.** Remove the leftover `tmp/` of an interrupted predecessor, then write a
+   `StoredEpoch` file (write-once) for every epoch of the active registry that has none. These
+   are the first writes after the lock.
+9. **Compose and serve.** `createEngine({ kinds, registry: active, archive })`, then
     `createSessionLayer` with `registry: active`, `persistence: { sessions: <in-memory>, saves:
     <file> }`, `profiles: <file>`, and **no `content` channel** — setting one would enable
     automatic adoption, and this host never offers a session new content. Connect the stdio
     transport.
 
 **A missing epoch file whose key and digest an input still matches is re-published, not
-refused.** If step 8 finds a reference the archive holds only because a named input supplied it,
+refused.** If step 7 finds a reference the archive holds only because a named input supplied it,
 with an equal digest, the content is byte-for-byte the content the save was made under — that is
-what C28 makes a digest mean — so step 9 writes the file back, and stderr says it did. Nothing is
-reconstructed from a *different* form under a reused version; that is step 8's refusal.
+what C28 makes a digest mean — so step 8 writes the file back, and stderr says it did. Nothing is
+reconstructed from a *different* form under a reused version; that is step 7's refusal.
 
 ### 5.1 Migration and archived campaigns
 
 A `StoredEpoch` holds no migrator (04 §4): a function is never part of a form. `restore`
-reattaches `migrateState` from the same campaign id's named input when there is one. An archived
-campaign with no named input has no migrator, so a save that needs migration into it refuses
-with `save_requires_migration` or `migration_failed`, as any host's would. This host promises
-that an archived campaign's saves **load and branch at their own version**; it does not promise
-that a save made under one version can be migrated and then branched across the migration, and
-the contract says so (04 §13.4).
+reattaches `migrateState` from the same campaign id's named input when there is one.
+
+The engine's load path decides what an archived campaign can do, and this host adds nothing to
+it. A save whose kind version equals the running kind's resolves its own held epoch and loads
+there, unmigrated. A save whose kind version differs is resolved against the *active* registry
+instead, so a campaign held only in the archive refuses with **`unknown_campaign`** — the same
+code as an absent one; a save- or serialization-format mismatch refuses with
+`save_requires_migration` before either. This host promises that an archived campaign's saves
+**load and branch at their own version**; it does not promise that one can be migrated, or
+branched across a migration, and the contract says so (04 §13.4). A distinct code for *held but
+not loadable* is an open question (§12), because it changes the load path for every host.
 
 ### 5.2 A call, end to end
 
@@ -5719,9 +5744,13 @@ publish after every epoch it references is on disk, and only then answers.
 ## 6. The Wire
 
 The server is the SDK's low-level `Server` with `StdioServerTransport`, registering
-`tools/list` and `tools/call` and nothing else, constructed with
+`tools/list` and `tools/call`, constructed with
 `supportedProtocolVersions: ["2025-11-25", "2025-06-18"]`. A client that offers another version
-is answered with the preferred one, `2025-11-25`, and may disconnect.
+is answered with the preferred one, `2025-11-25`, and may disconnect. The requests it answers
+are exactly `initialize`, `ping` (an empty result, as the protocol requires of every peer),
+`tools/list` and `tools/call`; it accepts the `notifications/initialized` and
+`notifications/cancelled` notifications; any other method is method-not-found. The SDK answers
+`ping` itself, and a wire test pins the whole set so a later SDK cannot widen it unseen.
 
 > **Decision: not the high-level `McpServer`.** Its tool registration validates input itself and
 > routes a failure through its own error handler, which can turn it into a text-only result with
@@ -5796,6 +5825,14 @@ the one asked for, and treats a mismatch as corrupt. That makes every profile id
 opaque — `""`, slashes, reserved Windows names — keeps names a fixed length under `MAX_PATH`, and
 leaves no case-folding alias on a case-insensitive file system.
 
+**Every hashed id is well-formed UTF-16.** UTF-8 encoding is injective only over well-formed
+strings: a lone surrogate (`"\ud800"`, `"\ud801"`) encodes as U+FFFD, the same bytes as
+`"�"`, so three distinct ids would share one file. A JSON string can carry one, and a JSON
+Schema `type: "string"` cannot exclude it. So the adapter checks every id it would hash — a
+`profileId`, `saveId`, `campaignId` or `campaignVersion` — with `String.prototype.isWellFormed`:
+in a call's arguments a failure is `invalid_arguments` at that property's pointer, with zero
+store calls; in a file's embedded identity it makes the file corrupt.
+
 **Nothing escapes the root.** Before opening any file, every path component below the canonical
 root is checked not to be a symbolic link, junction or other reparse point, and the opened file's
 real path must lie under the root. A link inside the directory is refused, not followed.
@@ -5823,6 +5860,19 @@ log depends on — the starting version, and each content or migration entry's `
 boundary a record with no `profileId`, or whose audience is not `player`, is refused rather than
 reassigned to the default profile. Changing `--profile` therefore never relabels an old save.
 
+**The references are checked against the log, not just resolved.** Resolving only the entries
+present would accept an empty array, or a genuine reference to an unrelated campaign, and let an
+input edited under the same version replay a different history. So the read check parses the
+record's `SaveEnvelope` and derives the required set itself: the embedded `campaignId`, with the
+starting version (the first epoch entry's `from`, else `campaignVersion`) and every
+`LoggedContent` or `LoggedMigration` entry's `to`. The file's `epochs` keys must equal that set
+exactly — no entry missing, none extra — and only then is each digest resolved. The same parse
+binds the record's outer `campaignId`, which the engine treats as routing only, to the envelope's;
+a mismatch would let `list_saves` advertise one campaign while `load_game` restores another. A
+save failing either check is corrupt: `load_game` refuses it with `storage_failure` and a stderr
+diagnostic, and `list_saves` leaves it out with one. The stored array still earns its place —
+the log names which keys, and only the file can say which digests.
+
 **`delete_save` is conditional.** `delete(saveId, expectedSavedAt)` deletes only when the file's
 `savedAt` equals the expected value, serialized per save inside the process, so of two racing
 deletes at most one succeeds. The lock makes the process the only writer, which is what makes
@@ -5844,7 +5894,10 @@ The lock is an endpoint the kernel owns, so it cannot outlive its holder:
 
 `<k>` is the first 32 hex digits of SHA-256 over `directoryId`, not over the path. Every alias of
 one directory — another drive letter, a short 8.3 name, a different case, a junction, a
-`\\?\` prefix — reads the same `layout.json` and so contends for the same endpoint.
+`\\?\` prefix — reads the same `layout.json` and so contends for the same endpoint. That makes the
+lock exactly as strong as the identity, which is why §5 step 4 refuses rather than mints a new
+`directoryId` for a directory that already holds data: a second identity would key a second
+endpoint, and a live owner on the first could not block it.
 
 Acquiring is listening. If the name is taken, a live process holds it: the starter connects,
 reads the holder's one-line `{ pid, host, startedAt, engineVersion }` for the diagnostic, and
@@ -5852,15 +5905,27 @@ exits nonzero. There is no override, because the only owner that can block a sta
 one, and a live owner must not be displaced.
 
 `holder.json` covers what the endpoint cannot: a directory shared between machines or network
-namespaces, where two kernels each grant their own endpoint. After acquiring, the process reads
-`holder.json`:
+namespaces, where each kernel, or each namespace of one kernel, grants its own endpoint. The
+record's `host` is therefore the scope one endpoint name covers, not just a machine: the OS host
+name, and on Linux also the network namespace (the inode of `/proc/self/ns/net`), since abstract
+socket names are per namespace. The record also carries the `directoryId` it was written for.
+After acquiring, the process reads `holder.json`:
 
-- absent → write its own record, with a random `ownerToken`;
-- present with this host's identity → its writer is dead (the kernel just granted the endpoint),
-  so overwrite it;
-- present with another host's identity, or unreadable → **refuse**. The process cannot know
-  whether that owner is alive. Recovery is offline: with every process stopped, delete
-  `holder.json` by hand.
+- absent → publish its own record, with a random `ownerToken`, **no-clobber** (§8's hard link).
+  If the link finds a file already there, another owner published between the read and the
+  write: **refuse**. Of two processes that both read *absent* from different scopes, exactly one
+  publishes.
+- present with this scope's identity and this `directoryId` → its writer is dead (the kernel just
+  granted the endpoint in this scope), so replace it;
+- present with another scope's identity, another `directoryId`, or unreadable → **refuse**. The
+  process cannot know whether that owner is alive. Recovery is offline: with every process
+  stopped, delete `holder.json` by hand.
+
+A namespace identity does not survive a reboot, so a container whose owner died with the machine
+finds a foreign record and refuses until it is deleted by hand. That is the fail-closed direction,
+and the rare one. **The support boundary for sharing:** a directory shared between scopes is
+protected only on a file system that honours a no-clobber hard link; on one that does not, sharing
+across machines or namespaces is unsupported (04 C31).
 
 A PID is never evidence of anything; it is in the record only to make the refusal message
 useful. On a clean exit the process removes `holder.json` only if its `ownerToken` is still its
@@ -5898,7 +5963,7 @@ package; the command needs none at run time.
 | The SDK's high-level `McpServer` | Its error handler can reduce input failures to text, losing `invalid_arguments` (§6). |
 | A PID lock file with a `--break-lock` flag | A PID can be reused, and a break flag can displace a live owner. Rejected in the handoff: a live owner must block even an override. |
 | A heartbeat lease file | Needs a timer, a clock and a takeover rule, and still guesses whether a slow owner is dead. The kernel already knows. |
-| Re-publish the named inputs into a fresh in-memory archive each start | The missing-epoch gap: an edited input under an old version would be substituted silently for the content a save was made under (§5, step 8). |
+| Re-publish the named inputs into a fresh in-memory archive each start | The missing-epoch gap: an edited input under an old version would be substituted silently for the content a save was made under (§5, step 7). |
 | Depend on SC for the schema | A runtime dependency on a contract repository for one file, and SC has no tags to pin to. A pinned copy and a hash are cheaper and offline (M4). |
 | Persist sessions to disk | A session is scratch until saved; on disk it would need revisions, conflict handling and cleanup for nothing a player asked to keep (M3). |
 
@@ -5916,6 +5981,10 @@ Each is recorded in `90-decisions.md`'s open register:
   itself — no hidden client or provider dependency in the platform — still holds for the root and
   `/authoring` graphs, and §4's import-graph test is what proves it; the evidence sentence is
   rewritten by the implementing slice.
+- **A code for *held but not loadable*.** A save whose campaign the archive holds, but whose kind
+  version differs, refuses with `unknown_campaign`, indistinguishable from an absent campaign
+  (§5.1). A distinct code would let a client tell a recoverable upgrade from missing content, but
+  it changes the engine's load path for every host, so it is a slice of its own.
 
 ## 13. Acceptance
 
@@ -5925,7 +5994,9 @@ Written as checks for `/agentkit:plan` to slice; none is built.
   through the wrong profile refuses; a missing and a malformed profile each load empty with
   their warning and leave the bad file preserved; a file whose embedded id differs is corrupt;
   a failed write warns and the action stands; changing `--profile` leaves old saves listed under
-  their own profile.
+  their own profile. `profileId` values `"\ud800"`, `"\ud801"` and `"\ufffd"` reach the wire:
+  the first two are `invalid_arguments` at `/profileId` with zero store calls, the third
+  round-trips its own profile, and a profile file whose embedded id is ill-formed is corrupt.
 - **Schema.** In one run: Hollow Moon passes; a document with format 999, one with a missing start
   node, two files sharing an id, and a malformed file each fail with per-file stderr diagnostics
   and a nonzero exit, and no tool is ever served. The vendored hash and the packed hash both
@@ -5933,17 +6004,32 @@ Written as checks for `/agentkit:plan` to slice; none is built.
 - **Descriptors.** Thirteen tools, object-rooted, names equal to `McpTools`' keys, `start_game`
   accepting exactly its three keys; the descriptors file in the package equals the one in the
   repository.
-- **Wire.** A real handshake on each supported version; an unsupported version gets
-  `2025-11-25`; the §6 matrix holds on both versions; invalid input makes zero store calls;
-  stdout carries frames only.
+- **Wire.** A real handshake on each supported version; offers of `2025-03-26` and `2024-11-05`
+  are each answered with `2025-11-25`, and the server's supported set is asserted equal to
+  exactly the two specified revisions, so a third cannot pass unseen; `ping` gets an empty
+  result, and a request for any method outside §6's four is method-not-found; the §6 matrix holds
+  on both versions; invalid input makes zero store calls; `branch_session` with `atActionCount`
+  `-1` and `0.5` reaches the store and refuses with `invalid_fork_point`, as on Platform; stdout
+  carries frames only.
 - **Epochs.** Hollow Moon 1.3.0, choose `travel-road`, save; then change
   `campaign.content.nodes.start.choices[0].effects[2].by` from 1 to 7 and restart.
   With the epoch file present, startup refuses with a conflict. With it removed, startup refuses
   before any substitution. As a positive control, restart naming only another campaign: the old
   id is absent from the catalog and refuses `start_game`, but loads by save id and branches at
-  action count 1 byte-identically.
+  action count 1 byte-identically. With the epoch file removed and the edited input named, replace
+  the save's `epochs` with an empty array, then with a genuine reference to another campaign's
+  epoch: each is corrupt, absent from `list_saves`, and refused by `load_game` with
+  `storage_failure`, and no branch reaches journey_turn 7. Edit only the save's outer
+  `campaignId`: the same. As the archived control for §5.1, a save of an archived campaign whose
+  kind version differs refuses with `unknown_campaign`.
 - **Storage.** Two processes racing for a dead owner's directory, and a live owner against a
-  second start, each leave exactly one writer; a stale release after reacquisition removes
+  second start, each leave exactly one writer; with a live owner, moving `layout.json` aside makes
+  a second start refuse with exit 3 instead of minting an identity, and a directory with data but
+  no `layout.json` refuses the same way; two contenders that both read `holder.json` as absent
+  publish it no-clobber and exactly one proceeds; a record naming another network namespace, or
+  another `directoryId`, refuses; a start refused at each of steps 2, 4, 5, 6 and 7, over a
+  directory with a stale holder and leftover `tmp/` files, leaves every pre-existing file but that
+  holder byte-identical, `tmp/` included; a stale release after reacquisition removes
   nothing; Windows path aliases of one directory contend for one lock; an interrupted write
   leaves the old file; an unknown layout version refuses; at most one of two conditional deletes
   succeeds; an unsaved session id is gone after a restart while its explicit save loads.

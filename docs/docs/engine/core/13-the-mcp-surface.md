@@ -43,14 +43,18 @@ Any other argument, a repeated `--data` or `--profile`, or a missing value is a 
 | `0` | Served, then stdin closed or the process was asked to stop; the lock was released. |
 | `1` | An unexpected fault. |
 | `2` | Usage error. |
-| `3` | The directory was refused: an unknown `layoutVersion`, a link or junction below the root, an unreadable `layout.json`, or a `holder.json` this process cannot prove stale. |
+| `3` | The directory was refused: an unknown `layoutVersion`, a link or junction below the root, an unreadable `layout.json`, a missing `layout.json` in a directory that holds data, or a `holder.json` this process cannot prove stale or could not publish no-clobber. |
 | `4` | A live process holds the directory. There is no override. |
 | `5` | A named input was refused: unreadable, unparseable, schema-invalid, rejected by `fromPortable`, or rejected by the combined registry build. |
 | `6` | Persisted evidence was refused: an epoch file failed its integrity check, conflicts with a named input, or a save references a key whose held digest differs. |
 | `7` | Unsupported platform. This revision refuses on macOS. |
 
-Every refusal writes a diagnostic per offending file to stderr before exiting; no refusal writes
-to the directory beyond step 3 of the startup sequence (18 §5), and none serves a tool.
+Every refusal writes a diagnostic per offending file to stderr before exiting, and none serves a
+tool. The named inputs are validated before the directory is touched. A refused start writes at
+most: the directory itself when absent, `layout.json` in a directory holding none of
+`holder.json`, `epochs/`, `saves/` or `profiles/`, and `holder.json`, which it removes on exit if
+its `ownerToken` is still its own. Every other pre-existing file — `tmp/` included, whose sweep
+follows the last refusal check — is byte-identical after it (18 §5).
 
 ### 13.2 The descriptors export
 
@@ -78,19 +82,24 @@ interface McpToolDescriptor {
 | `choose`, `preview_action` | `sessionId: string`, `actionId: string` | `params: object` whose values are `string`, `number` or `boolean` (`ActionParams`, §7) |
 | `load_game` | `saveId: string` | — |
 | `list_saves` | `profileId: string` | — |
-| `branch_session` | `sessionId: string`, `atActionCount: integer ≥ 0` | — |
+| `branch_session` | `sessionId: string`, `atActionCount: number` | — |
 | `delete_save` | `profileId: string`, `saveId: string`, `expectedSavedAt: string` | — |
 
 `start_game` accepts exactly those three keys: `audience`, `kindProfileData` and every other key
-are `invalid_arguments`. No descriptor declares an `outputSchema` (18 §12). The file is additive:
+are `invalid_arguments`. `atActionCount` is `number`, as Platform's schema has it, so an
+out-of-range or fractional point reaches the store and refuses with `invalid_fork_point` on both
+hosts. Every `profileId`, `saveId` and `campaignId` argument must also be well-formed UTF-16
+(`String.prototype.isWellFormed`); JSON Schema cannot say so, so the adapter checks it after the
+schema, and a failure is `invalid_arguments` at that property's pointer. No descriptor declares an `outputSchema` (18 §12). The file is additive:
 a new optional property is a minor change, and removing or narrowing one is breaking. It is
 ServiceContract's parity input, never its replacement — SC keeps its own request schemas.
 
 ### 13.3 The wire mapping
 
-Protocol revisions `2025-11-25` (preferred) and `2025-06-18`; any other offer is answered with
-`2025-11-25`. Methods `initialize`, `tools/list` and `tools/call` only. Stdout carries JSON-RPC
-frames only.
+Protocol revisions exactly `2025-11-25` (preferred) and `2025-06-18`; any other offer is answered
+with `2025-11-25`. Requests `initialize`, `ping` (an empty result), `tools/list` and `tools/call`;
+notifications `notifications/initialized` and `notifications/cancelled`; any other method is
+method-not-found. Stdout carries JSON-RPC frames only.
 
 ```typescript
 /** structuredContent of an isError result. Text block: the same object as JSON. */
@@ -126,11 +135,14 @@ interface LocalLayout {                    // layout.json — write-once
 
 interface LocalHolder {                    // holder.json — diagnostics, never authority alone
   pid: number;
-  host: string;                            // the host identity the lock compares (18 §9)
+  host: string;                            // the endpoint scope the lock compares: host name, and on Linux the network namespace (18 §9)
+  directoryId: string;                     // the LocalLayout it was written for; a mismatch refuses
   startedAt: string;                       // ISO 8601, wall clock; diagnostics only
   engineVersion: string;
   ownerToken: string;                      // random; release removes only its own
 }
+// holder.json is published no-clobber when absent, and replaced only when its host and
+// directoryId are this process's own (18 §9).
 
 interface LocalEpochRef {
   campaignId: string;
@@ -153,20 +165,32 @@ interface LocalSaveFile {                  // saves/<h(saveId)>.json
 `h(x)` is the lowercase hex SHA-256 of `x`'s UTF-8 bytes; an epoch's is over `campaignId`, one
 NUL, then `campaignVersion`. A file whose embedded identity (`record.saveId`, a profile's
 `profileId`, a stored epoch's form's campaign id and version) differs from the one its name was
-derived from is corrupt. An unknown `layoutVersion` or `localFormat` refuses — never reinterpret.
+derived from is corrupt, and so is one whose embedded identity is not well-formed UTF-16 — UTF-8
+is injective only over well-formed strings. An unknown `layoutVersion` or `localFormat` refuses —
+never reinterpret. A missing `layout.json` is created only in a directory holding none of
+`holder.json`, `epochs/`, `saves/` or `profiles/`; otherwise startup refuses, and the identity
+is never re-minted over existing data.
 
 - **Reading a save.** A record with no `profileId`, or `audience` other than `"player"`, is
   refused at the read boundary (`storage_failure`); it is never assigned the default profile.
-  Every `epochs` entry must resolve in the archive to the same digest, else the load refuses
-  (`storage_failure`, and a stderr diagnostic naming the reference) before a session exists.
+  The adapter parses `record.blob`'s `SaveEnvelope` and derives the required keys: the embedded
+  `campaignId` with the starting version (the first epoch entry's `from`, else
+  `campaignVersion`) and every `LoggedContent` or `LoggedMigration` entry's `to` (§2). The
+  `epochs` keys must equal that set exactly, and `record.campaignId` must equal the embedded
+  `campaignId`; otherwise the save is corrupt. Then every entry must resolve in the archive to
+  the same digest. A failure of any of these refuses the load (`storage_failure`, and a stderr
+  diagnostic naming the cause) before a session exists, and leaves the save out of `list_saves`.
 - **Writing a save.** Every referenced epoch file is on disk before the save file is published,
   and the save is acknowledged only after it is.
 - **Deleting a save.** Succeeds only when the file's `record.savedAt` equals `expectedSavedAt`;
   otherwise `concurrent_modification`. Two racing deletes of one save succeed at most once.
-- **Migration across archived content.** A `StoredEpoch` carries no migrator; `migrateState` is
-  reattached from the same-id named input when one exists. With none, a save needing migration
-  refuses with `save_requires_migration` or `migration_failed`. Branching across a migration is
-  not promised.
+- **Archived content.** A `StoredEpoch` carries no migrator; `migrateState` is reattached from
+  the same-id named input when one exists. The engine's load path is unchanged: a save resolves
+  its held epoch only when its kind version equals the running kind's; otherwise it resolves
+  against the active registry, so a campaign held only in the archive refuses with
+  `unknown_campaign`, and a save- or serialization-format mismatch with
+  `save_requires_migration`. Loading and branching at a save's own version is promised;
+  migrating into, or branching across a migration of, archived content is not.
 - **Durability.** Every replacement is write-to-temp, flush, rename; every write-once file is
   published no-clobber. Against process interruption each file is old-complete or new-complete.
   Against power loss nothing is promised on Windows, which offers no directory flush.
