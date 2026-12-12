@@ -425,6 +425,32 @@ describe.runIf(LOCKABLE)("S194.7 — an open connection to the endpoint", () => 
     },
     SPAWN_TIMEOUT,
   );
+
+  it("leaves no shutdown pending once released, so a client that never reads holds nothing open", async () => {
+    const shutdowns = (): number => process.getActiveResourcesInfo().filter((name) => name.includes("ShutdownWrap")).length;
+    const before = shutdowns();
+    const notice = { pid: process.pid, host: scope(), startedAt: "2026-12-12T00:00:00.000Z", engineVersion: "0.0.0" };
+    const endpoint = await acquireEndpoint(endpointName(randomHex(), process.platform), notice);
+    if (!endpoint.held) throw new Error("the endpoint was not acquired");
+    const silent = createConnection(endpoint.server.address() as string);
+    silent.on("error", () => undefined);
+    silent.pause();
+    await new Promise((settle) => silent.once("connect", settle));
+    // A second client that reads is answered after the silent one was accepted.
+    const reader = createConnection(endpoint.server.address() as string);
+    reader.setEncoding("utf8");
+    let line = "";
+    await new Promise<void>((settle) => reader.on("data", (chunk: string) => (line += chunk).includes("\n") && settle()));
+    reader.destroy();
+    try {
+      expect(JSON.parse(line)).toEqual(notice);
+      await releaseEndpoint(endpoint.server);
+      await new Promise((settle) => setTimeout(settle, 200));
+      expect(shutdowns()).toBe(before);
+    } finally {
+      silent.destroy();
+    }
+  });
 });
 
 describe.runIf(LOCKABLE)("S194.3 — racing for a dead owner's directory", () => {
