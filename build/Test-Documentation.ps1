@@ -437,6 +437,26 @@ function Test-CachedDocumentationPath {
     return [bool] $Cache[$FullPath]
 }
 
+function Test-DocumentationPathInsideRoot {
+    param (
+        [Parameter(Mandatory)]
+        [string] $FullPath,
+
+        [Parameter(Mandatory)]
+        [string] $Root
+    )
+
+    # GetRelativePath climbs with '..' segments when the path leaves the root,
+    # and returns the path itself, still rooted, when no relative form exists
+    # (another drive on Windows).
+    $fromRoot = [IO.Path]::GetRelativePath($Root, $FullPath)
+    if ([IO.Path]::IsPathRooted($fromRoot)) {
+        return $false
+    }
+    $first = $fromRoot.Split([char[]] @('\', '/'), 2)[0]
+    return $first -ne '..'
+}
+
 function Get-CachedDocumentationAnchor {
     param (
         [Parameter(Mandatory)]
@@ -645,6 +665,21 @@ function Test-DocumentationLink {
 
             $decoded = [uri]::UnescapeDataString($filePart)
             $resolved = [IO.Path]::GetFullPath((Join-Path $directory $decoded))
+
+            # A target outside the repository resolves against whatever the
+            # checking machine has there, so it is refused even when it exists
+            # (S198). Segments, not string prefixes: a sibling folder whose name
+            # starts with the root's is outside too.
+            if (-not (Test-DocumentationPathInsideRoot -FullPath $resolved -Root $Root)) {
+                New-DocumentationFinding `
+                    -RelativePath $relativePath `
+                    -Line $lineNumber `
+                    -Column $target.Column `
+                    -Severity 'Error' `
+                    -Rule 'MarkdownLink' `
+                    -Message "Link target '$filePart' resolves outside the repository root."
+                continue
+            }
 
             if (-not (Test-CachedDocumentationPath -FullPath $resolved -Cache $PathCache)) {
                 New-DocumentationFinding `
