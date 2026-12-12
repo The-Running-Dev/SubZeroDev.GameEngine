@@ -1445,7 +1445,8 @@ what is left is this transport question on its own.
   beside `audience` in `src/rows.ts`, keeping the `createSession` root `$ref`, and run a semantic
   parity corpus over all thirteen tools against this package's descriptors. Platform should update
   its vendored contract and lock pins and test MCP and HTTP through its dispatcher with and without
-  the start gate. Not opened as issues. **Revisit** when the descriptors export ships.
+  the start gate. **Opened 2026-12-12**, once `0.19.0` shipped the descriptors export, as
+  [SubZeroDev.ServiceContract#27](https://github.com/The-Running-Dev/SubZeroDev.ServiceContract/issues/27) and [SubZeroDev.Platform#480](https://github.com/The-Running-Dev/SubZeroDev.Platform/issues/480), which it blocks.
 - **Held but not loadable has no code of its own.** A save whose campaign the archive holds but
   whose kind version differs refuses with `unknown_campaign`, the same code as an absent campaign
   (18 §5.1; design red team F6). A distinct code would let a client tell a recoverable upgrade from

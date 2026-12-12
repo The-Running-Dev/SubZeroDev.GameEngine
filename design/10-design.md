@@ -6053,7 +6053,8 @@ Written as checks for `/agentkit:plan` to slice; none is built.
 
 ## 14. Follow-Ups in Other Repositories
 
-Dependencies of parity, not deliverables of this design, and not yet opened as issues:
+Dependencies of parity, not deliverables of this design. Opened on 2026-12-12, after `0.19.0` shipped
+the descriptors export, as [SubZeroDev.ServiceContract#27](https://github.com/The-Running-Dev/SubZeroDev.ServiceContract/issues/27) and [SubZeroDev.Platform#480](https://github.com/The-Running-Dev/SubZeroDev.Platform/issues/480):
 
 - **ServiceContract.** Narrow `kindProfileData` alongside `audience` in `src/rows.ts`, keeping
   the `createSession` root `$ref`. Add a semantic parity corpus over all thirteen tools —
