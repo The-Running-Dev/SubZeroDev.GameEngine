@@ -94,14 +94,13 @@ lost. Unless an entry says it is ready to plan, it needs a contract or design de
   housing-quality formula are placeholder numbers. Balancing is game-side; the engine owes the
   levers, which [§7.14](10-simulation-kind.md#714-remaining-campaign-physics-524) contracts and
   W117–W119 shipped.
-- **Three `docs-template` hardening findings, to raise upstream**, from the automated review of
-  [PR #3](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/3): the docs workflows pin
-  the mutable `:latest` tag
-  ([comment](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/3#discussion_r3660515997));
-  the link validator does not constrain resolved targets to the repository root
-  ([comment](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/3#discussion_r3660516002));
-  and file enumeration walks excluded trees before filtering them
-  ([comment](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/3#discussion_r3660516006)).
+- **One `docs-template` hardening finding is still open upstream:**
+  [Docs-Template#76](https://github.com/The-Running-Dev/Docs-Template/issues/76). The link
+  validator does not keep resolved targets inside the repository root, and this repository's
+  `build/Test-Documentation.ps1` carries the same check. It comes from the automated review of
+  [PR #3](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/3#discussion_r3660516002).
+  The review's other two findings were Docs-Template#62 and #63, both fixed upstream. This
+  repository already pins the base image by digest in `docs/Dockerfile`.
 - **The games' own Definitions of Done** live with the games:
   `games/life-in-the-fast-lane.md` and `games/bulgaria-adventure.md` in
   [SubZeroDev.GameOfLife](https://github.com/The-Running-Dev/SubZeroDev.GameOfLife).
