@@ -57,7 +57,8 @@ S193–S197 build the local stdio MCP server,
 owner, persistent profiles, persistent saves with the content they were made under, and the
 packaged command checked from a clean install.
 S198 keeps documentation links inside the repository, the local copy of
-[Docs-Template#76](https://github.com/The-Running-Dev/Docs-Template/issues/76).
+[Docs-Template#76](https://github.com/The-Running-Dev/Docs-Template/issues/76), which the
+template fixed in [Docs-Template#77](https://github.com/The-Running-Dev/Docs-Template/pull/77).
 
 > **Where a retired unit's full text is.** Every W unit's body — what it delivers, its numbered
 > acceptance criteria, its scope, and the programme prose that grouped units together — is in this
@@ -90,13 +91,6 @@ lost. Unless an entry says it is ready to plan, it needs a contract or design de
   housing-quality formula are placeholder numbers. Balancing is game-side; the engine owes the
   levers, which [§7.14](simulation-kind/07-content-definition-types.md#714-remaining-campaign-physics-524) contracts and
   W117–W119 shipped.
-- **One `docs-template` hardening finding is still open upstream:**
-  [Docs-Template#76](https://github.com/The-Running-Dev/Docs-Template/issues/76). The link
-  validator does not keep resolved targets inside the repository root. This repository's own
-  copy is fixed by [S198](#s198--a-documentation-link-stays-inside-the-repository). It comes from the automated review of
-  [PR #3](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/3#discussion_r3660516002).
-  The review's other two findings were Docs-Template#62 and #63, both fixed upstream. This
-  repository already pins the base image by digest in `docs/Dockerfile`.
 - **The games' own Definitions of Done** live with the games:
   `games/life-in-the-fast-lane.md` and `games/bulgaria-adventure.md` in
   [SubZeroDev.GameOfLife](https://github.com/The-Running-Dev/SubZeroDev.GameOfLife).
