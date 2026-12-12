@@ -53,9 +53,10 @@ jobs:
       post-build: build/Test-EnginePackage.ps1
       timeout-minutes: 10
 
-  # Parse-checks every PowerShell script and runs build/Test-SpanParser.ps1. There are no Pester tests in the repository
-  # (tools/ holds none), so this is not a pwsh-ci.yml call: that workflow always runs
-  # Pester and fails on zero tests. Move to pwsh-ci.yml when the first *.Tests.ps1 lands.
+  # Parse-checks every PowerShell script and runs build/Test-SpanParser.ps1 and
+  # build/Test-DocumentationLink.ps1. There are no Pester tests in the repository (tools/ holds
+  # none), so this is not a pwsh-ci.yml call: that workflow always runs Pester and fails on zero
+  # tests. Move to pwsh-ci.yml when the first *.Tests.ps1 lands.
   powershell:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -76,3 +77,9 @@ jobs:
       - name: Span parser tests
         shell: pwsh
         run: ./build/Test-SpanParser.ps1
+
+      # build/Test-DocumentationLink.ps1 holds the cases for S198: the documentation gate refuses a
+      # relative link that resolves outside the repository, even when its target exists.
+      - name: Documentation link tests
+        shell: pwsh
+        run: ./build/Test-DocumentationLink.ps1

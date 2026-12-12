@@ -13,7 +13,7 @@ slug: todo
 # TODO
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->77<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->78<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -62,6 +62,8 @@ S193–S197 build the local stdio MCP server,
 [`18-local-mcp-server.md`](18-local-mcp-server.md): the command and its wire, the directory's
 owner, persistent profiles, persistent saves with the content they were made under, and the
 packaged command checked from a clean install.
+S198 keeps documentation links inside the repository, the local copy of
+[Docs-Template#76](https://github.com/The-Running-Dev/Docs-Template/issues/76).
 
 > **Where a retired unit's full text is.** Every W unit's body — what it delivers, its numbered
 > acceptance criteria, its scope, and the programme prose that grouped units together — is in this
@@ -96,8 +98,8 @@ lost. Unless an entry says it is ready to plan, it needs a contract or design de
   W117–W119 shipped.
 - **One `docs-template` hardening finding is still open upstream:**
   [Docs-Template#76](https://github.com/The-Running-Dev/Docs-Template/issues/76). The link
-  validator does not keep resolved targets inside the repository root, and this repository's
-  `build/Test-Documentation.ps1` carries the same check. It comes from the automated review of
+  validator does not keep resolved targets inside the repository root. This repository's own
+  copy is fixed by [S198](#s198--a-documentation-link-stays-inside-the-repository). It comes from the automated review of
   [PR #3](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/3#discussion_r3660516002).
   The review's other two findings were Docs-Template#62 and #63, both fixed upstream. This
   repository already pins the base image by digest in `docs/Dockerfile`.
@@ -2919,6 +2921,38 @@ Acceptance:
   - S197.6 `engine / Result` and `docs / Build` pass.
 Out of scope: publishing a release; macOS; the ServiceContract and Platform parity work (open
               register); registry authentication beyond the user's own.
+
+## S198 — A Documentation Link Stays Inside the Repository
+
+Status: done
+Delivers: The documentation gate stops accepting a relative link that climbs out of the
+          repository. Today such a link passes whenever its target exists on the machine running
+          the check, so the result depends on that machine and not on the repository. It is
+          now refused even when the target exists. This is the local copy of
+          [Docs-Template#76](https://github.com/The-Running-Dev/Docs-Template/issues/76), from
+          the automated review of
+          [PR #3](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/3#discussion_r3660516002).
+Touches: `build/Test-Documentation.ps1`, a new `build/Test-DocumentationLink.ps1`,
+         `.github/workflows/ci.yml`
+Depends on: none
+Acceptance:
+  - S198.1 A relative link whose decoded target resolves outside the repository root is reported
+    as a `MarkdownLink` error saying the target resolves outside the repository root. This
+    happens before the existence check, so the error is reported even when the target exists.
+  - S198.2 A link that leaves and re-enters the root still passes when its target exists. So do
+    ordinary in-repository links. A missing in-repository target keeps its "does not exist"
+    error.
+  - S198.3 The confinement compares path segments, not string prefixes: a sibling folder whose
+    name starts with the root's name counts as outside. A percent-encoded `..%2F` climb is
+    caught after decoding.
+  - S198.4 `build/Test-DocumentationLink.ps1` lifts the link check from the gate by syntax tree,
+    the way `Test-SpanParser.ps1` does, and asserts S198.1–S198.3 against a temporary fixture.
+    It fails with the confinement reverted, and the CI `powershell` job runs it.
+  - S198.5 `build/Test-Documentation.ps1` still passes over the whole repository. No existing
+    link climbs out of it.
+Out of scope: the upstream template's own fix (Docs-Template#76); the moved-anchor suggestion
+              pass, which proposes rewrites and never accepts a link; site-absolute and external
+              links, which this gate does not resolve.
 
 ## Landed
 

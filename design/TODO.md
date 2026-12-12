@@ -160,4 +160,6 @@
 
 ## S197 — The Packaged Command Runs From a Clean Install
 
+## S198 — A Documentation Link Stays Inside the Repository
+
 ## Landed
