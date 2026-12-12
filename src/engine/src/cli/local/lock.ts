@@ -137,7 +137,10 @@ export async function acquireEndpoint(name: string, notice: HolderNotice): Promi
       open.add(socket);
       socket.on("close", () => open.delete(socket));
       socket.on("error", () => undefined);
-      socket.end(line);
+      // Written, then destroyed once the pipe has the line: not `end`, whose shutdown on a
+      // Windows pipe waits for the peer to read, so a client that never reads would hold the
+      // process open after it released. The line stays readable after the destroy.
+      socket.write(line, () => socket.destroy());
     });
     const failure = await listen(server, name);
     if (failure === undefined) {
