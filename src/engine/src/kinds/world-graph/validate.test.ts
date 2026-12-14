@@ -58,6 +58,41 @@ describe("validateCampaign", () => {
     ]));
   });
 
+  it.each(["buildings", "scenery"] as const)("reports unknown ids in a %s placement rule at the rule, placed or not", (catalog) => {
+    const content = mvp().campaign.content as WorldGraphCampaign;
+    const template = content.buildings[0]!;
+    const placementRules = [
+      { kind: "terrain", terrainIds: ["sand", "lava"] },
+      { kind: "adjacent_to_terrain", terrainIds: ["lava"], minimumEdges: 1 },
+      { kind: "zone", zoneIds: ["nowhere"], mode: "outside" },
+      { kind: "distance_from_zone", zoneIds: ["nowhere"], minimumTiles: 0, maximumTiles: null },
+    ] as const;
+    const unplaced = { ...template, id: "unplaced", placementRules };
+    const index = content[catalog].length;
+    const invalid = withContent({ ...content, [catalog]: [...content[catalog], unplaced] });
+    const path = `content.${catalog}[${index}].placementRules`;
+
+    expect(validateCampaign(invalid.campaign, invalid.strings).errors.map(({ code, path }) => ({ code, path }))).toEqual([
+      { code: "unknown_reference", path: `${path}[0].terrainIds[1]` },
+      { code: "unknown_reference", path: `${path}[1].terrainIds[0]` },
+      { code: "unknown_reference", path: `${path}[2].zoneIds[0]` },
+      { code: "unknown_reference", path: `${path}[3].zoneIds[0]` },
+    ]);
+  });
+
+  it("accepts a placement rule naming a zone that a map declares", () => {
+    const content = mvp().campaign.content as WorldGraphCampaign;
+    const zone = { id: "beach", text: content.maps[0]!.text, cells: [{ x: 0, y: 0 }], serviceRadius: 0, maxOccupancy: null };
+    const unplaced = { ...content.buildings[0]!, id: "unplaced", placementRules: [{ kind: "zone", zoneIds: ["beach"], mode: "inside" }] as const };
+    const valid = withContent({
+      ...content,
+      maps: content.maps.map((map, index) => (index === 0 ? { ...map, zones: [...map.zones, zone] } : map)),
+      buildings: [...content.buildings, unplaced],
+    });
+
+    expect(validateCampaign(valid.campaign, valid.strings)).toMatchObject({ ok: true, errors: [] });
+  });
+
   it("returns graph warnings without turning an otherwise valid campaign into an error", () => {
     const { campaign, strings } = mvp();
     const content = campaign.content as WorldGraphCampaign;
