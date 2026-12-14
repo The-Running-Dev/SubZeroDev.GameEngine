@@ -9570,6 +9570,9 @@ exit under a leave intent marks `departed`, increments departure counters, and l
 pruning to system 20. **No-op:** no movable guest. **Records:** `guest.moved` at trace and
 `guest.departed` at debug; no per-edge audit row.
 
+A guest that must leave and can reach no exit takes the map's first exit: its path fails, it
+stays in place, and the commitment is retried each tick, so a route that reopens is used.
+
 ### 4.11 System 9 — `task-generate`
 
 **Reads:** unresolved staff-resolvable incidents, finite inventory, queue demand,
