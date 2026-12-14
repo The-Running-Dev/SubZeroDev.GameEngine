@@ -196,6 +196,17 @@ function referenceErrors(content: WorldGraphCampaign): ValidationError[] {
   };
   const requireId = (set: ReadonlySet<string>, id: string, path: string): void => { if (!set.has(id)) errors.push(error("unknown_reference", path)); };
   requireId(ids.scenarios, content.startScenarioId, "content.startScenarioId");
+  // Zones belong to maps and a definition belongs to none, so a zone rule may name a zone of any map.
+  const zoneIds = new Set(content.maps.flatMap((map) => map.zones.map((zone) => zone.id)));
+  for (const catalog of ["scenery", "buildings"] as const) {
+    content[catalog].forEach((definition, index) => {
+      definition.placementRules.forEach((rule, ruleIndex) => {
+        const path = `content.${catalog}[${index}].placementRules[${ruleIndex}]`;
+        if (rule.kind === "terrain" || rule.kind === "adjacent_to_terrain") rule.terrainIds.forEach((id, idIndex) => requireId(ids.terrain, id, `${path}.terrainIds[${idIndex}]`));
+        else rule.zoneIds.forEach((id, idIndex) => requireId(zoneIds, id, `${path}.zoneIds[${idIndex}]`));
+      });
+    });
+  }
   const terrainById = new Map(content.terrain.map((entry) => [entry.id, entry]));
   content.maps.forEach((map, mapIndex) => {
     requireId(ids.terrain, map.defaultTerrainId, `content.maps[${mapIndex}].defaultTerrainId`);
