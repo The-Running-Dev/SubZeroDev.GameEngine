@@ -71,17 +71,17 @@ Index page: [World-Graph Kind — Contract](12-world-graph-kind.md).
 | 1 | [What This Kind Is](world-graph-kind/01-what-this-kind-is.md) | 1.6 | design/20-contract.md:8778-8802 |
 | 2 | [Why It Is a Kind](world-graph-kind/02-why-it-is-a-kind.md) | 1.4 | design/20-contract.md:8803-8825 |
 | 3 | [KindState — What Belongs Here](world-graph-kind/03-kindstate-what-belongs-here.md) | 31.9 | design/20-contract.md:8826-9392 |
-| 4 | [The Turn Is a Tick Batch](world-graph-kind/04-the-turn-is-a-tick-batch.md) | 23.4 | design/20-contract.md:9393-9776 |
-| 5 | [Batch Invariance — and the Two Seam Changes It Forced](world-graph-kind/05-batch-invariance-and-the-two-seam-changes-it-forced.md) | 2.0 | design/20-contract.md:9777-9808 |
-| 6 | [Actions — One Model, Spatial Verbs](world-graph-kind/06-actions-one-model-spatial-verbs.md) | 2.4 | design/20-contract.md:9809-9845 |
-| 7 | [Scene, Available Actions, and the Parameter Problem](world-graph-kind/07-scene-available-actions-and-the-parameter-problem.md) | 2.3 | design/20-contract.md:9846-9883 |
-| 8 | [Status, Win, Loss, and Terminal Identity](world-graph-kind/08-status-win-loss-and-terminal-identity.md) | 3.8 | design/20-contract.md:9884-9949 |
-| 9 | [Determinism Beyond the Seed](world-graph-kind/09-determinism-beyond-the-seed.md) | 11.3 | design/20-contract.md:9950-10144 |
-| 10 | [Projection](world-graph-kind/10-projection.md) | 9.0 | design/20-contract.md:10145-10387 |
-| 11 | [Reason Codes](world-graph-kind/11-reason-codes.md) | 9.8 | design/20-contract.md:10388-10525 |
-| 12 | [Events](world-graph-kind/12-events.md) | 5.7 | design/20-contract.md:10526-10600 |
-| 13 | [StateChange at Batch Grain](world-graph-kind/13-statechange-at-batch-grain.md) | 8.6 | design/20-contract.md:10601-10732 |
-| 14 | [Content, Definitions, and Packs](world-graph-kind/14-content-definitions-and-packs.md) | 36.6 | design/20-contract.md:10733-11512 |
-| 15 | [Validation](world-graph-kind/15-validation.md) | 20.8 | design/20-contract.md:11513-12046 |
-| 16 | [Replay](world-graph-kind/16-replay.md) | 0.7 | design/20-contract.md:12047-12058 |
-| 17 | [What Remains in the Game Repository](world-graph-kind/17-what-remains-in-the-game-repository.md) | 1.8 | design/20-contract.md:12059-12081 |
+| 4 | [The Turn Is a Tick Batch](world-graph-kind/04-the-turn-is-a-tick-batch.md) | 23.6 | design/20-contract.md:9393-9779 |
+| 5 | [Batch Invariance — and the Two Seam Changes It Forced](world-graph-kind/05-batch-invariance-and-the-two-seam-changes-it-forced.md) | 2.0 | design/20-contract.md:9780-9811 |
+| 6 | [Actions — One Model, Spatial Verbs](world-graph-kind/06-actions-one-model-spatial-verbs.md) | 2.4 | design/20-contract.md:9812-9848 |
+| 7 | [Scene, Available Actions, and the Parameter Problem](world-graph-kind/07-scene-available-actions-and-the-parameter-problem.md) | 2.3 | design/20-contract.md:9849-9886 |
+| 8 | [Status, Win, Loss, and Terminal Identity](world-graph-kind/08-status-win-loss-and-terminal-identity.md) | 3.8 | design/20-contract.md:9887-9952 |
+| 9 | [Determinism Beyond the Seed](world-graph-kind/09-determinism-beyond-the-seed.md) | 11.3 | design/20-contract.md:9953-10147 |
+| 10 | [Projection](world-graph-kind/10-projection.md) | 9.0 | design/20-contract.md:10148-10390 |
+| 11 | [Reason Codes](world-graph-kind/11-reason-codes.md) | 9.8 | design/20-contract.md:10391-10528 |
+| 12 | [Events](world-graph-kind/12-events.md) | 5.7 | design/20-contract.md:10529-10603 |
+| 13 | [StateChange at Batch Grain](world-graph-kind/13-statechange-at-batch-grain.md) | 8.6 | design/20-contract.md:10604-10735 |
+| 14 | [Content, Definitions, and Packs](world-graph-kind/14-content-definitions-and-packs.md) | 36.6 | design/20-contract.md:10736-11515 |
+| 15 | [Validation](world-graph-kind/15-validation.md) | 20.8 | design/20-contract.md:11516-12049 |
+| 16 | [Replay](world-graph-kind/16-replay.md) | 0.7 | design/20-contract.md:12050-12061 |
+| 17 | [What Remains in the Game Repository](world-graph-kind/17-what-remains-in-the-game-repository.md) | 1.8 | design/20-contract.md:12062-12084 |

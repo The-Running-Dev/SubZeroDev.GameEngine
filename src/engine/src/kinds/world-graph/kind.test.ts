@@ -586,6 +586,27 @@ describe("world-graph W45 engine seam", () => {
     expect(fromRestored).toEqual(demolished);
   });
 
+  // #780: an accepted build may cover the only exit; later ticks must still resolve.
+  it("advances a guest with no reachable exit instead of throwing", () => {
+    const baseMap = runtime().content.maps[0]!;
+    const maps = [{ ...baseMap, exits: [{ x: 4, y: 1 }] }];
+    const runtimeEngine = engine({ maps });
+    const game = runtimeEngine.submitAction(create({ maps }), "build", { definitionId: "kiosk", x: 4, y: 1, rotation: 0 }).value!;
+    const guest: Guest = {
+      id: "guest:99", archetypeId: "guest", lifecycle: "seeking", tickEntered: 0, stayDurationTicks: 100,
+      x: 0, y: 1, path: [], pathIndex: 0, drawCount: 0, cashCents: 0,
+      intent: { kind: "leave", exit: { x: 4, y: 1 }, reason: "scenario", selectedAtTick: 0 },
+      needs: {}, conditions: {}, opinions: {}, preferences: {}, satisfaction: 100,
+      patienceCapacityTicks: 100, patienceRemainingTicks: 100, lastServedTick: null, spentTicks: 0,
+    };
+    const withGuest = { ...game, kindState: { ...stateOf(game), guests: [guest] } };
+    const advanced = runtimeEngine.submitAction(withGuest, "advance_ticks", { ticks: 1 });
+    expect(advanced.ok).toBe(true);
+    expect(stateOf(advanced.value!).guests.find((entry) => entry.id === "guest:99")).toMatchObject({
+      x: 0, y: 1, path: [], intent: { kind: "leave", exit: { x: 4, y: 1 }, reason: "unreachable" },
+    });
+  });
+
   it("assign_staff emits a StateChange row only for the assignment field that actually changed", () => {
     const baseMap = runtime().content.maps[0]!;
     const maps = [{

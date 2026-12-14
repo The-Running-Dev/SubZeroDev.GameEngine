@@ -93,8 +93,10 @@ function pathTo(mapState: WorldGraphKindState, content: WorldGraphCampaign, gues
   return canonicalPath(mapState.map, content.terrain, { x: guest.x, y: guest.y }, goals, mapState.buildings, mapState.constructionSites);
 }
 function leaveIntent(state: WorldGraphKindState, content: WorldGraphCampaign, guest: Guest, tick: number, reason: Guest["intent"] extends never ? never : "stay_complete" | "unaffordable" | "unreachable" | "dissatisfied" | "unsafe" | "critical_need" | "scenario"): Guest["intent"] {
-  const exit = [...state.map.exits].map((candidateExit) => ({ candidateExit, path: pathTo(state, content, guest, [candidateExit]) })).filter((entry): entry is { readonly candidateExit: Position; readonly path: readonly Position[] } => entry.path !== null).sort((left, right) => (left.path.length - right.path.length) || positionOrder(left.candidateExit, right.candidateExit))[0]?.candidateExit;
-  if (!exit) throw new Error("Validated world-graph map has no exit");
+  const exit = [...state.map.exits].map((candidateExit) => ({ candidateExit, path: pathTo(state, content, guest, [candidateExit]) })).filter((entry): entry is { readonly candidateExit: Position; readonly path: readonly Position[] } => entry.path !== null).sort((left, right) => (left.path.length - right.path.length) || positionOrder(left.candidateExit, right.candidateExit))[0]?.candidateExit
+    // A validated map has exits. A guest built over or walled in still gets a leave intent,
+    // as `demolish` gives it (#780): its path fails each tick until a route opens.
+    ?? state.map.exits[0]!;
   return { kind: "leave", exit, reason, selectedAtTick: tick };
 }
 
