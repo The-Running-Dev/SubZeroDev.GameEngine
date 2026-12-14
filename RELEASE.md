@@ -12,8 +12,9 @@ explicit action that nothing in this repository performs.**
 > the steps in [§6](#6-publication--the-separate-explicit-action) for `0.19.1` and no other
 > version.
 >
-> **`0.19.0` was published on 2026-12-11** and is the version this patch follows. `0.19.1` is
-> not published.
+> **`0.19.1` was published on 2026-12-14** by run [49411363631](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/49411363631)
+> from tag `v0.19.1` at `14063ab`, and released as
+> [v0.19.1](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.19.1).
 
 `0.19.1` supersedes nothing. It is a patch on the published `0.19.0`, with two fixes: a
 `world-graph` guest with no reachable exit no longer makes `advance_ticks` throw (#781,
@@ -103,7 +104,7 @@ An absent credential, a 401, a 403 or an unreachable registry all exit **2** —
 evaluated" — and never `publishable`. A failing availability check is not proof that publication
 is possible, and this guard will not let it read as one.
 
-**The registry is level with the last tag.** `0.19.0` is the latest published version.
+**The registry is level with the last tag.** `0.19.1` is the latest published version.
 
 ## 3. Non-publishing validation commands
 
@@ -156,7 +157,12 @@ Use the generated changelog entries in that range as the release notes. Do not r
 
 ## 6. Publication — the separate explicit action
 
-**Not yet done for `0.19.1`.** The `0.19.0` publication record is this file at `75a09fa`.
+**Done for `0.19.1`.** The owner's instruction of 2026-12-14 covered these steps. Tag `v0.19.1`
+is at `14063ab`, the squash of the evidence pull request
+[#783](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/783), whose `src/engine` tree is the candidate's. Run
+[49411363631](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/49411363631) succeeded on its first attempt, every
+job including the publish. Adventures [#165](https://github.com/The-Running-Dev/SubZeroDev.Adventures/pull/165) merged after
+the tag, and `engine-0.19.1-candidate` was recreated at `4c010ad`.
 
 The steps as written, for the next release. Two files carry the consumer proof: **`release/consumer-matrix.json` is the
 identity record** — the version, the candidate, its archive digest and each consumer's revision —
@@ -247,8 +253,8 @@ entry's — must stay reachable from a branch or tag of its repository from the 
 run be re-run, and a re-run checks every pin out again; §7's recovery needs the same. A pull-request
 branch does not qualify on its own: a squash merge rewrites its commits and deleting the branch
 leaves the pin unreachable. A source pin's owner therefore keeps a named ref at the pinned commit
-for that window — for `0.19.1`, Adventures' branch `engine-0.19.1-candidate` at `4c010ad`, kept
-through the merge of #165 and until 30 days after the publish run. `0.19.0`'s branch
+for that window — for `0.19.1`, Adventures' branch `engine-0.19.1-candidate` at `4c010ad` stays
+until 2027-01-13. `0.19.0`'s branch
 `engine-0.19.0-candidate` at `cac81f0` stays until 2027-01-10, `0.18.0`'s branch
 `engine-0.18.0-candidate` at `42d55e1` stays until 2027-01-09, `0.17.0`'s branch
 `engine-0.17.0-candidate` at `8fddf18` stays until 2027-01-08, and `0.16.0`'s
@@ -278,6 +284,15 @@ mode reported 6 pins, `unreachable=0`; Adventures' pin is held by the branch
 `engine-0.19.1-candidate` only, which is why that branch is kept.
 
 ## 7. After publication — verification and recovery
+
+**Verified after publication, 2026-12-14:**
+
+- **Registry.** GitHub Packages lists `0.19.1`, created 2026-12-14T22:51:17Z.
+- **Byte identity.** The publish job's npm shasum, `5b508b1ed1ca732da65df2a47dda94a7fe621f99` over
+  418 files, is the SHA-1 of the archive with the §1.1 SHA-256.
+- **Not run.** The registry copy was not downloaded: there is no package-read token in this
+  environment (401). Steps 1 to 4 below were therefore not executed against it. The install,
+  smoke, `surface` and `mcp` results in §8 are from the same bytes before publication.
 
 **Verify (separately executed):**
 
@@ -328,7 +343,7 @@ needed; it is not a precondition for this procedure.
 
 ## 8. Authorization
 
-**Authorized, not yet published.** The owner instructed "cut a release with the fix" on
+**Authorized and published.** The owner instructed "cut a release with the fix" on
 2026-12-14. Every gate below that ran passed against the candidate in §1.1. Publishing is the §6
 steps; nothing in this file performs them.
 
@@ -399,9 +414,8 @@ at `9a8a54a`. None of it is evidence for `0.19.1`; every row was rerun.
 
 ## 10. Scope fence
 
-Anything that changes `src/engine` before `0.19.1` publishes invalidates the candidate in §1.1:
-the tree being published is then no longer the tree verified here, and the whole matrix reruns
-against a new candidate. Work after the cut is post-`0.19.1` scope for exactly this reason.
+`0.19.1` is published, and the candidate in §1.1 is closed. A change to `src/engine` is
+post-`0.19.1` scope and needs a new version, a new candidate and its own matrix.
 
 ## 11. The Hollow Moon pilot candidate — `0.16.0` (S183)
 

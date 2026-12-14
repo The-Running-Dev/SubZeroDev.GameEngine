@@ -361,28 +361,24 @@ work is implementation. Not philosophy.
 
 The deterministic core and its kinds (<!-- fact:kinds -->simulation, story-graph, world-graph<!-- /fact -->)
 are all built and tested, including the world graph's deterministic tick pipeline, playable guest
-journey, validation, and replay guard. `0.19.0` is the latest published
+journey, validation, and replay guard. `0.19.1` is the latest published
 `@the-running-dev/game-engine`; it ships a `game-engine` command whose `mcp` subcommand serves the
 engine's MCP tools over stdio from a local data directory.
 
-The source is at <!-- fact:package-version -->0.19.1<!-- /fact -->, the candidate for the next release, which is not published. A clean consumer test installs the packed artifact rather than trusting this checkout; its newest record
+The source is at <!-- fact:package-version -->0.19.1<!-- /fact -->, the published release. A clean consumer test installs the packed artifact rather than trusting this checkout; its newest record
 shows these consumers passing: <!-- fact:consumers -->consumer-smoke, service-contract, platform-game-service, platform-game-service-isolation, adventures<!-- /fact -->. Story adventures
 now live at <a href="https://adventures.subzerodev.com/"><code>adventures.subzerodev.com</code></a>;
 this repository retains the deterministic engine, its fixtures, authoring tools, and contracts.
 
-### Current — `0.19.0` is published
+### Current — `0.19.1` is published
 
-`0.18.0` was published on 2026-12-10. `0.19.0` ships a command, `game-engine`, whose only
-subcommand, `mcp`, serves the engine's thirteen MCP tools over stdio: one process owns a local data
-directory, and a player's profile, saves and the content they were made under survive a restart.
-The package gains `mcp/` and `schemas/`, the export `./mcp/tools.json`, and two runtime
-dependencies, `@modelcontextprotocol/server` and `ajv`, which only the command loads. The base
-reason set gains `invalid_arguments`. The bundled campaigns are unchanged, no root or `./authoring`
-export, signature or `SessionStore` shape changes, `formatVersion` stays 2, and for code that
-*plays* the engine `0.19.0` is a compatible superset of `0.18.0`. All of it is deliberate and
-recorded in `design/90-decisions.md`.
+`0.19.0` was published on 2026-12-11. `0.19.1` is a patch on it with two fixes: a `world-graph`
+guest with no reachable exit no longer makes `advance_ticks` throw, and on Windows a local MCP
+client that never reads no longer keeps the released owner process alive. The bundled campaigns
+are unchanged, no root or `./authoring` export, signature or `SessionStore` shape changes,
+`formatVersion` stays 2, and `0.19.1` is a compatible patch.
 
-`0.19.0` was published on 2026-12-11. See
+`0.19.1` was published on 2026-12-14. See
 [`RELEASE.md`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/RELEASE.md) for the commit, the archive and its digest, and what was verified after publication.
 
 ---
