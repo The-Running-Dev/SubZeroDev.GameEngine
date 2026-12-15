@@ -1,0 +1,81 @@
+name: Verify Published Package
+
+# RELEASE.md §7. Downloads the published @the-running-dev/game-engine from GitHub Packages with
+# the run's own short-lived token -- no personal access token -- and checks that it is the archive
+# the release approved, then installs it into consumer-smoke from a clean directory. It never
+# publishes anything. Run it after a release: Actions > Verify Published Package > Run workflow.
+"on":
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published version to verify, such as 0.19.2
+        required: true
+        type: string
+      sha256:
+        description: SHA-256 of the approved archive (RELEASE.md §1.1)
+        required: true
+        type: string
+      shasum:
+        description: SHA-1 the publish job printed (npm's shasum). Optional.
+        required: false
+        type: string
+        default: ''
+
+permissions: {}
+
+jobs:
+  verify:
+    name: Verify the registry copy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      # The action is added in GitHub-ActionTemplates after v2.5.0. Move this to the major tag
+      # (@v2) once a release carries it.
+      - name: Download and compare the registry copy
+        id: registry
+        uses: The-Running-Dev/GitHub-ActionTemplates/actions/npm-verify-published@main
+        with:
+          package: '@the-running-dev/game-engine'
+          version: ${{ inputs.version }}
+          registry: https://npm.pkg.github.com
+          token: ${{ github.token }}
+          expected-sha256: ${{ inputs.sha256 }}
+          expected-shasum: ${{ inputs.shasum }}
+
+      - name: Check the archive's public surface
+        env:
+          ARCHIVE: ${{ steps.registry.outputs.tarball }}
+        run: node src/engine/scripts/verify-release.mjs surface --archive "$ARCHIVE"
+
+      - name: Install the registry copy into consumer-smoke
+        env:
+          ENGINE_TARBALL: ${{ github.workspace }}/${{ steps.registry.outputs.tarball }}
+        run: |
+          npm --prefix consumer-smoke ci
+          npm --prefix consumer-smoke run install:engine
+          npm --prefix consumer-smoke run build
+          npm --prefix consumer-smoke run smoke
+          npm --prefix consumer-smoke run mcp
+
+      - name: Keep the downloaded archive
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: registry-copy-${{ inputs.version }}
+          path: dist-verify/*.tgz
+          if-no-files-found: ignore
+          retention-days: 30
