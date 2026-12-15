@@ -12,8 +12,9 @@ explicit action that nothing in this repository performs.**
 > release" on 2026-12-15.** Those instructions authorize the steps in
 > [§6](#6-publication--the-separate-explicit-action) for `0.19.2` and no other version.
 >
-> **`0.19.1` was published on 2026-12-14** and is the version this patch follows. `0.19.2` is
-> not published.
+> **`0.19.2` was published on 2026-12-15** by run [49436704182](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/49436704182)
+> from tag `v0.19.2` at `6fa1ee7`, and released as
+> [v0.19.2](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.19.2).
 
 `0.19.2` supersedes nothing. It is a patch on the published `0.19.1`, with one fix: `world-graph`
 content validation now reports an unknown terrain or zone id at the placement rule that names it
@@ -102,7 +103,7 @@ An absent credential, a 401, a 403 or an unreachable registry all exit **2** —
 evaluated" — and never `publishable`. A failing availability check is not proof that publication
 is possible, and this guard will not let it read as one.
 
-**The registry is level with the last tag.** `0.19.1` is the latest published version.
+**The registry is level with the last tag.** `0.19.2` is the latest published version.
 
 ## 3. Non-publishing validation commands
 
@@ -155,7 +156,12 @@ Use the generated changelog entries in that range as the release notes. Do not r
 
 ## 6. Publication — the separate explicit action
 
-**Not yet done for `0.19.2`.** The owner's instructions of 2026-12-15 cover these steps.
+**Done for `0.19.2`.** The owner's instructions of 2026-12-15 covered these steps. Tag `v0.19.2`
+is at `6fa1ee7`, the squash of the evidence pull request
+[#787](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/787), whose `src/engine` tree is the candidate's. Run
+[49436704182](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/49436704182) succeeded on its first attempt, every
+job including the publish. Adventures [#166](https://github.com/The-Running-Dev/SubZeroDev.Adventures/pull/166) merged after
+the tag, and `engine-0.19.2-candidate` was recreated at `33e804c`.
 
 The steps. Two files carry the consumer proof: **`release/consumer-matrix.json` is the
 identity record** — the version, the candidate, its archive digest and each consumer's revision —
@@ -247,7 +253,7 @@ run be re-run, and a re-run checks every pin out again; §7's recovery needs the
 branch does not qualify on its own: a squash merge rewrites its commits and deleting the branch
 leaves the pin unreachable. A source pin's owner therefore keeps a named ref at the pinned commit
 for that window — for `0.19.2`, Adventures' branch `engine-0.19.2-candidate` at `33e804c` stays
-until 30 days after the publish run. `0.19.1`'s branch
+until 2027-01-14. `0.19.1`'s branch
 `engine-0.19.1-candidate` at `4c010ad` stays until 2027-01-13. `0.19.0`'s branch
 `engine-0.19.0-candidate` at `cac81f0` stays until 2027-01-10, `0.18.0`'s branch
 `engine-0.18.0-candidate` at `42d55e1` stays until 2027-01-09, `0.17.0`'s branch
@@ -279,7 +285,14 @@ mode reported 6 pins, `unreachable=0`; Adventures' pin is held by the branch
 
 ## 7. After publication — verification and recovery
 
-**Not yet published.**
+**Verified after publication, 2026-12-15:**
+
+- **Publish log.** The publish job reported `+ @the-running-dev/game-engine@0.19.2`.
+- **Byte identity.** The publish job's npm shasum, `22fd44a5dc9ca9232268538f266452000447f381` over
+  418 files, is the SHA-1 of the archive with the §1.1 SHA-256.
+- **Not run.** The registry copy was not downloaded: there is no package-read token in this
+  environment (401). Steps 1 to 4 below were therefore not executed against it. The install,
+  smoke, `surface` and `mcp` results in §8 are from the same bytes before publication.
 
 **Verify (separately executed):**
 
@@ -330,7 +343,7 @@ needed; it is not a precondition for this procedure.
 
 ## 8. Authorization
 
-**Authorized.** The owner instructed "cut a release with the fix" and "merge PR 786 and continue
+**Authorized and published.** The owner instructed "cut a release with the fix" and "merge PR 786 and continue
 the release" on 2026-12-15. Every gate below that ran passed against the candidate in §1.1.
 Publishing is the §6 steps; nothing in this file performs them.
 
