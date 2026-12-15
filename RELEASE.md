@@ -11,6 +11,9 @@ explicit action that nothing in this repository performs.**
 > **The owner instructed "cut a release with the fix" and then "merge PR 786 and continue the
 > release" on 2026-12-15.** Those instructions authorize the steps in
 > [§6](#6-publication--the-separate-explicit-action) for `0.19.2` and no other version.
+>
+> **`0.19.1` was published on 2026-12-14** and is the version this patch follows. `0.19.2` is
+> not published.
 
 `0.19.2` supersedes nothing. It is a patch on the published `0.19.1`, with one fix: `world-graph`
 content validation now reports an unknown terrain or zone id at the placement rule that names it
