@@ -290,9 +290,11 @@ mode reported 6 pins, `unreachable=0`; Adventures' pin is held by the branch
 - **Publish log.** The publish job reported `+ @the-running-dev/game-engine@0.19.2`.
 - **Byte identity.** The publish job's npm shasum, `22fd44a5dc9ca9232268538f266452000447f381` over
   418 files, is the SHA-1 of the archive with the §1.1 SHA-256.
-- **Not run.** The registry copy was not downloaded: there is no package-read token in this
-  environment (401). Steps 1 to 4 below were therefore not executed against it. The install,
-  smoke, `surface` and `mcp` results in §8 are from the same bytes before publication.
+- **Registry copy.** The `Verify Published Package` workflow
+  ([49557543492](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/49557543492)) downloaded
+  `@the-running-dev/game-engine@0.19.2` from GitHub Packages with the run token and matched its SHA-256 to §1.1 and its
+  SHA-1 to the publish job. It then passed the `surface` guard and the `consumer-smoke` install, build, `smoke` and
+  `mcp` steps from that copy (steps 2 to 4 below). Step 1, the registry-metadata guard, was not run in it.
 
 **Verify (separately executed):**
 
