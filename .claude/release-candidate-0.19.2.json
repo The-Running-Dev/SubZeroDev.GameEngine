@@ -1,0 +1,163 @@
+{
+  "unit": "0.19.2 candidate",
+  "supersedes": ".claude/release-candidate-0.19.1.json",
+  "note": "Patch on 0.19.1 carrying #785 (issue #779), cut as #786. The candidate is a merged commit on main. No row carries a 0.19.1 result forward. The owner instructed \"cut a release with the fix\" and \"merge PR 786 and continue the release\" on 2026-12-15.",
+  "candidateCommit": "cefcb908edc768496ef48425ca6d3cb29a6ae35f",
+  "candidateCommittedAt": "2026-12-15T01:59:48+02:00",
+  "candidateBranch": "main",
+  "packageVersion": "0.19.2",
+  "lockfileVersion": "0.19.2",
+  "archiveFile": "the-running-dev-game-engine-0.19.2.tgz",
+  "archiveDigest": "sha256:85bc25f09da2f5ce9f17062b3190d1e4d3c7153e7e2443ab744e9db9471d0624",
+  "archiveEntries": 418,
+  "archiveRetainedAt": "not committed; the digest is the identity, and the engine-package artifact of run 49423401787",
+  "baselineTag": "v0.19.1",
+  "toolchain": {
+    "node": "v26.12.1",
+    "npm": "11.7.0",
+    "os": "Windows 11 Enterprise 10.0.26200"
+  },
+  "companionCommits": {
+    "SubZeroDev.ServiceContract": "6f3a1c39546aceb12d4eb1e4cd86bc6f8945e8e7",
+    "SubZeroDev.Platform": "87cf9a4b01374bbc205ab8c2e44ce4b3fbfc009d",
+    "SubZeroDev.Adventures": "33e804c3b29d22af5060e2b5a7eb5ccfc213b530",
+    "SubZeroDev.GameOfLife": "0b2c99c4288f597f640ee22e2ccf0d78079327fc"
+  },
+  "temporarySubstitutions": [
+    "SubZeroDev.GameOfLife: scratch clone at 0b2c99c with the engine submodule set to the candidate and its lockfile refreshed by npm install. Nothing committed.",
+    "SubZeroDev.Adventures: none; #166 is a committed submodule bump, held unmerged until the v0.19.2 tag exists."
+  ],
+  "gates": [
+    {
+      "name": "Candidate identity: commit, package/lock version, archive and digest",
+      "status": "Passed",
+      "command": "npm pack; verify-release.mjs archive",
+      "exitCode": 0,
+      "durationSeconds": null,
+      "artifactDigest": "sha256:85bc25f09da2f5ce9f17062b3190d1e4d3c7153e7e2443ab744e9db9471d0624",
+      "evidenceUrl": "https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/49423401787",
+      "detail": "418 entries. Local pack of a fresh clone and CI validation run 49423401787 (Node 24) recorded the same digest."
+    },
+    {
+      "name": "Compatibility sweep vs v0.19.1: typecheck, lint, tests, replay oracle, pack, archive, packed consumer",
+      "status": "Passed",
+      "command": "./build/Test-CompatibilitySweep.ps1 -BaselineTag v0.19.1",
+      "exitCode": 0,
+      "durationSeconds": null,
+      "artifactDigest": "sha256:85bc25f09da2f5ce9f17062b3190d1e4d3c7153e7e2443ab744e9db9471d0624",
+      "evidenceUrl": "local run, fresh clone at the candidate",
+      "detail": "162 test files, 4094 passed and 5 skipped of 4099; replay oracle 55 passed and 6 skipped of 61; 418 entries; consumer install, build, smoke. Test step ran with --hookTimeout=60000 --testTimeout=30000 in the scratch clone only."
+    },
+    {
+      "name": "The packaged command",
+      "status": "Passed",
+      "command": "verify-release.mjs surface; npm --prefix consumer-smoke run mcp",
+      "exitCode": 0,
+      "durationSeconds": null,
+      "artifactDigest": "sha256:85bc25f09da2f5ce9f17062b3190d1e4d3c7153e7e2443ab744e9db9471d0624",
+      "evidenceUrl": "local run",
+      "detail": "surface OK; mcp journey OK, 13 tools."
+    },
+    {
+      "name": "Release guards, local",
+      "status": "Passed",
+      "command": "verify-release.mjs matrix|pins",
+      "exitCode": 0,
+      "durationSeconds": null,
+      "artifactDigest": "sha256:85bc25f09da2f5ce9f17062b3190d1e4d3c7153e7e2443ab744e9db9471d0624",
+      "evidenceUrl": "local run at 83ca009",
+      "detail": "state prepared, publish would proceed; 6 pins, unreachable=0, Adventures pin held by branch only."
+    },
+    {
+      "name": "Registry guard, local",
+      "status": "Not run",
+      "command": "verify-release.mjs registry",
+      "exitCode": null,
+      "durationSeconds": null,
+      "artifactDigest": null,
+      "evidenceUrl": "none",
+      "detail": "No package-read token. CI evaluated it in run 49423401787: publishable."
+    },
+    {
+      "name": "Release validation run at the evidence commit",
+      "status": "Passed",
+      "command": "gh workflow run release-engine-package.yml --ref release/0.19.2-evidence -f tag=v0.19.2",
+      "exitCode": 0,
+      "durationSeconds": null,
+      "artifactDigest": "sha256:85bc25f09da2f5ce9f17062b3190d1e4d3c7153e7e2443ab744e9db9471d0624",
+      "evidenceUrl": "https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/49433414095",
+      "detail": "Verdict passed at 83ca009; publish skipped. Retained as release/results/consumer-matrix-0.19.2.json."
+    },
+    {
+      "name": "ServiceContract",
+      "status": "Passed",
+      "command": "CI on ServiceContract#30",
+      "exitCode": 0,
+      "durationSeconds": null,
+      "artifactDigest": "sha256:35fb6f7a612d63f748a9a83cce89ecb46645c182a30506416fa44c08b183b1c8",
+      "evidenceUrl": "https://github.com/The-Running-Dev/SubZeroDev.ServiceContract/actions/runs/49431181677",
+      "detail": "Merged as 6f3a1c3, contract 0.17.0; 226 of 226."
+    },
+    {
+      "name": "Platform game-service",
+      "status": "Passed",
+      "command": "CI on Platform#498",
+      "exitCode": 0,
+      "durationSeconds": null,
+      "artifactDigest": null,
+      "evidenceUrl": "https://github.com/The-Running-Dev/SubZeroDev.Platform/actions/runs/49432591728",
+      "detail": "Merged as 87cf9a4; game-service 605 of 605, isolation 54 of 54; golden transcript unchanged."
+    },
+    {
+      "name": "Adventures host evidence",
+      "status": "Passed",
+      "command": "CI on Adventures#166",
+      "exitCode": 0,
+      "durationSeconds": null,
+      "artifactDigest": "sha256:85bc25f09da2f5ce9f17062b3190d1e4d3c7153e7e2443ab744e9db9471d0624",
+      "evidenceUrl": "https://github.com/The-Running-Dev/SubZeroDev.Adventures/actions/runs/49427439547",
+      "detail": "server job 499 of 499, 0 skipped; offline-e2e and compose passed. Content tree e06cceacc4b66c2f862b942aa959a55e97d0dd1d."
+    },
+    {
+      "name": "GameOfLife",
+      "status": "Passed",
+      "command": "typecheck; vitest run; export:content; check:clean; Test-SpecSet",
+      "exitCode": 0,
+      "durationSeconds": null,
+      "artifactDigest": null,
+      "evidenceUrl": "local scratch clone at 0b2c99c",
+      "detail": "77 of 77 tests; spec set Valid."
+    },
+    {
+      "name": "Static host",
+      "status": "Not run",
+      "command": "dotnet test src/host/SubZeroDev.GameEngine.Host.Tests",
+      "exitCode": 1,
+      "durationSeconds": null,
+      "artifactDigest": null,
+      "evidenceUrl": "none",
+      "detail": "NuGet restore 401: no package-read token. src/host and Dockerfile unchanged in the release range."
+    },
+    {
+      "name": "Documentation",
+      "status": "Passed",
+      "command": "./build/Test-Documentation.ps1",
+      "exitCode": 0,
+      "durationSeconds": null,
+      "artifactDigest": null,
+      "evidenceUrl": "local run on the evidence branch",
+      "detail": "84 generated pages, 220 Markdown files."
+    },
+    {
+      "name": "Site",
+      "status": "Passed",
+      "command": "npm ci; format:check; lint; typecheck; test; test:browser; test:build",
+      "exitCode": 0,
+      "durationSeconds": null,
+      "artifactDigest": null,
+      "evidenceUrl": "local run on the evidence branch",
+      "detail": "29 of 29, 23 of 23, build exit 0."
+    }
+  ],
+  "conclusion": "0.19.2 readiness is not blocked. Every gate that ran passed; the local registry guard and static host tests were not run. Adventures#166 waits for the tag. Publication follows RELEASE.md section 6."
+}
