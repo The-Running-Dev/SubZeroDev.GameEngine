@@ -43,11 +43,9 @@ jobs:
         with:
           node-version: 24
 
-      # The action is added in GitHub-ActionTemplates after v2.5.0. Move this to the major tag
-      # (@v2) once a release carries it.
       - name: Download and compare the registry copy
         id: registry
-        uses: The-Running-Dev/GitHub-ActionTemplates/actions/npm-verify-published@main
+        uses: The-Running-Dev/GitHub-ActionTemplates/actions/npm-verify-published@v2
         with:
           package: '@the-running-dev/game-engine'
           version: ${{ inputs.version }}
