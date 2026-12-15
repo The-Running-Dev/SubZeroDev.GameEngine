@@ -313,6 +313,63 @@ describe("advance — end_week", () => {
   });
 });
 
+describe("advance — a refused week names the planned action that caused it (S199, §10)", () => {
+  function plan(...actionTypes: ActionType[]): SimulationKindState {
+    return actionTypes.reduce((state, actionType) => advance(state, "plan.add", { actionType }, fakeCtx()).state, baseState());
+  }
+
+  it("names the index and type of an action whose target was never given, code unchanged (S199.1)", () => {
+    const state = plan("rest", "start_project", "rest");
+    const result = advance(state, "end_week", undefined, fakeCtx());
+    expect(result).toEqual({
+      state,
+      status: "active",
+      changes: [],
+      messages: [{ key: "core.reason.unknown_action", visible: true }],
+      error: { code: "unknown_action", messageKey: "core.reason.unknown_action", details: { planIndex: 1, actionType: "start_project" } },
+    });
+    expect(result.state).toBe(state);
+  });
+
+  it("names the action that ran out of time, not the ones that fitted before it (S199.2)", () => {
+    // Three rests at 5 units need 15 of the week's 14, so the third is the one that cannot run.
+    const ctx = { ...fakeCtx(), campaign: { ...campaign, content: { ...simulationCampaign, actionTimeCosts: { rest: 5 } } } };
+    expect(advance(plan("rest", "eat", "rest"), "end_week", undefined, ctx).error).toBeUndefined();
+    const error = advance(plan("rest", "eat", "rest", "rest", "eat"), "end_week", undefined, ctx).error;
+    expect(error).toEqual({
+      code: "insufficient_time",
+      messageKey: "simulation.reason.insufficient_time",
+      details: { planIndex: 3, actionType: "rest" },
+    });
+  });
+
+  it("names the action the player cannot afford (S199.2)", () => {
+    const dear = { ...simulationCampaign.housing[0]!, id: "housing-2", upfrontCostCents: 1_000_000 };
+    const locations = [{ ...simulationCampaign.locations[0]!, actionTypes: ["move_housing" as const] }];
+    const ctx = { ...fakeCtx(), campaign: { ...campaign, content: { ...simulationCampaign, housing: [...simulationCampaign.housing, dear], locations } } };
+    const moved = advance(plan("eat"), "plan.add", { actionType: "move_housing", targetId: "housing-2" }, ctx).state;
+    const error = advance(moved, "end_week", undefined, ctx).error;
+    expect(error).toEqual({
+      code: "insufficient_funds",
+      messageKey: "simulation.reason.insufficient_funds",
+      details: { planIndex: 1, actionType: "move_housing" },
+    });
+  });
+
+  it("names a planned custom action (S199.2)", () => {
+    const error = advance(plan("rest", "custom"), "end_week", undefined, fakeCtx()).error;
+    expect(error).toEqual({ code: "action_not_available", messageKey: "core.reason.action_not_available", details: { planIndex: 1, actionType: "custom" } });
+  });
+
+  it("carries no details when no single action is at fault (S199.3)", () => {
+    const ctx = fakeCtx();
+    const forbidding = { ...ctx, campaign: { ...ctx.campaign, content: { ...(ctx.campaign.content as SimulationCampaign), emptyPlanPolicy: "forbid" as const } } };
+    expect(advance(baseState(), "end_week", undefined, forbidding).error).toEqual({ code: "plan_empty", messageKey: "simulation.reason.plan_empty" });
+    const pending = { ...baseState(), pendingEventResponses: [{ id: "p", eventId: "e", rolledWeek: 1, presentWeek: 1, availableChoiceIds: ["c"] }] };
+    expect(advance(pending, "end_week", undefined, fakeCtx()).error).toEqual({ code: "event_response_pending", messageKey: "simulation.reason.event_response_pending" });
+  });
+});
+
 describe("advance — end_week's plan_empty gate (W100.2)", () => {
   function ctxWithCampaign(content: SimulationCampaign): KindContext {
     return { ...fakeCtx(), campaign: { ...campaign, content } };

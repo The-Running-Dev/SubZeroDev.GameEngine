@@ -67,6 +67,7 @@ and a `targetId` that a targeting type needs but was not given. `amountCents` an
 no text and are outside the check; a `targetId` or `choiceId` that is not a string names nothing
 and is `unknown_target`. Before this check, a caller's string could sit in the plan and the
 log until `end_week`, which was what blocked capturing this kind (`08-session-capture.md` §3.2).
+When `end_week` refuses the week over one planned action, the refusal names that action (§10).
 
 **Plans are immutable.** Every edit produces a new plan; preview is free and never requires
 re-validating from scratch.
