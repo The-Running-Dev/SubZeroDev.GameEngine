@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 0a3180455d18c16991cf024deec8bfc7d04186c2472cbdec78b2ff7eb3e20350 -->
+<!-- design-digest: 4f6e1112d341fa0d14d26d0f47fd43fa2eda60184dbdac956b548f2194cf17e3 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -932,6 +932,10 @@ Use `simulation` for a weekly life simulation whose unit of play is a complete w
 builds an immutable plan with logged `plan.add`, `plan.remove`, and `plan.clear` actions, then
 submits `end_week` to resolve it — assembling a plan is therefore replayable at the same grain as
 playing it, because every one of those calls is its own logged action.
+
+The first planned action that cannot execute refuses the whole week. The refusal's `details` names
+it as `planIndex`, the index `plan.remove` takes, and `actionType`; previewing `end_week` returns the
+same error without submitting the week.
 
 The week pipeline is contract behavior, not an implementation detail. Start-of-week processing
 runs in a fixed order — advance the week and reset spent time, expire effects past their week,

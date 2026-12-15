@@ -7,7 +7,7 @@ slug: todo
 <!-- Generated from design/30-slices.md by build/ConvertTo-HumanDocumentation.ps1. Do not edit directly. -->
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->78<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->79<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -59,6 +59,8 @@ packaged command checked from a clean install.
 S198 keeps documentation links inside the repository, the local copy of
 [Docs-Template#76](https://github.com/The-Running-Dev/Docs-Template/issues/76), which the
 template fixed in [Docs-Template#77](https://github.com/The-Running-Dev/Docs-Template/pull/77).
+S199 makes a refused simulation week name the planned action that caused it, the gap S192's agent
+found.
 
 > **Where a retired unit's full text is.** Every W unit's body — what it delivers, its numbered
 > acceptance criteria, its scope, and the programme prose that grouped units together — is in this
@@ -2941,6 +2943,30 @@ Acceptance:
 Out of scope: the upstream template's own fix (Docs-Template#76); the moved-anchor suggestion
               pass, which proposes rewrites and never accepts a link; site-absolute and external
               links, which this gate does not resolve.
+
+## S199 — A Refused Week Names the Planned Action That Caused It
+
+Status: done
+Delivers: A player or agent whose simulation week is refused learns which planned action to fix.
+          Today the refusal gives only the reason, so a client planning several actions has to
+          preview `end_week` after each add to find the culprit.
+Touches: `design/20-contract.md` (Simulation Kind §4, §10), `kinds/simulation/advance.ts`,
+         `mcp/tools-only-agent.ts`, their tests
+Depends on: S138, S192
+Acceptance:
+  - S199.1 `end_week` on a plan holding a targeted action with no target, between two that resolve,
+    refuses with `details` naming that action's zero-based plan index and its type. The code, the
+    message and the unchanged state are as before.
+  - S199.2 The same `details` accompany a refusal for time, for money and for a `custom` action, and
+    name the action that could not run, not the ones that resolved before it.
+  - S199.3 `plan_empty` and `event_response_pending` carry no `details`.
+  - S199.4 Through the MCP tools alone, `choose` and `preview_action` return the same `details`,
+    removing the action at that index lets the week resolve, and S192's agent repairs its plan from
+    the named index instead of assuming the last add.
+  - S199.5 `engine / Result` and `docs / Build` pass.
+Out of scope: refusing a targeted type without its target at `plan.add`, which would break replay of
+              logs that hold one (the 2026-12-16 decision); rival actions, which are skipped and
+              never refuse a week.
 
 ## Landed
 

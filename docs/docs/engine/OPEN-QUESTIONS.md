@@ -1118,20 +1118,6 @@ what is left is this transport question on its own.
   missing content, but it changes the engine's load path for every host. **Revisit** when a client
   needs to branch on the difference.
 
-### Found by S192
-
-**A simulation plan accepts a move that `end_week` will refuse, and the refusal does not say
-which.** `plan.add` takes any action type the view offers with no other values, including a type
-that has a target (`shop`, `apply_for_job`) and leaves out `targetId`; an absent target is
-`end_week`'s to refuse, by S138's design. When `end_week` resolves the plan, the first resolver
-that cannot execute refuses the whole week as `unknown_action`, and the result names neither the
-planned action nor its index. An agent playing through the tools can only find the culprit by
-previewing `end_week` after each `plan.add` and taking the add back when the preview fails, which
-is what S192's test agent does. Two answers, both contract changes: refuse a targeted type without
-its target at `plan.add`, or give `end_week`'s refusal a reason code and the failing plan index.
-**Revisit** when a client or agent plans a week of more than one action, or when the simulation's
-reason codes next change.
-
 ## 3. Judgement Calls to Revisit (Settled for the MVP)
 
 Decided deliberately, each with a documented "revisit when." Listed here only as a pointer

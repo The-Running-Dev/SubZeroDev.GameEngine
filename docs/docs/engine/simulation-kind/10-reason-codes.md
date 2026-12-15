@@ -31,6 +31,16 @@ author, and a client rendering a history.
 Reused from the base set: `unknown_action`, `requirement_unmet`, `session_ended`,
 `action_not_available` (a `"custom"` `GameAction` reaching resolution, §4.2).
 
+**A week refused over one planned action names it.** `end_week` resolves the plan in order, and the
+first action that cannot execute refuses the whole week. That error, whatever its code, carries
+`details: { planIndex, actionType }` (04 §11's `ValidationError.details`): `planIndex` is the
+action's zero-based position in the pending plan, the same index `plan.remove` takes, and
+`actionType` is its type. The code and message are the resolver's own. An `end_week` refusal that no
+single action caused, `event_response_pending` or `plan_empty` or `unexpected_params`, carries no
+`details`. `previewAction` returns the same error, so a client can find and remove the action
+without submitting the week. Only the player's plan is covered: a rival's action that cannot execute
+is skipped, not refused (§7.10).
+
 **Campaign validation — what `validateCampaign` returns (§14):**
 
 | Code | Tier | When |
