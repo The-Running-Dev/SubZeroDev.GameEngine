@@ -80,13 +80,13 @@
     },
     {
       "name": "Release validation run at the evidence commit",
-      "status": "Not run",
+      "status": "Passed",
       "command": "gh workflow run release-engine-package.yml --ref release/0.19.3-evidence -f tag=v0.19.3",
-      "exitCode": null,
+      "exitCode": 0,
       "durationSeconds": null,
-      "artifactDigest": null,
-      "evidenceUrl": "none",
-      "detail": "Recorded in the commit that retains release/results/consumer-matrix-0.19.3.json."
+      "artifactDigest": "sha256:10b50f8e095acb2829cadb78f728dd41841b010ea1eeefe50c72b61e38a91f79",
+      "evidenceUrl": "https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/49792871532",
+      "detail": "Verdict passed at d858637; publish skipped. Retained as release/results/consumer-matrix-0.19.3.json."
     },
     {
       "name": "ServiceContract",
