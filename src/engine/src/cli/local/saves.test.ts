@@ -23,6 +23,7 @@ import type { SaveRecordStore, StoredSaveRecord } from "../../core/session/types
 import { simulationKind } from "../../kinds/simulation/kind.js";
 import { storyGraphKind } from "../../kinds/story-graph/kind.js";
 import { worldGraphKind } from "../../kinds/world-graph/kind.js";
+import { checkSessionPersistence } from "../../conformance.js";
 import { createMcpTools, type McpTools } from "../../mcp/server.js";
 import { toPortable } from "../../portable/format.js";
 import { EXIT, runMcp, validateNamedInputs } from "../mcp/startup.js";
@@ -626,5 +627,12 @@ describe("S196.12 — a save write interrupted before its rename", () => {
     });
     await expect(saves.put({ ...record, savedAt: "later", savedAtSeq: record.savedAtSeq + 1 })).rejects.toThrow("interrupted");
     expect(readFileSync(saveFile(root, saveId), "utf8")).toBe(before);
+  });
+});
+
+describe("S201 — the file store passes the persistence conformance suite", () => {
+  it("returns no failed check", async () => {
+    const root = identified();
+    expect(await checkSessionPersistence({ sessions: createMemorySessionStore(), saves: compose(root).saves })).toEqual([]);
   });
 });

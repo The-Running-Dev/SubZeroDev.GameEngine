@@ -272,6 +272,20 @@
             Planned     = $null
         }
         @{
+            Id          = 'persistence-conformance'
+            Title       = 'A host checks its session persistence adapter against the port'
+            Audience    = @('implementer')
+            Area        = 'hosting'
+            Contract    = 'design/20-contract.md#75-the-persistence-conformance-suite'
+            Implemented = @(
+                @{ Path = 'src/engine/src/conformance/persistence.ts' }
+                @{ Path = 'src/engine/src/conformance/persistence.test.ts' }
+            )
+            Consumer    = @()
+            Playtested  = @()
+            Planned     = $null
+        }
+        @{
             Id          = 'static-host-image'
             Title       = 'The docs and the play route ship as one container image'
             Audience    = @('implementer')

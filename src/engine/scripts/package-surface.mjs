@@ -22,7 +22,7 @@ export const TOOLS_EXPORT = "./mcp/tools.json";
 export const SCHEMA_ENTRY = "package/schemas/content-contract/v2/campaign.json";
 
 /** The package's library entry points: neither may reach the CLI, the MCP SDK or Ajv (C30). */
-export const LIBRARY_EXPORTS = [".", "./authoring"];
+export const LIBRARY_EXPORTS = [".", "./authoring", "./conformance"];
 
 /** The bare specifiers only the `bin` may reach. */
 const BIN_ONLY = /^(?:@modelcontextprotocol\/|ajv(?:\/|$))/;

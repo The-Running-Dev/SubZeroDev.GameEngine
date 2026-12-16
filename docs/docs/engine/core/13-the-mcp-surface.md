@@ -21,8 +21,8 @@ no game logic in the adapter, no AI-specific path.
 for one local user and one data directory, designed in
 [`18-local-mcp-server.md`](../18-local-mcp-server.md). §13.1–§13.4 are its whole public surface —
 the command, the descriptors export, the wire mapping and the directory format. Constructing the
-host is not public: no subpath exports it, and nothing under the root or `/authoring` entry
-reaches it (C30). Designed 2026-12-11. S193 built §13.1–§13.3 with profiles and saves held in
+host is not public: no subpath exports it, and nothing under the root, `/authoring` or `/conformance`
+entry reaches it (C30). Designed 2026-12-11. S193 built §13.1–§13.3 with profiles and saves held in
 memory. S194 built §13.4's identity and lock, `layout.json` and `holder.json`, S195 its profile
 files, S196 its save and epoch files, and S197 checks the packed command from a clean install.
 

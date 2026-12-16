@@ -18,7 +18,8 @@
         "engine/core/the-session-store-and-the-platform-api/the-profile-store",
         "engine/core/the-session-store-and-the-platform-api/host-persistence-the-record-store-beneath-the-session-store",
         "engine/core/the-session-store-and-the-platform-api/the-campaign-catalog",
-        "engine/core/the-session-store-and-the-platform-api/session-lifecycle-listing-branching-deleting"
+        "engine/core/the-session-store-and-the-platform-api/session-lifecycle-listing-branching-deleting",
+        "engine/core/the-session-store-and-the-platform-api/the-persistence-conformance-suite"
       ]
     },
     "engine/core/randomness",

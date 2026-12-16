@@ -407,7 +407,7 @@ platform. Jones is the next milestone, on a core this slice already proves.
        synchronous SHA-256; it replaced `@noble/hashes` in
        [#528](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/528). The other two,
        `@modelcontextprotocol/server` and `ajv`, are reachable only from the `game-engine` `bin`
-       (S193): an import-graph walk over the built root and `/authoring` entries
+       (S193): an import-graph walk over the built root, `/authoring` and `/conformance` entries
        (`src/engine/src/cli/mcp/package-surface.test.ts`) reaches neither (C30). None is a
        DOM, HTTP, or AI client dependency. No `vitest.config.*` file exists either, so the test
       environment defaults to plain `node`, never `jsdom`.

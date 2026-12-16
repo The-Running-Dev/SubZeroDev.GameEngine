@@ -1,5 +1,5 @@
 /**
- * The package's two published surfaces are closed: the author-time subpath (W74.7) and, since
+ * The package's three published surfaces are closed: the author-time subpath (W74.7) and, since
  * the breaking ownership release, the runtime root as well (W74c; contract §19, *Published
  * Narrative Authoring*). Both claims live here because they share one matcher and one module
  * walker, and two copies of either is a promise they will diverge.
@@ -24,6 +24,7 @@ import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as ts from "typescript";
 import * as authoring from "./authoring.js";
+import * as conformance from "./conformance.js";
 import * as root from "./index.js";
 
 /** The documented author-time surface. Sorted, so the exact-match assertions below fail if
@@ -157,6 +158,7 @@ const namesPublishedNarrative = (name: string): boolean => {
 const SOURCE_ROOT = dirname(fileURLToPath(import.meta.url));
 const AUTHORING_SOURCE = resolve(SOURCE_ROOT, "authoring.ts");
 const ROOT_SOURCE = resolve(SOURCE_ROOT, "index.ts");
+const CONFORMANCE_SOURCE = resolve(SOURCE_ROOT, "conformance.ts");
 
 const sourceFileCache = new Map<string, ts.SourceFile>();
 
@@ -376,5 +378,20 @@ describe("published composition's wire types reach both surfaces (S141)", () => 
   it("S141.10 — /authoring's committed value list is unchanged by them", () => {
     expect(Object.keys(authoring).sort()).toEqual(AUTHORING_VALUE_EXPORTS);
     for (const name of COMPOSITION_TYPES) expect(AUTHORING_VALUE_EXPORTS).not.toContain(name);
+  });
+});
+
+describe("the conformance subpath is closed (S201)", () => {
+  it("exports exactly the persistence suite and its two result types", () => {
+    expect(Object.keys(conformance).sort()).toEqual(["checkSessionPersistence"]);
+    expect(declaredExports(CONFORMANCE_SOURCE).values).toEqual(["checkSessionPersistence"]);
+    expect(declaredExports(CONFORMANCE_SOURCE).types).toEqual(["PersistenceCheck", "PersistenceCheckFailure"]);
+  });
+
+  it("is not reachable from the root or /authoring", () => {
+    expect(Object.keys(root)).not.toContain("checkSessionPersistence");
+    expect(Object.keys(authoring)).not.toContain("checkSessionPersistence");
+    expect(declaredExports(ROOT_SOURCE).types).not.toContain("PersistenceCheck");
+    expect(declaredExports(AUTHORING_SOURCE).types).not.toContain("PersistenceCheck");
   });
 });
