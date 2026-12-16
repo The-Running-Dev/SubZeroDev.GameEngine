@@ -292,7 +292,7 @@
             Area        = 'tooling'
             Contract    = 'design/10-design.md#31-the-capability-file'
             Implemented = @(
-                @{ Path = 'build/Test-Documentation.ps1'; Name = 'Test-CapabilityFile' }
+                @{ Path = 'build/Test-GameEngineDocumentation.ps1'; Name = 'Test-CapabilityFile' }
                 @{ Path = 'build/ConvertTo-HumanDocumentation.ps1' }
             )
             Consumer    = @()
