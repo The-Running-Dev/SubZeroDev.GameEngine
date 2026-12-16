@@ -12,8 +12,9 @@ explicit action that nothing in this repository performs.**
 > authorizes the steps in [§6](#6-publication--the-separate-explicit-action) for `0.19.4` and no
 > other version.
 >
-> **`0.19.3` was published on 2026-12-16** and is the version this patch follows. `0.19.4` is
-> not published.
+> **`0.19.4` was published on 2026-12-16** by run [49846509908](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/49846509908)
+> from tag `v0.19.4` at `b5d9ae1`, and released as
+> [v0.19.4](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.19.4).
 
 `0.19.4` supersedes nothing. It is a patch on the published `0.19.3`, with one fix: a branch
 of a session starts from what is committed, including what another store instance wrote (S200, #800).
@@ -102,7 +103,7 @@ An absent credential, a 401, a 403 or an unreachable registry all exit **2** —
 evaluated" — and never `publishable`. A failing availability check is not proof that publication
 is possible, and this guard will not let it read as one.
 
-**The registry is level with the last tag.** `0.19.3` is the latest published version.
+**The registry is level with the last tag.** `0.19.4` is the latest published version.
 
 ## 3. Non-publishing validation commands
 
@@ -155,8 +156,9 @@ Use the generated changelog entries in that range as the release notes. Do not r
 
 ## 6. Publication — the separate explicit action
 
-**Status for `0.19.4`.** The owner's instruction of 2026-12-16 covers these steps. The evidence pull request
-is in review; the tag, the publish run and the GitHub release are recorded here once they exist.
+**Status for `0.19.4`.** The owner's instruction of 2026-12-16 covers these steps. All of them are done: the evidence pull request
+[#802](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/802) merged as `b5d9ae1`, the tag and the publish run
+are recorded below, and the GitHub release is [v0.19.4](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.19.4).
 
 The steps. Two files carry the consumer proof: **`release/consumer-matrix.json` is the
 identity record** — the version, the candidate, its archive digest and each consumer's revision —
@@ -248,7 +250,7 @@ run be re-run, and a re-run checks every pin out again; §7's recovery needs the
 branch does not qualify on its own: a squash merge rewrites its commits and deleting the branch
 leaves the pin unreachable. A source pin's owner therefore keeps a named ref at the pinned commit
 for that window — for `0.19.4`, Adventures' branch `engine-0.19.4-candidate` at `6b51fff` stays
-until 30 days after its publish run succeeds. `0.19.3`'s branch `engine-0.19.3-candidate` at `05ab318` stays
+until 2027-01-15. `0.19.3`'s branch `engine-0.19.3-candidate` at `05ab318` stays
 until 2027-01-15. `0.19.2`'s branch `engine-0.19.2-candidate` at `33e804c` stays
 until 2027-01-14. `0.19.1`'s branch
 `engine-0.19.1-candidate` at `4c010ad` stays until 2027-01-13. `0.19.0`'s branch
@@ -277,9 +279,23 @@ at that commit concluded success with verdict `passed`: all five required entrie
 negative passed and the four optional entries were not run, as their details record. Its artifact is
 [`release/results/consumer-matrix-0.19.4.json`](release/results/consumer-matrix-0.19.4.json).
 
+**Steps 6 to 9 for `0.19.4`.** The `pins` check in publish mode exited 0 with `unreachable=0` and
+`publish=would-proceed`. `v0.19.4` was tagged at `b5d9ae1`, whose `src/engine` tree is `34d956f`, the
+candidate's. The publish run
+[49846509908](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/49846509908) succeeded: the release
+job, all four consumer jobs, the verdict and the publish job passed, and it published 418 files. Adventures
+[#168](https://github.com/The-Running-Dev/SubZeroDev.Adventures/pull/168) merged after the tag, and its pin branch
+`engine-0.19.4-candidate` was recreated at `6b51fff`; the `pins` check now names it as the only holder of that pin.
+
 ## 7. After publication — verification and recovery
 
-**Verified after publication:** not yet. This section is completed after `0.19.4` publishes.
+**Verified after publication:**
+
+- **Registry copy.** The `Verify Published Package` workflow
+  ([49848937124](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/49848937124)) downloaded
+  `@the-running-dev/game-engine@0.19.4` from GitHub Packages with the run token and matched its SHA-256 to §1.1 and its
+  SHA-1 to the publish job. It then passed the `surface` guard and the `consumer-smoke` install, build, `smoke` and
+  `mcp` steps from that copy (steps 2 to 4 below). Step 1, the registry-metadata guard, was not run in it.
 
 **Verify (separately executed):**
 
