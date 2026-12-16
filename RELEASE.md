@@ -12,8 +12,8 @@ explicit action that nothing in this repository performs.**
 > authorizes the steps in [§6](#6-publication--the-separate-explicit-action) for `0.19.5` and no
 > other version.
 >
-> **`0.19.5` is prepared and not yet published.** The evidence pull request carries the record and its
-> passed validation run; the tag and the publish run follow it and are recorded in a later pull request.
+> **`0.19.4` was published on 2026-12-16** and is the version this release follows. `0.19.5` is
+> not published.
 
 `0.19.5` supersedes nothing. It is an additive release on the published `0.19.4`: a persistence conformance suite on a new
 `@the-running-dev/game-engine/conformance` subpath, `checkSessionPersistence` (S201, #807). Nothing existing changes.
@@ -102,7 +102,7 @@ An absent credential, a 401, a 403 or an unreachable registry all exit **2** —
 evaluated" — and never `publishable`. A failing availability check is not proof that publication
 is possible, and this guard will not let it read as one.
 
-**The registry is level with the last tag.** `0.19.4` is the latest published version; `0.19.5` is not yet published.
+**The registry is level with the last tag.** `0.19.4` is the latest published version.
 
 ## 3. Non-publishing validation commands
 
