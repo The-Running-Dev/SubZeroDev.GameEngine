@@ -12,7 +12,9 @@ explicit action that nothing in this repository performs.**
 > authorizes the steps in [§6](#6-publication--the-separate-explicit-action) for `0.19.3` and no
 > other version.
 >
-> **`0.19.3` was published on 2026-12-16.** It follows `0.19.2`, published on 2026-12-15.
+> **`0.19.3` was published on 2026-12-16** by run [49798884372](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/49798884372)
+> from tag `v0.19.3` at `8fa4016`, and released as
+> [v0.19.3](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.19.3).
 
 `0.19.3` supersedes nothing. It is a patch on the published `0.19.2`, with one fix: a refused
 `end_week` names the planned action that caused the refusal (S199, #794).
