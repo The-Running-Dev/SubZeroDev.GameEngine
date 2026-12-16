@@ -235,7 +235,8 @@ the existing session layer, capture and replay runner; it adds no state of its o
 |---|---|---|
 | `.config/Capabilities.psd1` | Capability rows, audiences | Compute status; that is derived |
 | `build/ConvertTo-HumanDocumentation.ps1` | Spans, block extraction, partitioning, link rewriting, the four generated outputs of §3.3, `-Check` | Judge evidence; it renders what the file cites |
-| `build/Test-Documentation.ps1` | Evidence checks, budgets, moved-anchor warnings, then `-Check` | Write files |
+| `build/Test-Documentation.ps1` | The Docs-Template gate, kept byte-identical to the template: links, anchors, terminology and size budgets from `.config/DocumentationRules.psd1`, then its `Extensions` | Hold repository-specific checks; Write files |
+| `build/Test-GameEngineDocumentation.ps1` | The repository-specific checks the gate runs as an extension: capability evidence, moved-anchor warnings, then `-Check` | Replace the gate; Write files |
 | `docs/sidebar.ts` | Section order and categories | List topics by hand; it imports `sidebar.topics.json` |
 | `src/engine/src/authoring/reachability.ts` | The Tier-3 search, moved from the script | Registry load; Tier 3 stays author-time |
 | `src/engine/src/authoring/playtest.ts` | Composing engine, session layer, capture and replay for one author | Persist anything; it is in-memory |
@@ -264,8 +265,9 @@ the consumer smoke that `build/Test-EnginePackage.ps1` already runs.
    over budget, and given its index page.
 3. It rewrites links in generated output whose anchors moved.
 4. It renders the capability map, audience pages, topic index and `sidebar.topics.json`.
-5. `Test-Documentation.ps1` checks links, anchors and terminology, every capability citation and
-   every budget; reports moved-anchor links from authored pages as warnings; then runs `-Check`.
+5. `Test-Documentation.ps1` checks links, anchors, terminology and every budget, then runs
+   `Test-GameEngineDocumentation.ps1` as an extension: every capability citation, moved-anchor links
+   from authored pages as warnings, then `-Check`.
 6. The production Docusaurus build resolves every route and anchor, including the index pages'
    inline anchors.
 
