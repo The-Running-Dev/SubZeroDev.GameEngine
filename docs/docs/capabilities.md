@@ -186,6 +186,6 @@ A consumer citation names a specific results file, so a release that did not rer
 
 - Contract: [10-design.md#31-the-capability-file](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/design/10-design.md#31-the-capability-file)
 - Planned: none
-- Implemented: [`build/Test-Documentation.ps1`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/build/Test-Documentation.ps1), [`build/ConvertTo-HumanDocumentation.ps1`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/build/ConvertTo-HumanDocumentation.ps1)
+- Implemented: [`build/Test-GameEngineDocumentation.ps1`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/build/Test-GameEngineDocumentation.ps1), [`build/ConvertTo-HumanDocumentation.ps1`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/build/ConvertTo-HumanDocumentation.ps1)
 - Consumer: none
 - Playtested: none

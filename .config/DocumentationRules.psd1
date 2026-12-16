@@ -108,5 +108,9 @@
     # itself, since a stale, uncommitted-going-forward copy would mislead a reader
     # more than having none at all. The docs site's copy (docs/docs/engine/CHANGELOG.md)
     # is the current, authoritative one; it isn't excluded, and gets scanned normally.
+    # GameEngine's own checks (capability map, moved anchors, generated human
+    # documentation). build/Test-Documentation.ps1 is the unmodified Docs-Template gate.
+    Extensions = @('build/Test-GameEngineDocumentation.ps1')
+
     ExcludedFiles = @()
 }
