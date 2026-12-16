@@ -541,9 +541,10 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
   }
 
   // With `persistence`, `sessions` is a cache — bounded when `sessionCacheLimit` is set, in
-  // least-recently-used order (the Map's insertion order, refreshed on every use) — and
-  // `saves` stays empty: a save is read from persistence each time (S127). Without it, both
-  // maps are the storage and are never trimmed.
+  // least-recently-used order (the Map's insertion order, refreshed on every use but a
+  // `readSource`, which leaves the cache alone) — and `saves` stays empty: a save
+  // is read from persistence each time (S127). Without it, both maps are the storage and are
+  // never trimmed.
   const sessions = new Map<string, SessionRecord>();
   const saves = new Map<string, SaveRecord>();
   // Sessions a command is holding a record for, from its `getSession` to its settling. Never
@@ -947,8 +948,7 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
    * record, else a read already in flight, else persistence read directly. `readSource` calls
    * it only without persistence, where the cache is the storage; with persistence that reads
    * the durable record under the session's lock (S169, S200), so the persistence read below is
-   * not reached today. It stays so the function
-   * keeps its stated read order for any caller.
+   * not reached today. It stays so the function keeps its stated read order for any caller.
    */
   async function peekSession(sessionId: string, operation: string): Promise<SessionRecord> {
     const cached = sessions.get(sessionId);

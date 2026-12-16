@@ -176,7 +176,8 @@ record; it is never a mutation of an old one.
 capture's rule, under *Capturing a session* below, and the two share one read: with persistence,
 the stored record is taken when its `revision` is higher than the cached record's. A layer sharing
 persistence with another can therefore branch at an action the other committed. The read caches
-nothing and leaves a stale cached record as it was. A source that cannot be read is
+nothing, leaves a stale cached record as it was, and is not a use that `sessionCacheLimit` counts.
+A source that cannot be read is
 `storage_failure` or `unknown_session` under `"session"`, the operation every command addressing a
 session reports, and nothing is written.
 
