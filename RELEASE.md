@@ -11,6 +11,9 @@ explicit action that nothing in this repository performs.**
 > **The owner instructed "Cut a release with the fix" on 2026-12-16.** That instruction
 > authorizes the steps in [§6](#6-publication--the-separate-explicit-action) for `0.19.3` and no
 > other version.
+>
+> **`0.19.2` was published on 2026-12-15** and is the version this patch follows. `0.19.3` is
+> not published.
 
 `0.19.3` supersedes nothing. It is a patch on the published `0.19.2`, with one fix: a refused
 `end_week` names the planned action that caused the refusal (S199, #794).
@@ -99,7 +102,7 @@ An absent credential, a 401, a 403 or an unreachable registry all exit **2** —
 evaluated" — and never `publishable`. A failing availability check is not proof that publication
 is possible, and this guard will not let it read as one.
 
-**The registry is level with the last tag.** `0.19.2` is the latest published version until this release publishes.
+**The registry is level with the last tag.** `0.19.2` is the latest published version.
 
 ## 3. Non-publishing validation commands
 
