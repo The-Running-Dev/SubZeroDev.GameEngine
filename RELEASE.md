@@ -12,8 +12,7 @@ explicit action that nothing in this repository performs.**
 > authorizes the steps in [§6](#6-publication--the-separate-explicit-action) for `0.19.3` and no
 > other version.
 >
-> **`0.19.2` was published on 2026-12-15** and is the version this patch follows. `0.19.3` is
-> not published.
+> **`0.19.3` was published on 2026-12-16.** It follows `0.19.2`, published on 2026-12-15.
 
 `0.19.3` supersedes nothing. It is a patch on the published `0.19.2`, with one fix: a refused
 `end_week` names the planned action that caused the refusal (S199, #794).
@@ -102,7 +101,7 @@ An absent credential, a 401, a 403 or an unreachable registry all exit **2** —
 evaluated" — and never `publishable`. A failing availability check is not proof that publication
 is possible, and this guard will not let it read as one.
 
-**The registry is level with the last tag.** `0.19.2` is the latest published version.
+**The registry is level with the last tag.** `0.19.3` is the latest published version.
 
 ## 3. Non-publishing validation commands
 
@@ -155,8 +154,9 @@ Use the generated changelog entries in that range as the release notes. Do not r
 
 ## 6. Publication — the separate explicit action
 
-**Status for `0.19.3`.** The owner's instruction of 2026-12-16 covers these steps. The evidence pull request
-is in review; the tag, the publish run and the GitHub release are recorded here once they exist.
+**Status for `0.19.3`.** The owner's instruction of 2026-12-16 covers these steps. All of them are done: the evidence pull request
+[#796](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/796) merged as `8fa4016`, the tag and the publish run
+are recorded below, and the GitHub release is [v0.19.3](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.19.3).
 
 The steps. Two files carry the consumer proof: **`release/consumer-matrix.json` is the
 identity record** — the version, the candidate, its archive digest and each consumer's revision —
@@ -276,9 +276,18 @@ at that commit concluded success with verdict `passed`: all five required entrie
 negative passed and the four optional entries were not run, as their details record. Its artifact is
 [`release/results/consumer-matrix-0.19.3.json`](release/results/consumer-matrix-0.19.3.json).
 
+**Steps 6 to 9 for `0.19.3`.** The `pins` check in publish mode exited 0 with `unreachable=0` and
+`publish=would-proceed`. `v0.19.3` was tagged at `8fa4016`, whose `src/engine` tree is `bd856c6`, the
+candidate's. The publish run
+[49798884372](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/49798884372) succeeded: the release
+job, all five consumer jobs, the verdict and the publish job passed, and it published 418 files. Adventures
+[#167](https://github.com/The-Running-Dev/SubZeroDev.Adventures/pull/167) merged after the tag, and its pin branch
+`engine-0.19.3-candidate` was recreated at `05ab318`; the `pins` check now names it as the only holder of that pin.
+
 ## 7. After publication — verification and recovery
 
-**Verified after publication:** not yet. This section is completed after `0.19.3` publishes.
+**Verified after publication:** the registry copy is not yet verified. This section records it once
+the `Verify Published Package` workflow has run.
 
 **Verify (separately executed):**
 
