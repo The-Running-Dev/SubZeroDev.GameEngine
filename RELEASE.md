@@ -270,8 +270,12 @@ step 9.
 [49837232338](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/49837232338), on #801's head, whose
 `src/engine` tree `34d956f` is the candidate's.
 
-**Steps 4 and 5 for `0.19.4`.** The record was completed on the evidence branch, where its check
-reported `state=prepared` and `publish=would-proceed`.
+**Steps 4 and 5 for `0.19.4`.** The record was completed at `bd38b1d`, where its check
+reported `state=prepared` and `publish=would-proceed`. Validation run
+[49842369800](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/49842369800)
+at that commit concluded success with verdict `passed`: all five required entries and the pair
+negative passed and the four optional entries were not run, as their details record. Its artifact is
+[`release/results/consumer-matrix-0.19.4.json`](release/results/consumer-matrix-0.19.4.json).
 
 ## 7. After publication — verification and recovery
 
