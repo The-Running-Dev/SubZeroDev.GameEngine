@@ -970,11 +970,6 @@ hosts that do not exist.
 Two private assessments, of `main` at `70b9c1c` (package 0.15.0), were matched against `main` at
 `760efb7` on 2026-12-03. What the engine owes became S169–S174. The items below were not sliced.
 
-**A branch may read a stale source.** `branchSession` reads its source cache-first, as capture did
-before S169. Two layers sharing one persistence can therefore branch from history older than what
-is stored. S169 fixes capture only, because the assessment reproduced it there. **Revisit** when a
-host branches sessions from more than one layer, or when S169's rule is next edited.
-
 **Durable adapter recovery is unproven (2026-11-30, experiment 3).** No test pins a backend, states
 when an acknowledged save is durable, or injects a fault before and after commit and checks that
 acknowledged saves and revisions survive, that a stale writer is refused, and that an unknown
