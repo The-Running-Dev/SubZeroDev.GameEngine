@@ -288,8 +288,13 @@ job, all five consumer jobs, the verdict and the publish job passed, and it publ
 
 ## 7. After publication — verification and recovery
 
-**Verified after publication:** the registry copy is not yet verified. This section records it once
-the `Verify Published Package` workflow has run.
+**Verified after publication:**
+
+- **Registry copy.** The `Verify Published Package` workflow
+  ([49802930920](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/49802930920)) downloaded
+  `@the-running-dev/game-engine@0.19.3` from GitHub Packages with the run token and matched its SHA-256 to §1.1 and its
+  SHA-1 to the publish job. It then passed the `surface` guard and the `consumer-smoke` install, build, `smoke` and
+  `mcp` steps from that copy (steps 2 to 4 below). Step 1, the registry-metadata guard, was not run in it.
 
 **Verify (separately executed):**
 
