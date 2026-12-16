@@ -77,7 +77,7 @@ both modes, and the publish step never runs after it fails.
 - **The baseline** is the newest `v*` tag at or below the candidate in version order whose
   version the registry reports as published — not the newest tag reachable from `HEAD`, and
   never a tag whose release failed, such as `v0.10.0`. Candidate `v0.20.0` compares against
-  `v0.19.2`, and so does a validation of `v0.19.2` itself. The summary lists every tag passed
+  `v0.19.3`, and so does a validation of `v0.19.3` itself. The summary lists every tag passed
   over. Every
   `*.replay.test.ts` under `src/engine/src/campaigns/` runs, and the stage fails if they compared
   fewer pairs than the baseline holds.
@@ -100,10 +100,10 @@ both modes, and the publish step never runs after it fails.
 
 The package is `@the-running-dev/game-engine`, published publicly to GitHub Packages. The
 registry holds `0.4.0`, `0.5.0`, `0.8.0`, `0.12.0`, `0.13.0`, `0.14.0`, `0.15.0`, `0.16.0`,
-`0.17.0`, `0.18.0`, `0.19.0`, `0.19.1` and `0.19.2`, so the latest published version is **`0.19.2`**,
-published on 2026-12-15.
+`0.17.0`, `0.18.0`, `0.19.0`, `0.19.1`, `0.19.2` and `0.19.3`, so the latest published version is **`0.19.3`**,
+published on 2026-12-16.
 
-The source is at <!-- fact:package-version -->0.19.3<!-- /fact -->, the candidate for the next release, which is not published. `0.10.0` was tagged and never published — its release run failed before the publish step — and `0.9.0` and `0.11.0`
+The source is at <!-- fact:package-version -->0.19.3<!-- /fact -->, the published release. `0.10.0` was tagged and never published — its release run failed before the publish step — and `0.9.0` and `0.11.0`
 were never released.
 
 `release-engine-package.yml` runs on a `v*` tag push and ships whatever
@@ -206,4 +206,4 @@ published version, which the programme tracked as a separate fact from the bound
 merged. All three kinds — `story-graph`, `simulation` and `world-graph` — are implemented, and
 `0.18.0` carries the whole of Hollow Moon's journey, through the Wick Coast to the Widowlight
 Beacon, as a story-graph campaign. `0.19.0` ships the `game-engine` command, which serves the MCP
-tools over stdio from a local data directory. `0.19.1` and `0.19.2` are patches on it. No milestone is scheduled after `0.19.2` yet.
+tools over stdio from a local data directory. `0.19.1`, `0.19.2` and `0.19.3` are patches on it. No milestone is scheduled after `0.19.3` yet.
