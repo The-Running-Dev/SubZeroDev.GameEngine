@@ -944,10 +944,10 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
 
   /**
    * `sessionId`'s record as it stands, without caching, pinning or refreshing it: the cached
-   * record, else a read already in flight, else persistence read directly. Capture writes
-   * nothing, a cache entry included (F1). Only a layer without persistence captures through
-   * it: with persistence, capture reads the durable record under the session's lock (S169),
-   * so the persistence read below is not reached by capture today. It stays so the function
+   * record, else a read already in flight, else persistence read directly. `readSource` calls
+   * it only without persistence, where the cache is the storage; with persistence that reads
+   * the durable record under the session's lock (S169, S200), so the persistence read below is
+   * not reached today. It stays so the function
    * keeps its stated read order for any caller.
    */
   async function peekSession(sessionId: string, operation: string): Promise<SessionRecord> {
@@ -970,6 +970,44 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
     }
     if (!stored) throw new SessionStoreErrorValue(operation, "unknown_session", `session store: unknown sessionId "${sessionId}"`);
     return { ...stored };
+  }
+
+  /**
+   * A copy of `sessionId`'s record for a replay to start from, at least as new as the durable
+   * record when its lock was taken: `captureSession` (S169) and `branchSession` (S200) share it.
+   * With persistence, the stored record is read under the session's lock and taken when its
+   * `revision` is higher than the cached one's, so another host's committed submission is not
+   * lost to a stale cache entry. Nothing is cached and the cached record is left as it was.
+   *
+   * Queued behind every command already holding the session, so a read during a write sees its
+   * outcome — the record a commit publishes in place, or the one a failure leaves — never the
+   * attempt.
+   */
+  async function readSource(
+    sessionId: string,
+    operation: string,
+  ): Promise<{ source: SessionRecord; storedNewerThanCached: boolean }> {
+    const persistence = options.persistence;
+    if (!persistence) {
+      const peeked = await peekSession(sessionId, operation);
+      return runExclusive(sessionLocks, sessionId, () =>
+        Promise.resolve({ source: { ...(sessions.get(sessionId) ?? peeked) }, storedNewerThanCached: false }),
+      );
+    }
+    return runExclusive(sessionLocks, sessionId, async () => {
+      const cached = sessions.get(sessionId);
+      let stored: StoredSessionRecord | undefined;
+      try {
+        stored = await persistence.sessions.get(sessionId);
+      } catch {
+        throw new SessionStoreErrorValue(operation, "storage_failure");
+      }
+      if (stored && (!cached || stored.revision > cached.revision)) {
+        return { source: { ...stored }, storedNewerThanCached: cached !== undefined };
+      }
+      if (cached) return { source: { ...cached }, storedNewerThanCached: false };
+      throw new SessionStoreErrorValue(operation, "unknown_session", `session store: unknown sessionId "${sessionId}"`);
+    });
   }
 
   /**
@@ -1434,12 +1472,10 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
      * `IdSource` — the port whose values never enter `GameState` (§7.4).
      */
     async branchSession(sessionId: string, atActionCount: number): Promise<SessionHandle> {
-      // The source is read on its own session queue, so the snapshot is taken after every
-      // command already queued against it has settled — and, with `commitSession`, only ever
-      // from a committed write. A branch cannot copy a write that later fails.
-      const source = await holdSession(sessionId, (record) =>
-        runExclusive(sessionLocks, sessionId, () => Promise.resolve({ ...record })),
-      );
+      // Read behind every command already queued on the source, so a branch cannot copy a write
+      // that later fails, and never older than what another host had committed (S200). A source
+      // that cannot be read reports `session`, as every command addressing a session does.
+      const { source } = await readSource(sessionId, "session");
       // One span for the whole command. The replay records describe the source's log, so they
       // are attributed to the source session; the branch's own engine events to the branch.
       const span = newSpan();
@@ -1504,35 +1540,10 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
      * a `gameId` that is overwritten and never read.
      *
      * Freshness (S169): a capture is at least as new as the durable record when its lock was
-     * taken. With persistence, the stored record is read under the session's lock and taken
-     * when its `revision` is higher than the cached one's, so another host's committed
-     * submission is not lost to a stale cache entry. Either way nothing is cached.
+     * taken, and caches nothing — `readSource`.
      */
     async captureSession(sessionId: string, name: string): Promise<ReplayFixture> {
-      // Queued behind every command already holding the session, so a capture during a write
-      // sees its outcome — the record a commit publishes in place, or the one a failure
-      // leaves — never the attempt.
-      const persistence = options.persistence;
-      const { source, storedNewerThanCached } = persistence
-        ? await runExclusive(sessionLocks, sessionId, async (): Promise<{ source: SessionRecord; storedNewerThanCached: boolean }> => {
-            const cached = sessions.get(sessionId);
-            let stored: StoredSessionRecord | undefined;
-            try {
-              stored = await persistence.sessions.get(sessionId);
-            } catch {
-              throw new SessionStoreErrorValue("captureSession", "storage_failure");
-            }
-            if (stored && (!cached || stored.revision > cached.revision)) {
-              return { source: { ...stored }, storedNewerThanCached: cached !== undefined };
-            }
-            if (cached) return { source: { ...cached }, storedNewerThanCached: false };
-            throw new SessionStoreErrorValue("captureSession", "unknown_session", `session store: unknown sessionId "${sessionId}"`);
-          })
-        : await peekSession(sessionId, "captureSession").then((peeked) =>
-            runExclusive(sessionLocks, sessionId, () =>
-              Promise.resolve({ source: { ...(sessions.get(sessionId) ?? peeked) }, storedNewerThanCached: false }),
-            ),
-          );
+      const { source, storedNewerThanCached } = await readSource(sessionId, "captureSession");
       const emitter = commandEmitter(newSpan(), sessionId, source.attemptCounter);
       let plan: ReplayPlan;
       try {

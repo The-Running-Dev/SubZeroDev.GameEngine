@@ -7,7 +7,7 @@ slug: todo
 <!-- Generated from design/30-slices.md by build/ConvertTo-HumanDocumentation.ps1. Do not edit directly. -->
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->79<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->80<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -61,6 +61,7 @@ S198 keeps documentation links inside the repository, the local copy of
 template fixed in [Docs-Template#77](https://github.com/The-Running-Dev/Docs-Template/pull/77).
 S199 makes a refused simulation week name the planned action that caused it, the gap S192's agent
 found.
+S200 gives a branch the freshness S169 gave a capture.
 
 > **Where a retired unit's full text is.** Every W unit's body — what it delivers, its numbered
 > acceptance criteria, its scope, and the programme prose that grouped units together — is in this
@@ -2967,6 +2968,30 @@ Acceptance:
 Out of scope: refusing a targeted type without its target at `plan.add`, which would break replay of
               logs that hold one (the 2026-12-16 decision); rival actions, which are skipped and
               never refuse a week.
+
+## S200 — A Branch Sees What Another Store Committed
+
+Status: done
+Delivers: A player whose game is served by more than one host can branch at the action they just
+          took. Today a host that cached the session before another host committed to it refuses
+          that fork point, because it reads the source from its own cache.
+Touches: `src/engine/src/core/session/store.ts` and `store.test.ts`; `design/20-contract.md` §7.4
+         *Branching*; `design/90-decisions.md`; the guide and generated pages
+Depends on: S169
+Acceptance:
+  - S200.1 Two layers share one persistence. Layer B caches the session, layer A commits one more
+    action, and B branches at that action; the branch's blob equals the source's stored blob. With
+    the fix reverted the test fails. A cached record at the stored revision is the one branched.
+  - S200.2 A branch leaves the source's row and B's cached record as they were. Branching an
+    uncached session reads its row once and leaves it uncached.
+  - S200.3 A persistence throw is `storage_failure` and a miss in both is `unknown_session`, both
+    under `"session"` as before, and neither writes anything.
+  - S200.4 Without persistence a branch is unchanged, and `captureSession` keeps every S169
+    criterion through the same read.
+  - S200.5 `engine / Result` and `docs / Build` pass.
+Out of scope: refreshing a stale cache entry for `getScene` or any other read; a branch or capture
+              of a session whose row another host deleted (the S169 decision); any change to
+              `revision`.
 
 ## Landed
 

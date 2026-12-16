@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 4f6e1112d341fa0d14d26d0f47fd43fa2eda60184dbdac956b548f2194cf17e3 -->
+<!-- design-digest: 3976f2bd962896cffdb99acf47fd7e60aff8c879881c11b6c73b5f25e07f0799 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -512,7 +512,7 @@ creates a game from the source's identity and seed and resubmits that prefix thr
 path. Copying and truncating the blob instead would leave the kind's state at the present while
 the log claimed the fork point, which is a state no sequence of actions produces.
 
-Three things about a branch will bite you if you assume otherwise:
+These things about a branch will bite you if you assume otherwise:
 
 - **The new session keeps its source's `gameId`** and gets a new `sessionId` from the
   `RecordIdSource` port. That is what makes the branch serialize byte-identically to its source
@@ -526,6 +526,9 @@ Three things about a branch will bite you if you assume otherwise:
   carry a param key the kind has since stopped accepting. Re-running that entry fails, so
   branching or capturing through it raises `history_not_replayable` and writes nothing; the
   session itself still loads and plays on, and a fork point before the entry still branches.
+- **The source is read fresh.** If another host sharing your persistence has committed a newer
+  turn than this one has cached, the branch starts from the stored record, so any action already
+  committed is a valid fork point.
 - **The source is untouched** — not re-stamped, not re-serialized. A branch is a new record. Its
   `profileId` and `initialization` are inherited, so an anonymous session branches to an
   anonymous one, and a profiled one replays from the profile data it started with, never the
