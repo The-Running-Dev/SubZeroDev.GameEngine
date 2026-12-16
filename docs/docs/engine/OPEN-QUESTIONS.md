@@ -1060,17 +1060,6 @@ captures in the serving process, or when D05's owner sets a budget that a captur
 **Bounded by the owner's retention policy, 2026-12-09:** hosts capture on demand only, on a fault
 or a support request, never routinely, so the stall is paid per incident, not per session.
 
-### Found by D13's played slice
-
-**Nothing lets a host check its `SessionPersistence` against the port.** `20-contract.md` §7.2
-says an adapter stores a session's `checkpoints` and returns them unchanged. Adventures' Postgres
-adapter dropped the field, and it conformed to every check the engine offers. The loss surfaced
-only when D13's slice (Adventures #155) restarted a host and `compareCheckpoints` could not cover
-the actions played before the restart. Adventures fixed it with a migration. The engine ships the
-port's types and an in-memory adapter, but no conformance suite a host can run against its own
-adapter, so the next adapter can drop a field the same way. **Revisit** when a second durable
-adapter is written, or when the port next changes.
-
 ### Found by planning S192
 
 **No agent can reach the engine package without Platform.** The thirteen MCP tools are a façade

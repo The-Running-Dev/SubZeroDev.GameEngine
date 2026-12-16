@@ -167,7 +167,7 @@ defeat it (§9.1).
   member of `ProjectionContext` only (§3.1), never of the `KindContext` given to `initialState`,
   `resolve` or `migrateState`; the golden and replay fixtures run unchanged under the forced-alias
   context.*
-- **C30.** Nothing reachable from the package's root or `/authoring` entry imports the local MCP
+- **C30.** Nothing reachable from the package's root, `/authoring` or `/conformance` entry imports the local MCP
   host, the MCP SDK, Ajv, or a `node:` module the root does not already import (§13; 18 §4).
   *Enforced by test — an import-graph walk over a freshly built `dist/` (S193,
   `src/cli/mcp/package-surface.test.ts`); S197 repeats it over the packed tarball's.*
@@ -2136,6 +2136,11 @@ way §7.2 already established — by branding `SessionPersistenceConflict`, whic
 carve-out §7.2 opened, and the argument that earned it holds here unchanged, because "re-read
 the list and try again" is exactly the different, actionable response.
 
+**An adapter that sees the mismatch throws the brand, always.** A delete of a save that is gone,
+or whose stored `savedAt` is not the expected one, throws the branded error rather than resolving
+without removing anything. A silent no-op looks to the caller like a delete that happened, and
+§7.5's `save.delete-conflict` check fails it.
+
 **A refused delete leaves every record untouched** — not merely the addressed one. An
 implementation that removes the record and then discovers the mismatch has already failed the
 criterion; the condition is evaluated before anything is removed.
@@ -2382,7 +2387,7 @@ delegated to an adapter, which is the point of drawing the seam at `SessionPersi
   *Enforced by code.*
 - **D2.** A `deleteSave` whose `expectedSavedAt` does not match the stored value removes nothing
   and raises `concurrent_modification`. *Enforced by code, and by the persistence conformance
-  suite deterministically reproducing the interleaving.*
+  suite (§7.5) deterministically reproducing the interleaving.*
 - **D3.** A `deleteSave` for another profile's `saveId` is indistinguishable in its result from
   one for a `saveId` that does not exist. *Enforced by code.*
 - **B1.** For a session `S` and any `n` in `[0, |S.actionLog|]`, the branch produced by
@@ -2431,6 +2436,55 @@ operations produce three rows there or the build stops. That gate is the reason 
 state a count and be believed — the alternative, a checklist maintained by remembering to
 maintain it, is the arrangement 09 §4 already calls checkable *by counting* precisely because
 nothing is left to memory.
+
+---
+
+### 7.5 The Persistence Conformance Suite
+
+An adapter that drops a field conforms to every check the engine has run against the store, so a
+host cannot learn from the engine that its adapter loses data. The suite checks the adapter itself.
+It is published on its own subpath, `@the-running-dev/game-engine/conformance`: not the root, which
+a runtime host bundles, and not `/authoring`, which is for content.
+
+```typescript
+// @the-running-dev/game-engine/conformance
+type PersistenceCheck =
+  | "session.fields" | "session.initialization" | "session.checkpoints" | "session.update"
+  | "session.stale-write" | "session.unknown"
+  | "save.fields" | "save.initialization" | "save.unknown" | "save.list"
+  | "save.delete" | "save.delete-conflict";
+
+interface PersistenceCheckFailure { readonly check: PersistenceCheck; readonly message: string }
+
+checkSessionPersistence(persistence: SessionPersistence): Promise<readonly PersistenceCheckFailure[]>;
+```
+
+It returns the failed checks, and the empty list means the adapter passed. It has no test-framework
+dependency, so a host calls it from its own test runner and asserts on the list. It plays a real
+session of the Hollow Moon campaign for its records, so the blob and the checkpoints are ones the
+engine wrote, and it gives every check its own ids and profile.
+
+- **Records compare structurally.** Key order is ignored and a property set to `undefined` counts
+  as absent. Every other difference fails the check and names the first path that differs.
+- **A stale session write is either refused with the brand or accepted.** When the adapter
+  refuses it, the stored record equals the winner's. When it accepts it, the stored record equals
+  the loser's. A silent ignore, an unbranded refusal and a write followed by a throw each fail.
+- **A missing `initialization` and `{}` are different values** (§7.2). A save's is stored as given.
+- **An unknown id returns `undefined`**, and listing an unknown profile returns `[]`.
+- **A save is listed exactly once, under its own profile only.** The player saves it writes carry
+  a `profileId`, as the store's saves do.
+- **A stale delete throws the brand and removes nothing**, and the replaced record stays.
+- **It writes to the store it is given.** A session cannot be deleted, so the suite must be run
+  against a disposable store. It deletes the saves it wrote.
+
+Invariants:
+
+- **S1.** A check that throws counts as failed, with the exception's message, and no check's
+  throw stops the others. *Enforced by code.*
+- **S2.** The suite names every check it ran in the failures, and its checks are exactly those
+  listed above. *Enforced by test — a broken adapter per check.*
+- **S3.** The root and `/authoring` export none of it, and `/conformance` reaches no CLI module
+  (C30). *Enforced by test.*
 
 ---
 
@@ -3286,8 +3340,8 @@ no game logic in the adapter, no AI-specific path.
 for one local user and one data directory, designed in
 [`18-local-mcp-server.md`](18-local-mcp-server.md). §13.1–§13.4 are its whole public surface —
 the command, the descriptors export, the wire mapping and the directory format. Constructing the
-host is not public: no subpath exports it, and nothing under the root or `/authoring` entry
-reaches it (C30). Designed 2026-12-11. S193 built §13.1–§13.3 with profiles and saves held in
+host is not public: no subpath exports it, and nothing under the root, `/authoring` or `/conformance`
+entry reaches it (C30). Designed 2026-12-11. S193 built §13.1–§13.3 with profiles and saves held in
 memory. S194 built §13.4's identity and lock, `layout.json` and `holder.json`, S195 its profile
 files, S196 its save and epoch files, and S197 checks the packed command from a clean install.
 

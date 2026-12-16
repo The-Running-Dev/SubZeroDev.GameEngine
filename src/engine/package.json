@@ -51,6 +51,10 @@
       "types": "./dist/authoring.d.ts",
       "import": "./dist/authoring.js"
     },
+    "./conformance": {
+      "types": "./dist/conformance.d.ts",
+      "import": "./dist/conformance.js"
+    },
     "./campaigns/hollow-moon.campaign.json": "./campaigns/hollow-moon.campaign.json",
     "./mcp/tools.json": "./mcp/tools.json"
   },

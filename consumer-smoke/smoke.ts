@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { checkSessionPersistence, type PersistenceCheckFailure } from "@the-running-dev/game-engine/conformance";
 import {
   buildCampaign,
   buildContentRegistry,
@@ -24,7 +25,10 @@ import {
   type KindRegistry,
   type LocKey,
   type PublicWorldState,
+  type SessionPersistence,
   type SessionPersistenceConflict,
+  type StoredSaveRecord,
+  type StoredSessionRecord,
   type SessionStoreErrorCode,
   type SimulationCampaign,
   type SimulationKindState,
@@ -520,4 +524,38 @@ function runEngineSmoke(): KindRegistry {
   return kinds;
 }
 
+/** The conformance subpath (S201), resolved from the packed tarball: a conforming adapter passes, a field-dropping one is named. */
+async function runConformanceSmoke(): Promise<void> {
+  const adapter = (dropCheckpoints: boolean): SessionPersistence => {
+    const sessions = new Map<string, StoredSessionRecord>();
+    const saves = new Map<string, StoredSaveRecord>();
+    return {
+      sessions: {
+        get: async (id) => sessions.get(id),
+        put: async (record) => {
+          const held = sessions.get(record.sessionId);
+          if (held !== undefined && held.revision !== record.revision - 1) {
+            throw Object.assign(new Error("stale"), { name: SESSION_PERSISTENCE_CONFLICT });
+          }
+          const { checkpoints: _dropped, ...rest } = record;
+          sessions.set(record.sessionId, dropCheckpoints ? (rest as StoredSessionRecord) : record);
+        },
+      },
+      saves: {
+        get: async (id) => saves.get(id),
+        put: async (record) => void saves.set(record.saveId, record),
+        listByProfile: async (profileId) => [...saves.values()].filter((save) => save.profileId === profileId),
+        delete: async (id, expectedSavedAt) => {
+          if (saves.get(id)?.savedAt !== expectedSavedAt) throw Object.assign(new Error("stale"), { name: SESSION_PERSISTENCE_CONFLICT });
+          saves.delete(id);
+        },
+      },
+    };
+  };
+  assert.deepEqual(await checkSessionPersistence(adapter(false)), [], "a conforming adapter passes the packed suite");
+  const failures: readonly PersistenceCheckFailure[] = await checkSessionPersistence(adapter(true));
+  assert.ok(failures.some((failure) => failure.check === "session.checkpoints"), "an adapter dropping checkpoints is named");
+}
+
 await runAuthoringSmoke(runEngineSmoke());
+await runConformanceSmoke();

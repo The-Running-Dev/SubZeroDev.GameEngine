@@ -28,8 +28,6 @@
 
 ### Found by S187
 
-### Found by D13's played slice
-
 ### Found by planning S192
 
 ### Found by designing the local MCP server

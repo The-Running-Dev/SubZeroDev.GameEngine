@@ -58,6 +58,8 @@
 
 #### The coverage checklist moves to thirteen
 
+### 7.5 The Persistence Conformance Suite
+
 ## 8. Randomness
 
 ## 9. Projection

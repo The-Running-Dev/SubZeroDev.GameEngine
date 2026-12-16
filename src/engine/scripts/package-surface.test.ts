@@ -35,13 +35,14 @@ const MANIFEST = {
   exports: {
     ".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
     "./authoring": { types: "./dist/authoring.d.ts", import: "./dist/authoring.js" },
+    "./conformance": { types: "./dist/conformance.d.ts", import: "./dist/conformance.js" },
     "./mcp/tools.json": "./mcp/tools.json",
   },
 };
 
 type Files = Record<string, string | Buffer>;
 
-/** A package whose surface holds: two library entries sharing a core module, and a bin reaching the SDK. */
+/** A package whose surface holds: three library entries sharing a core module, and a bin reaching the SDK. */
 function wellFormed(): Files {
   return {
     "package/package.json": JSON.stringify(MANIFEST),
@@ -49,6 +50,7 @@ function wellFormed(): Files {
     "package/schemas/content-contract/v2/campaign.json": SCHEMA,
     "package/dist/index.js": 'export * from "./core/engine.js";\nimport { version } from "./version.js";\n',
     "package/dist/authoring.js": 'export { createEngine } from "./core/engine.js";\n',
+    "package/dist/conformance.js": 'export { createEngine } from "./core/engine.js";\n',
     "package/dist/version.js": 'import manifest from "../package.json" with { type: "json" };\nexport const version = manifest.version;\n',
     "package/dist/core/engine.js": 'import { parse } from "subzerodev-data-json";\nexport const createEngine = () => parse;\n',
     "package/dist/cli/main.js": '#!/usr/bin/env node\nimport { runMcp } from "./mcp/startup.js";\nawait runMcp();\n',
@@ -145,10 +147,10 @@ describe("S197.2 — the packed library entries reach no CLI module, SDK or Ajv"
     expect(problems(files)).toEqual(['exports "./authoring" reaches ajv, which only the bin may import']);
   });
 
-  it("a dynamic import of the SDK from a shared module fails for both entries", () => {
+  it("a dynamic import of the SDK from a shared module fails for every entry", () => {
     const files = wellFormed();
     files["package/dist/core/engine.js"] = `${String(files["package/dist/core/engine.js"])}export const later = () => import("@modelcontextprotocol/server");\n`;
-    expect(problems(files)).toHaveLength(2);
+    expect(problems(files)).toHaveLength(3);
   });
 
   it("a relative import the archive does not contain fails", () => {

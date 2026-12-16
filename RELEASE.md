@@ -317,7 +317,7 @@ job, all four consumer jobs, the verdict and the publish job passed, and it publ
    ENGINE_TARBALL=<downloaded tarball> npm --prefix consumer-smoke run install:engine
    npm --prefix consumer-smoke run build && npm --prefix consumer-smoke run smoke
    ```
-4. Confirm the supported entry points resolve from the installed package — `.`, `./authoring`,
+4. Confirm the supported entry points resolve from the installed package — `.`, `./authoring`, `./conformance`,
    `./campaigns/hollow-moon.campaign.json` and `./mcp/tools.json` — and that no deep `dist/` path
    resolves. The command's own check is the `surface` guard on the downloaded archive and
    `consumer-smoke`'s `mcp` journey against the installed `game-engine` command:

@@ -111,6 +111,7 @@ them and does not restate the algorithms.
     - <a id="error-semantics"></a>[Error semantics](core/the-session-store-and-the-platform-api/04-session-lifecycle-listing-branching-deleting.md#error-semantics)
     - <a id="invariants-1"></a>[Invariants](core/the-session-store-and-the-platform-api/04-session-lifecycle-listing-branching-deleting.md#invariants)
     - <a id="the-coverage-checklist-moves-to-thirteen"></a>[The coverage checklist moves to thirteen](core/the-session-store-and-the-platform-api/04-session-lifecycle-listing-branching-deleting.md#the-coverage-checklist-moves-to-thirteen)
+  - <a id="75-the-persistence-conformance-suite"></a>[7.5 The Persistence Conformance Suite](core/the-session-store-and-the-platform-api/05-the-persistence-conformance-suite.md#75-the-persistence-conformance-suite)
 - <a id="8-randomness"></a>[8. Randomness](core/08-randomness.md#8-randomness)
 - <a id="9-projection"></a>[9. Projection](core/09-projection.md#9-projection)
   - <a id="91-the-copy-boundary--the-kernel-owns-it"></a>[9.1 The Copy Boundary — the Kernel Owns It](core/09-projection.md#91-the-copy-boundary--the-kernel-owns-it)

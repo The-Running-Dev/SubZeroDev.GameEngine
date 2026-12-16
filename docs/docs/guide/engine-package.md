@@ -161,9 +161,10 @@ free" when an unauthenticated, forbidden or unreachable registry fails identical
 Companion projects consume it by registry from a tarball built and published in
 `release-engine-package.yml`, not by source-tree `file:` links — a `file:` link resolves
 through `src/` and would pass while `exports`, `files` and the declaration emit were all still
-broken. The package has two declaration-bearing ESM entry points: the root, defined at
+broken. The package has three declaration-bearing ESM entry points: the root, defined at
 `src/engine/src/index.ts` and reached through `exports["."]`, and `./authoring`, defined at
-`src/engine/src/authoring.ts`. Deep paths into `dist/` are deliberately unresolvable rather
+`src/engine/src/authoring.ts`, and `./conformance`, defined at `src/engine/src/conformance.ts`,
+which a host calls to check its `SessionPersistence` adapter. Deep paths into `dist/` are deliberately unresolvable rather
 than merely discouraged.
 
 Consume it with:
@@ -184,14 +185,14 @@ package read permission.
 ### The `game-engine` Command
 
 The package also ships a local stdio MCP server, `game-engine mcp`, reached only through its
-`bin`; the two library entries never import it. How a client configures it is in the package
+`bin`; the three library entries never import it. How a client configures it is in the package
 README (`src/engine/README.md`, *Playing a Campaign From an MCP Client*). Two checks hold it to
 the archive a consumer installs (S197), and both run in the `engine` CI job on Windows and Linux
 (`build/Test-EnginePackage.ps1`) and in the release workflow's validation:
 
 - `verify-release.mjs surface` checks the packed archive: the `game-engine` `bin` and its
   shebang, the vendored campaign schema against its pin, `mcp/tools.json` byte-for-byte against
-  the repository's and through its export, and the import graphs of the root and `./authoring`,
+  the repository's and through its export, and the import graphs of the root, `./authoring` and `./conformance`,
   which must reach no CLI module, MCP SDK or Ajv. Its own fixtures live in
   `scripts/package-surface.test.ts`.
 - `consumer-smoke`'s `npm run mcp` (`consumer-smoke/mcp-journey.ts`) drives the installed

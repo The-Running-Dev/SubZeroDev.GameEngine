@@ -57,7 +57,7 @@ Settled with the owner on 2026-12-11, after the red-team review and the handoff:
 | M2 | **Profiles are caller-selected, in one local namespace.** `start_game` and `list_campaigns` take an optional `profileId`; omitted, the stdio adapter supplies the default from `--profile`, else the built-in `local`. An explicit string is used as given, `""` included. `list_saves` and `delete_save` keep `profileId` required. The default lives in the adapter only — the engine's and every hosted default are unchanged. |
 | M3 | **Profiles, saves and epochs persist in the directory; sessions do not.** Sessions are a fresh in-memory `SessionRecordStore` per process, so an unsaved session dies on exit while its explicit save survives. |
 | M4 | **Campaign files are validated against a pinned copy of ServiceContract's schema.** The exact bytes of SC `schemas/content-contract/v2/campaign.json` at `db63df4`, validated fully with Ajv before `fromPortable`, then the combined registry build. No dependency on SC. |
-| M5 | **Two runtime dependencies, both CLI-only:** `@modelcontextprotocol/server` 2.5.0 (the v2 SDK line) and `ajv` 8 (`Ajv2020`). Neither is reachable from the root or `/authoring` entry. |
+| M5 | **Two runtime dependencies, both CLI-only:** `@modelcontextprotocol/server` 2.5.0 (the v2 SDK line) and `ajv` 8 (`Ajv2020`). Neither is reachable from the root, `/authoring` or `/conformance` entry. |
 | M6 | **The engine owns its tool descriptors.** Thirteen inline, object-rooted input schemas, `start_game` closed to exactly `{campaignId, seed?, profileId?}`, shipped as a supported JSON export. SC keeps its root-`$ref` request schemas, which Platform's `createSession` binding depends on; parity is a test in SC, not a shared file. |
 | M7 | **Errors keep three channels apart.** Protocol faults are JSON-RPC errors; a schema-invalid call and a `SessionStoreError` are tool execution errors (`isError: true`) with a structured code; a gameplay refusal is a normal result carrying the full `SessionActionResult`. |
 | M8 | **Two protocol revisions,** `2025-11-25` (preferred) and `2025-06-18`, and no others. |
@@ -109,8 +109,8 @@ src/engine/
 
 Three boundaries, each a test rather than a convention:
 
-- **The root and `/authoring` graphs reach none of it.** A test walks the import graph of
-  `dist/index.js` and `dist/authoring.js` and fails if it reaches `dist/cli/`, the SDK, Ajv, or
+- **The root, `/authoring` and `/conformance` graphs reach none of it.** A test walks the import
+  graph of `dist/index.js`, `dist/authoring.js` and `dist/conformance.js` and fails if it reaches `dist/cli/`, the SDK, Ajv, or
   any `node:` module the root does not already import. The playable web demo and every browser
   consumer bundle from the root, so this is what keeps them unchanged.
 - **The host is internal.** No `./server` or `./cli` subpath is exported. Constructing the

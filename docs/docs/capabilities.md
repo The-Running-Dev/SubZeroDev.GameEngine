@@ -147,6 +147,16 @@ A consumer citation names a specific results file, so a release that did not rer
 - Consumer: `platform-game-service` in [v0.19.4](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/release/results/consumer-matrix-0.19.4.json), [The-Running-Dev/SubZeroDev.Platform@2f17aa07](https://github.com/The-Running-Dev/SubZeroDev.Platform/commit/2f17aa07a9e9f10621a68b692a446fa01f28a7cd)
 - Playtested: none
 
+### A host checks its session persistence adapter against the port {#persistence-conformance}
+
+**Implemented**
+
+- Contract: [20-contract.md#75-the-persistence-conformance-suite](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/design/20-contract.md#75-the-persistence-conformance-suite)
+- Planned: none
+- Implemented: [`src/engine/src/conformance/persistence.ts`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/src/engine/src/conformance/persistence.ts), [`src/engine/src/conformance/persistence.test.ts`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/src/engine/src/conformance/persistence.test.ts)
+- Consumer: none
+- Playtested: none
+
 ### The docs and the play route ship as one container image {#static-host-image}
 
 **Implemented**

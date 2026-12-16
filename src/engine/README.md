@@ -26,6 +26,7 @@ src/
   campaigns/            engine-owned regression fixtures, not published campaign content
   portable/             the portable save/campaign format and migration contract
   authoring.ts           the public authoring seam consumers build campaigns against
+  conformance.ts         the persistence conformance suite a host runs against its adapter
 ```
 
 Structure mirrors the architecture's dependency layering

@@ -7,7 +7,7 @@ slug: todo
 <!-- Generated from design/30-slices.md by build/ConvertTo-HumanDocumentation.ps1. Do not edit directly. -->
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->80<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->81<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -62,6 +62,7 @@ template fixed in [Docs-Template#77](https://github.com/The-Running-Dev/Docs-Tem
 S199 makes a refused simulation week name the planned action that caused it, the gap S192's agent
 found.
 S200 gives a branch the freshness S169 gave a capture.
+S201 gives a host a suite to check its `SessionPersistence` adapter against the port, the gap D13's played slice found.
 
 > **Where a retired unit's full text is.** Every W unit's body — what it delivers, its numbered
 > acceptance criteria, its scope, and the programme prose that grouped units together — is in this
@@ -2992,6 +2993,21 @@ Acceptance:
 Out of scope: refreshing a stale cache entry for `getScene` or any other read; a branch or capture
               of a session whose row another host deleted (the S169 decision); any change to
               `revision`.
+
+## S201 — The persistence conformance suite
+
+Status: done
+Delivers: `checkSessionPersistence(persistence)` on a new `@the-running-dev/game-engine/conformance` subpath: twelve checks over a session record and a save record, returning the failed ones, with no test-framework dependency (contract §7.5, owner decision 2026-12-16).
+Touches: `src/engine/src/conformance.ts`, `src/engine/src/conformance/`, `package.json` exports, the package-surface checks, `consumer-smoke/`, contract §7.4–§7.5, the decisions log.
+Depends on: S196.
+Acceptance:
+  - S201.1 The in-memory store, the file store, and adapters that reorder keys, return optional fields as `undefined`, or resolve a delete of a save already gone, return `[]`; two runs over one store do too.
+  - S201.2 For each of seventeen broken adapters the suite returns exactly the checks it breaks, and together they reject all twelve. With the suite's compare reverted the test fails.
+  - S201.3 An adapter that throws fails every check with the exception's message.
+  - S201.4 `/conformance` exports exactly the suite and its two types, the root and `/authoring` export none, and its graph reaches no CLI module, SDK or Ajv.
+  - S201.5 The packed tarball's consumer smoke passes a conforming adapter and names a checkpoint-dropping one.
+  - S201.6 `engine / Result` and `docs / Build` pass.
+Out of scope: Platform dropping checkpoints and Adventures' silent delete, which are those repositories' own changes; deleting sessions; a suite for the other ports.
 
 ## Landed
 

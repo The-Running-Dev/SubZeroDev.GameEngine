@@ -50,7 +50,7 @@ describe("S193.12 — the package's surface", () => {
     expect(manifest.files).toEqual(expect.arrayContaining(["dist", "mcp", "schemas"]));
   });
 
-  describe("the built root and /authoring import graphs (C30)", () => {
+  describe("the built root, /authoring and /conformance import graphs (C30)", () => {
     let outDir: string;
     beforeAll(() => {
       outDir = mkdtempSync(join(tmpdir(), "game-engine-dist-"));
@@ -86,7 +86,7 @@ describe("S193.12 — the package's surface", () => {
       return { modules, bare };
     }
 
-    it.each(["index.js", "authoring.js"])("dist/%s reaches no cli module, no SDK, no Ajv and no new node: module", (entry) => {
+    it.each(["index.js", "authoring.js", "conformance.js"])("dist/%s reaches no cli module, no SDK, no Ajv and no new node: module", (entry) => {
       const { modules, bare } = walk(entry);
       expect(modules.size).toBeGreaterThan(10);
       expect([...modules].map((file) => relative(outDir, file).replaceAll("\\", "/")).filter((file) => file.startsWith("cli/"))).toEqual([]);

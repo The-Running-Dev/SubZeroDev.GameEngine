@@ -97,6 +97,11 @@ way §7.2 already established — by branding `SessionPersistenceConflict`, whic
 carve-out §7.2 opened, and the argument that earned it holds here unchanged, because "re-read
 the list and try again" is exactly the different, actionable response.
 
+**An adapter that sees the mismatch throws the brand, always.** A delete of a save that is gone,
+or whose stored `savedAt` is not the expected one, throws the branded error rather than resolving
+without removing anything. A silent no-op looks to the caller like a delete that happened, and
+§7.5's `save.delete-conflict` check fails it.
+
 **A refused delete leaves every record untouched** — not merely the addressed one. An
 implementation that removes the record and then discovers the mismatch has already failed the
 criterion; the condition is evaluated before anything is removed.
@@ -343,7 +348,7 @@ delegated to an adapter, which is the point of drawing the seam at `SessionPersi
   *Enforced by code.*
 - **D2.** A `deleteSave` whose `expectedSavedAt` does not match the stored value removes nothing
   and raises `concurrent_modification`. *Enforced by code, and by the persistence conformance
-  suite deterministically reproducing the interleaving.*
+  suite (§7.5) deterministically reproducing the interleaving.*
 - **D3.** A `deleteSave` for another profile's `saveId` is indistinguishable in its result from
   one for a `saveId` that does not exist. *Enforced by code.*
 - **B1.** For a session `S` and any `n` in `[0, |S.actionLog|]`, the branch produced by

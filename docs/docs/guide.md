@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: cba2d1572bfe4d8b2348756d3a1b17b3316727c2da3956b0ecf77d9a1cb4674c -->
+<!-- design-digest: 3bf7761d7ce6ba1c0097ba9fbadeb0a1106279e24e66676849cee9ae70793dd6 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -116,6 +116,8 @@ content-definition source types, the shared adventure builder with its source fa
 migration helper, portable serialization and manifest-digest functions, and replay-runner types.
 Import from `/authoring` only when writing or publishing campaign content — a runtime host must
 never import authored campaign source merely to play already-published portable JSON.
+`@the-running-dev/game-engine/conformance` is the third: a host that supplies its own `SessionPersistence`
+calls `checkSessionPersistence` from its tests to learn which port rules its adapter breaks.
 `toPortable` is `/authoring`-only; `fromPortable` is root-only; both digest functions are
 exported from both, because both a runtime host verifying fetched content and a publishing
 pipeline digesting source before it ships need them. The manifest-resolution digest covers each
@@ -396,7 +398,7 @@ with the SDK's own client. Its command, descriptors export, wire mapping and dir
 format are contracted in [Core Specification](/docs/engine/core) §13; the design, including what
 stays open, is [Local MCP Server](/docs/engine/local-mcp-server). The host's two runtime
 dependencies, the MCP SDK and Ajv, are reachable only from the `bin`: nothing here changes the
-root or `/authoring` imports.
+root, `/authoring` or `/conformance` imports.
 
 **Listing campaigns returns a catalog, and it is the one operation you call before a session
 exists.** It hands back the campaign summaries together with a string table that resolves
@@ -562,7 +564,13 @@ Rules an adapter must not get wrong:
 - **Honor the delete precondition.** `delete` receives the `savedAt` the caller observed and must
   remove the record only while the stored value still matches. Express it as a conditional
   statement where your storage supports one; a single-writer adapter is covered by the store's
-  own per-save lock either way.
+  own per-save lock either way. A delete whose compare fails throws the branded conflict; it never
+  resolves quietly.
+
+Check your adapter against these rules rather than trusting a read of them.
+`checkSessionPersistence(persistence)`, from `@the-running-dev/game-engine/conformance`, returns
+the checks your adapter fails, or an empty list. It needs no test framework, so call it from your
+own runner against a disposable store, since a session cannot be deleted.
 
 Failures throw `SessionStoreError`, because none of the store's return shapes has a field an
 error could travel in. It is not opaque: `operation` names the call and `code` is a registered
