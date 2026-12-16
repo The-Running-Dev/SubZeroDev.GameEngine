@@ -151,6 +151,30 @@ describe("S192.2–4 — the agent plays each kind's campaign to an ending throu
 });
 
 // ---------------------------------------------------------------------------
+// S199.4 — a client can repair a refused week from the refusal alone
+// ---------------------------------------------------------------------------
+
+describe("S199.4 — a refused week names the planned action, through the tools", () => {
+  it("names the one to remove from a plan of three, and the week then resolves", async () => {
+    const { tools } = host();
+    const campaign = (await tools.list_campaigns({})).campaigns.find((entry) => entry.kindId === "simulation")!;
+    const { sessionId } = await tools.start_game({ campaignId: campaign.campaignId, seed: SEEDS.simulation });
+    for (const actionType of ["rest", "shop", "rest"]) {
+      expect((await tools.choose({ sessionId, actionId: "plan.add", params: { actionType } })).ok).toBe(true);
+    }
+
+    const refused = await tools.choose({ sessionId, actionId: "end_week" });
+    expect(refused.ok).toBe(false);
+    expect(refused.errors).toEqual([{ code: "unknown_action", messageKey: "core.reason.unknown_action", details: { planIndex: 1, actionType: "shop" } }]);
+    expect((await tools.preview_action({ sessionId, actionId: "end_week" })).errors).toEqual(refused.errors);
+
+    const index = refused.errors[0]!.details!["planIndex"]!;
+    expect((await tools.choose({ sessionId, actionId: "plan.remove", params: { index } })).ok).toBe(true);
+    expect((await tools.choose({ sessionId, actionId: "end_week" })).ok).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // S192.5 — a refusal is clean, coded and changes nothing
 // ---------------------------------------------------------------------------
 

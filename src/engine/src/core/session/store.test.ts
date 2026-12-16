@@ -3652,6 +3652,101 @@ describe("S169 — a capture is at least as new as the durable record when its l
 });
 
 // ---------------------------------------------------------------------------
+// S200 — branchSession reads its source by the same rule (20-contract.md §7.4, "Branching")
+// ---------------------------------------------------------------------------
+
+describe("S200 — a branch's source is at least as new as the durable record when its lock was taken", () => {
+  /** Two layers over one store: B cached the session at revision 1, A then committed revision 2. */
+  async function staleSource(shared: ReturnType<typeof makeCasPersistence>) {
+    const a = makeEpochStore({ persistence: shared.persistence, recordIds: prefixedRecordIds("a") });
+    const b = makeEpochStore({ persistence: shared.persistence, recordIds: prefixedRecordIds("b") });
+    const { sessionId } = await a.store.createSession({ campaignId: "test-campaign" });
+    expect((await a.store.submitAction(sessionId, "increment")).ok).toBe(true);
+    expect((await b.store.getScene(sessionId)).body.text).toBe("counter=1");
+    expect((await a.store.submitAction(sessionId, "increment")).ok).toBe(true);
+    expect(shared.rows.get(sessionId)!.revision).toBe(2);
+    return { a, b, sessionId };
+  }
+
+  it("S200.1 — another layer's committed submission can be branched where the session was cached stale", async () => {
+    const shared = makeCasPersistence();
+    const { b, sessionId } = await staleSource(shared);
+
+    const branch = await b.store.branchSession(sessionId, 2);
+    expect(branch.scene.body.text).toBe("counter=2");
+    // Branched at the present, the branch is its source byte for byte.
+    expect(shared.rows.get(branch.sessionId)!.blob).toBe(shared.rows.get(sessionId)!.blob);
+  });
+
+  it("S200.2 — the source's row and the stale cached record are both left as they were", async () => {
+    const shared = makeCasPersistence();
+    const { b, sessionId } = await staleSource(shared);
+    const row = { ...shared.rows.get(sessionId)! };
+
+    await b.store.branchSession(sessionId, 2);
+    expect(shared.rows.get(sessionId)).toEqual(row);
+    expect((await b.store.getScene(sessionId)).body.text).toBe("counter=1");
+  });
+
+  it("S200.2 — branching an uncached session reads it once and leaves it uncached", async () => {
+    const shared = makeCasPersistence();
+    const { sessionId } = await staleSource(shared);
+    const cold = makeEpochStore({ persistence: shared.persistence, recordIds: prefixedRecordIds("cold") });
+
+    const reads = shared.reads;
+    await cold.store.branchSession(sessionId, 2);
+    expect(shared.reads).toBe(reads + 1);
+    await cold.store.getScene(sessionId);
+    expect(shared.reads).toBe(reads + 2);
+  });
+
+  it("S200.1 — a cached record at the stored revision is the one branched", async () => {
+    const shared = makeCasPersistence();
+    const { store } = makeEpochStore({ persistence: shared.persistence });
+    const { sessionId } = await store.createSession({ campaignId: "test-campaign" });
+    await store.submitAction(sessionId, "increment");
+    const row = shared.rows.get(sessionId)!;
+    const tampered = row.blob.replace('"actionLog":[', '"actionLog":[{"seq":99,"actionId":"increment"},');
+    expect(tampered).not.toBe(row.blob);
+    shared.rows.set(sessionId, { ...row, blob: tampered });
+
+    // The tampered row would hold a second entry to retain.
+    await expect(store.branchSession(sessionId, 2)).rejects.toMatchObject({ operation: "branchSession", code: "invalid_fork_point" });
+  });
+
+  it("S200.3 — a throw from the locked read and a miss keep the operation a branch already reported", async () => {
+    const shared = makeCasPersistence();
+    let failReads = false;
+    const persistence: SessionPersistence = {
+      ...shared.persistence,
+      sessions: {
+        ...shared.persistence.sessions,
+        get: async (sessionId) => {
+          if (failReads) throw new Error("disk unreadable");
+          return shared.persistence.sessions.get(sessionId);
+        },
+      },
+    };
+    const { store } = makeEpochStore({ persistence });
+    const { sessionId } = await store.createSession({ campaignId: "test-campaign" });
+    await expect(store.branchSession("missing", 0)).rejects.toMatchObject({ operation: "session", code: "unknown_session" });
+
+    failReads = true;
+    const rows = shared.rows.size;
+    await expect(store.branchSession(sessionId, 0)).rejects.toMatchObject({ operation: "session", code: "storage_failure" });
+    expect(shared.rows.size).toBe(rows);
+  });
+
+  it("S200.4 — without persistence, a branch reads the cache as before", async () => {
+    const { store } = makeEpochStore({});
+    const { sessionId } = await store.createSession({ campaignId: "test-campaign" });
+    await store.submitAction(sessionId, "increment");
+    expect((await store.branchSession(sessionId, 1)).scene.body.text).toBe("counter=1");
+    await expect(store.branchSession("missing", 0)).rejects.toMatchObject({ operation: "session", code: "unknown_session" });
+  });
+});
+
+// ---------------------------------------------------------------------------
 // S174 — the session events (10-design.md 05 §8.1)
 // ---------------------------------------------------------------------------
 

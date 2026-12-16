@@ -236,12 +236,13 @@ export async function playToEnding(tools: McpTools, options: AgentOptions): Prom
 
     // A simulation plan takes an action type the view offers even when that type cannot
     // resolve without values only a richer plan supplies; the refusal arrives at `end_week`,
-    // as `unknown_action`, without naming the planned action. The one signal the tools give is
-    // that `end_week` stops previewing, so the agent takes back what it just added.
+    // whose `details.planIndex` names the planned action (10 §10), so the agent takes that one
+    // back. A refusal no single action caused names none, and there is nothing to take back.
     if (options.kindId === "simulation" && chosen.actionId === "plan.add" && scene.status === "active") {
-      if (!(await call("preview_action", { sessionId, actionId: "end_week" })).ok) {
-        const view = scene.view.kindView as SimulationView;
-        const undo = { actionId: "plan.remove", params: { index: view.plan.actions.length - 1 } };
+      const preview = await call("preview_action", { sessionId, actionId: "end_week" });
+      const index = preview.errors.find((error) => error.details?.["planIndex"] !== undefined)?.details?.["planIndex"];
+      if (!preview.ok && index !== undefined) {
+        const undo = { actionId: "plan.remove", params: { index } };
         const undone = await call("choose", { sessionId, ...undo });
         if (!undone.ok || !undone.scene) throw new Error(`could not take back a plan action: ${JSON.stringify(undone.errors)}`);
         moves.push(undo);

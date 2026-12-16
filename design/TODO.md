@@ -162,4 +162,8 @@
 
 ## S198 — A Documentation Link Stays Inside the Repository
 
+## S199 — A Refused Week Names the Planned Action That Caused It
+
+## S200 — A Branch Sees What Another Store Committed
+
 ## Landed

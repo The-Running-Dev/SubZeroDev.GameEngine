@@ -28,6 +28,7 @@
 
 import type { ActionParams, AdvanceResult, KindContext } from "../../core/kernel/types.js";
 import type { OutcomeMessage, StateChange } from "../../core/kernel/reasons.js";
+import type { ValidationError } from "../../core/validation/types.js";
 import { SIMULATION_EVENTS } from "./events.js";
 import type { ActionType, GameAction } from "./plan.js";
 import { addAction, removeAction, clearPlan, isActionType } from "./plan.js";
@@ -45,13 +46,18 @@ import { projectPublicWorldState } from "./view.js";
  *  tells the core *that* the action failed, `messages` is what tells the player, and a
  *  client that renders only `messages` must not be handed silence. Same convention as
  *  `story-graph/advance.ts` and `world-graph/actions/common.ts`. */
-function rejected(state: SimulationKindState, code: string, messageKey: string): AdvanceResult<SimulationKindState> {
+function rejected(
+  state: SimulationKindState,
+  code: string,
+  messageKey: string,
+  details?: ValidationError["details"],
+): AdvanceResult<SimulationKindState> {
   return {
     state,
     status: "active",
     changes: [],
     messages: [{ key: messageKey, visible: true }],
-    error: { code, messageKey },
+    error: { code, messageKey, ...(details !== undefined ? { details } : {}) },
   };
 }
 
@@ -277,15 +283,17 @@ export function advance(
       const messages: OutcomeMessage[] = [];
       const resolvedEvents: { actionId: string; actionType: string; degree: string }[] = [];
 
-      for (const action of plan.actions) {
+      for (const [planIndex, action] of plan.actions.entries()) {
+        // §10: a week one planned action refuses names that action, by the index `plan.remove` takes.
+        const culprit = { planIndex, actionType: action.type };
         if (action.type === "custom") {
-          return rejected(state, "action_not_available", "core.reason.action_not_available");
+          return rejected(state, "action_not_available", "core.reason.action_not_available", culprit);
         }
         const resolver = RESOLVER_TABLE[action.type];
         const validation = resolver.canExecute(working, action, ctx);
         if (!validation.valid) {
           const err = validation.errors[0]!;
-          return rejected(state, err.code, err.messageKey);
+          return rejected(state, err.code, err.messageKey, culprit);
         }
         const outcome = resolver.calculate(working, action, ctx);
         working = resolver.apply(working, outcome);

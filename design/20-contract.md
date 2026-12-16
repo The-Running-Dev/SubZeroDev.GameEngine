@@ -2211,6 +2211,15 @@ not re-locked beyond the read. That read waits its turn on the source's session 
 sees the last committed record and never a write still in flight (§7.2). A branch is a new
 record; it is never a mutation of an old one.
 
+**A branch's source is at least as new as the durable record when its lock was taken.** This is
+capture's rule, under *Capturing a session* below, and the two share one read: with persistence,
+the stored record is taken when its `revision` is higher than the cached record's. A layer sharing
+persistence with another can therefore branch at an action the other committed. The read caches
+nothing, leaves a stale cached record as it was, and is not a use that `sessionCacheLimit` counts.
+A source that cannot be read is
+`storage_failure` or `unknown_session` under `"session"`, the operation every command addressing a
+session reports, and nothing is written.
+
 **`profileId` and `initialization` are inherited from the source record**, because a branch is
 the same player's game started from the same input. An anonymous session branches to an
 anonymous one.
@@ -6010,6 +6019,7 @@ and a `targetId` that a targeting type needs but was not given. `amountCents` an
 no text and are outside the check; a `targetId` or `choiceId` that is not a string names nothing
 and is `unknown_target`. Before this check, a caller's string could sit in the plan and the
 log until `end_week`, which was what blocked capturing this kind (`08-session-capture.md` §3.2).
+When `end_week` refuses the week over one planned action, the refusal names that action (§10).
 
 **Plans are immutable.** Every edit produces a new plan; preview is free and never requires
 re-validating from scratch.
@@ -8194,6 +8204,16 @@ author, and a client rendering a history.
 
 Reused from the base set: `unknown_action`, `requirement_unmet`, `session_ended`,
 `action_not_available` (a `"custom"` `GameAction` reaching resolution, §4.2).
+
+**A week refused over one planned action names it.** `end_week` resolves the plan in order, and the
+first action that cannot execute refuses the whole week. That error, whatever its code, carries
+`details: { planIndex, actionType }` (04 §11's `ValidationError.details`): `planIndex` is the
+action's zero-based position in the pending plan, the same index `plan.remove` takes, and
+`actionType` is its type. The code and message are the resolver's own. An `end_week` refusal that no
+single action caused, `event_response_pending` or `plan_empty` or `unexpected_params`, carries no
+`details`. `previewAction` returns the same error, so a client can find and remove the action
+without submitting the week. Only the player's plan is covered: a rival's action that cannot execute
+is skipped, not refused (§7.10).
 
 **Campaign validation — what `validateCampaign` returns (§14):**
 

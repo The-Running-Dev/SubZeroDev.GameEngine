@@ -91,7 +91,7 @@
                 @{ Path = 'src/engine/src/core/session/store.ts'; Name = 'SessionStore' }
             )
             Consumer    = @(
-                @{ Results = 'release/results/consumer-matrix-0.19.2.json'; Entry = 'adventures' }
+                @{ Results = 'release/results/consumer-matrix-0.19.4.json'; Entry = 'adventures' }
             )
             Playtested  = @()
             Planned     = $null
@@ -150,7 +150,7 @@
                 @{ Path = 'src/engine/src/campaigns/bulgaria-bureaucracy.replay.test.ts' }
             )
             Consumer    = @(
-                @{ Results = 'release/results/consumer-matrix-0.19.2.json'; Entry = 'adventures' }
+                @{ Results = 'release/results/consumer-matrix-0.19.4.json'; Entry = 'adventures' }
             )
             Playtested  = @()
             Planned     = $null
@@ -210,7 +210,7 @@
                 @{ Path = 'src/engine/src/portable/digest.test.ts' }
             )
             Consumer    = @(
-                @{ Results = 'release/results/consumer-matrix-0.19.2.json'; Entry = 'adventures' }
+                @{ Results = 'release/results/consumer-matrix-0.19.4.json'; Entry = 'adventures' }
             )
             Playtested  = @()
             Planned     = $null
@@ -266,7 +266,7 @@
             Contract    = 'design/20-contract.md#7-the-session-store-and-the-platform-api'
             Implemented = @()
             Consumer    = @(
-                @{ Results = 'release/results/consumer-matrix-0.19.2.json'; Entry = 'platform-game-service' }
+                @{ Results = 'release/results/consumer-matrix-0.19.4.json'; Entry = 'platform-game-service' }
             )
             Playtested  = @()
             Planned     = $null
@@ -292,7 +292,7 @@
             Area        = 'tooling'
             Contract    = 'design/10-design.md#31-the-capability-file'
             Implemented = @(
-                @{ Path = 'build/Test-Documentation.ps1'; Name = 'Test-CapabilityFile' }
+                @{ Path = 'build/Test-GameEngineDocumentation.ps1'; Name = 'Test-CapabilityFile' }
                 @{ Path = 'build/ConvertTo-HumanDocumentation.ps1' }
             )
             Consumer    = @()

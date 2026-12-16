@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 0a3180455d18c16991cf024deec8bfc7d04186c2472cbdec78b2ff7eb3e20350 -->
+<!-- design-digest: 4d938ac2a704175d8ef7ac0295236b2ee2f149d0b02f12219d2edc8280ee94eb -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -512,7 +512,7 @@ creates a game from the source's identity and seed and resubmits that prefix thr
 path. Copying and truncating the blob instead would leave the kind's state at the present while
 the log claimed the fork point, which is a state no sequence of actions produces.
 
-Three things about a branch will bite you if you assume otherwise:
+These things about a branch will bite you if you assume otherwise:
 
 - **The new session keeps its source's `gameId`** and gets a new `sessionId` from the
   `RecordIdSource` port. That is what makes the branch serialize byte-identically to its source
@@ -526,6 +526,9 @@ Three things about a branch will bite you if you assume otherwise:
   carry a param key the kind has since stopped accepting. Re-running that entry fails, so
   branching or capturing through it raises `history_not_replayable` and writes nothing; the
   session itself still loads and plays on, and a fork point before the entry still branches.
+- **The source is read fresh.** If another host sharing your persistence has committed a newer
+  turn than this one has cached, the branch starts from the stored record, so any action already
+  committed is a valid fork point.
 - **The source is untouched** — not re-stamped, not re-serialized. A branch is a new record. Its
   `profileId` and `initialization` are inherited, so an anonymous session branches to an
   anonymous one, and a profiled one replays from the profile data it started with, never the
@@ -932,6 +935,10 @@ Use `simulation` for a weekly life simulation whose unit of play is a complete w
 builds an immutable plan with logged `plan.add`, `plan.remove`, and `plan.clear` actions, then
 submits `end_week` to resolve it — assembling a plan is therefore replayable at the same grain as
 playing it, because every one of those calls is its own logged action.
+
+The first planned action that cannot execute refuses the whole week. The refusal's `details` names
+it as `planIndex`, the index `plan.remove` takes, and `actionType`; previewing `end_week` returns the
+same error without submitting the week.
 
 The week pipeline is contract behavior, not an implementation detail. Start-of-week processing
 runs in a fixed order — advance the week and reset spent time, expire effects past their week,

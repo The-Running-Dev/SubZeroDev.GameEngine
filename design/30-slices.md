@@ -13,7 +13,7 @@ slug: todo
 # TODO
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->78<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->80<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -65,6 +65,9 @@ packaged command checked from a clean install.
 S198 keeps documentation links inside the repository, the local copy of
 [Docs-Template#76](https://github.com/The-Running-Dev/Docs-Template/issues/76), which the
 template fixed in [Docs-Template#77](https://github.com/The-Running-Dev/Docs-Template/pull/77).
+S199 makes a refused simulation week name the planned action that caused it, the gap S192's agent
+found.
+S200 gives a branch the freshness S169 gave a capture.
 
 > **Where a retired unit's full text is.** Every W unit's body — what it delivers, its numbered
 > acceptance criteria, its scope, and the programme prose that grouped units together — is in this
@@ -2947,6 +2950,54 @@ Acceptance:
 Out of scope: the upstream template's own fix (Docs-Template#76); the moved-anchor suggestion
               pass, which proposes rewrites and never accepts a link; site-absolute and external
               links, which this gate does not resolve.
+
+## S199 — A Refused Week Names the Planned Action That Caused It
+
+Status: done
+Delivers: A player or agent whose simulation week is refused learns which planned action to fix.
+          Today the refusal gives only the reason, so a client planning several actions has to
+          preview `end_week` after each add to find the culprit.
+Touches: `design/20-contract.md` (Simulation Kind §4, §10), `kinds/simulation/advance.ts`,
+         `mcp/tools-only-agent.ts`, their tests
+Depends on: S138, S192
+Acceptance:
+  - S199.1 `end_week` on a plan holding a targeted action with no target, between two that resolve,
+    refuses with `details` naming that action's zero-based plan index and its type. The code, the
+    message and the unchanged state are as before.
+  - S199.2 The same `details` accompany a refusal for time, for money and for a `custom` action, and
+    name the action that could not run, not the ones that resolved before it.
+  - S199.3 `plan_empty` and `event_response_pending` carry no `details`.
+  - S199.4 Through the MCP tools alone, `choose` and `preview_action` return the same `details`,
+    removing the action at that index lets the week resolve, and S192's agent repairs its plan from
+    the named index instead of assuming the last add.
+  - S199.5 `engine / Result` and `docs / Build` pass.
+Out of scope: refusing a targeted type without its target at `plan.add`, which would break replay of
+              logs that hold one (the 2026-12-16 decision); rival actions, which are skipped and
+              never refuse a week.
+
+## S200 — A Branch Sees What Another Store Committed
+
+Status: done
+Delivers: A player whose game is served by more than one host can branch at the action they just
+          took. Today a host that cached the session before another host committed to it refuses
+          that fork point, because it reads the source from its own cache.
+Touches: `src/engine/src/core/session/store.ts` and `store.test.ts`; `design/20-contract.md` §7.4
+         *Branching*; `design/90-decisions.md`; the guide and generated pages
+Depends on: S169
+Acceptance:
+  - S200.1 Two layers share one persistence. Layer B caches the session, layer A commits one more
+    action, and B branches at that action; the branch's blob equals the source's stored blob. With
+    the fix reverted the test fails. A cached record at the stored revision is the one branched.
+  - S200.2 A branch leaves the source's row and B's cached record as they were. Branching an
+    uncached session reads its row once and leaves it uncached.
+  - S200.3 A persistence throw is `storage_failure` and a miss in both is `unknown_session`, both
+    under `"session"` as before, and neither writes anything.
+  - S200.4 Without persistence a branch is unchanged, and `captureSession` keeps every S169
+    criterion through the same read.
+  - S200.5 `engine / Result` and `docs / Build` pass.
+Out of scope: refreshing a stale cache entry for `getScene` or any other read; a branch or capture
+              of a session whose row another host deleted (the S169 decision); any change to
+              `revision`.
 
 ## Landed
 

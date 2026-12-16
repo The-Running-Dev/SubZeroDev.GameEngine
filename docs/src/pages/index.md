@@ -365,24 +365,23 @@ work is implementation. Not philosophy.
 
 The deterministic core and its kinds (<!-- fact:kinds -->simulation, story-graph, world-graph<!-- /fact -->)
 are all built and tested, including the world graph's deterministic tick pipeline, playable guest
-journey, validation, and replay guard. `0.19.2` is the latest published
+journey, validation, and replay guard. `0.19.4` is the latest published
 `@the-running-dev/game-engine`; it ships a `game-engine` command whose `mcp` subcommand serves the
 engine's MCP tools over stdio from a local data directory.
 
-The source is at <!-- fact:package-version -->0.19.2<!-- /fact -->, the published release. A clean consumer test installs the packed artifact rather than trusting this checkout; its newest record
+The source is at <!-- fact:package-version -->0.19.4<!-- /fact -->, the published release. A clean consumer test installs the packed artifact rather than trusting this checkout; its newest record
 shows these consumers passing: <!-- fact:consumers -->consumer-smoke, service-contract, platform-game-service, platform-game-service-isolation, adventures<!-- /fact -->. Story adventures
 now live at <a href="https://adventures.subzerodev.com/"><code>adventures.subzerodev.com</code></a>;
 this repository retains the deterministic engine, its fixtures, authoring tools, and contracts.
 
-### Current — `0.19.2` is published
+### Current — `0.19.4` is published
 
-`0.19.1` was published on 2026-12-14. `0.19.2` is a patch on it with one fix: `world-graph`
-content validation reports an unknown terrain or zone id at the placement rule that names it, so
-content that loaded on `0.19.1` with such a rule is now rejected. The bundled campaigns are
-unchanged, no root or `./authoring` export, signature or `SessionStore` shape changes, and
-`formatVersion` stays 2.
+`0.19.3` was published on 2026-12-16. `0.19.4` is a patch on it with one fix: a branch of a
+session now starts from what is committed, including a move another store instance wrote. The
+bundled campaigns are unchanged, no root or `./authoring` export, signature or `SessionStore`
+shape changes, and `formatVersion` stays 2.
 
-`0.19.2` was published on 2026-12-15. See
+`0.19.4` was published on 2026-12-16. See
 [`RELEASE.md`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/RELEASE.md) for the commit, the archive and its digest, and what was verified after publication.
 
 ---
