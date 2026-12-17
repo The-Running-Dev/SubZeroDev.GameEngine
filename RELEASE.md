@@ -12,8 +12,9 @@ explicit action that nothing in this repository performs.**
 > authorizes the steps in [§6](#6-publication--the-separate-explicit-action) for `0.19.5` and no
 > other version.
 >
-> **`0.19.4` was published on 2026-12-16** and is the version this release follows. `0.19.5` is
-> not published.
+> **`0.19.5` was published on 2026-12-17** by run [50012102751](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/50012102751)
+> from tag `v0.19.5` at `6d5a374`, and released as
+> [v0.19.5](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.19.5).
 
 `0.19.5` supersedes nothing. It is an additive release on the published `0.19.4`: a persistence conformance suite on a new
 `@the-running-dev/game-engine/conformance` subpath, `checkSessionPersistence` (S201, #807). Nothing existing changes.
@@ -102,7 +103,7 @@ An absent credential, a 401, a 403 or an unreachable registry all exit **2** —
 evaluated" — and never `publishable`. A failing availability check is not proof that publication
 is possible, and this guard will not let it read as one.
 
-**The registry is level with the last tag.** `0.19.4` is the latest published version.
+**The registry is level with the last tag.** `0.19.5` is the latest published version.
 
 ## 3. Non-publishing validation commands
 
@@ -155,7 +156,8 @@ Use the generated changelog entries in that range as the release notes. Do not r
 
 ## 6. Publication — the separate explicit action
 
-**Status for `0.19.5`.** The owner's instruction of 2026-12-16 covers these steps. Steps 1 to 5 are done in the evidence pull request; steps 6 to 9 follow its merge and are recorded in the publication-record pull request.
+**Status for `0.19.5`.** The owner's instruction of 2026-12-16 covers these steps. All of them are done: the evidence pull request [#809](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/809) merged as `bd6deb3`, the tag and the publish run
+are recorded below, and the GitHub release is [v0.19.5](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.19.5).
 
 The steps. Two files carry the consumer proof: **`release/consumer-matrix.json` is the
 identity record** — the version, the candidate, its archive digest and each consumer's revision —
@@ -277,11 +279,26 @@ at that commit concluded success with verdict `passed`: all five required entrie
 negative passed and the four optional entries were not run, as their details record. Its artifact is
 [`release/results/consumer-matrix-0.19.5.json`](release/results/consumer-matrix-0.19.5.json).
 
-**Steps 6 to 9 for `0.19.5`.** Not yet done; the publication-record pull request records them.
+**Steps 6 to 9 for `0.19.5`.** The `pins` check in publish mode exited 0 with `unreachable=0` and
+`publish=would-proceed`. `v0.19.5` was first tagged at `bd6deb3`; its run
+[49894518051](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/49894518051) passed the release job and `service-contract`, then failed the
+three consumers that start PostgreSQL (`platform-game-service`, `platform-game-service-isolation`, `adventures`) through
+six attempts, each pulling `postgres:17` anonymously from Docker Hub and being refused (a `429` on the token request, and
+`authentication required`). The same jobs had passed on the validation runs earlier that day, the candidate was not
+implicated, and nothing was published. [#810](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/810) (`6d5a374`) added a step to the consumer jobs that points the
+runner's Docker daemon at `mirror.gcr.io` before any hook runs; its pull-request run passed every consumer. It is a
+workflow-only change: `src/engine` at `6d5a374` is tree `e2faef8`, the candidate's. **The tag was then moved by the owner**, from `bd6deb3` to `6d5a374`: it had published nothing and had no GitHub release, so this is the one
+exception to the "never moved" rule in §7, and it is recorded here so the history is not read as the rule holding. The publish run
+[50012102751](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/50012102751) succeeded: the release job, all four consumer jobs, the verdict and
+the publish job passed. Adventures [#169](https://github.com/The-Running-Dev/SubZeroDev.Adventures/pull/169) merged after the tag as
+`21b7a25`, and its pin branch `engine-0.19.5-candidate` was recreated at `567ea7d`.
 
 ## 7. After publication — verification and recovery
 
-**Verified after publication:** nothing yet; `0.19.5` is not published.
+**Verified after publication:** the `Verify Published Package` run
+  ([50013910159](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/50013910159)) downloaded
+  `@the-running-dev/game-engine@0.19.5` from GitHub Packages with the run token and matched its SHA-256 to §1.1. The
+  run concluded success; its later steps were not read individually, and the registry-metadata guard was not run separately.
 
 **Verify (separately executed):**
 
@@ -323,7 +340,7 @@ Companions pin exact versions rather than ranges, so rollback is a one-line chan
 consumer and needs no registry operation.
 
 **Deprecation — and its limits.** `0.19.5`, once published, is never overwritten, republished, or
-reused, and the `v0.19.5` tag is never moved. **The recovery procedure this checklist promises is
+reused, and the `v0.19.5` tag is never moved again. (It was moved once, before publication, as §6 records.) **The recovery procedure this checklist promises is
 consumer-side rollback to `0.19.4` plus publishing a corrected higher version, full stop** — decided 2026-09-13
 (`design/90-decisions.md`). `npm deprecate` and `dist-tag` management are npmjs-registry features
 whose GitHub Packages support this repository has never exercised, and npmjs behaviour must not be
