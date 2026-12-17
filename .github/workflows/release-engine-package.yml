@@ -276,6 +276,15 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
+      # The hooks pull postgres:17 anonymously on a fresh runner, and Docker Hub answered the token
+      # request with 429 on the v0.19.5 tag run. Docker Hub images resolve through Google's pull-through
+      # cache first; a miss falls back to Docker Hub. Runs before any hook, so before the isolation guard.
+      - name: Resolve Docker Hub images through a mirror
+        run: |
+          echo '{"registry-mirrors":["https://mirror.gcr.io"]}' | sudo tee /etc/docker/daemon.json
+          sudo systemctl restart docker
+          docker info --format '{{json .RegistryConfig.Mirrors}}'
+
       - name: Run the entry against the candidate
         working-directory: src/engine
         env:
