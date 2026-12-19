@@ -348,9 +348,10 @@ Two rules keep eviction from changing play:
   single-writer adapter raises no conflict to catch that.
 - **Concurrent reads of an uncached session share one adapter call**, for the same reason.
 
-**`forget(sessionId)` is the host's eviction.** A host that deletes a session's row, or
-retires the epoch it ran on, must also drop it from the cache, or the cache would keep serving
-it. `forget` waits for any command holding the session and any adapter read in flight for it,
+**`forget(sessionId)` is the host's eviction.** A host that deletes a session's row by its own
+means, or retires the epoch it ran on, must also drop it from the cache, or the cache would keep
+serving it. `deleteSession` (04 §7.4) does both itself, so a host that deletes through it needs no
+`forget`. `forget` waits for any command holding the session and any adapter read in flight for it,
 then drops the cached record without writing it. A read that began before `forget` and settles
 after it is returned to its caller but not cached, so the next use reads the adapter again. It
 works with or without `persistence` — without it, the session is simply gone — and it never

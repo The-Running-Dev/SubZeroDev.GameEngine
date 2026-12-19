@@ -1260,6 +1260,7 @@ interface SessionStore {
   saveGame(sessionId: string): Promise<SaveHandle>;                  // named/manual save
   loadGame(saveId: string): Promise<SessionHandle>;
   deleteSave(profileId: string, saveId: string, expectedSavedAt: string): Promise<void>;  // §7.4
+  deleteSession(sessionId: string, profileId?: string): Promise<void>;                      // §7.4
   branchSession(sessionId: string, atActionCount: number): Promise<SessionHandle>;        // §7.4
 }
 
@@ -1365,7 +1366,8 @@ serialized blob per session and mutates it in place, so "read the blob, resolve,
 back" is a read-modify-write and needs saying who may run concurrently with whom:
 
 - **Per `sessionId`** — every operation that touches one session's blob queues behind its
-  predecessor for that session. Two submissions against the same session therefore resolve in
+  predecessor for that session. `deleteSession` (§7.4) is one of them, so a command queued
+  behind a delete finds no record. Two submissions against the same session therefore resolve in
   the order they acquire the lock, never interleaved, so neither can read a blob the other is
   about to overwrite.
 - **Per `profileId`** — the profile upsert (§7.1) is its own load-merge-save, and two
@@ -1777,6 +1779,8 @@ interface StoredSaveRecord {
 interface SessionRecordStore {
   get(sessionId: string): Promise<StoredSessionRecord | undefined>;
   put(record: StoredSessionRecord): Promise<void>;
+  /** §7.4. Conditional: remove `sessionId` only while its stored `revision` still matches. */
+  delete(sessionId: string, expectedRevision: number): Promise<void>;
 }
 
 interface SaveRecordStore {
@@ -1807,6 +1811,22 @@ The rule is stated here so no adapter has to infer one:
 > when its stored `revision` equals the incoming `revision - 1`.** Otherwise it throws a
 > `SessionPersistenceConflict`-branded error (below). An adapter that compares `attemptCounter`
 > instead refuses every write after a rejected action, and strands the session.
+>
+> **The same adapter refuses a `put` whose `revision` is above `0` for a `sessionId` it does not
+> hold**, with the same brand. The store writes revision `0` for every record it creates, and
+> only a deletion (§7.4) or a host's own removal can leave a later revision with nothing under
+> it. Accepting that write would let a writer on another instance, still holding the deleted
+> record in its cache, bring the session back.
+
+**`delete` is required, and it is the session twin of `SaveRecordStore.delete`.** It removes
+`sessionId` only while the stored `revision` equals `expectedRevision`, and the compare and the
+removal are one step. A record that is gone, or whose stored `revision` differs, makes it throw
+the `SessionPersistenceConflict` brand and remove nothing, never resolve without removing: a
+silent no-op looks to the store like a delete that happened. Every adapter implements it,
+single-writer ones included, because the store has no other way to remove a session. An adapter
+written before this method existed does not type-check against this interface, which is why the
+amendment is a minor version under `0.x` (`0.20.0`) and not a patch. It removes the session
+record and nothing else; saves are `SaveRecordStore`'s and are never touched by it (§7.4).
 
 **`initialization` is the input a branch cannot recover from the blob.** `createSession` writes
 it on every record: `{ kindProfileData }` holding an owned copy of the resolved slice, or `{}`
@@ -1842,7 +1862,8 @@ A checkpoint is comparable only under the `engineVersion` that took it (07 §3.4
 **Omitted → in-memory, which is the MVP default.** Without `persistence` the store's own maps
 are the storage. With it, the store caches sessions and consults `persistence` only on a miss,
 bounded by the host's `sessionCacheLimit` when one is set (`10-design.md` 06 §5.2). It holds no
-saves at all: `loadGame`, `deleteSave` and `listSaves` read the adapter every time. Either way a
+saves at all: `loadGame`, `deleteSave` and `listSaves` read the adapter every time. A
+`deleteSession` removes the session from both: from the adapter first, then from the cache. Either way a
 host adapter is a durability layer, not a replacement for the store's bookkeeping.
 
 **`campaignId` on the save record is host-side routing, nothing more.** A host that lists "your
@@ -2047,14 +2068,14 @@ count to thirteen; what is stated here — that *this* change left it alone — 
 
 ### 7.4 Session Lifecycle — Listing, Branching, Deleting
 
-Three operations a host needs and has had to counterfeit: **list a player's saves**, **branch a
-session at a point in its log**, and **delete a save**. Both existing hosts maintain a private
+Four operations a host needs and has had to counterfeit: **list a player's saves**, **branch a
+session at a point in its log**, **delete a save**, and **delete a session**. Both existing hosts maintain a private
 shadow index of saves because `SaveRecordStore` could be addressed only by a `saveId` the host
 had to have remembered — a per-host reimplementation of bookkeeping the store already owns,
 which is the same argument 06 §5.2 makes for why `SessionStore` is core-owned in the first
 place.
 
-One rule decides all three: **a lifecycle operation manipulates records, never state.** None of
+One rule decides all four: **a lifecycle operation manipulates records, never state.** None of
 them resolves an action, none reaches a `Kind`, and none may perturb `serialize()` output for
 any session it does not create. That is why they belong on the store rather than the engine, and
 why none of them appears in the replay input `{ seed, actionLog }`.
@@ -2107,7 +2128,7 @@ second string table here would be the projection boundary crossed twice for one 
 **Degradation matches §7.1's.** An adapter that throws surfaces `storage_failure` like any
 other (§7.2). A profile that does not exist is not an error — it lists nothing.
 
-#### Deleting
+#### Deleting a save
 
 ```typescript
 deleteSave(profileId: string, saveId: string, expectedSavedAt: string): Promise<void>;
@@ -2144,6 +2165,70 @@ without removing anything. A silent no-op looks to the caller like a delete that
 **A refused delete leaves every record untouched** — not merely the addressed one. An
 implementation that removes the record and then discovers the mismatch has already failed the
 criterion; the condition is evaluated before anything is removed.
+
+#### Deleting a session
+
+```typescript
+deleteSession(sessionId: string, profileId?: string): Promise<void>;
+```
+
+Until this operation, `createSession`, `loadGame` and `branchSession` each wrote a record that
+nothing in the store could remove. A host deleted rows behind the store and called `forget`
+(06 §5.2); a host that did not leaked them. `deleteSession` removes one session record, under the
+same rules as `deleteSave`, with the differences below stated rather than implied.
+
+**`profileId` must equal the record's, absence included.** A record with a `profileId` is
+deleted only by a call that passes that `profileId`. A record without one, an anonymous session
+(§7.1), is deleted only by a call that passes none: any holder of the `sessionId` may delete it,
+which is how every other operation on a session is authorized, since `getScene`, `submitAction`
+and `branchSession` take the id alone. Passing a `profileId` for an anonymous session, passing
+none for a profiled one, and passing another profile's are all a mismatch. **A mismatch is
+indistinguishable from a missing session**: each raises `unknown_session`, so a caller holding
+no claim on a session cannot learn that it exists, as for saves. `profileId` stays a scoping
+key, not a credential (*Authorization is host-owned*, below).
+
+> **Why the parameter is optional here and required on `deleteSave`.** An anonymous save is
+> reachable by its `saveId`, but no save operation takes a missing profile to mean "the
+> anonymous owner", and `listSaves` cannot enumerate one. A session is different: an anonymous
+> session is the default (§7.1), and requiring a `profileId` would leave every anonymous session
+> undeletable, which is the leak this operation exists to close. The parameter comes last because
+> it is optional; the argument order therefore differs from `deleteSave`'s.
+
+**The store supplies the precondition; the caller does not.** `revision` (§7.2) never reaches a
+client: no `SessionHandle`, `Scene` or `SessionActionResult` carries it, so a caller has no
+stamp to pass, unlike `deleteSave`'s `expectedSavedAt`. The store takes the session lock, reads
+the record at least as new as the durable one (the rule `branchSession` and `captureSession`
+share, below), checks `profileId` against it, and calls `SessionRecordStore.delete(sessionId,
+record.revision)`. The record removed is therefore the record whose ownership was checked. A
+writer on another instance that commits between that read and the removal makes the adapter
+throw the brand, and the store maps it to `concurrent_modification` and evicts, as for a
+refused write (§7.2). A retry re-reads and decides again.
+
+**Saves, branches, the profile and other sessions survive.** A save is a snapshot the player
+named, with its own envelope (§10.2), so `loadGame` from a save of a deleted session still
+works. A branch is a session of its own that shares only a `gameId` with its source (*Branching*,
+below). The profile's achievements and endings (§7.1) are not the session's to take. Deleting a
+session removes that one record, its `initialization` and its `checkpoints`, and nothing else.
+Cascading would make a delete a multi-record write that no adapter here can promise is atomic,
+and a cascade shipped now could not be undone for the saves it removed; one added later is
+additive.
+
+**After the delete, the store behaves as if the session never existed.** The cached record is
+dropped once the adapter's delete resolves, as `forget` drops it. A command queued behind the
+delete on the session lock, and every later operation addressing the `sessionId`, raises
+`unknown_session`. Without `persistence` the store's own map is the only record, and the
+compare is the store's, under the same lock.
+
+**Another instance may still hold the record in its cache.** Its reads (`getScene`, `getView`,
+`getStrings`, and a `resumeSession` that adopts nothing) can serve the deleted session until that
+instance evicts it, which is the staleness any cache over shared persistence already has. Its
+writes cannot land: an adapter that detects concurrent writers refuses a later revision with
+nothing stored under it (§7.2), the store evicts, and the next operation there finds no record.
+`branchSession` and `captureSession` read persistence first and refuse (below). A single-writer
+adapter makes no such promise, as it makes none for a stale write.
+
+**A refused delete leaves every record untouched**, as `deleteSave`'s does. The ownership check
+runs before the adapter is called, and the adapter's compare before it removes anything.
 
 #### Branching
 
@@ -2218,7 +2303,9 @@ record; it is never a mutation of an old one.
 
 **A branch's source is at least as new as the durable record when its lock was taken.** This is
 capture's rule, under *Capturing a session* below, and the two share one read: with persistence,
-the stored record is taken when its `revision` is higher than the cached record's. A layer sharing
+the stored record is taken when its `revision` is higher than the cached record's. A stored
+record that is absent while one is cached means the session was deleted (*Deleting a session*,
+above), so the source is `unknown_session`, the cached record is dropped, and nothing is written. A layer sharing
 persistence with another can therefore branch at an action the other committed. The read caches
 nothing, leaves a stale cached record as it was, and is not a use that `sessionCacheLimit` counts.
 A source that cannot be read is
@@ -2302,8 +2389,10 @@ capture never refuses for a missing checkpoint.
 
 **A capture is at least as new as the durable record when its lock was taken.** With persistence,
 capture reads the stored record under the session's lock and takes it when its `revision` is
-higher than the cached record's; otherwise it takes the cached one. A layer sharing persistence
-with another therefore cannot capture a session without the other's committed submissions.
+higher than the cached record's; otherwise it takes the cached one. A stored record that is
+absent while one is cached means the session was deleted, and capture raises `unknown_session`. A
+layer sharing persistence with another therefore cannot capture a session without the other's
+committed submissions, or capture one the other deleted.
 Without persistence the cache is the only record. Either way capture caches nothing and leaves the
 cached record as it was. A throw from that read is `storage_failure`, and a session neither the
 cache nor persistence holds is `unknown_session`, both under `"captureSession"`.
@@ -2344,6 +2433,8 @@ the one thing it must never be able to do.
 Every code is a registered `ReasonCode` with a shipped `core.reason.*` string (§12), raised as
 `SessionStoreError` (§7.2). Two codes are new, `invalid_fork_point` and
 `history_not_replayable` (S170); the rest are the existing vocabulary doing what it already does.
+`deleteSession` adds rows and no code. The `branchSession` and `captureSession` rows for
+`unknown_session` now also cover a source that another instance deleted.
 
 | Raised by | Code | When | Retryable | Caller does |
 |---|---|---|---|---|
@@ -2351,6 +2442,9 @@ Every code is a registered `ReasonCode` with a shipped `core.reason.*` string (�
 | `deleteSave` | `unknown_save` | no such `saveId`, **or** it belongs to another profile | No | drop it from the list; it is not the caller's |
 | `deleteSave` | `concurrent_modification` | stored `savedAt` ≠ `expectedSavedAt` | Yes, after re-reading | re-run `listSaves` and re-confirm before deleting |
 | `deleteSave` | `storage_failure` | the adapter threw | Yes | retry; nothing was removed |
+| `deleteSession` | `unknown_session` | no such `sessionId`, **or** the `profileId` passed does not equal the record's: another profile's, one passed for an anonymous session, or none passed for a profiled one | No | drop it from the list; it is not the caller's |
+| `deleteSession` | `concurrent_modification` | another instance wrote or deleted the session between the store's read and the adapter's delete | Yes | retry; the store re-reads. A host showing the session may refresh it first |
+| `deleteSession` | `storage_failure` | the adapter threw | Yes | retry; nothing was removed |
 | `branchSession` | `unknown_session` | no such `sessionId` | No | the session is gone |
 | `branchSession` | `invalid_fork_point` | `atActionCount` outside `[0, actionLog.length]` | No | **new** — correct the count |
 | `branchSession` | `invalid_state` | the source is `replayCompatible: false`, or its log carries a migration entry | No | branching this lineage is impossible, not delayed |
@@ -2390,6 +2484,19 @@ delegated to an adapter, which is the point of drawing the seam at `SessionPersi
   suite (§7.5) deterministically reproducing the interleaving.*
 - **D3.** A `deleteSave` for another profile's `saveId` is indistinguishable in its result from
   one for a `saveId` that does not exist. *Enforced by code.*
+- **E1.** `deleteSession` removes exactly the addressed session record on success and nothing on
+  any failure. No save, profile record or other session record is written or removed on either
+  path. *Enforced by code, and by the persistence conformance suite (§7.5) for the adapter's
+  half.*
+- **E2.** A `deleteSession` whose `profileId` does not equal the record's, absence included, is
+  indistinguishable in its result from one for a `sessionId` that does not exist. *Enforced by
+  code.*
+- **E3.** A `deleteSession` the adapter refuses with the brand removes nothing, raises
+  `concurrent_modification`, and leaves the session uncached. *Enforced by code, and by the
+  suite reproducing the interleaving deterministically.*
+- **E4.** After a `deleteSession` resolves, every `SessionStore` and `SessionLayer` operation on
+  that store addressing the `sessionId` raises `unknown_session`, and every save the session made
+  still loads. *Enforced by code.*
 - **B1.** For a session `S` and any `n` in `[0, |S.actionLog|]`, the branch produced by
   `branchSession(S, n)` with no content offer at its adoption point serializes byte-identically
   to `S` replayed to `n` from its starting epoch — `gameId` included, because it is retained. At
@@ -2421,18 +2528,19 @@ delegated to an adapter, which is the point of drawing the seam at `SessionPersi
 - **A2.** `SessionStore` never verifies a `profileId`. *Enforced by instruction: there is no
   credential parameter for it to verify with, which is the structural half of the guarantee.*
 
-#### The coverage checklist moves to thirteen
+#### The coverage checklist moves to fourteen
 
 `listSaves`, `branchSession` and `deleteSave` are three store operations, so 09 §4's checklist
-gains three rows and three MCP tools — `list_saves`, `branch_session`, `delete_save` — and the
-one-to-one mapping that makes *"no AI-specific path"* (§13) checkable by counting is preserved
-at thirteen. 09 §4 states the rule this follows: a client never works around a missing
+gained three rows and three MCP tools — `list_saves`, `branch_session`, `delete_save` — and the
+one-to-one mapping that makes *"no AI-specific path"* (§13) checkable by counting was preserved
+at thirteen. `deleteSession` is a fourth, so the checklist gains row 14 and the MCP tool
+`delete_session` (§13.2), and the count is fourteen. 09 §4 states the rule this follows: a client never works around a missing
 operation, and a row added there without an operation here is the signal that logic has leaked
 upward. This is the sanctioned direction — the operation first, the row second.
 
 **`@subzerodev/service-contract` is kept in step by a gate, not by discipline.** Its generation
-step fails the build when a `SessionStore` method has no corresponding row, so these three
-operations produce three rows there or the build stops. That gate is the reason this section can
+step fails the build when a `SessionStore` method has no corresponding row, so these four
+operations produce four rows there or the build stops. That gate is the reason this section can
 state a count and be believed — the alternative, a checklist maintained by remembering to
 maintain it, is the arrangement 09 §4 already calls checkable *by counting* precisely because
 nothing is left to memory.
@@ -2450,7 +2558,7 @@ a runtime host bundles, and not `/authoring`, which is for content.
 // @the-running-dev/game-engine/conformance
 type PersistenceCheck =
   | "session.fields" | "session.initialization" | "session.checkpoints" | "session.update"
-  | "session.stale-write" | "session.unknown"
+  | "session.stale-write" | "session.unknown" | "session.delete" | "session.delete-conflict"
   | "save.fields" | "save.initialization" | "save.unknown" | "save.list"
   | "save.delete" | "save.delete-conflict";
 
@@ -2474,8 +2582,18 @@ engine wrote, and it gives every check its own ids and profile.
 - **A save is listed exactly once, under its own profile only.** The player saves it writes carry
   a `profileId`, as the store's saves do.
 - **A stale delete throws the brand and removes nothing**, and the replaced record stays.
-- **It writes to the store it is given.** A session cannot be deleted, so the suite must be run
-  against a disposable store. It deletes the saves it wrote.
+- **A session delete at the stored revision removes that record and nothing else.** `get` then
+  returns `undefined` for it, and a second session and a save under the same profile, written
+  first, are unchanged. A delete that resolves without removing, removes another record, or
+  removes a save fails `session.delete`. So does a `put` at a later revision after the delete
+  that resolves without storing it: like a stale write, it must be refused with the brand or
+  accepted.
+- **A session delete at a stale revision, or of a session that is gone, throws the brand and
+  removes nothing** (`session.delete-conflict`). The record at the newer revision stays and equals
+  what was written. An unbranded throw, a silent no-op and a removal followed by a throw each fail.
+- **It writes to the store it is given, and removes what it wrote.** It deletes every session and
+  save it wrote, through the adapter's own `delete` methods. An adapter whose `delete` fails
+  leaves those records behind, so a host still runs the suite against a store it can discard.
 
 Invariants:
 
@@ -3384,7 +3502,7 @@ follows the last refusal check — is byte-identical after it (18 §5).
 // "@the-running-dev/game-engine/mcp/tools.json" — a JSON file, no code
 interface McpToolDescriptorFile {
   descriptorVersion: 1;
-  tools: readonly McpToolDescriptor[];    // exactly 13, sorted by name
+  tools: readonly McpToolDescriptor[];    // exactly 14, sorted by name
 }
 
 interface McpToolDescriptor {
@@ -3406,6 +3524,7 @@ interface McpToolDescriptor {
 | `list_saves` | `profileId: string` | — |
 | `branch_session` | `sessionId: string`, `atActionCount: number` | — |
 | `delete_save` | `profileId: string`, `saveId: string`, `expectedSavedAt: string` | — |
+| `delete_session` | `sessionId: string` | `profileId: string` |
 
 `start_game` accepts exactly those three keys: `audience`, `kindProfileData` and every other key
 are `invalid_arguments`. `atActionCount` is `number`, as Platform's schema has it, so an
@@ -3437,13 +3556,15 @@ type LocalToolError =
 | A store method throws `SessionStoreError` | `isError: true`, `{ code, operation }`. |
 | `choose` or `preview_action` returns `ok: false` | Not an error: the whole `SessionActionResult` (§7). |
 | `list_saves` | `{ saves: SaveSummary[] }` |
-| `delete_save` | `{}` |
+| `delete_save`, `delete_session` | `{}` |
 | Any other tool | Its `McpTools` return value, unchanged. |
 
 Omitted `arguments` are `{}`. `structuredContent` is always an object and is mirrored by one
-text block holding the same JSON. Validation runs before the profile default: `start_game` and
-`list_campaigns` with no `profileId` property use the `--profile` default, an explicit one is
-used as given, and no other tool is defaulted. `invalid_arguments` is a base reason code (§12)
+text block holding the same JSON. Validation runs before the profile default: `start_game`,
+`list_campaigns` and `delete_session` with no `profileId` property use the `--profile` default, an
+explicit one is used as given, and no other tool is defaulted. `delete_session` is defaulted
+because `start_game` is: every session the local server starts has a profile, so an undefaulted
+`delete_session` without one could only ever answer `unknown_session` (§7.4). `invalid_arguments` is a base reason code (§12)
 because a client renders it like any other; it is not a `SessionStoreErrorCode`, since the store
 never sees the call.
 

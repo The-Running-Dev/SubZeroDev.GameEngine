@@ -42,7 +42,9 @@
 
 #### Listing
 
-#### Deleting
+#### Deleting a save
+
+#### Deleting a session
 
 #### Branching
 
@@ -56,7 +58,7 @@
 
 #### Invariants
 
-#### The coverage checklist moves to thirteen
+#### The coverage checklist moves to fourteen
 
 ### 7.5 The Persistence Conformance Suite
 

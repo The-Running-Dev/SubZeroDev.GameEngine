@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 3bf7761d7ce6ba1c0097ba9fbadeb0a1106279e24e66676849cee9ae70793dd6 -->
+<!-- design-digest: 9d9a56f08d2803c5f4c2f841df75a6dad95d51adc3dc7a75d75a127631532dd5 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -379,13 +379,13 @@ restarts. Three changes matter to a host author:
 
 The session service is the application boundary. It provides campaign listing, creation, resume,
 scene/view queries, localization strings, action submission, preview, save, load, save listing,
-branching, and save deletion — thirteen operations, one MCP tool each, so "no AI-specific path"
+branching, save deletion and session deletion — fourteen operations, one MCP tool each, so "no AI-specific path"
 is checkable by counting. Exact operation signatures live in
 [Core Specification](/docs/engine/core). Every operation is asynchronous; there is no synchronous
 path into the store.
 
 **A local MCP host ships in this package.** `game-engine mcp`, a `bin` in this package, serves those
-thirteen tools over stdio to one local agent, with campaign files validated against
+fourteen tools over stdio to one local agent, with campaign files validated against
 ServiceContract's pinned schema before any tool is served. Its data directory has a permanent
 identity and one owning process: a second start on it, through any path, is refused while the
 first lives and succeeds after it exits or crashes. A player's profile persists there under
@@ -487,9 +487,9 @@ A record written before the field existed has no `initialization` at all, which 
 from `{}`. An adapter must store and return it unchanged, and must not turn a missing value
 into an empty one.
 
-### Listing, branching, and deleting saves
+### Listing, branching, and deleting saves and sessions
 
-Three operations manage saves as records rather than as state. None of them resolves an action or
+Four operations manage saves and sessions as records rather than as state. None of them resolves an action or
 reaches a kind, and none appears in the replay input.
 
 **Listing takes a required `profileId`** — unlike campaign listing, where it is optional. An
@@ -507,6 +507,14 @@ while its stored stamp still matches; otherwise nothing is removed and you get
 creation and save listing hand you the stamp, so you always already have one. Deleting another
 profile's save is reported identically to deleting one that does not exist — deliberately, so a
 caller cannot use the operation to discover whether someone else's `saveId` is real.
+
+**Deleting a session takes the session id and, for a profiled session, its `profileId`.** Pass
+the profile the session was created with, or none for an anonymous session: anyone holding an
+anonymous session's id may delete it, as they may play it. Any mismatch, in either direction, is
+reported as `unknown_session`, exactly like a session that does not exist. You pass no revision;
+the store reads the current record and deletes it only if no other host wrote it in between,
+otherwise you get `concurrent_modification` and a retry decides again. Only the session goes:
+its saves still load, its branches still play, and the profile keeps its achievements.
 
 **Branching replays; it does not copy.** Give it a session and the number of logged actions to
 retain — zero branches at creation, the log's full length branches at the present — and the store
@@ -547,8 +555,9 @@ replays cleanly.
 
 The session store itself is engine-owned. Its two lock domains, its trace-and-stamp decorator,
 save-envelope assembly, and the idempotent profile upsert are behavior you get, not behavior you
-supply. What you may supply is `SessionPersistence` — a pair of record stores that get and put a
-session record, and get, put, list by profile, and conditionally delete a save record. Omit it
+supply. What you may supply is `SessionPersistence` — a pair of record stores that get, put and
+conditionally delete a session record, and get, put, list by profile, and conditionally delete a
+save record. Omit it
 and the store's own in-memory maps are the whole implementation, which is the default and what
 every test runs against.
 
@@ -566,11 +575,17 @@ Rules an adapter must not get wrong:
   statement where your storage supports one; a single-writer adapter is covered by the store's
   own per-save lock either way. A delete whose compare fails throws the branded conflict; it never
   resolves quietly.
+- **Delete sessions the same way.** Session `delete` is required, receives the `revision` the store
+  read, removes only while it still matches, and throws the branded conflict otherwise. It removes
+  the session record alone: saves and other sessions stay. If you detect concurrent writers, also
+  refuse a `put` above revision `0` for a session you no longer hold, so a stale instance cannot
+  bring a deleted session back.
 
 Check your adapter against these rules rather than trusting a read of them.
 `checkSessionPersistence(persistence)`, from `@the-running-dev/game-engine/conformance`, returns
 the checks your adapter fails, or an empty list. It needs no test framework, so call it from your
-own runner against a disposable store, since a session cannot be deleted.
+own runner. It deletes the sessions and saves it writes through your adapter's own `delete`
+methods, so run it against a store you can discard in case those fail.
 
 Failures throw `SessionStoreError`, because none of the store's return shapes has a field an
 error could travel in. It is not opaque: `operation` names the call and `code` is a registered

@@ -34,6 +34,7 @@ interface SessionStore {
   saveGame(sessionId: string): Promise<SaveHandle>;                  // named/manual save
   loadGame(saveId: string): Promise<SessionHandle>;
   deleteSave(profileId: string, saveId: string, expectedSavedAt: string): Promise<void>;  // §7.4
+  deleteSession(sessionId: string, profileId?: string): Promise<void>;                      // §7.4
   branchSession(sessionId: string, atActionCount: number): Promise<SessionHandle>;        // §7.4
 }
 
@@ -139,7 +140,8 @@ serialized blob per session and mutates it in place, so "read the blob, resolve,
 back" is a read-modify-write and needs saying who may run concurrently with whom:
 
 - **Per `sessionId`** — every operation that touches one session's blob queues behind its
-  predecessor for that session. Two submissions against the same session therefore resolve in
+  predecessor for that session. `deleteSession` (§7.4) is one of them, so a command queued
+  behind a delete finds no record. Two submissions against the same session therefore resolve in
   the order they acquire the lock, never interleaved, so neither can read a blob the other is
   about to overwrite.
 - **Per `profileId`** — the profile upsert (§7.1) is its own load-merge-save, and two

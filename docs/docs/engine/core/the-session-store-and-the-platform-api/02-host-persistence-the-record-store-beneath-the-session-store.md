@@ -56,6 +56,8 @@ interface StoredSaveRecord {
 interface SessionRecordStore {
   get(sessionId: string): Promise<StoredSessionRecord | undefined>;
   put(record: StoredSessionRecord): Promise<void>;
+  /** §7.4. Conditional: remove `sessionId` only while its stored `revision` still matches. */
+  delete(sessionId: string, expectedRevision: number): Promise<void>;
 }
 
 interface SaveRecordStore {
@@ -86,6 +88,22 @@ The rule is stated here so no adapter has to infer one:
 > when its stored `revision` equals the incoming `revision - 1`.** Otherwise it throws a
 > `SessionPersistenceConflict`-branded error (below). An adapter that compares `attemptCounter`
 > instead refuses every write after a rejected action, and strands the session.
+>
+> **The same adapter refuses a `put` whose `revision` is above `0` for a `sessionId` it does not
+> hold**, with the same brand. The store writes revision `0` for every record it creates, and
+> only a deletion (§7.4) or a host's own removal can leave a later revision with nothing under
+> it. Accepting that write would let a writer on another instance, still holding the deleted
+> record in its cache, bring the session back.
+
+**`delete` is required, and it is the session twin of `SaveRecordStore.delete`.** It removes
+`sessionId` only while the stored `revision` equals `expectedRevision`, and the compare and the
+removal are one step. A record that is gone, or whose stored `revision` differs, makes it throw
+the `SessionPersistenceConflict` brand and remove nothing, never resolve without removing: a
+silent no-op looks to the store like a delete that happened. Every adapter implements it,
+single-writer ones included, because the store has no other way to remove a session. An adapter
+written before this method existed does not type-check against this interface, which is why the
+amendment is a minor version under `0.x` (`0.20.0`) and not a patch. It removes the session
+record and nothing else; saves are `SaveRecordStore`'s and are never touched by it (§7.4).
 
 **`initialization` is the input a branch cannot recover from the blob.** `createSession` writes
 it on every record: `{ kindProfileData }` holding an owned copy of the resolved slice, or `{}`
@@ -121,7 +139,8 @@ A checkpoint is comparable only under the `engineVersion` that took it (07 §3.4
 **Omitted → in-memory, which is the MVP default.** Without `persistence` the store's own maps
 are the storage. With it, the store caches sessions and consults `persistence` only on a miss,
 bounded by the host's `sessionCacheLimit` when one is set (`10-design.md` 06 §5.2). It holds no
-saves at all: `loadGame`, `deleteSave` and `listSaves` read the adapter every time. Either way a
+saves at all: `loadGame`, `deleteSave` and `listSaves` read the adapter every time. A
+`deleteSession` removes the session from both: from the adapter first, then from the cache. Either way a
 host adapter is a durability layer, not a replacement for the store's bookkeeping.
 
 **`campaignId` on the save record is host-side routing, nothing more.** A host that lists "your

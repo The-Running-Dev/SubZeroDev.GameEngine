@@ -65,7 +65,7 @@ follows the last refusal check — is byte-identical after it (18 §5).
 // "@the-running-dev/game-engine/mcp/tools.json" — a JSON file, no code
 interface McpToolDescriptorFile {
   descriptorVersion: 1;
-  tools: readonly McpToolDescriptor[];    // exactly 13, sorted by name
+  tools: readonly McpToolDescriptor[];    // exactly 14, sorted by name
 }
 
 interface McpToolDescriptor {
@@ -87,6 +87,7 @@ interface McpToolDescriptor {
 | `list_saves` | `profileId: string` | — |
 | `branch_session` | `sessionId: string`, `atActionCount: number` | — |
 | `delete_save` | `profileId: string`, `saveId: string`, `expectedSavedAt: string` | — |
+| `delete_session` | `sessionId: string` | `profileId: string` |
 
 `start_game` accepts exactly those three keys: `audience`, `kindProfileData` and every other key
 are `invalid_arguments`. `atActionCount` is `number`, as Platform's schema has it, so an
@@ -118,13 +119,15 @@ type LocalToolError =
 | A store method throws `SessionStoreError` | `isError: true`, `{ code, operation }`. |
 | `choose` or `preview_action` returns `ok: false` | Not an error: the whole `SessionActionResult` (§7). |
 | `list_saves` | `{ saves: SaveSummary[] }` |
-| `delete_save` | `{}` |
+| `delete_save`, `delete_session` | `{}` |
 | Any other tool | Its `McpTools` return value, unchanged. |
 
 Omitted `arguments` are `{}`. `structuredContent` is always an object and is mirrored by one
-text block holding the same JSON. Validation runs before the profile default: `start_game` and
-`list_campaigns` with no `profileId` property use the `--profile` default, an explicit one is
-used as given, and no other tool is defaulted. `invalid_arguments` is a base reason code (§12)
+text block holding the same JSON. Validation runs before the profile default: `start_game`,
+`list_campaigns` and `delete_session` with no `profileId` property use the `--profile` default, an
+explicit one is used as given, and no other tool is defaulted. `delete_session` is defaulted
+because `start_game` is: every session the local server starts has a profile, so an undefaulted
+`delete_session` without one could only ever answer `unknown_session` (§7.4). `invalid_arguments` is a base reason code (§12)
 because a client renders it like any other; it is not a `SessionStoreErrorCode`, since the store
 never sees the call.
 

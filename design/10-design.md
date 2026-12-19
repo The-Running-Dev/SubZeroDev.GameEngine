@@ -1588,9 +1588,10 @@ Two rules keep eviction from changing play:
   single-writer adapter raises no conflict to catch that.
 - **Concurrent reads of an uncached session share one adapter call**, for the same reason.
 
-**`forget(sessionId)` is the host's eviction.** A host that deletes a session's row, or
-retires the epoch it ran on, must also drop it from the cache, or the cache would keep serving
-it. `forget` waits for any command holding the session and any adapter read in flight for it,
+**`forget(sessionId)` is the host's eviction.** A host that deletes a session's row by its own
+means, or retires the epoch it ran on, must also drop it from the cache, or the cache would keep
+serving it. `deleteSession` (04 §7.4) does both itself, so a host that deletes through it needs no
+`forget`. `forget` waits for any command holding the session and any adapter read in flight for it,
 then drops the cached record without writing it. A read that began before `forget` and settles
 after it is returned to its caller but not cached, so the next use reads the adapter again. It
 works with or without `persistence` — without it, the session is simply gone — and it never
@@ -2850,12 +2851,18 @@ one column per MVP client:
 | 11 | `listSaves` | ☑ | `list_saves` ☑ | — | — | — |
 | 12 | `branchSession` | ☑ | `branch_session` ☑ | — | — | — |
 | 13 | `deleteSave` | ☑ | `delete_save` ☑ | — | — | — |
+| 14 | `deleteSession` | ☐ | `delete_session` ☐ | — | — | — |
 
 **Rows 11–13 are 04 §7.4's session lifecycle operations (W99)**, added after the ten the MVP
 shipped with. The Simulation-kind, Browser client, and Hosted transport columns are unticked
 for them, honestly rather than by omission: none of those three companions had this lifecycle
 surface to exercise as of this unit, and their own reconciliation is the one that ticks these
 boxes when it happens — the same treatment the Browser client column already gets below.
+
+**Row 14 is 04 §7.4's `deleteSession` (S202)**, contracted before it is built. Its text-client and
+MCP boxes stay unticked until S202 lands the operation, the `delete_session` tool and the text
+client command, and their evidence rows are added to the table below then. The three companion
+columns are unticked for the reason above.
 
 **The "Hosted transport" column is `SubZeroDev.Platform`'s G1**, the fifth column S5 adds — every
 row driven over the network through the hosted JSON wire and compared byte for byte against the
@@ -5573,7 +5580,7 @@ Settled with the owner on 2026-12-11, after the red-team review and the handoff:
 | | Premise |
 |---|---|
 | M1 | **In the engine package.** `game-engine mcp` is a `bin` of `@the-running-dev/game-engine`, released with it on GitHub Packages. No new repository, publishing step or Platform runtime. |
-| M2 | **Profiles are caller-selected, in one local namespace.** `start_game` and `list_campaigns` take an optional `profileId`; omitted, the stdio adapter supplies the default from `--profile`, else the built-in `local`. An explicit string is used as given, `""` included. `list_saves` and `delete_save` keep `profileId` required. The default lives in the adapter only — the engine's and every hosted default are unchanged. |
+| M2 | **Profiles are caller-selected, in one local namespace.** `start_game` and `list_campaigns` take an optional `profileId`; omitted, the stdio adapter supplies the default from `--profile`, else the built-in `local`. An explicit string is used as given, `""` included. `list_saves` and `delete_save` keep `profileId` required. `delete_session` takes it optionally and is defaulted the same way, since every session `start_game` makes here is profiled (04 §13.3). The default lives in the adapter only — the engine's and every hosted default are unchanged. |
 | M3 | **Profiles, saves and epochs persist in the directory; sessions do not.** Sessions are a fresh in-memory `SessionRecordStore` per process, so an unsaved session dies on exit while its explicit save survives. |
 | M4 | **Campaign files are validated against a pinned copy of ServiceContract's schema.** The exact bytes of SC `schemas/content-contract/v2/campaign.json` at `db63df4`, validated fully with Ajv before `fromPortable`, then the combined registry build. No dependency on SC. |
 | M5 | **Two runtime dependencies, both CLI-only:** `@modelcontextprotocol/server` 2.5.0 (the v2 SDK line) and `ajv` 8 (`Ajv2020`). Neither is reachable from the root, `/authoring` or `/conformance` entry. |
