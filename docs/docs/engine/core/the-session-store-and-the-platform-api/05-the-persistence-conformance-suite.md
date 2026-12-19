@@ -17,7 +17,7 @@ a runtime host bundles, and not `/authoring`, which is for content.
 // @the-running-dev/game-engine/conformance
 type PersistenceCheck =
   | "session.fields" | "session.initialization" | "session.checkpoints" | "session.update"
-  | "session.stale-write" | "session.unknown"
+  | "session.stale-write" | "session.unknown" | "session.delete" | "session.delete-conflict"
   | "save.fields" | "save.initialization" | "save.unknown" | "save.list"
   | "save.delete" | "save.delete-conflict";
 
@@ -41,8 +41,18 @@ engine wrote, and it gives every check its own ids and profile.
 - **A save is listed exactly once, under its own profile only.** The player saves it writes carry
   a `profileId`, as the store's saves do.
 - **A stale delete throws the brand and removes nothing**, and the replaced record stays.
-- **It writes to the store it is given.** A session cannot be deleted, so the suite must be run
-  against a disposable store. It deletes the saves it wrote.
+- **A session delete at the stored revision removes that record and nothing else.** `get` then
+  returns `undefined` for it, and a second session and a save under the same profile, written
+  first, are unchanged. A delete that resolves without removing, removes another record, or
+  removes a save fails `session.delete`. So does a `put` at a later revision after the delete
+  that resolves without storing it: like a stale write, it must be refused with the brand or
+  accepted.
+- **A session delete at a stale revision, or of a session that is gone, throws the brand and
+  removes nothing** (`session.delete-conflict`). The record at the newer revision stays and equals
+  what was written. An unbranded throw, a silent no-op and a removal followed by a throw each fail.
+- **It writes to the store it is given, and removes what it wrote.** It deletes every session and
+  save it wrote, through the adapter's own `delete` methods. An adapter whose `delete` fails
+  leaves those records behind, so a host still runs the suite against a store it can discard.
 
 Invariants:
 

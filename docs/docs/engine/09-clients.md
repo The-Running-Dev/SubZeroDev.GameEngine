@@ -141,12 +141,18 @@ one column per MVP client:
 | 11 | `listSaves` | ☑ | `list_saves` ☑ | — | — | — |
 | 12 | `branchSession` | ☑ | `branch_session` ☑ | — | — | — |
 | 13 | `deleteSave` | ☑ | `delete_save` ☑ | — | — | — |
+| 14 | `deleteSession` | ☐ | `delete_session` ☐ | — | — | — |
 
 **Rows 11–13 are 04 §7.4's session lifecycle operations (W99)**, added after the ten the MVP
 shipped with. The Simulation-kind, Browser client, and Hosted transport columns are unticked
 for them, honestly rather than by omission: none of those three companions had this lifecycle
 surface to exercise as of this unit, and their own reconciliation is the one that ticks these
 boxes when it happens — the same treatment the Browser client column already gets below.
+
+**Row 14 is 04 §7.4's `deleteSession` (S202)**, contracted before it is built. Its text-client and
+MCP boxes stay unticked until S202 lands the operation, the `delete_session` tool and the text
+client command, and their evidence rows are added to the table below then. The three companion
+columns are unticked for the reason above.
 
 **The "Hosted transport" column is `SubZeroDev.Platform`'s G1**, the fifth column S5 adds — every
 row driven over the network through the hosted JSON wire and compared byte for byte against the
