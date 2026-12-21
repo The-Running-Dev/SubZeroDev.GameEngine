@@ -126,6 +126,34 @@ describe("scene", () => {
     expect(body.text).toBe("You have 2 coins.");
   });
 
+  it("reports bindings keyed by placeholder name, once per repeated token", () => {
+    const body = scene(baseState(), fakeCtx({ "node.start.text": "{money} coins, then {money} again." }));
+    expect(body.text).toBe("2 coins, then 2 again.");
+    expect(body.bindings).toEqual({ money: "2" });
+  });
+
+  it("omits bindings when the template has no placeholders", () => {
+    const body = scene(baseState(), fakeCtx({ "node.start.text": "Plain." }));
+    expect("bindings" in body).toBe(false);
+  });
+
+  it("keys a composed module's bindings by the unscoped name", () => {
+    const scoped: StoryGraphCampaign = {
+      ...campaign,
+      variables: { ...schema, "side::x": { type: "int", initial: 7, min: 0, max: 9, visible: true, labelKey: "stat.x" } },
+      nodes: {
+        ...campaign.nodes,
+        "side::n": { id: "side::n", kind: "choice", textKey: "node.side.text", choices: [{ id: "go", labelKey: "c", goto: "side::n" }] },
+      },
+    };
+    const base = fakeCtx({ "node.side.text": "x is {x}" });
+    const ctx: ProjectionContext = { ...base, campaign: { ...base.campaign, content: scoped } };
+    const state = baseState({ currentNodeId: "side::n", variables: { money: 2, documents_collected: false, "side::x": 7 } });
+    const body = scene(state, ctx);
+    expect(body.text).toBe("x is 7");
+    expect(body.bindings).toEqual({ x: "7" });
+  });
+
   it("throws when the template references a non-visible or undeclared variable", () => {
     const ctx = fakeCtx({ "node.start.text": "You have {documents_collected} papers." });
     expect(() => scene(baseState(), ctx)).toThrow();

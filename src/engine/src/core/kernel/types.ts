@@ -366,6 +366,10 @@ export interface SceneBody {
   textKey: LocKey;
   /** Rendered, with visible-state params substituted. */
   text: string;
+  /** The values substituted into the template, keyed by the placeholder name as written in the
+   *  template (scope removed), stringified exactly as interpolated. Absent when the template has
+   *  no placeholders, or when the kind does not report them (only story-graph does today). */
+  bindings?: Record<string, string>;
 }
 
 /**
