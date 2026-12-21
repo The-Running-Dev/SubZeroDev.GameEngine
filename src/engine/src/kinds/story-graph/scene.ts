@@ -12,7 +12,7 @@ import type { LocKey } from "../../core/localization/types.js";
 import { resolveLocKey } from "../../core/localization/resolve.js";
 import { requireNode, type ChoiceNode } from "./nodes.js";
 import { visibleVariables } from "./variables.js";
-import { interpolateText, interpolationScope } from "./text.js";
+import { interpolateText, interpolationScope, placeholderNames } from "./text.js";
 import { evaluateStoryGraphCondition, toConditionContext } from "./conditions.js";
 import { storyGraphContent } from "./campaign.js";
 import type { StoryGraphKindState } from "./state.js";
@@ -61,7 +61,8 @@ export function offeredChoices(node: ChoiceNode, state: StoryGraphKindState, eng
 /**
  * Renders the current node's `textKey` against the registry's string table, interpolating
  * only visible variables (03 §3.1) — an undeclared or non-visible `{name}` throws
- * (`text.ts`).
+ * (`text.ts`). Also reports the substituted values as `bindings`, keyed by the template's own
+ * placeholder names, so a client can re-fill a translated template without knowing the scope.
  */
 export function scene(state: StoryGraphKindState, ctx: ProjectionContext): SceneBody {
   const content = storyGraphContent(ctx.campaign.content);
@@ -73,5 +74,13 @@ export function scene(state: StoryGraphKindState, ctx: ProjectionContext): Scene
   }
 
   const visible = visibleVariables(content.variables, state.variables);
-  return { textKey: node.textKey, text: interpolateText(template, visible, interpolationScope(node)) };
+  const scope = interpolationScope(node);
+  const text = interpolateText(template, visible, scope);
+
+  // Every name resolved above, or interpolateText would have thrown — so these lookups are safe.
+  const names = placeholderNames(template);
+  if (names.length === 0) return { textKey: node.textKey, text };
+  const bindings: Record<string, string> = {};
+  for (const name of names) bindings[name] = String(visible[scope + name]);
+  return { textKey: node.textKey, text, bindings };
 }

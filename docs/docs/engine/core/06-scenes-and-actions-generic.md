@@ -23,6 +23,9 @@ interface Scene {
 interface SceneBody {
   textKey: LocKey;
   text: string;                  // rendered, with visible-state params substituted
+  bindings?: Record<string, string>;  // the values substituted, keyed by the template's own
+                                 // placeholder names (scope removed), stringified as interpolated;
+                                 // absent when the template has none. Story-graph only today
 }
 
 interface AvailableAction {
