@@ -13,10 +13,8 @@ explicit action that nothing in this repository performs.**
 > amendment, which changes documents only. That instruction authorizes the steps in
 > [§6](#6-publication--the-separate-explicit-action) for `0.19.6` and no other version.
 >
-> **`0.19.6` is not yet published.** `0.19.5` was published on 2026-12-17 by run
-> [50012102751](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/50012102751)
-> from tag `v0.19.5` at `6d5a374`, and released as
-> [v0.19.5](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.19.5).
+> **`0.19.5` was published on 2026-12-17** and is the version this release follows. `0.19.6` is
+> not published.
 
 `0.19.6` supersedes nothing. It is an additive release on the published `0.19.5`: `SceneBody.bindings`, the values the
 engine substituted into a scene's template, reported on the projection (#815). The field is optional and nothing existing
@@ -108,7 +106,7 @@ An absent credential, a 401, a 403 or an unreachable registry all exit **2** —
 evaluated" — and never `publishable`. A failing availability check is not proof that publication
 is possible, and this guard will not let it read as one.
 
-**The registry is level with the last tag.** `0.19.5` is the latest published version, and `0.19.6` is not yet.
+**The registry is level with the last tag.** `0.19.5` is the latest published version.
 
 ## 3. Non-publishing validation commands
 
