@@ -13,8 +13,9 @@ explicit action that nothing in this repository performs.**
 > amendment, which changes documents only. That instruction authorizes the steps in
 > [§6](#6-publication--the-separate-explicit-action) for `0.19.6` and no other version.
 >
-> **`0.19.5` was published on 2026-12-17** and is the version this release follows. `0.19.6` is
-> not published.
+> **`0.19.6` was published on 2026-12-21** by run [50853802605](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/50853802605)
+> from tag `v0.19.6` at `a50aa2c`, and released as
+> [v0.19.6](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.19.6).
 
 `0.19.6` supersedes nothing. It is an additive release on the published `0.19.5`: `SceneBody.bindings`, the values the
 engine substituted into a scene's template, reported on the projection (#815). The field is optional and nothing existing
@@ -106,7 +107,7 @@ An absent credential, a 401, a 403 or an unreachable registry all exit **2** —
 evaluated" — and never `publishable`. A failing availability check is not proof that publication
 is possible, and this guard will not let it read as one.
 
-**The registry is level with the last tag.** `0.19.5` is the latest published version.
+**The registry is level with the last tag.** `0.19.6` is the latest published version.
 
 ## 3. Non-publishing validation commands
 
@@ -162,8 +163,9 @@ Use the generated changelog entries in that range as the release notes. Do not r
 
 ## 6. Publication — the separate explicit action
 
-**Status for `0.19.6`.** The owner's instruction of 2026-12-21 covers these steps. Steps 1 to 5 are done and recorded below;
-the tag, the publication and the GitHub release are recorded here once they have happened. Nothing is published yet.
+**Status for `0.19.6`.** The owner's instruction of 2026-12-21 covers these steps. All of them are done: the evidence pull
+request [#817](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/817) merged as `a50aa2c`, the tag and the publish run
+are recorded below, and the GitHub release is [v0.19.6](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.19.6).
 
 The steps. Two files carry the consumer proof: **`release/consumer-matrix.json` is the
 identity record** — the version, the candidate, its archive digest and each consumer's revision —
@@ -288,13 +290,19 @@ at that commit concluded success with verdict `passed`: all five required entrie
 negative passed and the four optional entries were not run, as their details record. Its artifact is
 [`release/results/consumer-matrix-0.19.6.json`](release/results/consumer-matrix-0.19.6.json).
 
-**Steps 6 to 9 for `0.19.6`** are recorded after the tag is pushed.
+**Steps 6 to 9 for `0.19.6`.** `v0.19.6` was tagged at `a50aa2c`. The publish run
+[50853802605](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/50853802605) succeeded: the release job, all four consumer jobs, the verdict and
+the publish job passed. Whether Adventures has merged its pin since the tag was not checked for this record.
 
 **Steps 2 to 9 for `0.19.5`, for comparison.** ServiceContract [#33](https://github.com/The-Running-Dev/SubZeroDev.ServiceContract/pull/33) merged as `eb16742`, Platform [#504](https://github.com/The-Running-Dev/SubZeroDev.Platform/pull/504) as `37e2304`, and Adventures [#169](https://github.com/The-Running-Dev/SubZeroDev.Adventures/pull/169) as `21b7a25`. `v0.19.5` was first tagged at `bd6deb3`, then moved once by the owner to `6d5a374` before it had published anything, after Docker Hub refused anonymous pulls ([#810](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/810)); the publish run [50012102751](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/50012102751) succeeded.
 
 ## 7. After publication — verification and recovery
 
-**Verified after publication:** not yet. `0.19.6` is not published; this is filled in after the publish run.
+**Verified after publication:** the `Verify Published Package` run
+  ([51772417764](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/51772417764)) downloaded
+  `@the-running-dev/game-engine@0.19.6` from GitHub Packages with the run token, matched its SHA-256 to §1.1, checked
+  the archive's public surface and ran `consumer-smoke`, its MCP journey included, against that copy. Every step
+  passed. The registry-metadata guard was not run separately.
 
 **Verify (separately executed):**
 
@@ -335,8 +343,8 @@ npm install @the-running-dev/game-engine@0.19.5
 Companions pin exact versions rather than ranges, so rollback is a one-line change in each
 consumer and needs no registry operation.
 
-**Deprecation — and its limits.** `0.19.6`, once published, is never overwritten, republished, or
-reused, and the `v0.19.6` tag is never moved again. **The recovery procedure this checklist promises is
+**Deprecation — and its limits.** `0.19.6` is never overwritten, republished, or
+reused, and the `v0.19.6` tag is never moved. **The recovery procedure this checklist promises is
 consumer-side rollback to `0.19.5` plus publishing a corrected higher version, full stop** — decided 2026-09-13
 (`design/90-decisions.md`). `npm deprecate` and `dist-tag` management are npmjs-registry features
 whose GitHub Packages support this repository has never exercised, and npmjs behaviour must not be
@@ -360,7 +368,7 @@ Nothing was carried forward from the `0.19.5` record.
 | ServiceContract | [#34](https://github.com/The-Running-Dev/SubZeroDev.ServiceContract/pull/34), merged as `eb00eb5`: contract `0.21.0`; locally build, schemas and 226 of 226 tests on Node 22; CI `package / Build` passed |
 | Platform `game-service` | [#513](https://github.com/The-Running-Dev/SubZeroDev.Platform/pull/513), merged as `aad8e18`: vendors the candidate archive and ServiceContract `0.21.0`. All its checks passed, `game-service` and `game-service-isolation` included. Not run locally: no Postgres |
 | Adventures (host evidence) | see below |
-| Static host | Not re-run for `0.19.6`; the `Build, run, and smoke the image` job passed on #816. For `0.19.5`: `Platform Static Host Image` run [50015878172](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/50015878172) on `main` at `83ef680`, after `0.19.5` published: it built, ran and smoked the image and published the immutable image, both jobs green. It ran at no archive of its own, so it covers `src/host` and the `Dockerfile` at that commit, not the packed `0.19.5` bytes. The earlier run [49882495564](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/49882495564) on the candidate branch also passed |
+| Static host | `Platform Static Host Image` run [50850510030](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/50850510030) on `main` at `a50aa2c`, the tagged commit, concluded success; the `Build, run, and smoke the image` job had also passed on #816. For `0.19.5`: `Platform Static Host Image` run [50015878172](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/50015878172) on `main` at `83ef680`, after `0.19.5` published: it built, ran and smoked the image and published the immutable image, both jobs green. It ran at no archive of its own, so it covers `src/host` and the `Dockerfile` at that commit, not the packed `0.19.5` bytes. The earlier run [49882495564](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/49882495564) on the candidate branch also passed |
 | Site | `site/` changed in the §5 range only by the roadmap text and lockfile version; not re-run locally. *docs / Build* and the site checks run on the evidence pull request |
 | GameOfLife | Not run for `0.19.6`; it pins its own engine submodule and this release changes nothing it consumes |
 
