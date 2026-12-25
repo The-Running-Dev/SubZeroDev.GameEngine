@@ -63,6 +63,15 @@ describe("scene (10-simulation-kind.md §9)", () => {
 
     expect(body.textKey).toBe("sim.scene.status");
     expect(body.text).toBe("Week 4 of Year 2. Cash: $1234.56. Health 80 Energy 55 Happiness 60 Stress 20 Satiety 80.");
+    expect(body.bindings).toEqual({
+      week: "4", year: "2", cash: "1234.56", health: "80", energy: "55", happiness: "60", stress: "20", satiety: "80",
+    });
+  });
+
+  it("omits bindings when the template substitutes nothing", () => {
+    const strings = new Map([["sim.scene.status", "A quiet {unknownPlaceholder}."]]);
+    const body = scene(baseState, ctxWithStrings(campaignContent(), strings));
+    expect("bindings" in body).toBe(false);
   });
 
   it("W50.5 — a sceneTemplateKey the registry cannot resolve throws rather than rendering a raw key at play", () => {
@@ -74,6 +83,7 @@ describe("scene (10-simulation-kind.md §9)", () => {
     const strings = new Map([["sim.scene.status", "Week {week}, {unknownPlaceholder}."]]);
     const body = scene(baseState, ctxWithStrings(campaignContent(), strings));
     expect(body.text).toBe("Week 4, {unknownPlaceholder}.");
+    expect(body.bindings).toEqual({ week: "4" });
   });
 
   it("interpolates the effective (modifier-layered) need, not the raw stored one (§6.1)", () => {

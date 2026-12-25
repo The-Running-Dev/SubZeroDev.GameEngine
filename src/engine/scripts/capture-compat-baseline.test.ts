@@ -22,6 +22,10 @@ describe("W104.2 compatibility baseline — v0.10.0 vs HEAD", () => {
   it.each(ENTRIES)("$label: matches the committed v0.10.0 baseline", async (entry) => {
     const baseline = JSON.parse(readFileSync(`${BASELINE_DIR}${entry.label}.json`, "utf8"));
     const captured = await captureEntry(entry);
+    // `SceneBody.bindings` is an additive optional field (04 §6) that 0.10.0 did not have, so it is
+    // set aside here; `text` and everything else must still match.
+    const scene = (captured as { initialScene: { body: { bindings?: unknown } } }).initialScene;
+    delete scene.body.bindings;
     expect(captured).toEqual(baseline);
   });
 });

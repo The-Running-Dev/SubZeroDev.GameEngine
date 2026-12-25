@@ -20,10 +20,19 @@ import { resolveEffectiveNeeds } from "./derived.js";
 
 const PLACEHOLDER_PATTERN = /\{([a-zA-Z_][a-zA-Z0-9_]*)\}/g;
 
-function interpolate(template: string, values: Readonly<Record<string, string | number>>): string {
-  return template.replace(PLACEHOLDER_PATTERN, (match, name: string) =>
-    Object.hasOwn(values, name) ? String(values[name]) : match,
-  );
+/** The rendered text, plus `bindings` (04 §6): each value substituted, keyed by its placeholder. */
+function interpolate(
+  template: string,
+  values: Readonly<Record<string, string | number>>,
+): { text: string; bindings: Record<string, string> } {
+  const bindings: Record<string, string> = {};
+  const text = template.replace(PLACEHOLDER_PATTERN, (match, name: string) => {
+    if (!Object.hasOwn(values, name)) return match;
+    const value = String(values[name]);
+    bindings[name] = value;
+    return value;
+  });
+  return { text, bindings };
 }
 
 export function scene(state: SimulationKindState, ctx: ProjectionContext): SceneBody {
@@ -36,7 +45,7 @@ export function scene(state: SimulationKindState, ctx: ProjectionContext): Scene
 
   const cents = state.player.finances.cashCents;
   const needs = resolveEffectiveNeeds(state);
-  const text = interpolate(template, {
+  const { text, bindings } = interpolate(template, {
     week: state.calendar.currentWeek,
     year: state.calendar.currentYear,
     cash: (cents / 100).toFixed(2),
@@ -47,5 +56,7 @@ export function scene(state: SimulationKindState, ctx: ProjectionContext): Scene
     satiety: needs.satiety,
   });
 
-  return { textKey: content.sceneTemplateKey, text };
+  const body: SceneBody = { textKey: content.sceneTemplateKey, text };
+  if (Object.keys(bindings).length > 0) body.bindings = bindings;
+  return body;
 }
