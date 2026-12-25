@@ -12,8 +12,9 @@ explicit action that nothing in this repository performs.**
 > publish once their checks pass. That instruction authorizes the steps in
 > [§6](#6-publication--the-separate-explicit-action) for `0.20.0` and no other version.
 >
-> **`0.19.6` was published on 2026-12-21** and is the version this release follows. `0.20.0` is
-> not published.
+> **`0.20.0` was published on 2026-12-25** by run [51786482422](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/51786482422)
+> from tag `v0.20.0` at `40304c1`, and released as
+> [v0.20.0](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.20.0).
 
 `0.20.0` is a minor release on the published `0.19.6`, and it **breaks hosts that implement the
 persistence port**: `SessionRecordStore.delete` is now required (#819). It adds `SessionStore.deleteSession` and the
@@ -99,7 +100,7 @@ An absent credential, a 401, a 403 or an unreachable registry all exit **2** —
 evaluated" — and never `publishable`. A failing availability check is not proof that publication
 is possible, and this guard will not let it read as one.
 
-**The registry is level with the last tag.** `0.19.6` is the latest published version.
+**The registry is level with the last tag.** `0.20.0` is the latest published version.
 
 ## 3. Non-publishing validation commands
 
@@ -155,8 +156,9 @@ Use the generated changelog entries in that range as the release notes. Do not r
 
 ## 6. Publication — the separate explicit action
 
-**Status for `0.20.0`.** The owner's instruction of 2026-12-25 covers these steps. Steps 1 to 5 are done; the tag and what
-follows it are not.
+**Status for `0.20.0`.** The owner's instruction of 2026-12-25 covers these steps. All of them are done: the evidence pull
+request [#821](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/821) merged as `40304c1`, the tag and the publish run
+are recorded below, and the GitHub release is [v0.20.0](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.20.0).
 
 The steps. Two files carry the consumer proof: **`release/consumer-matrix.json` is the
 identity record** — the version, the candidate, its archive digest and each consumer's revision —
@@ -274,6 +276,11 @@ where its check reported `state=prepared` and `publish=would-proceed`. Validatio
 negative passed and the four optional entries were not run. Its artifact is
 [`release/results/consumer-matrix-0.20.0.json`](release/results/consumer-matrix-0.20.0.json).
 
+**Steps 6 to 9 for `0.20.0`.** `v0.20.0` was tagged at `40304c1`, whose `src/engine` tree is the candidate's. The publish run
+[51786482422](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/51786482422) succeeded: the release job, all four consumer jobs, the verdict and
+the publish job passed. Adventures [#195](https://github.com/The-Running-Dev/SubZeroDev.Adventures/pull/195) merged as `b031ec0` after the tag, and
+`engine-0.20.0-candidate` is still at `2c5cb29`.
+
 **Steps 6 to 9 for `0.19.6`, for comparison.** `v0.19.6` was tagged at `a50aa2c` and published by run
 [50853802605](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/50853802605).
 
@@ -281,7 +288,11 @@ negative passed and the four optional entries were not run. Its artifact is
 
 ## 7. After publication — verification and recovery
 
-**Not yet run for `0.20.0`.** The `0.19.6` verification is in this file at `40d0b84`.
+**Verified after publication:** the `Verify Published Package` run
+([51787752762](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/51787752762)) downloaded
+`@the-running-dev/game-engine@0.20.0` from GitHub Packages with the run token, matched its SHA-256 to §1.1, checked
+the archive's public surface and ran `consumer-smoke` against that copy. Every step passed. The registry-metadata
+guard was not run separately.
 
 **Verify (separately executed):**
 
@@ -342,12 +353,12 @@ Nothing was carried forward from the `0.19.6` record.
 |---|---|
 | Engine `typecheck`, `lint`, `test` | `engine / Test` on Ubuntu and Windows (Node 24) and `engine / Result` passed on #820's head; the release job passed on the validation run |
 | Compatibility sweep vs `v0.19.6` | `build/Test-CompatibilitySweep.ps1 -BaselineTag v0.19.6` passed locally on the evidence branch, whose `src/engine` tree is the candidate's |
-| Release guards, local | `matrix` OK at the evidence record: `state=prepared`, `publish=would-proceed`, engine tree `478ecfd`. `pins` in publish mode is run before the tag. `registry`: not run without a package-read token — never counted as a pass |
+| Release guards, local | `matrix` OK at the evidence record: `state=prepared`, `publish=would-proceed`, engine tree `478ecfd`. `pins` in publish mode passed before the tag, with the Adventures pin held by branches only. `registry`: not run without a package-read token — never counted as a pass |
 | Release validation run on CI | [51781800704](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/51781800704), verdict `passed` (§6) |
 | ServiceContract | [#35](https://github.com/The-Running-Dev/SubZeroDev.ServiceContract/pull/35), merged as `7e4ac82`: contract `0.22.0`, fourteen operations; CI `package / Build` passed |
 | Platform `game-service` | [#524](https://github.com/The-Running-Dev/SubZeroDev.Platform/pull/524), merged as `82e72db`: vendors the candidate archive and ServiceContract `0.22.0`; both session adapters implement `delete`. All its checks passed |
 | Adventures (host evidence) | see below |
-| Static host | the `Build, run, and smoke the image` job passed on #820. `main` at the tagged commit is checked after the evidence pull request merges |
+| Static host | the `Build, run, and smoke the image` job passed on #820. `Platform Static Host Image` run [51786245823](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/51786245823) on `main` at `40304c1`, the tagged commit, concluded success |
 | GameOfLife | Not run for `0.20.0`; it pins its own engine submodule. A host there that implements the persistence port needs `sessions.delete` when it upgrades |
 
 **Adventures host evidence**, bound as `design/90-decisions.md` (2026-10-25) requires, on
