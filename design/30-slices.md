@@ -89,9 +89,10 @@ S201 gives a host a suite to check its `SessionPersistence` adapter against the 
 Open items the retired bodies carried that were never sliced. They are moved here so that none is
 lost. Unless an entry says it is ready to plan, it needs a contract or design decision first.
 
-- **Hosted engine edge.** The `.NET Platform edge → Node engine workload` process boundary, proposed
-  to follow W62: a generated JSON/HTTP service contract first, MCP as a projection, and one
-  in-memory remote session before persistence, accounts, catalogue or metering.
+The hosted engine edge is no longer carried: it is built, in
+[SubZeroDev.Platform](https://github.com/The-Running-Dev/SubZeroDev.Platform)
+(`workloads/game-edge` and `workloads/game-service`), and hosted work is planned there.
+
 - **More clients**, such as Discord.
 - **Content tooling not yet built.** The visual node editor needs a design decision on where it
   lives, what it emits, and whether authored source or the built campaign is its file format.

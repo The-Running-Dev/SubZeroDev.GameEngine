@@ -2848,19 +2848,20 @@ one column per MVP client:
 | 8 | `previewAction` | ☑ | `preview_action` ☑ | ☑ | ☑ | ☑ |
 | 9 | `saveGame` | ☑ | `save_game` ☑ | ☑ | ☑ | ☑ |
 | 10 | `loadGame` | ☑ | `load_game` ☑ | ☑ | ☑ | ☑ |
-| 11 | `listSaves` | ☑ | `list_saves` ☑ | — | — | — |
-| 12 | `branchSession` | ☑ | `branch_session` ☑ | — | — | — |
-| 13 | `deleteSave` | ☑ | `delete_save` ☑ | — | — | — |
-| 14 | `deleteSession` | ☑ | `delete_session` ☑ | — | — | — |
+| 11 | `listSaves` | ☑ | `list_saves` ☑ | — | — | ☑ |
+| 12 | `branchSession` | ☑ | `branch_session` ☑ | — | — | ☑ |
+| 13 | `deleteSave` | ☑ | `delete_save` ☑ | — | — | ☑ |
+| 14 | `deleteSession` | ☑ | `delete_session` ☑ | — | — | ☑ |
 
 **Rows 11–13 are 04 §7.4's session lifecycle operations (W99)**, added after the ten the MVP
-shipped with. The Simulation-kind, Browser client, and Hosted transport columns are unticked
-for them, honestly rather than by omission: none of those three companions had this lifecycle
-surface to exercise as of this unit, and their own reconciliation is the one that ticks these
-boxes when it happens — the same treatment the Browser client column already gets below.
+shipped with. The Simulation-kind and Browser client columns are unticked for them, honestly
+rather than by omission: neither companion had this lifecycle surface to exercise as of that
+unit, and its own reconciliation is the one that ticks these boxes when it happens — the same
+treatment the Browser client column already gets below. The Hosted transport column is ticked:
+Platform's replay fixture drives all three.
 
-**Row 14 is 04 §7.4's `deleteSession` (S202).** The three companion columns are unticked for the
-reason above.
+**Row 14 is 04 §7.4's `deleteSession` (S202).** Its two unticked columns are unticked for the
+reason above, and Platform's replay fixture drives it too.
 
 **The "Hosted transport" column is `SubZeroDev.Platform`'s G1**, the fifth column S5 adds — every
 row driven over the network through the hosted JSON wire and compared byte for byte against the
