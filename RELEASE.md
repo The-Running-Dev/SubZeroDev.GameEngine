@@ -11,6 +11,9 @@ explicit action that nothing in this repository performs.**
 > **The owner decided on 2026-12-25 to release `0.20.0`** and to merge its release pull requests and
 > publish once their checks pass. That instruction authorizes the steps in
 > [§6](#6-publication--the-separate-explicit-action) for `0.20.0` and no other version.
+>
+> **`0.19.6` was published on 2026-12-21** and is the version this release follows. `0.20.0` is
+> not published.
 
 `0.20.0` is a minor release on the published `0.19.6`, and it **breaks hosts that implement the
 persistence port**: `SessionRecordStore.delete` is now required (#819). It adds `SessionStore.deleteSession` and the
@@ -96,7 +99,7 @@ An absent credential, a 401, a 403 or an unreachable registry all exit **2** —
 evaluated" — and never `publishable`. A failing availability check is not proof that publication
 is possible, and this guard will not let it read as one.
 
-**The registry is level with the last tag.** `0.19.6` is the latest published version until `0.20.0` publishes.
+**The registry is level with the last tag.** `0.19.6` is the latest published version.
 
 ## 3. Non-publishing validation commands
 
