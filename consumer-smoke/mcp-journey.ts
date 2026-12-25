@@ -76,7 +76,7 @@ try {
   const { saveId, before } = await served(cwd, data, async (call, client) => {
     const listed = await client.listTools();
     const names = listed.tools.map((tool) => tool.name).sort();
-    assert.equal(names.length, 13);
+    assert.equal(names.length, 14);
     assert.deepEqual(names, descriptors.tools.map((tool) => tool.name).sort());
 
     const started = await call("start_game", { campaignId: "hollow-moon", seed: SEED });
@@ -94,9 +94,11 @@ try {
     assert.equal(await branchedAt1(call, String(loaded["sessionId"])), before);
     await call("delete_save", { profileId: "local", saveId, expectedSavedAt: listed[0]!.savedAt });
     assert.deepEqual((await call("list_saves", { profileId: "local" }))["saves"], []);
+    // No profileId: the server's default owns every session it starts.
+    assert.deepEqual(await call("delete_session", { sessionId: String(loaded["sessionId"]) }), {});
   });
 
-  console.log(`mcp journey OK: ${descriptors.tools.length} tools, a save kept across a restart, loaded, branched and deleted`);
+  console.log(`mcp journey OK: ${descriptors.tools.length} tools, a save kept across a restart, loaded, branched and deleted, and its session deleted`);
 } finally {
   rmSync(cwd, { recursive: true, force: true });
 }

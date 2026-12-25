@@ -7,8 +7,8 @@
  * `sessionId`, never authoritative state, which is what preserves "the engine owns the
  * truth" while still allowing resume on another device.
  *
- * This surface is also the client contract's whole vocabulary (09 §4): thirteen operations,
- * thirteen MCP tools, one-to-one — so "no AI-specific path" is checkable by counting.
+ * This surface is also the client contract's whole vocabulary (09 §4): fourteen operations,
+ * fourteen MCP tools, one-to-one — so "no AI-specific path" is checkable by counting.
  */
 
 import type { LocKey, StringTable } from "../localization/types.js";
@@ -138,6 +138,9 @@ export interface SessionRecordStore {
    *  `sessionId` only when its stored `revision` equals `record.revision - 1`, and otherwise
    *  throws a `SessionPersistenceConflict`-branded error. */
   put(record: StoredSessionRecord): Promise<void>;
+  /** §7.4. Conditional: remove `sessionId` only while its stored `revision` still matches.
+   *  A record that is gone or differs throws the `SessionPersistenceConflict` brand. */
+  delete(sessionId: string, expectedRevision: number): Promise<void>;
 }
 
 export interface SaveRecordStore {
@@ -249,6 +252,9 @@ export interface SessionStore {
   /** §7.4. Removes exactly `saveId` when its stored `savedAt` still equals
    *  `expectedSavedAt`; a wrong profile or an unknown save both raise `unknown_save`. */
   deleteSave(profileId: string, saveId: string, expectedSavedAt: string): Promise<void>;
+  /** §7.4. Removes one session record; its saves, branches and profile survive. `profileId`
+   *  must equal the record's, absence included, or the session is `unknown_session`. */
+  deleteSession(sessionId: string, profileId?: string): Promise<void>;
   /** §7.4. Replays the source's retained action-log prefix into a new session under a
    *  freshly minted `sessionId`, retaining the source's `gameId`. The source session and
    *  every save it made are left untouched. */

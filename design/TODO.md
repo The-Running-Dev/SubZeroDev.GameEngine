@@ -168,4 +168,6 @@
 
 ## S201 — The persistence conformance suite
 
+## S202 — A session can be deleted
+
 ## Landed

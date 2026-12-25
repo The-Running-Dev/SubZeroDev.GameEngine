@@ -540,6 +540,10 @@ async function runConformanceSmoke(): Promise<void> {
           const { checkpoints: _dropped, ...rest } = record;
           sessions.set(record.sessionId, dropCheckpoints ? (rest as StoredSessionRecord) : record);
         },
+        delete: async (id, expectedRevision) => {
+          if (sessions.get(id)?.revision !== expectedRevision) throw Object.assign(new Error("stale"), { name: SESSION_PERSISTENCE_CONFLICT });
+          sessions.delete(id);
+        },
       },
       saves: {
         get: async (id) => saves.get(id),
@@ -555,6 +559,9 @@ async function runConformanceSmoke(): Promise<void> {
   assert.deepEqual(await checkSessionPersistence(adapter(false)), [], "a conforming adapter passes the packed suite");
   const failures: readonly PersistenceCheckFailure[] = await checkSessionPersistence(adapter(true));
   assert.ok(failures.some((failure) => failure.check === "session.checkpoints"), "an adapter dropping checkpoints is named");
+  const kept = adapter(false);
+  const silent = await checkSessionPersistence({ ...kept, sessions: { ...kept.sessions, delete: async () => {} } });
+  assert.ok(silent.some((failure) => failure.check === "session.delete"), "an adapter that does not delete a session is named");
 }
 
 await runAuthoringSmoke(runEngineSmoke());

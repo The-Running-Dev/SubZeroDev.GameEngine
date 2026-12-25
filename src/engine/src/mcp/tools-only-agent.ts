@@ -1,5 +1,5 @@
 /**
- * S192 — a test agent that knows the thirteen MCP tools and nothing else.
+ * S192 — a test agent that knows the MCP tools and nothing else.
  *
  * It plays a campaign to an ending the way an outside agent would: the campaign id comes from
  * `list_campaigns`, every action id from a scene's `actions`, and every parameter value from

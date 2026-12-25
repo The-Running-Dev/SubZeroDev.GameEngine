@@ -48,6 +48,7 @@ function emptySessionRecordStore(): SessionRecordStore {
   return {
     async get(sessionId) { return map.get(sessionId); },
     async put(record) { map.set(record.sessionId, record); },
+    async delete(sessionId) { map.delete(sessionId); },
   };
 }
 
@@ -124,6 +125,7 @@ function rowsOverSave(name: string, kindId: SaveFixtureEntry["kindId"] = SAVE_FI
     sessions: {
       async get(sessionId: string) { return rows.get(sessionId); },
       async put(record: StoredSessionRecord) { puts += 1; rows.set(record.sessionId, record); },
+      async delete(sessionId: string) { rows.delete(sessionId); },
     },
     saves,
   };

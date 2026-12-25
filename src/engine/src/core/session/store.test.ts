@@ -166,6 +166,7 @@ function persistenceWith(overrides?: {
     sessions: {
       get: async () => undefined,
       put: async () => {},
+      delete: async () => {},
       ...overrides?.sessions,
     },
     saves: {
@@ -313,8 +314,17 @@ function makeCasPersistence(options?: { returnStoredRows?: boolean }): {
             throw error;
           }
           const stored = rows.get(record.sessionId);
-          if (stored && stored.revision !== record.revision - 1) throw { name: SESSION_PERSISTENCE_CONFLICT };
+          if (stored ? stored.revision !== record.revision - 1 : record.revision > 0) throw { name: SESSION_PERSISTENCE_CONFLICT };
           rows.set(record.sessionId, { ...record });
+        },
+        delete: async (sessionId, expectedRevision) => {
+          if (pendingFailure) {
+            const { error } = pendingFailure;
+            pendingFailure = undefined;
+            throw error;
+          }
+          if (rows.get(sessionId)?.revision !== expectedRevision) throw { name: SESSION_PERSISTENCE_CONFLICT };
+          rows.delete(sessionId);
         },
       },
     }),
@@ -437,6 +447,7 @@ describe("S123 — a save exists only once it is durable", () => {
         sessions: {
           get: async (sessionId) => { const row = sessionRows.get(sessionId); return row ? { ...row } : undefined; },
           put: async (record) => { sessionRows.set(record.sessionId, { ...record }); },
+          delete: async (sessionId) => { sessionRows.delete(sessionId); },
         },
         saves: {
           get: async (saveId) => { const row = savedRows.get(saveId); return row ? { ...row } : undefined; },
@@ -936,6 +947,7 @@ describe("listCampaigns catalog (W98)", () => {
       listSaves: notImplemented,
       deleteSave: notImplemented,
       branchSession: notImplemented,
+      deleteSession: notImplemented,
     };
 
     expect(fetchCalls).toBe(0); // nothing fetched at construction
@@ -1067,6 +1079,7 @@ describe("RecordIdSource (S1)", () => {
             put: async (record: { blob: string }) => {
               blobs.push(record.blob);
             },
+            delete: async () => {},
           },
           saves: {
             get: async () => undefined,
@@ -1755,14 +1768,17 @@ describe("session lifecycle — listSaves / deleteSave / branchSession (04 §7.4
     it("B1 — replays byte-identically through the fork point, gameId included", async () => {
       function makeCapturingPersistence(): { blobs: Map<string, string>; persistence: SessionPersistence } {
         const blobs = new Map<string, string>();
+        const rows = new Map<string, StoredSessionRecord>();
         return {
           blobs,
           persistence: {
             sessions: {
-              get: async () => undefined,
+              get: async (sessionId) => structuredClone(rows.get(sessionId)),
               put: async (record) => {
                 blobs.set(record.sessionId, record.blob);
+                rows.set(record.sessionId, structuredClone(record));
               },
+              delete: async () => {},
             },
             saves: { get: async () => undefined, put: async () => {}, listByProfile: async () => [], delete: async () => {} },
           },
@@ -1790,8 +1806,12 @@ describe("session lifecycle — listSaves / deleteSave / branchSession (04 §7.4
 
     it("B2 — no write on any failure path", async () => {
       let putCalls = 0;
+      let row: StoredSessionRecord | undefined;
       const store = makeStore({
-        persistence: persistenceWith({ sessions: { put: async () => { putCalls += 1; } } }),
+        persistence: persistenceWith({ sessions: {
+          get: async (sessionId) => (row?.sessionId === sessionId ? structuredClone(row) : undefined),
+          put: async (record) => { putCalls += 1; row = structuredClone(record); },
+        } }),
       });
       const { sessionId } = await store.createSession({ campaignId: "test-campaign" });
       putCalls = 0; // reset after createSession's own write
@@ -1857,10 +1877,14 @@ describe("session lifecycle — listSaves / deleteSave / branchSession (04 §7.4
       );
       const migratedSave: StoredSaveRecord = { saveId: "migrated-save", campaignId: campaign.id, blob: migratedBlob, savedAt: "2026-01-01T00:00:00.000Z", savedAtSeq: 0, audience: "player" };
 
+      let row: StoredSessionRecord | undefined;
       const store = createInMemorySessionStore({
         engine,
         registry,
-        persistence: persistenceWith({ saves: { get: async (saveId) => (saveId === "migrated-save" ? migratedSave : undefined) } }),
+        persistence: persistenceWith({
+          sessions: { get: async () => structuredClone(row), put: async (record) => { row = structuredClone(record); } },
+          saves: { get: async (saveId) => (saveId === "migrated-save" ? migratedSave : undefined) },
+        }),
       });
 
       const loaded = await store.loadGame("migrated-save");
@@ -2586,6 +2610,7 @@ function makeSharedRows(): {
     persistence: persistenceWith({
       sessions: {
         get: cas.persistence.sessions.get,
+        delete: cas.persistence.sessions.delete,
         put: async (record) => {
           sessionPuts += 1;
           await cas.persistence.sessions.put(record);
@@ -3202,6 +3227,7 @@ describe("S139 — captureSession exports a session as a ReplayFixture, writing 
       ...cas.persistence,
       sessions: {
         get: cas.persistence.sessions.get,
+        delete: cas.persistence.sessions.delete,
         put: async (record) => {
           puts += 1;
           await cas.persistence.sessions.put(record);
@@ -4018,5 +4044,161 @@ describe("S174 — the session layer records what replay, persistence and captur
     const observed = await run(sink);
     expect(sessionRecords(sink.records).length).toBeGreaterThan(0);
     expect(observed).toEqual(await run());
+  });
+});
+
+describe("S202 — deleteSession removes one session record (04 §7.4)", () => {
+  const gone = { code: "unknown_session" };
+  const withSaves = (persistence: SessionPersistence): SessionPersistence => {
+    const rows = new Map<string, StoredSaveRecord>();
+    return { ...persistence, saves: { ...persistence.saves, get: async (id) => rows.get(id), put: async (record) => void rows.set(record.saveId, record) } };
+  };
+  const layerOver = (persistence?: SessionPersistence) => {
+    const registry = makeRegistry();
+    return createSessionLayer({ engine: makeEngine({ registry }), registry, ...(persistence ? { persistence } : {}) });
+  };
+
+  for (const [label, open] of [
+    ["without persistence", () => layerOver()],
+    ["with persistence", () => layerOver(withSaves(makeCasPersistence().persistence))],
+  ] as const) {
+    it(`E4 — ${label}, every operation then raises unknown_session and the save still loads`, async () => {
+      const store = open();
+      const { sessionId } = await store.createSession({ campaignId: "test-campaign", profileId: "p1" });
+      const { sessionId: other } = await store.createSession({ campaignId: "test-campaign", profileId: "p1" });
+      await store.submitAction(sessionId, "increment");
+      const branch = await store.branchSession(sessionId, 1);
+      const { saveId } = await store.saveGame(sessionId);
+
+      await store.deleteSession(sessionId, "p1");
+
+      for (const operation of [
+        () => store.getScene(sessionId),
+        () => store.getView(sessionId),
+        () => store.getStrings(sessionId),
+        () => store.resumeSession(sessionId),
+        () => store.submitAction(sessionId, "increment"),
+        () => store.previewAction(sessionId, "increment"),
+        () => store.saveGame(sessionId),
+        () => store.pendingResult(sessionId),
+        () => store.branchSession(sessionId, 0),
+        () => store.captureSession(sessionId, "gone"),
+        () => store.deleteSession(sessionId, "p1"),
+      ]) {
+        await expect(operation()).rejects.toMatchObject(gone);
+      }
+      await expect(store.getScene(other)).resolves.toBeDefined();
+      await expect(store.getScene(branch.sessionId)).resolves.toBeDefined();
+      await expect(store.loadGame(saveId)).resolves.toBeDefined();
+    });
+
+    it(`E2 — ${label}, a profileId that differs, absence included, is indistinguishable from missing`, async () => {
+      const store = open();
+      const profiled = (await store.createSession({ campaignId: "test-campaign", profileId: "p1" })).sessionId;
+      const anonymous = (await store.createSession({ campaignId: "test-campaign" })).sessionId;
+      for (const [sessionId, profileId] of [[profiled, "p2"], [profiled, undefined], [anonymous, "p1"], ["never", undefined]] as const) {
+        await expect(store.deleteSession(sessionId, profileId)).rejects.toMatchObject({ operation: "deleteSession", ...gone });
+      }
+      await store.deleteSession(anonymous);
+      await store.deleteSession(profiled, "p1");
+    });
+
+    it(`${label}, a command queued behind the delete finds no session and writes nothing`, async () => {
+      const store = open();
+      const { sessionId } = await store.createSession({ campaignId: "test-campaign" });
+      // Each takes its turn on the session lock behind the delete, holding the record already.
+      const commands = [
+        store.deleteSession(sessionId),
+        store.submitAction(sessionId, "increment"),
+        store.saveGame(sessionId),
+        store.resumeSession(sessionId),
+      ];
+      const [removed, ...after] = await Promise.allSettled(commands);
+      expect(removed!.status).toBe("fulfilled");
+      for (const outcome of after) expect(outcome).toMatchObject({ status: "rejected", reason: gone });
+      await expect(store.getScene(sessionId)).rejects.toMatchObject(gone);
+    });
+  }
+
+  it("E3 — a write by another instance after the store's read refuses the delete and evicts", async () => {
+    const cas = makeCasPersistence();
+    const other = layerOver(cas.persistence);
+    let interleave = false;
+    const store = layerOver({
+      ...cas.persistence,
+      sessions: {
+        ...cas.persistence.sessions,
+        delete: async (sessionId, revision) => {
+          if (interleave) await other.submitAction(sessionId, "increment");
+          await cas.persistence.sessions.delete(sessionId, revision);
+        },
+      },
+    });
+    const { sessionId } = await store.createSession({ campaignId: "test-campaign" });
+    interleave = true;
+    await expect(store.deleteSession(sessionId)).rejects.toMatchObject({ operation: "deleteSession", code: "concurrent_modification" });
+    expect(cas.rows.get(sessionId)).toMatchObject({ revision: 1 });
+    const reads = cas.reads;
+    await store.getScene(sessionId);
+    expect(cas.reads).toBe(reads + 1);
+    interleave = false;
+    await store.deleteSession(sessionId);
+    expect(cas.rows.has(sessionId)).toBe(false);
+  });
+
+  it("an adapter that throws is storage_failure and the session stays", async () => {
+    const cas = makeCasPersistence();
+    const store = layerOver(cas.persistence);
+    const { sessionId } = await store.createSession({ campaignId: "test-campaign" });
+    cas.failNextPut(new Error("disk full"));
+    await expect(store.deleteSession(sessionId)).rejects.toMatchObject({ operation: "deleteSession", code: "storage_failure" });
+    await expect(store.getScene(sessionId)).resolves.toBeDefined();
+  });
+
+  it("another instance's delete: a cached writer cannot bring it back, and branch and capture refuse", async () => {
+    const cas = makeCasPersistence();
+    const holder = layerOver(cas.persistence);
+    const deleter = layerOver(cas.persistence);
+    const writer = (await holder.createSession({ campaignId: "test-campaign" })).sessionId;
+    const brancher = (await holder.createSession({ campaignId: "test-campaign" })).sessionId;
+    const capturer = (await holder.createSession({ campaignId: "test-campaign" })).sessionId;
+    for (const sessionId of [writer, brancher, capturer]) await deleter.deleteSession(sessionId);
+
+    await expect(holder.submitAction(writer, "increment")).rejects.toMatchObject({ code: "concurrent_modification" });
+    await expect(holder.submitAction(writer, "increment")).rejects.toMatchObject(gone);
+    await expect(holder.branchSession(brancher, 0)).rejects.toMatchObject(gone);
+    await expect(holder.getScene(brancher)).rejects.toMatchObject(gone);
+    await expect(holder.captureSession(capturer, "gone")).rejects.toMatchObject(gone);
+    await expect(holder.getScene(capturer)).rejects.toMatchObject(gone);
+    expect(cas.rows.size).toBe(0);
+  });
+
+  it("a read in flight across the delete does not leave the session cached", async () => {
+    const cas = makeCasPersistence();
+    const { sessionId } = await layerOver(cas.persistence).createSession({ campaignId: "test-campaign" });
+    let release!: () => void;
+    const gate = new Promise<void>((open) => { release = open; });
+    let held = false;
+    const store = layerOver({
+      ...cas.persistence,
+      sessions: {
+        ...cas.persistence.sessions,
+        get: async (id) => {
+          const row = await cas.persistence.sessions.get(id);
+          if (!held) {
+            held = true;
+            await gate;
+          }
+          return row;
+        },
+      },
+    });
+    const early = store.getScene(sessionId);
+    const deleted = store.deleteSession(sessionId);
+    await new Promise((settle) => setTimeout(settle, 0));
+    release();
+    await deleted;
+    await early;
+    await expect(store.getScene(sessionId)).rejects.toMatchObject(gone);
   });
 });

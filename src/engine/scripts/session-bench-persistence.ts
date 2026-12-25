@@ -23,7 +23,7 @@ import {
 } from "../src/core/session/types.js";
 
 export const ADAPTER_OPERATIONS = [
-  "sessions.get", "sessions.put", "saves.get", "saves.put", "saves.listByProfile", "saves.delete",
+  "sessions.get", "sessions.put", "sessions.delete", "saves.get", "saves.put", "saves.listByProfile", "saves.delete",
 ] as const;
 export type AdapterOperation = (typeof ADAPTER_OPERATIONS)[number];
 
@@ -81,6 +81,10 @@ export function createMemoryPersistence(): SessionPersistence {
         const stored = sessions.get(record.sessionId);
         if (stored && stored.revision !== record.revision - 1) throw Object.assign(new Error("revision conflict"), { name: SESSION_PERSISTENCE_CONFLICT });
         sessions.set(record.sessionId, { ...record, blob: owned(record.blob) });
+      },
+      delete: async (sessionId, expectedRevision) => {
+        if (sessions.get(sessionId)?.revision !== expectedRevision) throw Object.assign(new Error("revision conflict"), { name: SESSION_PERSISTENCE_CONFLICT });
+        sessions.delete(sessionId);
       },
     },
     saves: {
@@ -145,6 +149,7 @@ export function createInstrumentedPersistence(inner: SessionPersistence = create
         await timed("sessions.put", () => inner.sessions.put(record));
         written(record.blob, "sessions", sessionBlobBytes);
       },
+      delete: (sessionId, expectedRevision) => timed("sessions.delete", () => inner.sessions.delete(sessionId, expectedRevision)),
     },
     saves: {
       get: (saveId) => timed("saves.get", () => inner.saves.get(saveId)),
@@ -194,7 +199,7 @@ export async function instrument(create: PersistenceFactory): Promise<Instrument
 
 // ── S150.1, .3, .4 ──
 
-const PERSISTENCE_METHODS = { sessions: ["get", "put"], saves: ["get", "put", "listByProfile", "delete"] } as const;
+const PERSISTENCE_METHODS = { sessions: ["get", "put", "delete"], saves: ["get", "put", "listByProfile", "delete"] } as const;
 
 /** `value` as a `SessionPersistence`, or a refusal naming what it lacks. */
 export function asPersistence(value: unknown, given: string): SessionPersistence {

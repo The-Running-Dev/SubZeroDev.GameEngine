@@ -76,6 +76,7 @@ function makePersistence() {
     sessions: {
       get: async (id) => (rows.has(id) ? { ...rows.get(id)! } : undefined),
       put: async (record) => void rows.set(record.sessionId, { ...record }),
+      delete: async (id) => void rows.delete(id),
     },
     saves: {
       get: async (id) => (saves.has(id) ? { ...saves.get(id)! } : undefined),

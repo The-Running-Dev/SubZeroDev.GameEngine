@@ -145,12 +145,12 @@ describe("S193.2 — the method set", () => {
 });
 
 describe("S193.3 — tools/list", () => {
-  it("returns the thirteen descriptors of mcp/tools.json, sorted by name", async () => {
+  it("returns the fourteen descriptors of mcp/tools.json, sorted by name", async () => {
     const client = await connectClient(harness().server);
     const listed = await client.listTools();
     expect(JSON.parse(JSON.stringify(listed.tools))).toEqual(DESCRIPTORS.tools);
     const names = listed.tools.map((tool) => tool.name);
-    expect(names).toHaveLength(13);
+    expect(names).toHaveLength(14);
     expect(names).toEqual([...names].sort());
   });
 
@@ -227,6 +227,12 @@ describe.each([["2025-11-25"], ["2025-06-18"]])("S193.4 — the three result cha
       // A refused move changes nothing, so asking the façade directly gives the same result.
       expect(refused).toEqual(JSON.parse(JSON.stringify(await direct[tool]({ sessionId, actionId: "use-potion" }))));
     }
+  });
+
+  it("defaults delete_session's profileId and answers it with {}", async () => {
+    const { sessionId } = expectMirrored(await call(client, "start_game", { campaignId: "hollow-moon", seed: "s" })) as { sessionId: string };
+    expect(expectMirrored(await call(client, "delete_session", { sessionId }))).toEqual({});
+    expect((await call(client, "get_scene", { sessionId })).isError).toBe(true);
   });
 
   it("wraps list_saves as { saves } and answers delete_save with {}", async () => {

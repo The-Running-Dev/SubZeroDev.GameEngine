@@ -187,6 +187,15 @@ describe("McpTools — the API coverage checklist (09-clients.md §4)", () => {
     await tools.delete_save({ profileId, saveId: saved.saveId, expectedSavedAt: summary!.savedAt });
     expect(await tools.list_saves({ profileId })).toEqual([]);
   });
+
+  it("delete_session — args { sessionId, profileId? }, removes the session under its own profile only", async () => {
+    const tools = createMcpTools(buildStore());
+    const { sessionId } = await tools.start_game({ campaignId: BULGARIA_BUREAUCRACY_CAMPAIGN_ID, seed: SEED, profileId: "p" });
+
+    await expect(tools.delete_session({ sessionId })).rejects.toMatchObject({ code: "unknown_session" });
+    await tools.delete_session({ sessionId, profileId: "p" });
+    await expect(tools.get_scene({ sessionId })).rejects.toMatchObject({ code: "unknown_session" });
+  });
 });
 
 function buildSimulationStore(): SessionStore {
@@ -459,9 +468,9 @@ describe("S121 — MCP results carry no hidden record", () => {
 // Capture is a host operation (20-contract.md, "Capturing a session"): no agent can export a
 // session, so no tool reaches SessionLayer.captureSession.
 describe("S139.9 — no MCP tool captures a session", () => {
-  it("the thirteen tools are unchanged and none names capture", () => {
+  it("the fourteen tools are unchanged and none names capture", () => {
     const names = Object.keys(makeTools());
-    expect(names).toHaveLength(13);
+    expect(names).toHaveLength(14);
     expect(names.filter((name) => name.includes("capture"))).toEqual([]);
   });
 });

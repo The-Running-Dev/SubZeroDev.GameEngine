@@ -1,6 +1,6 @@
 /**
  * The wire (design 18 §6): the SDK's low-level `Server`, answering `tools/list` and `tools/call`
- * over the thirteen `McpTools` and nothing else.
+ * over the fourteen `McpTools` and nothing else.
  *
  * Contract: 04 §13.3. Three channels, never mixed:
  *  - a malformed request, an unknown tool or an unexpected fault is a JSON-RPC error whose
@@ -33,15 +33,15 @@ export interface WireOptions {
   /** `serverInfo` in the `initialize` answer. */
   readonly name: string;
   readonly version: string;
-  /** `--profile`, else `"local"` (04 §13.1). Applied by `start_game` and `list_campaigns` only,
-   *  and only when the arguments carry no `profileId` property at all. */
+  /** `--profile`, else `"local"` (04 §13.1). Applied by `start_game`, `list_campaigns` and
+   *  `delete_session` only, and only when the arguments carry no `profileId` property at all. */
   readonly defaultProfileId: string;
   /** Where a sanitized error's detail goes. The host passes stderr; nothing here writes stdout. */
   readonly diagnostic: (line: string) => void;
 }
 
 /** The tools whose `profileId` the adapter defaults (04 §13.3, M2). */
-const PROFILE_DEFAULTED: ReadonlySet<string> = new Set(["list_campaigns", "start_game"]);
+const PROFILE_DEFAULTED: ReadonlySet<string> = new Set(["delete_session", "list_campaigns", "start_game"]);
 
 interface ToolResult {
   [key: string]: unknown;
@@ -59,11 +59,11 @@ function result(structured: Record<string, unknown>, isError: boolean): ToolResu
   };
 }
 
-/** 04 §13.3's success column: `list_saves` is wrapped and `delete_save` answers `{}` so that every
+/** 04 §13.3's success column: `list_saves` is wrapped and both deletes answer `{}` so that every
  *  `structuredContent` is an object; anything else is the façade's value unchanged. */
 function successShape(tool: string, value: unknown): Record<string, unknown> {
   if (tool === "list_saves") return { saves: value };
-  if (tool === "delete_save") return {};
+  if (tool === "delete_save" || tool === "delete_session") return {};
   return value as Record<string, unknown>;
 }
 

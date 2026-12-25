@@ -313,8 +313,8 @@ the host's tree, not from the engine's. For heap readings, run the script direct
 
 The module is loaded and its factory called once **before any row is built**, and the run is
 refused if the file does not exist, has no default export function, or the factory returns no
-object with `sessions.get`, `sessions.put`, `saves.get`, `saves.put`, `saves.listByProfile` and
-`saves.delete`. After that the factory is called once per warm-up and measured run, and each call
+object with `sessions.get`, `sessions.put`, `sessions.delete`, `saves.get`, `saves.put`,
+`saves.listByProfile` and `saves.delete`. After that the factory is called once per warm-up and measured run, and each call
 must return **fresh, empty storage**: every run creates the same session ids from revision 0, so a
 store still holding the last run's records fails its first write as a revision conflict. Connection setup and teardown are the factory's; the benchmark
 never closes what it returns, so a pool that is not closed or unreferenced keeps Node running after

@@ -105,7 +105,7 @@ const onVersion = (version: string): ContentChannel & { version: string } => {
 /** Session rows held in a map, so a test can read what the store persisted. */
 function rowsPersistence(rows: Map<string, StoredSessionRecord>): SessionPersistence {
   return {
-    sessions: { get: async (id) => rows.get(id), put: async (record) => void rows.set(record.sessionId, record) },
+    sessions: { get: async (id) => rows.get(id), put: async (record) => void rows.set(record.sessionId, record), delete: async (id) => void rows.delete(id) },
     saves: { get: async () => undefined, put: async () => {}, listByProfile: async () => [], delete: async () => {} },
   };
 }

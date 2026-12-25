@@ -94,7 +94,7 @@ or more `--campaign`.
 - `--profile <id>` sets the default profile. Absent, it is `local`.
 
 Use absolute paths: a relative one resolves against whatever working directory the client chose.
-The server exposes thirteen tools, described in the packaged `mcp/tools.json`
+The server exposes fourteen tools, described in the packaged `mcp/tools.json`
 (`@the-running-dev/game-engine/mcp/tools.json`). Windows and Linux are supported; on macOS the
 command refuses to start. The full contract is the local MCP server design in
 `design/10-design.md`.

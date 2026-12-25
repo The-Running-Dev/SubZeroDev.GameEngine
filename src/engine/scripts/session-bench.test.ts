@@ -84,7 +84,7 @@ describe("session benchmark correctness (no latency thresholds)", () => {
    }, 30_000);
 
   it("refuses a capture that writes and a replay that reaches another outcome or checkpoint", () => {
-    const reads = { "sessions.get": 1, "sessions.put": 0, "saves.get": 0, "saves.put": 0, "saves.listByProfile": 0, "saves.delete": 0 };
+    const reads = { "sessions.get": 1, "sessions.put": 0, "sessions.delete": 0, "saves.get": 0, "saves.put": 0, "saves.listByProfile": 0, "saves.delete": 0 };
     expect(() => assertCaptureReadOnly("row", reads)).not.toThrow();
     for (const op of ["sessions.put", "saves.put", "saves.delete"] as const) {
       expect(() => assertCaptureReadOnly("row", { ...reads, [op]: 1 })).toThrow("a capture wrote to persistence");
@@ -146,12 +146,15 @@ describe("session benchmark correctness (no latency thresholds)", () => {
     const record = { sessionId: "s", revision: 0, blob: "{}", initialization: { recorded: false } } as never;
     await persistence.sessions.put(record);
     await expect(persistence.sessions.put({ ...(record as object), revision: 2 } as never)).rejects.toMatchObject({ name: SESSION_PERSISTENCE_CONFLICT });
+    await expect(persistence.sessions.delete("s", 1)).rejects.toMatchObject({ name: SESSION_PERSISTENCE_CONFLICT });
+    await persistence.sessions.delete("s", 0);
+    expect(await persistence.sessions.get("s")).toBeUndefined();
     await persistence.saves.put({ saveId: "x", profileId: "p", savedAt: "t1", blob: "ab" } as never);
     await persistence.saves.delete("x", "t0");
     expect(await persistence.saves.listByProfile("p")).toHaveLength(1);
     await persistence.saves.delete("x", "t1");
     expect(await persistence.saves.get("x")).toBeUndefined();
-    expect(totals().calls).toEqual({ "sessions.get": 0, "sessions.put": 2, "saves.get": 1, "saves.put": 1, "saves.listByProfile": 1, "saves.delete": 2 });
+    expect(totals().calls).toEqual({ "sessions.get": 1, "sessions.put": 2, "sessions.delete": 2, "saves.get": 1, "saves.put": 1, "saves.listByProfile": 1, "saves.delete": 2 });
     expect(totals().bytesWritten).toEqual({ sessions: 2, saves: 2 });
   });
 

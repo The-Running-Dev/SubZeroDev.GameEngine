@@ -18,6 +18,10 @@ export default async function createTestAdapter(): Promise<SessionPersistence> {
         if (stored && stored.revision !== record.revision - 1) throw Object.assign(new Error("revision conflict"), { name: SESSION_PERSISTENCE_CONFLICT });
         sessions.set(record.sessionId, JSON.stringify(record));
       },
+      delete: async (sessionId, expectedRevision) => {
+        if (read<StoredSessionRecord>(sessions.get(sessionId))?.revision !== expectedRevision) throw Object.assign(new Error("revision conflict"), { name: SESSION_PERSISTENCE_CONFLICT });
+        sessions.delete(sessionId);
+      },
     },
     saves: {
       get: async (saveId) => read<StoredSaveRecord>(saves.get(saveId)),

@@ -197,7 +197,7 @@ the archive a consumer installs (S197), and both run in the `engine` CI job on W
   `scripts/package-surface.test.ts`.
 - `consumer-smoke`'s `npm run mcp` (`consumer-smoke/mcp-journey.ts`) drives the installed
   command through the real MCP SDK client from an unrelated working directory: it lists the
-  thirteen tools, plays, saves, exits, restarts, loads, branches and deletes.
+  fourteen tools, plays, saves, exits, restarts, loads, branches and deletes a save and a session.
 
 ## Where the work is going
 

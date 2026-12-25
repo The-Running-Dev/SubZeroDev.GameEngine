@@ -159,6 +159,7 @@ describe("S176.1 — the session layer records one checkpoint per committed entr
           delete rest.checkpoints;
           sessions.set(record.sessionId, rest);
         },
+        delete: async (id) => void sessions.delete(id),
       },
       saves: {
         get: async (id) => saves.get(id),

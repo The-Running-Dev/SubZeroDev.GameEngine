@@ -30,6 +30,8 @@ export type PersistenceCheck =
   | "session.update"
   | "session.stale-write"
   | "session.unknown"
+  | "session.delete"
+  | "session.delete-conflict"
   | "save.fields"
   | "save.initialization"
   | "save.unknown"
@@ -94,6 +96,7 @@ async function playFixtures(): Promise<Fixtures> {
         put: async (record) => {
           sessions.push(structuredClone(record));
         },
+        delete: async () => undefined,
       },
       saves: {
         get: async () => save,
@@ -210,6 +213,50 @@ const CHECKS: Readonly<Record<PersistenceCheck, Check>> = {
     if ((await sessions.get(crypto.randomUUID())) !== undefined) report("a session id never written did not read as undefined");
   },
 
+  "session.delete": async ({ persistence: { sessions, saves }, fixtures, session, save, putSave }, report) => {
+    const profileId = newProfile();
+    const first = session({ profileId });
+    const removed = played(first, fixtures);
+    const kept = session({ profileId });
+    const saved = save({ profileId });
+    await sessions.put(first);
+    await sessions.put(removed);
+    await sessions.put(kept);
+    await putSave(saved);
+    // Compared as read back, so an adapter that loses a field fails that check and not this one.
+    const keptBefore = await sessions.get(kept.sessionId);
+    const savedBefore = await saves.get(saved.saveId);
+    await sessions.delete(removed.sessionId, removed.revision);
+    if ((await sessions.get(removed.sessionId)) !== undefined) report("a session deleted at its stored revision can still be read");
+    compare(report, "another session of the same profile", keptBefore, await sessions.get(kept.sessionId));
+    compare(report, "a save of the same profile", savedBefore, await saves.get(saved.saveId));
+    // A writer still holding the deleted record: refused, or really stored, as for a stale write.
+    const late = played(removed, fixtures);
+    const conflict = await refused(report, "a write after a delete", () => sessions.put(late));
+    const stored = await sessions.get(late.sessionId);
+    if (!conflict) {
+      if (stored?.revision !== late.revision) report("a write after a delete resolved without storing it");
+    } else if (stored !== undefined) report("a refused write after a delete stored the session");
+  },
+
+  "session.delete-conflict": async ({ persistence: { sessions }, fixtures, session }, report) => {
+    const first = session();
+    const winner = played(first, fixtures);
+    await sessions.put(first);
+    await sessions.put(winner);
+    const before = await sessions.get(first.sessionId);
+    const mustRefuse = async (what: string, sessionId: string, revision: number): Promise<void> => {
+      if (!(await refused(report, what, () => sessions.delete(sessionId, revision)))) {
+        report(`${what} resolved instead of throwing a ${SESSION_PERSISTENCE_CONFLICT}`);
+      }
+    };
+    await mustRefuse("a delete at a stale revision", first.sessionId, first.revision);
+    compare(report, "the session after a refused delete", before, await sessions.get(first.sessionId));
+    await mustRefuse("a delete of a session never written", crypto.randomUUID(), 0);
+    await sessions.delete(winner.sessionId, winner.revision);
+    await mustRefuse("a delete of a session already deleted", winner.sessionId, winner.revision);
+  },
+
   "save.fields": async ({ persistence: { saves }, save, putSave }, report) => {
     const record = save();
     await putSave(record);
@@ -291,8 +338,9 @@ function played(first: StoredSessionRecord, fixtures: Fixtures): StoredSessionRe
  * Checks `persistence` against every rule of 20-contract §7.5. An empty result is a pass; each
  * failure is one broken expectation, so one check can report more than one.
  *
- * Run it against a disposable store. Every id and profile is new to each call, and the suite
- * deletes the saves it wrote, but the port has no way to delete a session, so those remain.
+ * Every id and profile is new to each call, and the suite deletes the sessions and saves it
+ * wrote through the adapter's own `delete` methods. An adapter whose `delete` fails leaves
+ * records behind, so still run it against a store you can discard.
  */
 export async function checkSessionPersistence(persistence: SessionPersistence): Promise<readonly PersistenceCheckFailure[]> {
   const fixtures = await playFixtures();
@@ -301,8 +349,19 @@ export async function checkSessionPersistence(persistence: SessionPersistence): 
   const save = { ...fixtures.save };
   delete save.initialization;
   const written: StoredSaveRecord[] = [];
+  const sessionIds = new Set<string>();
   const context: Context = {
-    persistence,
+    persistence: {
+      sessions: {
+        get: (sessionId) => persistence.sessions.get(sessionId),
+        put: (record) => {
+          sessionIds.add(record.sessionId);
+          return persistence.sessions.put(record);
+        },
+        delete: (sessionId, revision) => persistence.sessions.delete(sessionId, revision),
+      },
+      saves: persistence.saves,
+    },
     fixtures,
     session: (fields) => ({ ...session, sessionId: crypto.randomUUID(), createdAt: CREATED_AT, updatedAt: CREATED_AT, ...fields }),
     save: (fields) => ({ ...save, saveId: crypto.randomUUID(), profileId: newProfile(), savedAt: CREATED_AT, ...fields }),
@@ -326,6 +385,15 @@ export async function checkSessionPersistence(persistence: SessionPersistence): 
     // Cleanup only: a save already gone, or written twice, refuses one of these.
     try {
       await persistence.saves.delete(saveId, savedAt);
+    } catch {
+      continue;
+    }
+  }
+  for (const sessionId of sessionIds) {
+    // Cleanup only: what an adapter refuses or cannot read stays behind.
+    try {
+      const stored = await persistence.sessions.get(sessionId);
+      if (stored) await persistence.sessions.delete(sessionId, stored.revision);
     } catch {
       continue;
     }

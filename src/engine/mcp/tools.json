@@ -92,6 +92,25 @@
       }
     },
     {
+      "name": "delete_session",
+      "description": "Delete a session. Its saves and branches are kept. profileId must be the session's own, and defaults to this server's profile.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          },
+          "profileId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "get_scene",
       "description": "Return the session's current scene: its text keys and the actions available now.",
       "inputSchema": {

@@ -95,6 +95,7 @@ function makeSharedPersistence() {
       put: async (record) => {
         rows.set(record.sessionId, { ...record });
       },
+      delete: async (sessionId) => void rows.delete(sessionId),
     },
     saves: {
       get: async (saveId) => {
