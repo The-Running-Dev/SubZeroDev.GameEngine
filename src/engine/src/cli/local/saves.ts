@@ -352,7 +352,8 @@ function lstatSafe(path: string): "absent" | "link" | "present" {
 
 /**
  * The session half of 18 §5 step 9's persistence: sessions live in memory and end with the run.
- * A `put` for an existing `sessionId` is accepted only at the next revision (04 §7.2).
+ * A `put` for an existing `sessionId` is accepted only at the next revision, a `put` for one
+ * not held only at revision 0, and a `delete` only at the stored revision (04 §7.2, §7.4).
  */
 export function createMemorySessionStore(): SessionRecordStore {
   const records = new Map<string, StoredSessionRecord>();
@@ -363,10 +364,19 @@ export function createMemorySessionStore(): SessionRecordStore {
     },
     async put(record: StoredSessionRecord): Promise<void> {
       const current = records.get(record.sessionId);
+      if (current === undefined && record.revision > 0) {
+        throw conflict(`session ${JSON.stringify(record.sessionId)} is not stored, so revision ${record.revision} has no predecessor`);
+      }
       if (current !== undefined && current.revision !== record.revision - 1) {
         throw conflict(`session ${JSON.stringify(record.sessionId)} is at revision ${current.revision}, not ${record.revision - 1}`);
       }
       records.set(record.sessionId, structuredClone(record));
+    },
+    async delete(sessionId: string, expectedRevision: number): Promise<void> {
+      if (records.get(sessionId)?.revision !== expectedRevision) {
+        throw conflict(`session ${JSON.stringify(sessionId)} is not stored at revision ${expectedRevision}`);
+      }
+      records.delete(sessionId);
     },
   };
 }

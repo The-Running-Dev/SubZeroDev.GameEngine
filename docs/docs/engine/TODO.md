@@ -7,7 +7,7 @@ slug: todo
 <!-- Generated from design/30-slices.md by build/ConvertTo-HumanDocumentation.ps1. Do not edit directly. -->
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->81<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->82<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -3008,6 +3008,22 @@ Acceptance:
   - S201.5 The packed tarball's consumer smoke passes a conforming adapter and names a checkpoint-dropping one.
   - S201.6 `engine / Result` and `docs / Build` pass.
 Out of scope: Platform dropping checkpoints and Adventures' silent delete, which are those repositories' own changes; deleting sessions; a suite for the other ports.
+
+## S202 — A session can be deleted
+
+Status: done
+Delivers: `deleteSession(sessionId, profileId?)` on the session store, the required conditional `SessionRecordStore.delete`, the `delete_session` MCP tool, the text client command and two conformance checks (contract §7.2, §7.4, §7.5; plan 56).
+Touches: `src/engine/src/core/session/`, `src/engine/src/conformance/`, `src/engine/src/mcp/`, `src/engine/src/cli/`, `src/engine/src/clients/text/`, `src/engine/mcp/tools.json`, the benchmark's adapter, `consumer-smoke/`, `10-design.md` 09 §4, the decisions log.
+Depends on: S196, S200, S201.
+Acceptance:
+  - S202.1 With and without persistence, a deleted session's every operation is `unknown_session`, a command queued behind the delete included; its saves still load and its branches still play.
+  - S202.2 A `profileId` that differs from the record's, absence included, is indistinguishable from a missing session.
+  - S202.3 A write another instance commits between the store's read and the adapter's delete is `concurrent_modification` and removes nothing; an adapter that throws is `storage_failure`.
+  - S202.4 Another instance's delete is not undone by a cached writer, and its `branchSession` and `captureSession` refuse.
+  - S202.5 `checkSessionPersistence` gains `session.delete` and `session.delete-conflict`, rejects adapters that break them, and deletes the sessions it wrote.
+  - S202.6 The packed consumer smoke passes a conforming adapter, names a non-deleting one, and drives `delete_session` over the MCP host.
+  - S202.7 `engine / Result` and `docs / Build` pass.
+Out of scope: Platform and Adventures adopting `deleteSession`, which are those repositories' changes; retention or expiry; deleting profiles; the `0.20.0` candidate, which is its own assignment.
 
 ## Landed
 

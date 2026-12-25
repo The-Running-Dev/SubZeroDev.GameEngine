@@ -277,6 +277,7 @@ describe("S184.5 — no client path reaches a report", () => {
     saveGame: true,
     loadGame: true,
     deleteSave: true,
+    deleteSession: true,
     branchSession: true,
   };
 
@@ -323,6 +324,7 @@ describe("S184.5 — no client path reaches a report", () => {
     await drive("loadGame", () => store.loadGame(save.saveId));
     await drive("branchSession", () => store.branchSession(sessionId, 0));
     await drive("deleteSave", () => store.deleteSave("p1", save.saveId, savedAt));
+    await drive("deleteSession", () => store.deleteSession(sessionId, "p1"));
 
     expect([...driven].sort()).toEqual(Object.keys(SESSION_STORE_MEMBERS).sort());
     expect(accepts).toBe(0);

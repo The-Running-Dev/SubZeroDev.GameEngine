@@ -1,8 +1,8 @@
 /**
  * Text client — the proving instrument (09-clients.md, `TODO.md` W16).
  *
- * Contract: `09-clients.md` §2 — the thirteen-operation surface (04 §7.4 added
- * `listSaves`/`branchSession`/`deleteSave`), and nothing else. `TextClient`
+ * Contract: `09-clients.md` §2 — the fourteen-operation surface (04 §7.4 added
+ * `listSaves`/`branchSession`/`deleteSave`/`deleteSession`), and nothing else. `TextClient`
  * mirrors it 1:1, in the same order the table lists them, calling `SessionStore` and
  * handing the result to `render.ts`. It never imports the pure engine, a kind, or the
  * registry (04 §1.1's dependency arrow; enforced by `eslint.config.js`'s client-boundary
@@ -108,6 +108,10 @@ export class TextClient {
 
   async deleteSave(profileId: string, saveId: string, expectedSavedAt: string): Promise<void> {
     return this.store.deleteSave(profileId, saveId, expectedSavedAt);
+  }
+
+  async deleteSession(sessionId: string, profileId?: string): Promise<void> {
+    return this.store.deleteSession(sessionId, profileId);
   }
 
   async branchSession(sessionId: string, atActionCount: number): Promise<Rendered<SessionHandle>> {

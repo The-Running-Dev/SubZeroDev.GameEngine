@@ -387,7 +387,7 @@ describe("S146 — simulation validateState checks every record", () => {
       engine: createEngine({ kinds, registry, ids: createCountingIds() }),
       registry,
       recordIds: { newSessionId: () => "s146-session", newSaveId: () => "s146-save" },
-      persistence: { sessions: { async get(id) { return sessions.get(id); }, async put(r) { sessions.set(r.sessionId, r); } }, saves: saveStore },
+      persistence: { sessions: { async get(id) { return sessions.get(id); }, async put(r) { sessions.set(r.sessionId, r); }, async delete(id) { sessions.delete(id); } }, saves: saveStore },
     });
 
     const { sessionId } = await store.createSession({ campaignId, seed: "s146" });

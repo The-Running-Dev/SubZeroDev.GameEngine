@@ -38,6 +38,10 @@ function adapter(change: (tables: Tables) => Parts = () => ({})): { persistence:
         if (stored !== undefined && stored.revision !== record.revision - 1) throw conflict();
         sessions.set(record.sessionId, structuredClone(record));
       },
+      delete: async (id, revision) => {
+        if (sessions.get(id)?.revision !== revision) throw conflict();
+        sessions.delete(id);
+      },
       ...changed.sessions,
     },
     saves: {
@@ -175,7 +179,7 @@ describe("S201.2 — an adapter that breaks one rule is told which", () => {
           },
         },
       }),
-      ["session.update", "session.stale-write"],
+      ["session.update", "session.stale-write", "session.delete", "session.delete-conflict"],
     ],
     [
       "ignores a stale write without saying so",
@@ -222,7 +226,7 @@ describe("S201.2 — an adapter that breaks one rule is told which", () => {
           return structuredClone(sessions.get(id));
         },
       },
-    }), ["session.unknown"]],
+    }), ["session.unknown", "session.delete"]],
     [
       "stores a save under its campaign and profile rather than its saveId",
       ({ saves }) => ({ saves: { put: async (record) => void saves.set(`${record.campaignId}/${record.profileId}`, structuredClone(record)) } }),
@@ -265,6 +269,82 @@ describe("S201.2 — an adapter that breaks one rule is told which", () => {
       }),
       ["save.delete-conflict"],
     ],
+    ["never deletes a session", () => ({ sessions: { delete: async () => undefined } }), ["session.delete", "session.delete-conflict"]],
+    [
+      "deletes another session than the one named",
+      ({ sessions }) => ({
+        sessions: {
+          delete: async (id, revision) => {
+            if (sessions.get(id)?.revision !== revision) throw conflict();
+            sessions.delete([...sessions.keys()].find((other) => other !== id)!);
+          },
+        },
+      }),
+      ["session.delete", "session.delete-conflict"],
+    ],
+    [
+      "deletes a profile's saves with its session",
+      ({ sessions, saves }) => ({
+        sessions: {
+          delete: async (id, revision) => {
+            const stored = sessions.get(id);
+            if (stored?.revision !== revision) throw conflict();
+            sessions.delete(id);
+            for (const [saveId, record] of saves) if (record.profileId === stored.profileId) saves.delete(saveId);
+          },
+        },
+      }),
+      ["session.delete"],
+    ],
+    [
+      "deletes whatever the revision says",
+      ({ sessions }) => ({
+        sessions: {
+          delete: async (id) => {
+            if (!sessions.delete(id)) throw conflict();
+          },
+        },
+      }),
+      ["session.delete-conflict"],
+    ],
+    [
+      "ignores a stale session delete without saying so",
+      ({ sessions }) => ({
+        sessions: {
+          delete: async (id, revision) => {
+            if (sessions.get(id)?.revision === revision) sessions.delete(id);
+          },
+        },
+      }),
+      ["session.delete-conflict"],
+    ],
+    [
+      "removes the session, then finds the revision is stale",
+      ({ sessions }) => ({
+        sessions: {
+          delete: async (id, revision) => {
+            const stored = sessions.get(id);
+            sessions.delete(id);
+            if (stored?.revision !== revision) throw conflict();
+          },
+        },
+      }),
+      ["session.delete-conflict"],
+    ],
+    [
+      "drops a write after a delete without saying so",
+      ({ sessions }) => ({
+        sessions: {
+          put: async (record) => {
+            const stored = sessions.get(record.sessionId);
+            if (stored === undefined && record.revision > 0) return;
+            if (stored !== undefined && stored.revision !== record.revision - 1) throw conflict();
+            sessions.set(record.sessionId, structuredClone(record));
+          },
+        },
+      }),
+      ["session.delete"],
+    ],
   ];
 
   it.each(BROKEN)("%s", async (_defect, change, checks) => {
@@ -272,7 +352,7 @@ describe("S201.2 — an adapter that breaks one rule is told which", () => {
   });
 
   it("every check has rejected something", () => {
-    expect(new Set(BROKEN.flatMap(([, , checks]) => checks)).size).toBe(12);
+    expect(new Set(BROKEN.flatMap(([, , checks]) => checks)).size).toBe(14);
   });
 });
 
@@ -281,8 +361,8 @@ describe("S201.3 — a failure is reported, never thrown", () => {
     const down = async (): Promise<never> => {
       throw new Error("connection refused");
     };
-    const failures = await checkSessionPersistence({ sessions: { get: down, put: down }, saves: { get: down, put: down, listByProfile: down, delete: down } });
-    expect(new Set(failures.map((failure) => failure.check)).size).toBe(12);
+    const failures = await checkSessionPersistence({ sessions: { get: down, put: down, delete: down }, saves: { get: down, put: down, listByProfile: down, delete: down } });
+    expect(new Set(failures.map((failure) => failure.check)).size).toBe(14);
     for (const failure of failures) expect(failure.message).toContain("connection refused");
   });
 

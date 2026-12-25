@@ -1533,3 +1533,9 @@ Context: The register entry *Found by S192* held that a simulation plan accepts 
 Chosen: `end_week`'s refusal carries `details: { planIndex, actionType }` whenever one planned action caused it, whatever the code: no target, no money, no time, wrong location, `custom`. `details` is an existing field of `ValidationError`, so no type and no reason code is added, and `plan.add` is unchanged. The register entry is removed.
 Rejected: **refusing a targeted type without its target at `plan.add`**, which covers one cause of several and breaks the replay of any log holding such an add, even one the player later removed. **Both together**, for the same replay break. **A new reason code**, which would replace the resolver's own and so hide why the action failed.
 Reversibility: cheap while no client reads `details`; after that, removing it breaks the client. No saved state or log changes either way.
+
+### 2026-12-25 — S202: a delete takes the session lock at once
+Context: A command first obtains the session record and then queues on the session lock. `deleteSession` reads the record inside the lock, so it can take its turn ahead of a command called just before it that is still obtaining the record.
+Chosen: The contract's own ordering, "the order they acquire the lock" (§7.2). Such a command finds the session deleted and raises `unknown_session`. A session deleted while a command holds it is remembered until the last holder lets go, so nothing accumulates.
+Rejected: **Obtaining the record before queuing, as commands do**, which would report a missing or unreadable session under `"session"` instead of `deleteSession`, against the §7.4 error table.
+Reversibility: cheap. No type, stored record or event depends on it. A host that needs a command to land before a delete awaits it first.

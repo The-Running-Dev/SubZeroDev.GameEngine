@@ -1,5 +1,5 @@
 /**
- * S192 — an agent plays every kind to an ending through the thirteen MCP tools alone.
+ * S192 — an agent plays every kind to an ending through the MCP tools alone.
  *
  * The host composes one store holding a campaign of each kind and hands the agent only the
  * `McpTools` built over it. The agent (`tools-only-agent.ts`) finds each campaign through

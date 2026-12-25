@@ -1,8 +1,8 @@
 /**
  * MCP server — the same operations as tools (`TODO.md` W17).
  *
- * Contract: `09-clients.md` §4's thirteen-operation mapping (04 §7.4 added three — `list_saves`,
- * `branch_session`, `delete_save`). The broader hosting contract lives in
+ * Contract: `09-clients.md` §4's fourteen-operation mapping (04 §7.4 added four — `list_saves`,
+ * `branch_session`, `delete_save`, `delete_session`). The broader hosting contract lives in
  * [SubZeroDev.Platform's `mcp-tool-contract.md`](https://github.com/The-Running-Dev/SubZeroDev.Platform/blob/main/docs/docs/mcp-tool-contract.md):
  * "the MCP server is a client like the text client — a thin adapter over the same store,
  * holding no game logic." That hosting contract is not core engine material, even though
@@ -18,7 +18,7 @@
  *
  * `McpTools`' keys are the literal wire-level tool identifiers the contract assigns
  * (snake_case by contract, not a TypeScript style choice) — the object's own shape is
- * the "thirteen tools, thirteen operations, one-to-one" checklist made structural.
+ * the "fourteen tools, fourteen operations, one-to-one" checklist made structural.
  */
 
 import type { ActionParams, Scene } from "../core/kernel/types.js";
@@ -50,9 +50,10 @@ export interface McpTools {
   list_saves(args: { profileId: string }): Promise<readonly SaveSummary[]>;
   branch_session(args: { sessionId: string; atActionCount: number }): Promise<SessionHandle>;
   delete_save(args: { profileId: string; saveId: string; expectedSavedAt: string }): Promise<void>;
+  delete_session(args: { sessionId: string; profileId?: string }): Promise<void>;
 }
 
-/** Builds the thirteen tools over `store`. Every handler is a direct delegation — the
+/** Builds the fourteen tools over `store`. Every handler is a direct delegation — the
  *  adapter contributes nothing but the tool's documented name and shape. */
 export function createMcpTools(store: SessionStore): McpTools {
   return {
@@ -80,5 +81,6 @@ export function createMcpTools(store: SessionStore): McpTools {
     list_saves: (args) => store.listSaves(args.profileId),
     branch_session: (args) => store.branchSession(args.sessionId, args.atActionCount),
     delete_save: (args) => store.deleteSave(args.profileId, args.saveId, args.expectedSavedAt),
+    delete_session: (args) => store.deleteSession(args.sessionId, args.profileId),
   };
 }

@@ -189,6 +189,13 @@ describe("TextClient — the API coverage checklist (09-clients.md §4)", () => 
     await client.deleteSave(profileId, saved.value.saveId, summary!.savedAt);
     expect((await client.listSaves(profileId)).value).toEqual([]);
   });
+
+  it("14. deleteSession — removes the addressed session (04 §7.4, S202)", async () => {
+    const client = makeClient();
+    const { value } = await client.createSession({ campaignId: BULGARIA_BUREAUCRACY_CAMPAIGN_ID, seed: SEEDED_ROOM_14_SEED });
+    await client.deleteSession(value.sessionId);
+    await expect(client.getScene(value.sessionId)).rejects.toMatchObject({ code: "unknown_session" });
+  });
 });
 
 function makeSimulationClient(): TextClient {

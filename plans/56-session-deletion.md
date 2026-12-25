@@ -1,6 +1,7 @@
 # 56 — S202: Session Deletion
 
-**Status:** proposed, not started. Planning only; no contract text, code or slice entry exists yet.
+**Status:** built as S202. The contract (20-contract §7.4) supersedes §2 below: the caller passes no
+revision, and the signature is `deleteSession(sessionId, profileId?)`.
 **Depends on:** S196 (saves survive a restart), S200 (a branch sees what another store committed),
 S201 (the persistence conformance suite). **Package effect:** additive, so `0.20.0` or a patch,
 the owner's call at the cut.

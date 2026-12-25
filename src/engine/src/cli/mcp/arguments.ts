@@ -1,5 +1,5 @@
 /**
- * The thirteen tools' argument validators, compiled from the descriptors file the package ships
+ * The fourteen tools' argument validators, compiled from the descriptors file the package ships
  * (`mcp/tools.json`, 04 §13.2) — the same schemas a client reads are the ones this host checks.
  *
  * Contract: 04 §13.2–§13.3; design 18 §5.2, §6. A failure is a list of RFC 6901 pointers into

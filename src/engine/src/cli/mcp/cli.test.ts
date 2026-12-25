@@ -101,7 +101,7 @@ describe("S193.1 — a real SDK client over stdio", () => {
       try {
         expect(client.getNegotiatedProtocolVersion()).toBe(version);
         expect(client.getServerVersion()?.name).toBe("game-engine");
-        expect((await client.listTools()).tools).toHaveLength(13);
+        expect((await client.listTools()).tools).toHaveLength(14);
       } finally {
         await client.close();
       }

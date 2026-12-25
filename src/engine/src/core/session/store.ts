@@ -554,6 +554,9 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
   // A persistence read in flight, shared by every caller that misses the cache for the same
   // session meanwhile — for the same reason: two reads would make two objects.
   const sessionReads = new Map<string, Promise<SessionRecord>>();
+  // Sessions deleted while a command still held them (§7.4). The command finds its id here
+  // once it has the lock; the entry goes with the last pin, so nothing accumulates.
+  const deletedWhileHeld = new Set<string>();
   // Who is waiting for a session's last pin to be released — `forget` (06 §5.2).
   const unpinWaiters = new Map<string, (() => void)[]>();
   // Per-session serialization. `withCommand`'s `await Promise.resolve()` (Decision 9) is
@@ -600,12 +603,25 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
       const pins = (pinnedSessions.get(sessionId) ?? 1) - 1;
       if (pins === 0) {
         pinnedSessions.delete(sessionId);
+        deletedWhileHeld.delete(sessionId);
         const waiters = unpinWaiters.get(sessionId) ?? [];
         unpinWaiters.delete(sessionId);
         for (const wake of waiters) wake();
       } else pinnedSessions.set(sessionId, pins);
       trimSessions();
     }
+  }
+
+  function unknownSession(sessionId: string, operation: string): SessionStoreErrorValue {
+    return new SessionStoreErrorValue(operation, "unknown_session", `session store: unknown sessionId "${sessionId}"`);
+  }
+
+  /** A command's turn on the session lock. A session deleted while it queued is gone (§7.4). */
+  function lockSession<T>(sessionId: string, fn: () => Promise<T>): Promise<T> {
+    return runExclusive(sessionLocks, sessionId, async () => {
+      if (deletedWhileHeld.has(sessionId)) throw unknownSession(sessionId, "session");
+      return fn();
+    });
   }
 
   async function getSession(sessionId: string): Promise<SessionRecord> {
@@ -638,7 +654,7 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
     } catch {
       throw new SessionStoreErrorValue("session", "storage_failure");
     }
-    throw new SessionStoreErrorValue("session", "unknown_session", `session store: unknown sessionId "${sessionId}"`);
+    throw unknownSession(sessionId, "session");
   }
 
   /**
@@ -944,40 +960,41 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
   }
 
   /**
-   * `sessionId`'s record as it stands, without caching, pinning or refreshing it: the cached
-   * record, else a read already in flight, else persistence read directly. `readSource` calls
-   * it only without persistence, where the cache is the storage; with persistence that reads
-   * the durable record under the session's lock (S169, S200), so the persistence read below is
-   * not reached today. It stays so the function keeps its stated read order for any caller.
+   * `sessionId`'s record, at least as new as the durable one. The caller holds the session
+   * lock. With persistence, the stored record is read and taken when its `revision` is higher
+   * than the cached one's, so another host's committed submission is not lost to a stale cache
+   * entry. A record cached here and absent there was deleted: the cached one is dropped.
+   * Nothing is cached, and a record still stored leaves the cached one as it was.
    */
-  async function peekSession(sessionId: string, operation: string): Promise<SessionRecord> {
+  async function currentRecord(
+    sessionId: string,
+    operation: string,
+  ): Promise<{ record: SessionRecord; storedNewerThanCached: boolean }> {
     const cached = sessions.get(sessionId);
-    if (cached) return cached;
-    const pending = sessionReads.get(sessionId);
-    if (pending) {
-      try {
-        return await pending;
-      } catch (error) {
-        if (error instanceof SessionStoreErrorValue) throw new SessionStoreErrorValue(operation, error.code);
-        throw error;
-      }
+    if (!options.persistence) {
+      if (cached) return { record: cached, storedNewerThanCached: false };
+      throw unknownSession(sessionId, operation);
     }
     let stored: StoredSessionRecord | undefined;
     try {
-      stored = await options.persistence?.sessions.get(sessionId);
+      stored = await options.persistence.sessions.get(sessionId);
     } catch {
       throw new SessionStoreErrorValue(operation, "storage_failure");
     }
-    if (!stored) throw new SessionStoreErrorValue(operation, "unknown_session", `session store: unknown sessionId "${sessionId}"`);
-    return { ...stored };
+    if (!stored) {
+      sessions.delete(sessionId);
+      throw unknownSession(sessionId, operation);
+    }
+    if (!cached || stored.revision > cached.revision) {
+      return { record: { ...stored }, storedNewerThanCached: cached !== undefined };
+    }
+    return { record: cached, storedNewerThanCached: false };
   }
 
   /**
    * A copy of `sessionId`'s record for a replay to start from, at least as new as the durable
    * record when its lock was taken: `captureSession` (S169) and `branchSession` (S200) share it.
-   * With persistence, the stored record is read under the session's lock and taken when its
-   * `revision` is higher than the cached one's, so another host's committed submission is not
-   * lost to a stale cache entry. Nothing is cached and the cached record is left as it was.
+   * The cached record is left as it was, and the read is not a use the cache limit counts.
    *
    * Queued behind every command already holding the session, so a read during a write sees its
    * outcome — the record a commit publishes in place, or the one a failure leaves — never the
@@ -987,26 +1004,9 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
     sessionId: string,
     operation: string,
   ): Promise<{ source: SessionRecord; storedNewerThanCached: boolean }> {
-    const persistence = options.persistence;
-    if (!persistence) {
-      const peeked = await peekSession(sessionId, operation);
-      return runExclusive(sessionLocks, sessionId, () =>
-        Promise.resolve({ source: { ...(sessions.get(sessionId) ?? peeked) }, storedNewerThanCached: false }),
-      );
-    }
     return runExclusive(sessionLocks, sessionId, async () => {
-      const cached = sessions.get(sessionId);
-      let stored: StoredSessionRecord | undefined;
-      try {
-        stored = await persistence.sessions.get(sessionId);
-      } catch {
-        throw new SessionStoreErrorValue(operation, "storage_failure");
-      }
-      if (stored && (!cached || stored.revision > cached.revision)) {
-        return { source: { ...stored }, storedNewerThanCached: cached !== undefined };
-      }
-      if (cached) return { source: { ...cached }, storedNewerThanCached: false };
-      throw new SessionStoreErrorValue(operation, "unknown_session", `session store: unknown sessionId "${sessionId}"`);
+      const { record, storedNewerThanCached } = await currentRecord(sessionId, operation);
+      return { source: { ...record }, storedNewerThanCached };
     });
   }
 
@@ -1021,7 +1021,7 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
   ): Promise<SessionActionResult> {
     return holdSession(sessionId, async (record) => {
 
-      return runExclusive(sessionLocks, sessionId, () => {
+      return lockSession(sessionId, () => {
         // Increments before dispatch, including for a submission that goes on to be
         // rejected — plan 14 Decision 4. `attempt: 1` on the first submission, not `0`.
         // Deferred to inside the lock so two same-session submissions still attempt in
@@ -1266,7 +1266,7 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
 
     async resumeSession(sessionId: string): Promise<Scene> {
       return holdSession(sessionId, async (record) => {
-        return runExclusive(sessionLocks, sessionId, () =>
+        return lockSession(sessionId, () =>
           withCommand(sessionId, record.attemptCounter, async (decoratedEngine, _emitter, tap) => {
             const state = mustDeserialize(decoratedEngine, record.blob);
             const { state: adopted, checkpoint } = adoptWithCheckpoint(decoratedEngine, tap, state, record);
@@ -1299,7 +1299,7 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
 
     async pendingResult(sessionId: string): Promise<PendingResult | null> {
       return holdSession(sessionId, async (record) =>
-        runExclusive(sessionLocks, sessionId, async () => engine.pendingResult(mustDeserialize(engine, record.blob))),
+        lockSession(sessionId, async () => engine.pendingResult(mustDeserialize(engine, record.blob))),
       );
     },
 
@@ -1314,7 +1314,7 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
         // Shares the session queue with submissions so the preview cannot evaluate one version
         // while a neighbouring command persists another. It deliberately does not increment
         // attemptCounter, write record.blob, or touch profile persistence.
-        return runExclusive(sessionLocks, sessionId, async () => {
+        return lockSession(sessionId, async () => {
           const state = mustDeserialize(engine, record.blob);
           const result = engine.previewAction(state, actionId, params);
 
@@ -1336,7 +1336,7 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
 
     async saveGame(sessionId: string): Promise<SaveHandle> {
       return holdSession(sessionId, async (record) => {
-        return runExclusive(sessionLocks, sessionId, () =>
+        return lockSession(sessionId, () =>
           withCommand(sessionId, record.attemptCounter, async (decoratedEngine, emitter) => {
             const state = mustDeserialize(decoratedEngine, record.blob);
             // The epoch the state is on, so the envelope names the version a later load
@@ -1457,6 +1457,31 @@ function createStore(options: InMemorySessionStoreOptions): SessionLayer {
           throw new SessionStoreErrorValue("deleteSave", isPersistenceConflict(error) ? "concurrent_modification" : "storage_failure");
         }
         saves.delete(saveId);
+      });
+    },
+
+    /**
+     * §7.4. The store supplies the precondition: the revision of the record whose ownership it
+     * checked, so a write committed by another instance in between refuses the delete. A
+     * mismatched `profileId` is indistinguishable from a missing session (E2).
+     */
+    async deleteSession(sessionId: string, profileId?: string): Promise<void> {
+      return runExclusive(sessionLocks, sessionId, async () => {
+        const { record } = await currentRecord(sessionId, "deleteSession");
+        if (record.profileId !== profileId) throw unknownSession(sessionId, "deleteSession");
+        try {
+          await options.persistence?.sessions.delete(sessionId, record.revision);
+        } catch (error) {
+          if (!isPersistenceConflict(error)) throw new SessionStoreErrorValue("deleteSession", "storage_failure");
+          sessions.delete(sessionId);
+          throw new SessionStoreErrorValue("deleteSession", "concurrent_modification");
+        }
+        if (pinnedSessions.has(sessionId)) deletedWhileHeld.add(sessionId);
+        // A read begun before the removal may still cache the record when it settles.
+        for (let read = sessionReads.get(sessionId); read; read = sessionReads.get(sessionId)) {
+          await read.catch(() => undefined);
+        }
+        sessions.delete(sessionId);
       });
     },
 

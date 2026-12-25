@@ -44,7 +44,7 @@ describe("a host's own SessionPersistence (S150)", () => {
     ["a directory", "..", "no such module"],
     ["a module with no default export", "no-default-export", "the module has no default export factory"],
     ["a default export that is not a factory", "default-not-a-function", "the module has no default export factory"],
-    ["a factory that returns no SessionPersistence", "not-persistence", "the factory returned no SessionPersistence (missing saves.get, saves.put, saves.listByProfile, saves.delete)"],
+    ["a factory that returns no SessionPersistence", "not-persistence", "the factory returned no SessionPersistence (missing sessions.delete, saves.get, saves.put, saves.listByProfile, saves.delete)"],
   ])("refuses %s", async (_case, name, message) => {
     await expect(load(name)).rejects.toThrow(`--persistence ${fixture(name)}: ${message}`);
   });

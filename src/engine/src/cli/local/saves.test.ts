@@ -164,7 +164,7 @@ async function startOnce(root: string, campaigns: readonly string[], profile?: s
 // S196.1 — a save survives a restart and branches as it did before
 // ---------------------------------------------------------------------------
 
-/** The thirteen tools over an SDK client; a failed call throws with its `code`. */
+/** The fourteen tools over an SDK client; a failed call throws with its `code`. */
 function overClient(client: Client): McpTools {
   const tool =
     (name: string) =>
@@ -174,7 +174,7 @@ function overClient(client: Client): McpTools {
       if (result.isError) throw Object.assign(new Error(`${name} failed: ${JSON.stringify(content)}`), { code: (content["error"] as { code?: string } | undefined)?.code ?? content["code"] });
       return (name === "list_saves" ? content["saves"] : content) as never;
     };
-  const names = ["list_campaigns", "start_game", "continue_game", "get_scene", "get_state", "get_strings", "choose", "preview_action", "save_game", "load_game", "list_saves", "branch_session", "delete_save"] as const;
+  const names = ["list_campaigns", "start_game", "continue_game", "get_scene", "get_state", "get_strings", "choose", "preview_action", "save_game", "load_game", "list_saves", "branch_session", "delete_save", "delete_session"] as const;
   return Object.fromEntries(names.map((name) => [name, tool(name)])) as unknown as McpTools;
 }
 
