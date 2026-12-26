@@ -1,0 +1,407 @@
+{
+  "schemaVersion": 1,
+  "package": "@the-running-dev/game-engine",
+  "version": "0.21.0",
+  "candidate": "bdb47aeef01e576d601f906a39ebfd1062a8a1c5",
+  "archiveSha256": "ebbfacd40eac19de4d71e048eb3404dce8963f31abe8e8471d0c0867190af327",
+  "mode": "validate",
+  "verdict": "passed",
+  "entries": [
+    {
+      "id": "consumer-smoke",
+      "repository": "The-Running-Dev/SubZeroDev.GameEngine",
+      "commit": "bdb47aeef01e576d601f906a39ebfd1062a8a1c5",
+      "requirement": "required",
+      "mode": "archive",
+      "status": "passed",
+      "detail": "proven by the release job's Consumer stage, which installed ebbfacd40eac19de4d71e048eb3404dce8963f31abe8e8471d0c0867190af327 (release job: success)",
+      "installedArchiveSha256": "ebbfacd40eac19de4d71e048eb3404dce8963f31abe8e8471d0c0867190af327",
+      "problems": [],
+      "result": null
+    },
+    {
+      "id": "service-contract",
+      "repository": "The-Running-Dev/SubZeroDev.ServiceContract",
+      "commit": "92747408ba3eb0cd906b07613a3ca9de2f65ada5",
+      "requirement": "required",
+      "mode": "archive",
+      "status": "passed",
+      "detail": "passed at 92747408ba3eb0cd906b07613a3ca9de2f65ada5",
+      "problems": [],
+      "result": {
+        "schemaVersion": 1,
+        "id": "service-contract",
+        "repository": "The-Running-Dev/SubZeroDev.ServiceContract",
+        "revision": "92747408ba3eb0cd906b07613a3ca9de2f65ada5",
+        "mode": "archive",
+        "package": "@the-running-dev/game-engine",
+        "archiveSha256": "ebbfacd40eac19de4d71e048eb3404dce8963f31abe8e8471d0c0867190af327",
+        "engineSource": "archive",
+        "engineCommit": null,
+        "archiveInstalled": true,
+        "detail": null,
+        "node": "v24.24.0",
+        "runner": "ubuntu26/20261214.36.1",
+        "pairChecks": [],
+        "hooks": [],
+        "hookEnvironment": [],
+        "commands": [
+          {
+            "command": "npm ci",
+            "exitCode": 0,
+            "durationMs": 4051
+          },
+          {
+            "command": "npm run typecheck",
+            "exitCode": 0,
+            "durationMs": 1620
+          },
+          {
+            "command": "npm run build",
+            "exitCode": 0,
+            "durationMs": 18103
+          },
+          {
+            "command": "npm test",
+            "exitCode": 0,
+            "durationMs": 283858
+          }
+        ],
+        "status": "passed",
+        "failures": []
+      }
+    },
+    {
+      "id": "platform-game-service",
+      "repository": "The-Running-Dev/SubZeroDev.Platform",
+      "commit": "5090db5bf028489c6cb4260547823d50a9c0a8a1",
+      "requirement": "required",
+      "mode": "archive",
+      "status": "passed",
+      "detail": "passed at 5090db5bf028489c6cb4260547823d50a9c0a8a1",
+      "problems": [],
+      "result": {
+        "schemaVersion": 1,
+        "id": "platform-game-service",
+        "repository": "The-Running-Dev/SubZeroDev.Platform",
+        "revision": "5090db5bf028489c6cb4260547823d50a9c0a8a1",
+        "mode": "archive",
+        "package": "@the-running-dev/game-engine",
+        "archiveSha256": "ebbfacd40eac19de4d71e048eb3404dce8963f31abe8e8471d0c0867190af327",
+        "engineSource": "archive",
+        "engineCommit": null,
+        "archiveInstalled": true,
+        "detail": null,
+        "node": "v24.24.0",
+        "runner": "ubuntu26/20261214.36.1",
+        "pairChecks": [
+          {
+            "root": "workloads/game-service",
+            "vendored": "workloads/game-service/vendor/subzerodev-service-contract-0.23.0.tgz",
+            "vendoredSha256": "d8ffdd747bbd9bd5a033418c0cf93cd7db550d3aa05bba8d4ef169785535d39d",
+            "vendoredVersion": "0.23.0",
+            "contractRevision": "92747408ba3eb0cd906b07613a3ca9de2f65ada5",
+            "contractVersion": "0.23.0",
+            "engineVersions": {
+              "dist/content-contract.json": "0.21.0",
+              "dist/contract.json": "0.21.0"
+            }
+          }
+        ],
+        "hooks": [
+          {
+            "hook": "setup",
+            "exitCode": 0,
+            "durationMs": 87349
+          },
+          {
+            "hook": "after",
+            "exitCode": 0,
+            "durationMs": 3522
+          }
+        ],
+        "hookEnvironment": [
+          "GAME_EDGE_DLL",
+          "KC_BOOTSTRAP_ADMIN_PASSWORD",
+          "OTEL_COLLECTOR_BIN"
+        ],
+        "commands": [
+          {
+            "command": "npm ci --prefix workloads/game-service",
+            "exitCode": 0,
+            "durationMs": 4432
+          },
+          {
+            "command": "cd workloads/game-service && npm run typecheck",
+            "exitCode": 0,
+            "durationMs": 4497
+          },
+          {
+            "command": "cd workloads/game-service && npx vitest run tests/replay.test.ts",
+            "exitCode": 0,
+            "durationMs": 4779
+          },
+          {
+            "command": "cd workloads/game-service && npx vitest run tests/replay-edge.test.ts",
+            "exitCode": 0,
+            "durationMs": 6514
+          },
+          {
+            "command": "cd workloads/game-service && GAME_SERVICE_DB_SCHEMA=ci_documented_migrate npm run migrate",
+            "exitCode": 0,
+            "durationMs": 796
+          },
+          {
+            "command": "cd workloads/game-service && npx vitest run tests/durable-replay.test.ts",
+            "exitCode": 0,
+            "durationMs": 5700
+          },
+          {
+            "command": "cd workloads/game-service && npx vitest run tests/conformance.test.ts",
+            "exitCode": 0,
+            "durationMs": 1537
+          },
+          {
+            "command": "cd workloads/game-service && npm test",
+            "exitCode": 0,
+            "durationMs": 112916
+          }
+        ],
+        "status": "passed",
+        "failures": []
+      }
+    },
+    {
+      "id": "platform-game-service-isolation",
+      "repository": "The-Running-Dev/SubZeroDev.Platform",
+      "commit": "5090db5bf028489c6cb4260547823d50a9c0a8a1",
+      "requirement": "required",
+      "mode": "archive",
+      "status": "passed",
+      "detail": "passed at 5090db5bf028489c6cb4260547823d50a9c0a8a1",
+      "problems": [],
+      "result": {
+        "schemaVersion": 1,
+        "id": "platform-game-service-isolation",
+        "repository": "The-Running-Dev/SubZeroDev.Platform",
+        "revision": "5090db5bf028489c6cb4260547823d50a9c0a8a1",
+        "mode": "archive",
+        "package": "@the-running-dev/game-engine",
+        "archiveSha256": "ebbfacd40eac19de4d71e048eb3404dce8963f31abe8e8471d0c0867190af327",
+        "engineSource": "archive",
+        "engineCommit": null,
+        "archiveInstalled": true,
+        "detail": null,
+        "node": "v24.24.0",
+        "runner": "ubuntu26/20261214.36.1",
+        "pairChecks": [
+          {
+            "root": "workloads/game-service",
+            "vendored": "workloads/game-service/vendor/subzerodev-service-contract-0.23.0.tgz",
+            "vendoredSha256": "d8ffdd747bbd9bd5a033418c0cf93cd7db550d3aa05bba8d4ef169785535d39d",
+            "vendoredVersion": "0.23.0",
+            "contractRevision": "92747408ba3eb0cd906b07613a3ca9de2f65ada5",
+            "contractVersion": "0.23.0",
+            "engineVersions": {
+              "dist/content-contract.json": "0.21.0",
+              "dist/contract.json": "0.21.0"
+            }
+          }
+        ],
+        "hooks": [
+          {
+            "hook": "setup",
+            "exitCode": 0,
+            "durationMs": 42303
+          },
+          {
+            "hook": "after",
+            "exitCode": 0,
+            "durationMs": 512
+          }
+        ],
+        "hookEnvironment": [
+          "GAME_EDGE_DLL",
+          "OTEL_COLLECTOR_BIN"
+        ],
+        "commands": [
+          {
+            "command": "npm ci --prefix workloads/game-service",
+            "exitCode": 0,
+            "durationMs": 3329
+          },
+          {
+            "command": "cd workloads/game-service && sudo -u platform-s3-offline env HOME=/tmp/platform-s3-offline TMPDIR=/tmp/platform-s3-offline PATH=\"$PATH\" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1 DOTNET_NOLOGO=1 HTTP_PROXY= HTTPS_PROXY= ALL_PROXY= http_proxy= https_proxy= all_proxy= GAME_EDGE_DLL=\"$GAME_EDGE_DLL\" OTEL_COLLECTOR_BIN=\"$OTEL_COLLECTOR_BIN\" ./node_modules/.bin/vitest run tests/s3-edge.test.ts tests/s5-credentials.test.ts --reporter=default --reporter=json --outputFile.json=/tmp/platform-s3-offline/vitest.json",
+            "exitCode": 0,
+            "durationMs": 20589
+          }
+        ],
+        "status": "passed",
+        "failures": []
+      }
+    },
+    {
+      "id": "adventures",
+      "repository": "The-Running-Dev/SubZeroDev.Adventures",
+      "commit": "8d09236b3d0b637971fb570f9e53effb0f0e993f",
+      "requirement": "required",
+      "mode": "source-pin",
+      "status": "passed",
+      "detail": "passed at 8d09236b3d0b637971fb570f9e53effb0f0e993f",
+      "problems": [],
+      "result": {
+        "schemaVersion": 1,
+        "id": "adventures",
+        "repository": "The-Running-Dev/SubZeroDev.Adventures",
+        "revision": "8d09236b3d0b637971fb570f9e53effb0f0e993f",
+        "mode": "source-pin",
+        "package": "@the-running-dev/game-engine",
+        "archiveSha256": null,
+        "engineSource": "pinned-source",
+        "engineCommit": "bdb47aeef01e576d601f906a39ebfd1062a8a1c5",
+        "archiveInstalled": false,
+        "detail": "built the engine from the pinned source at bdb47aeef01e576d601f906a39ebfd1062a8a1c5; the archive was not installed",
+        "node": "v24.24.0",
+        "runner": "ubuntu26/20261214.36.1",
+        "pairChecks": [],
+        "hooks": [
+          {
+            "hook": "setup",
+            "exitCode": 0,
+            "durationMs": 9967
+          },
+          {
+            "hook": "after",
+            "exitCode": 0,
+            "durationMs": 110
+          }
+        ],
+        "hookEnvironment": [
+          "DATABASE_URL"
+        ],
+        "commands": [
+          {
+            "command": "npm run setup",
+            "exitCode": 0,
+            "durationMs": 47952
+          },
+          {
+            "command": "npm ci",
+            "exitCode": 0,
+            "durationMs": 14942
+          },
+          {
+            "command": "npm run typecheck",
+            "exitCode": 0,
+            "durationMs": 4580
+          },
+          {
+            "command": "npm test",
+            "exitCode": 0,
+            "durationMs": 23711
+          },
+          {
+            "command": "npm ci --prefix server",
+            "exitCode": 0,
+            "durationMs": 1689
+          },
+          {
+            "command": "npm run verify:contract --prefix server",
+            "exitCode": 0,
+            "durationMs": 105
+          },
+          {
+            "command": "npm run typecheck --prefix server",
+            "exitCode": 0,
+            "durationMs": 2564
+          },
+          {
+            "command": "npm run migrate --prefix server up",
+            "exitCode": 0,
+            "durationMs": 241
+          },
+          {
+            "command": "npm test --prefix server",
+            "exitCode": 0,
+            "durationMs": 53240
+          }
+        ],
+        "status": "passed",
+        "failures": []
+      }
+    },
+    {
+      "id": "adventures-browser",
+      "repository": "The-Running-Dev/SubZeroDev.Adventures",
+      "commit": "8d09236b3d0b637971fb570f9e53effb0f0e993f",
+      "requirement": "optional",
+      "mode": "source-pin",
+      "status": "not-run",
+      "detail": "Chromium screenshot and interaction tests, visual baselines included: they prove no engine claim and no browser support.",
+      "problems": [],
+      "result": null
+    },
+    {
+      "id": "adventures-offline",
+      "repository": "The-Running-Dev/SubZeroDev.Adventures",
+      "commit": "8d09236b3d0b637971fb570f9e53effb0f0e993f",
+      "requirement": "optional",
+      "mode": "source-pin",
+      "status": "not-run",
+      "detail": "Chromium offline-play tests against the hosted server: they prove no engine claim and no browser support.",
+      "problems": [],
+      "result": null
+    },
+    {
+      "id": "adventures-pwa",
+      "repository": "The-Running-Dev/SubZeroDev.Adventures",
+      "commit": "8d09236b3d0b637971fb570f9e53effb0f0e993f",
+      "requirement": "optional",
+      "mode": "source-pin",
+      "status": "not-run",
+      "detail": "Chromium tests of the installed shell, offline launch and prompted updates: they prove no engine claim and no browser support.",
+      "problems": [],
+      "result": null
+    },
+    {
+      "id": "platform-adventures-proof",
+      "repository": "The-Running-Dev/SubZeroDev.Platform",
+      "commit": "5090db5bf028489c6cb4260547823d50a9c0a8a1",
+      "requirement": "optional",
+      "mode": "archive",
+      "status": "not-run",
+      "detail": "Platform's adventures-proof job runs Adventures without the candidate's engine, so its result says nothing about this release.",
+      "problems": [],
+      "result": null
+    }
+  ],
+  "pairNegative": {
+    "status": "passed",
+    "detail": "npm run build exited 1 with EngineVersionMismatch after the declared engine version was rewritten to 0.0.0",
+    "problems": [],
+    "result": {
+      "schemaVersion": 1,
+      "kind": "pair-negative",
+      "version": "0.21.0",
+      "candidate": "bdb47aeef01e576d601f906a39ebfd1062a8a1c5",
+      "contractRevision": "92747408ba3eb0cd906b07613a3ca9de2f65ada5",
+      "rewrittenTo": "0.0.0",
+      "rewritten": [
+        {
+          "file": "scripts/generate-content-contract.ts",
+          "count": 1
+        },
+        {
+          "file": "scripts/generate-contract.ts",
+          "count": 1
+        }
+      ],
+      "status": "passed",
+      "exitCode": 1,
+      "detail": "npm run build exited 1 with EngineVersionMismatch after the declared engine version was rewritten to 0.0.0"
+    }
+  },
+  "wouldRefuse": [],
+  "superseded": [],
+  "problems": []
+}
