@@ -186,11 +186,13 @@ defeat it (§9.1).
   same documents, input labels aside. A set with no file error passes `mcp`'s campaign file
   checks. With `--data` and no error at all, the platform and directory checks §13.6 names passed
   too, at the time of the run; neither says anything of the lock, `holder.json`, whether an absent
-  directory can be created, or a later change (§13.5, §13.6). *To be enforced by test; designed
-  2026-12-26, not built.*
+  directory can be created, or a later change (§13.5, §13.6). *Enforced by code — both commands
+  and `mcp` run one checker — and by test: the two reports compared (`cli/check/server.test.ts`)
+  and the `--data` refusals (`cli/check/data.test.ts`).*
 - **C34.** Neither writes a file or opens a network connection, and stdout carries the report
-  only (`check`) or JSON-RPC frames only (`check-mcp`) (§13.6, §13.7). *To be enforced by test;
-  designed 2026-12-26, not built.*
+  only (`check`) or JSON-RPC frames only (`check-mcp`) (§13.6, §13.7). *Files and stdout are
+  enforced by test (`cli/check/command.test.ts`, `data.test.ts`, `server.test.ts`); no test
+  covers the network clause.*
 
 
 ## Unresolved
@@ -3655,7 +3657,7 @@ is never re-minted over existing data.
 ### 13.5 The checker's report
 
 `game-engine check` and `check-mcp` answer with the same shape, designed in
-[`19-campaign-checks.md`](19-campaign-checks.md). Designed 2026-12-26, not built.
+[`19-campaign-checks.md`](19-campaign-checks.md). Built 2026-12-26.
 
 ```typescript
 interface CheckReport {
