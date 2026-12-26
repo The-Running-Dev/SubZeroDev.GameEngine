@@ -3037,7 +3037,7 @@ Out of scope: Platform and Adventures adopting `deleteSession`, which are those 
 
 ## S203 — A Refused Start Names Every File Behind Each Problem
 
-Status: todo
+Status: done
 Delivers: An author whose campaign files are refused at startup sees every problem the whole set
           has, each tied to the files it arose from, so a loop between two campaigns is no longer
           reported as a missing campaign.

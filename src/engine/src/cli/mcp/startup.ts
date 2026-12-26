@@ -19,24 +19,21 @@ import type { Readable, Writable } from "node:stream";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { createEngine } from "../../core/kernel/engine.js";
 import type { KindRegistry } from "../../core/kernel/types.js";
-import type { BuiltCampaign, ContentRegistry } from "../../core/registry/types.js";
+import type { ContentRegistry } from "../../core/registry/types.js";
 import { createContentArchive, type ContentArchive } from "../../core/registry/archive.js";
 import { defaultClock } from "../../core/composition/defaults.js";
 import { createSessionLayer } from "../../core/session/store.js";
-import type { ValidationError } from "../../core/validation/types.js";
-import { buildValidatedContentRegistry } from "../../core/validation/tiered.js";
 import { simulationKind } from "../../kinds/simulation/kind.js";
 import { storyGraphKind } from "../../kinds/story-graph/kind.js";
 import { worldGraphKind } from "../../kinds/world-graph/kind.js";
 import { createMcpTools } from "../../mcp/server.js";
-import { fromPortable, type PortableCampaign } from "../../portable/format.js";
 import { establishIdentity, randomHex, sweepTmp } from "../local/directory.js";
 import { epochKey, epochPath, restoreEpochFiles, writeEpoch, type NamedInput } from "../local/epochs.js";
 import { acquireEndpoint, claimHolder, describeNotice, endpointName, lockScope, lockSupported, releaseEndpoint, releaseHolder, type LocalHolder } from "../local/lock.js";
 import { createFileProfileStore } from "../local/profiles.js";
 import { createFileSaveStore, createMemorySessionStore, verifySaves } from "../local/saves.js";
 import { readDescriptors } from "./arguments.js";
-import { compileCampaignSchema } from "./campaign-schema.js";
+import { checkCampaignFiles } from "../check/files.js";
 import { createWireServer, screenFrames } from "./wire.js";
 
 /** 04 §13.1's exit codes. */
@@ -96,21 +93,13 @@ function shippedKinds(): KindRegistry {
   return { "story-graph": storyGraphKind, simulation: simulationKind, "world-graph": worldGraphKind } as unknown as KindRegistry;
 }
 
-function describeValidationError(error: ValidationError): string {
-  const where = error.path === undefined ? "" : ` at ${error.path}`;
-  const details = error.details === undefined ? "" : ` ${JSON.stringify(error.details)}`;
-  return `${error.code}${where}${details}`;
-}
-
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
 /**
- * Step 2 (18 §5): read, parse, schema-check the document as parsed, convert, then build one
- * registry over every converted campaign. Touches no directory. Every error is reported against
- * the file it came from; a duplicate id against every file that contributed it. Any error, or no
- * input at all, refuses.
+ * Step 2 (18 §5): read every named file, then check the set. Touches no directory. Any finding,
+ * or no input at all, refuses.
  *
  * Accepted, it gives the registry and, by campaign id, the file that named each campaign and its
  * `migrateState` — what step 6 restores an epoch of the same id with, and names in a conflict.
@@ -121,80 +110,29 @@ export function validateNamedInputs(
   kinds: KindRegistry,
   report: (line: string) => void,
 ): { readonly registry: ContentRegistry; readonly inputs: ReadonlyMap<string, NamedInput> } | undefined {
-  const checkSchema = compileCampaignSchema();
-  let refused = files.length === 0;
-  if (refused) report("no campaign file was named");
-  const converted: { readonly file: string; readonly built: BuiltCampaign }[] = [];
-
-  for (const file of files) {
-    const path = resolve(cwd, file);
-    let text: string;
-    try {
-      text = readFileSync(path, "utf8");
-    } catch (error) {
-      report(`${file}: cannot be read: ${messageOf(error)}`);
-      refused = true;
-      continue;
-    }
-    let document: unknown;
-    try {
-      // A UTF-8 byte-order mark is an editor's artifact, not part of the document.
-      document = JSON.parse(text.startsWith("\uFEFF") ? text.slice(1) : text);
-    } catch (error) {
-      report(`${file}: is not JSON: ${messageOf(error)}`);
-      refused = true;
-      continue;
-    }
-    const schema = checkSchema(document);
-    if (!schema.ok) {
-      report(`${file}: does not match the pinned campaign schema:`);
-      for (const line of schema.errors) report(`  ${line}`);
-      refused = true;
-      continue;
-    }
-    try {
-      converted.push({ file, built: fromPortable(document as PortableCampaign).built });
-    } catch (error) {
-      report(`${file}: cannot be converted: ${messageOf(error)}`);
-      refused = true;
-    }
+  if (files.length === 0) {
+    report("no campaign file was named");
+    return undefined;
   }
-
-  // A duplicate id refuses every file that contributed it; the registry build would report the
-  // id once, with no file to name.
-  const byId = new Map<string, string[]>();
-  for (const { file, built } of converted) byId.set(built.campaign.id, [...(byId.get(built.campaign.id) ?? []), file]);
-  const unique = converted.filter(({ built }) => (byId.get(built.campaign.id) ?? []).length === 1);
-  for (const [id, contributors] of byId) {
-    if (contributors.length < 2) continue;
-    refused = true;
-    for (const file of contributors) report(`${file}: campaign id ${JSON.stringify(id)} is also named by ${contributors.filter((other) => other !== file).join(", ")}`);
-  }
-
-  const combined = buildValidatedContentRegistry(
-    unique.map(({ built }) => built),
-    kinds,
-  );
-  if (!combined.ok || combined.value === undefined) {
-    refused = true;
-    // Attribute each error to the file whose own build reproduces it. An error no single file
-    // reproduces (one campaign's include naming another, say) belongs to the set, so every file
-    // is named with it.
-    let attributed = false;
-    for (const { file, built } of unique) {
-      const alone = buildValidatedContentRegistry([built], kinds);
-      if (alone.ok) continue;
-      attributed = true;
-      for (const error of alone.errors) report(`${file}: ${describeValidationError(error)}`);
+  const checked = checkCampaignFiles(files, cwd, kinds);
+  let listing: string | undefined;
+  for (const finding of checked.errors) {
+    const where = finding.inputs.join(", ");
+    if (finding.stage !== "schema") report(`${where}: ${finding.message}`);
+    else {
+      // One heading per file over its schema errors.
+      if (listing !== where) report(`${where}: does not match the pinned campaign schema:`);
+      report(`  ${finding.message}`);
     }
-    if (!attributed) for (const error of combined.errors) report(`${unique.map(({ file }) => file).join(", ")}: ${describeValidationError(error)}`);
+    listing = finding.stage === "schema" ? where : undefined;
   }
-  if (refused || combined.value === undefined) return undefined;
+  if (checked.registry === undefined) return undefined;
   const inputs = new Map<string, NamedInput>();
-  for (const { file, built } of unique) {
-    inputs.set(built.campaign.id, built.campaign.migrateState === undefined ? { file } : { file, migrateState: built.campaign.migrateState });
+  for (const { input, built } of checked.campaigns) {
+    const { id, migrateState } = built.campaign;
+    inputs.set(id, migrateState === undefined ? { file: input } : { file: input, migrateState });
   }
-  return { registry: combined.value, inputs };
+  return { registry: checked.registry, inputs };
 }
 
 /** Step 3 (18 §5): resolve against the working directory, create when absent, take the real path. */

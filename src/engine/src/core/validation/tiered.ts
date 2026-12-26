@@ -18,7 +18,7 @@
 import type { BuiltCampaign, Campaign, CampaignAttachment, CampaignProvenance, ContentRegistry } from "../registry/types.js";
 import { canonicalDigest } from "../registry/archive.js";
 import { buildContentRegistry } from "../registry/build.js";
-import { composeCampaigns } from "../registry/compose.js";
+import { composeCampaigns, compositionClosure, type FindingOrigins } from "../registry/compose.js";
 import { resolvePacks, type ContentPack } from "../registry/packs.js";
 import type { Kind, KindId, KindRegistry } from "../kernel/types.js";
 import type { CommandResult } from "../kernel/reasons.js";
@@ -49,6 +49,21 @@ function validateCoreOwnedFields(campaign: Campaign, strings: ReadonlyMap<string
   }
 
   return errors;
+}
+
+/** Registry assembly's own refusals (`registry/build.ts`): each names a campaign or a key. */
+function attributeAssembly(errors: readonly ValidationError[], composed: readonly BuiltCampaign[], origins: FindingOrigins): void {
+  for (const error of errors) {
+    if (error.code === "duplicate_campaign_id") {
+      origins.set(error, { campaignIds: [error.path!], campaignId: error.path! });
+    } else if (error.code === "protected_string_key") {
+      const id = String(error.details?.campaignId);
+      origins.set(error, { campaignIds: [id], campaignId: id });
+    } else if (error.code === "string_conflict") {
+      const holders = composed.filter(({ strings }) => strings.has(error.path!)).map(({ campaign }) => campaign.id);
+      if (holders.length > 0) origins.set(error, { campaignIds: holders });
+    }
+  }
 }
 
 /**
@@ -184,6 +199,19 @@ export function buildValidatedContentRegistry(
 }
 
 /**
+ * `buildValidatedContentRegistry` with each error and warning's campaigns recorded beside it
+ * (04 §13.5), for the checker under `src/cli/`. Internal: exported from no package entry.
+ */
+export function buildValidatedContentRegistryWithOrigins(
+  builtCampaigns: readonly BuiltCampaign[],
+  kinds: KindRegistry,
+): { readonly result: CommandResult<ContentRegistry>; readonly origins: FindingOrigins } {
+  const authoredVersions = new Map(builtCampaigns.map(({ campaign }) => [campaign.id, campaign.version] as const));
+  const origins: FindingOrigins = new Map();
+  return { result: composeValidateAndAssemble(builtCampaigns, kinds, authoredVersions, [], true, origins), origins };
+}
+
+/**
  * *Compose, validate, assemble* (04 §11) — both entry points' shared body. Composition runs
  * first (04 §10.4): its failures are Tier 1 errors in the same list, and nothing is validated
  * against content play would never see. Each campaign then validates **as composed**, against
@@ -196,9 +224,11 @@ function composeValidateAndAssemble(
   authoredVersions: ReadonlyMap<string, string>,
   attachments: readonly CampaignAttachment[],
   stamp: boolean,
+  origins?: FindingOrigins,
 ): CommandResult<ContentRegistry> {
   const reserved = reservedVersionErrors(authoredVersions);
-  const composition = composeCampaigns({ builtCampaigns, authoredVersions, attachments }, kinds);
+  for (const error of reserved) origins?.set(error, { campaignIds: [error.path!], campaignId: error.path! });
+  const composition = composeCampaigns({ builtCampaigns, authoredVersions, attachments }, kinds, origins);
   if (!composition.ok || !composition.value) {
     return { ok: false, errors: [...reserved, ...composition.errors], warnings: composition.warnings };
   }
@@ -213,13 +243,27 @@ function composeValidateAndAssemble(
   const checkedKindIds = new Set<KindId>();
   const kindMessages: ReadonlyMap<LocKey, string>[] = [];
 
+  // A campaign is validated as composed, so what a finding on it arose from is that campaign and
+  // every module composed into it: the finding may come from any of them.
+  const includesOf = (id: string): string[] =>
+    builtCampaigns.find(({ campaign }) => campaign.id === id)?.campaign.includes?.map(({ ref }) => ref.id) ?? [];
+  const attribute = (findings: readonly (ValidationError | ValidationWarning)[], id: string): void => {
+    if (!origins) return;
+    const campaignIds = compositionClosure(id, includesOf);
+    for (const finding of findings) origins.set(finding, { campaignIds, campaignId: id });
+  };
+
   composed.forEach(({ campaign }, index) => {
     const strings = validationStrings[index]!;
-    errors.push(...validateCoreOwnedFields(campaign, strings));
+    const coreErrors = validateCoreOwnedFields(campaign, strings);
+    errors.push(...coreErrors);
+    attribute(coreErrors, campaign.id);
 
     const kind = kinds[campaign.kindId];
     if (!kind) {
-      errors.push({ code: "unknown_kind", messageKey: "core.reason.unknown_kind", path: campaign.kindId });
+      const error: ValidationError = { code: "unknown_kind", messageKey: "core.reason.unknown_kind", path: campaign.kindId };
+      errors.push(error);
+      attribute([error], campaign.id);
       return;
     }
 
@@ -232,6 +276,7 @@ function composeValidateAndAssemble(
     const kindResult = kind.validateCampaign(campaign, strings);
     errors.push(...kindResult.errors);
     warnings.push(...kindResult.warnings);
+    attribute([...kindResult.errors, ...kindResult.warnings], campaign.id);
   });
 
   if (errors.length > 0) {
@@ -240,6 +285,7 @@ function composeValidateAndAssemble(
 
   const built = buildContentRegistry(composed, kindMessages);
   if (!built.ok) {
+    if (origins) attributeAssembly(built.errors, composed, origins);
     return { ok: false, errors: built.errors, warnings };
   }
 

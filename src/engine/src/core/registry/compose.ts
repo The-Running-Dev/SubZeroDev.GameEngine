@@ -15,7 +15,7 @@
 import type { KindRegistry } from "../kernel/types.js";
 import type { CommandResult } from "../kernel/reasons.js";
 import type { LocKey } from "../localization/types.js";
-import type { ValidationError } from "../validation/types.js";
+import type { ValidationError, ValidationWarning } from "../validation/types.js";
 import type {
   BuiltCampaign,
   Campaign,
@@ -51,11 +51,35 @@ function compositionError(code: string, path: string, details?: Readonly<Record<
 }
 
 /**
+ * The campaigns a finding arose from (04 §13.5), recorded where it is raised and kept beside the
+ * finding rather than on it: no registry function's result changes. A finding with no entry
+ * cannot be tied to particular campaigns.
+ */
+export interface FindingOrigin {
+  readonly campaignIds: readonly string[];
+  /** The campaign being checked or composed, when there is one. */
+  readonly campaignId?: string;
+}
+
+export type FindingOrigins = Map<ValidationError | ValidationWarning, FindingOrigin>;
+
+/** `id` and every module composed into it, transitively, through `modulesOf`. */
+export function compositionClosure(id: string, modulesOf: (id: string) => readonly string[]): readonly string[] {
+  const seen = new Set<string>([id]);
+  for (const next of seen) for (const moduleId of modulesOf(next)) seen.add(moduleId);
+  return [...seen];
+}
+
+/**
  * Composes every campaign that declares an include or receives an attachment. Fails with
  * every envelope error at once and composes nothing if any exists; otherwise fails with
  * whatever the kinds' `composeContent` calls rejected.
  */
-export function composeCampaigns(input: CompositionInput, kinds: KindRegistry): CommandResult<CompositionOutput> {
+export function composeCampaigns(
+  input: CompositionInput,
+  kinds: KindRegistry,
+  origins?: FindingOrigins,
+): CommandResult<CompositionOutput> {
   const { builtCampaigns, authoredVersions, attachments } = input;
 
   // Last wins, as the pack fold's own whole-campaign replace does; a duplicate id fails
@@ -68,26 +92,28 @@ export function composeCampaigns(input: CompositionInput, kinds: KindRegistry): 
 
   const checkInclude = (host: Campaign, include: CampaignInclude, aliases: Set<string>): void => {
     const path = `${host.id}.${include.alias}`;
+    const target = byId.get(include.ref.id);
+    const report = (error: ValidationError): void => {
+      errors.push(error);
+      origins?.set(error, { campaignIds: target ? [host.id, include.ref.id] : [host.id], campaignId: host.id });
+    };
     if (!ALIAS_SHAPE.test(include.alias)) {
-      errors.push(compositionError("invalid_identifier", path));
+      report(compositionError("invalid_identifier", path));
     } else if (aliases.has(include.alias)) {
-      errors.push(compositionError("include_alias_collision", path));
+      report(compositionError("include_alias_collision", path));
     }
     aliases.add(include.alias);
 
-    const target = byId.get(include.ref.id);
     if (!target) {
-      errors.push(compositionError("include_missing", path, { campaignId: include.ref.id }));
+      report(compositionError("include_missing", path, { campaignId: include.ref.id }));
       return;
     }
     const authored = authoredVersions.get(include.ref.id) ?? target.campaign.version;
     if (include.ref.version !== authored) {
-      errors.push(
-        compositionError("include_version_mismatch", path, { pinned: include.ref.version, authored }),
-      );
+      report(compositionError("include_version_mismatch", path, { pinned: include.ref.version, authored }));
     }
     if (target.campaign.kindId !== host.kindId) {
-      errors.push(
+      report(
         compositionError("include_kind_mismatch", path, { hostKindId: host.kindId, moduleKindId: target.campaign.kindId }),
       );
     }
@@ -114,13 +140,17 @@ export function composeCampaigns(input: CompositionInput, kinds: KindRegistry): 
     for (const include of edges(campaign)) checkInclude(campaign, include, aliases);
   }
 
-  errors.push(...cycleErrors(builtCampaigns, byId, edges));
+  errors.push(...cycleErrors(builtCampaigns, byId, edges, origins));
 
   for (const { campaign } of builtCampaigns) {
     if (edges(campaign).length === 0) continue;
     const kind = kinds[campaign.kindId];
     // An unknown kind is `unknown_kind` at validation, not this check's to name.
-    if (kind && !kind.composeContent) errors.push(compositionError("compose_unsupported", campaign.id));
+    if (kind && !kind.composeContent) {
+      const error = compositionError("compose_unsupported", campaign.id);
+      errors.push(error);
+      origins?.set(error, { campaignIds: [campaign.id], campaignId: campaign.id });
+    }
   }
 
   if (errors.length > 0) return { ok: false, errors, warnings: [] };
@@ -166,6 +196,8 @@ export function composeCampaigns(input: CompositionInput, kinds: KindRegistry): 
     const result = kinds[built.campaign.kindId]!.composeContent!(built.campaign, modules, attached);
     if (!result.ok) {
       composeErrors.push(...result.errors);
+      const modulesOf = (moduleId: string): string[] => edges(byId.get(moduleId)!.campaign).map((include) => include.ref.id);
+      for (const error of result.errors) origins?.set(error, { campaignIds: compositionClosure(id, modulesOf), campaignId: id });
       composed.set(id, built);
       return built;
     }
@@ -202,6 +234,7 @@ function cycleErrors(
   builtCampaigns: readonly BuiltCampaign[],
   byId: ReadonlyMap<string, BuiltCampaign>,
   edges: (campaign: Campaign) => CampaignInclude[],
+  origins: FindingOrigins | undefined,
 ): ValidationError[] {
   const errors: ValidationError[] = [];
   const state = new Map<string, "active" | "done">();
@@ -215,7 +248,9 @@ function cycleErrors(
       const seen = state.get(next);
       if (seen === "active") {
         const cycle = [...stack.slice(stack.indexOf(next)), next];
-        errors.push(compositionError("include_cycle", cycle.join(" -> ")));
+        const error = compositionError("include_cycle", cycle.join(" -> "));
+        errors.push(error);
+        origins?.set(error, { campaignIds: [...new Set(cycle)] });
       } else if (seen === undefined) {
         visit(next, stack);
       }
