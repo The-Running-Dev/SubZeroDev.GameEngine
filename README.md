@@ -361,23 +361,22 @@ work is implementation. Not philosophy.
 
 The deterministic core and its kinds (<!-- fact:kinds -->simulation, story-graph, world-graph<!-- /fact -->)
 are all built and tested, including the world graph's deterministic tick pipeline, playable guest
-journey, validation, and replay guard. `0.20.0` is the latest published
+journey, validation, and replay guard. `0.21.0` is the latest published
 `@the-running-dev/game-engine`; it ships a `game-engine` command whose `mcp` subcommand serves the
 engine's MCP tools over stdio from a local data directory.
 
-The source is at <!-- fact:package-version -->0.21.0<!-- /fact -->, the candidate for the next release, which is not published. A clean consumer test installs the packed artifact rather than trusting this checkout; its newest record
+The source is at <!-- fact:package-version -->0.21.0<!-- /fact -->, the published release. A clean consumer test installs the packed artifact rather than trusting this checkout; its newest record
 shows these consumers passing: <!-- fact:consumers -->consumer-smoke, service-contract, platform-game-service, platform-game-service-isolation, adventures<!-- /fact -->. Story adventures
 now live at <a href="https://adventures.subzerodev.com/"><code>adventures.subzerodev.com</code></a>;
 this repository retains the deterministic engine, its fixtures, authoring tools, and contracts.
 
-### Current — `0.20.0` is published
+### Current — `0.21.0` is published
 
-`0.19.6` was published on 2026-12-21. `0.20.0` adds session deletion: `SessionStore.deleteSession` and the
-`delete_session` MCP tool. It **breaks hosts that implement the persistence port**, because
-`SessionRecordStore.delete` is now required. Simulation scenes report `bindings` as story-graph scenes do.
-The bundled campaigns are unchanged and `formatVersion` stays 2.
+`0.20.0` was published on 2026-12-25. `0.21.0` adds campaign checks: `game-engine check`, `check --data` and the
+`check-mcp` server. A refused start names every file behind each problem. No host port or package export
+changes, and `formatVersion` stays 2.
 
-`0.20.0` was published on 2026-12-25. See
+`0.21.0` was published on 2026-12-26. See
 [`RELEASE.md`](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/blob/main/RELEASE.md) for the commit, the archive and its digest, and what was verified after publication.
 
 ---
