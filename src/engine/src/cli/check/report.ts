@@ -5,6 +5,7 @@
 
 import { reportHasFailures, searchWithBudget, type CampaignCheckReport } from "../../authoring/reachability.js";
 import type { CheckedDocuments, CheckFinding } from "./checker.js";
+import type { DataFindings } from "./data.js";
 
 export interface CheckedCampaign {
   readonly campaignId: string;
@@ -39,8 +40,11 @@ function proven(report: CampaignCheckReport): boolean {
  */
 export const CHECK_SEARCH_BUDGET = 5_000_000;
 
-export function buildCheckReport(checked: CheckedDocuments, budgetUnits: number = CHECK_SEARCH_BUDGET): CheckReport {
-  const { errors, warnings, registry } = checked;
+/** `data` is what `--data` found. Its errors clear `ok` and leave `complete` and `campaigns`. */
+export function buildCheckReport(checked: CheckedDocuments, budgetUnits: number = CHECK_SEARCH_BUDGET, data: DataFindings = { errors: [], warnings: [] }): CheckReport {
+  const { registry } = checked;
+  const errors = [...checked.errors, ...data.errors];
+  const warnings = [...checked.warnings, ...data.warnings];
   const campaigns: CheckedCampaign[] = [];
   if (registry !== undefined) {
     const budget = { remaining: budgetUnits };
@@ -55,7 +59,7 @@ export function buildCheckReport(checked: CheckedDocuments, budgetUnits: number 
   return {
     reportVersion: 1,
     ok: errors.length === 0 && !searched.some(reportHasFailures),
-    complete: errors.length === 0 && searched.every(proven),
+    complete: checked.errors.length === 0 && searched.every(proven),
     errors,
     warnings,
     campaigns,

@@ -184,13 +184,17 @@ package read permission.
 
 ### The `game-engine` Command
 
-`game-engine check --campaign <file> [--campaign <file> ...] [--require-complete]` checks
+`game-engine check --campaign <file> [--campaign <file> ...] [--data <dir>] [--require-complete]` checks
 campaign files without serving them. It writes one JSON report to stdout, with every file's
 findings and, for each story-graph campaign, which endings and choice requirements a search can
-reach. It writes no file. `ok` means no errors and no unreachable verdict. `complete` is false
+reach. It writes no file.
+With `--data` it also says whether `mcp` would accept that data folder with these files: the
+saves and published campaign versions in it must still agree with them. It does not test whether
+a running server holds the folder. `ok` means no errors and no unreachable verdict. `complete` is false
 when a search hit its limit, so some verdicts are unproven. One run also has an overall search
 limit shared by its campaigns, taken in id order; what it does not reach is reported unproven; `--require-complete` turns that into
-exit 9. Exit 0 passes, 2 is a bad command line, 5 a file with an error, 8 a reachability failure.
+exit 9. Exit 0 passes, 2 is a bad command line, 5 a file with an error, 3 a refused data folder, 6 refused save or epoch evidence, 7 `--data` on a
+platform `mcp` does not serve, 8 a reachability failure.
 The full contract is [04 — Core §13.6](../engine/04-core.md).
 
 The package also ships a local stdio MCP server, `game-engine mcp`, reached only through its

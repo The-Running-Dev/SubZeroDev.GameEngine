@@ -185,21 +185,40 @@ function decodeLayout(text: string): Checked<LocalLayout> {
 }
 
 /**
+ * The refusals of step 4 that need nothing written: `undefined` is a directory with neither an
+ * identity nor data, which `establishIdentity` may give one. `check --data` asks only this
+ * (04 §13.6).
+ */
+export function inspectIdentity(root: string): Checked<LocalLayout | undefined> {
+  try {
+    return readIdentity(root);
+  } catch (error) {
+    return unusable(error);
+  }
+}
+
+/**
  * 18 §5 step 4. Reads `layout.json`; when it is absent from a directory holding no data, creates
  * it write-once with a random `directoryId`. Two first starts race on the no-clobber link and the
  * loser reads the winner's file, so both see one identity. Needs no lock.
  */
 export function establishIdentity(root: string): Checked<LocalLayout> {
   try {
-    return identityOf(root);
+    const found = readIdentity(root);
+    if (!found.ok) return found;
+    return found.value === undefined ? createIdentity(root) : { ok: true, value: found.value };
   } catch (error) {
-    // An error no branch anticipated, such as a read-only directory or a `tmp` that is a file,
-    // is still a directory this process cannot use: a refusal, not a fault.
-    return refuse(`it cannot be used: ${messageOf(error)}`);
+    return unusable(error);
   }
 }
 
-function identityOf(root: string): Checked<LocalLayout> {
+/** An error no branch anticipated, such as a read-only directory or a `tmp` that is a file, is
+ *  still a directory this process cannot use: a refusal, not a fault. */
+function unusable<T>(error: unknown): Checked<T> {
+  return refuse(`it cannot be used: ${messageOf(error)}`);
+}
+
+function readIdentity(root: string): Checked<LocalLayout | undefined> {
   const link = linkBelowRoot(root);
   if (link !== undefined) return refuse(`${link} is a symbolic link or junction; nothing below the data directory may be a link, and none is followed`);
 
@@ -219,20 +238,24 @@ function identityOf(root: string): Checked<LocalLayout> {
           `With every process stopped, restore ${LAYOUT_FILE}, or move the data out`,
       );
     }
-    const layout: LocalLayout = { layoutVersion: 1, directoryId: randomHex() };
-    let outcome: OnceOutcome;
-    try {
-      outcome = publishOnce(root, LAYOUT_FILE, `${JSON.stringify(layout)}\n`);
-    } catch (error) {
-      // A racing first start that won the link may already hold the lock and have swept tmp/
-      // (step 8) from under this one's temp file. Its layout.json is then readable, and is this
-      // directory's identity; any other failure stands.
-      const existing = readIfPresent(join(root, LAYOUT_FILE));
-      if (existing === undefined) throw error;
-      outcome = { kind: "exists", existing };
-    }
-    if (outcome.kind === "published") return { ok: true, value: layout };
-    text = outcome.existing;
+    return { ok: true, value: undefined };
   }
   return decodeLayout(text);
+}
+
+function createIdentity(root: string): Checked<LocalLayout> {
+  const layout: LocalLayout = { layoutVersion: 1, directoryId: randomHex() };
+  let outcome: OnceOutcome;
+  try {
+    outcome = publishOnce(root, LAYOUT_FILE, `${JSON.stringify(layout)}\n`);
+  } catch (error) {
+    // A racing first start that won the link may already hold the lock and have swept tmp/
+    // (step 8) from under this one's temp file. Its layout.json is then readable, and is this
+    // directory's identity; any other failure stands.
+    const existing = readIfPresent(join(root, LAYOUT_FILE));
+    if (existing === undefined) throw error;
+    outcome = { kind: "exists", existing };
+  }
+  if (outcome.kind === "published") return { ok: true, value: layout };
+  return decodeLayout(outcome.existing);
 }
