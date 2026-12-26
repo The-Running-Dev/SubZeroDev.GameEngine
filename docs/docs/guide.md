@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 4af3a220b40392f9c5be83f3da4ba11b9ffeb6891ffe28197fdb1fe508908919 -->
+<!-- design-digest: 9c102d15b205736b6dba9854841ed48389460dd27f41ffc7b15519afecb5d19e -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -400,9 +400,10 @@ stays open, is [Local MCP Server](/docs/engine/local-mcp-server). The host's two
 dependencies, the MCP SDK and Ajv, are reachable only from the `bin`: nothing here changes the
 root, `/authoring` or `/conformance` imports.
 
-**Campaign checks are designed, not built.** `game-engine check` and `game-engine check-mcp` will
-report what is wrong with a portable campaign file, from a shell or over MCP, without TypeScript.
-The design is [Campaign Checks](/docs/engine/campaign-checks).
+**Campaign checks report what is wrong with a portable campaign file without TypeScript.**
+`game-engine check` does it from a shell, and `game-engine check-mcp` over MCP for an agent with
+no shell. They are built and not yet in a published release. The design is
+[Campaign Checks](/docs/engine/campaign-checks).
 
 **Listing campaigns returns a catalog, and it is the one operation you call before a session
 exists.** It hands back the campaign summaries together with a string table that resolves

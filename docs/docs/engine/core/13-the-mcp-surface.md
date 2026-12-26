@@ -206,7 +206,7 @@ is never re-minted over existing data.
 ### 13.5 The checker's report
 
 `game-engine check` and `check-mcp` answer with the same shape, designed in
-[`19-campaign-checks.md`](../19-campaign-checks.md). Designed 2026-12-26, not built.
+[`19-campaign-checks.md`](../19-campaign-checks.md). Built 2026-12-26.
 
 ```typescript
 interface CheckReport {

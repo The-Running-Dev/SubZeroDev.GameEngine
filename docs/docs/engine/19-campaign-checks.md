@@ -6,8 +6,8 @@ sidebar_label: Campaign Checks
 
 <!-- Generated from design/10-design.md by build/ConvertTo-HumanDocumentation.ps1. Do not edit directly. -->
 
-**Document status:** Revision 1 — designed 2026-12-26. Not built. The public surface it adds is
-contracted in [`04-core.md`](04-core.md) §13.5–§13.7; the decisions are in
+**Document status:** Revision 1 — designed and built 2026-12-26, not yet in a published release.
+The public surface it adds is contracted in [`04-core.md`](04-core.md) §13.5–§13.7; the decisions are in
 `design/90-decisions.md` under 2026-12-26.
 
 ## 1. The Gap This Closes
