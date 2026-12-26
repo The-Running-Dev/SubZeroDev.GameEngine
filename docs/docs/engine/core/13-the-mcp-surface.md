@@ -202,3 +202,86 @@ is never re-minted over existing data.
   Against power loss nothing is promised on Windows, which offers no directory flush.
 
 ---
+
+### 13.5 The checker's report
+
+`game-engine check` and `check-mcp` answer with the same shape, designed in
+[`19-campaign-checks.md`](../19-campaign-checks.md). Designed 2026-12-26, not built.
+
+```typescript
+interface CheckReport {
+  reportVersion: 1;
+  /** No error, and `reportHasFailures` false for every reachability report. Warnings and
+   *  `unknown` verdicts do not clear it. */
+  ok: boolean;
+  errors: readonly CheckFinding[];
+  warnings: readonly CheckFinding[];
+  /** One per campaign, sorted by id. Empty when `errors` is not. */
+  campaigns: readonly CheckedCampaign[];
+}
+
+interface CheckFinding {
+  stage: "read" | "json" | "schema" | "convert" | "duplicate_id" | "registry";
+  /** The inputs it belongs to: paths as given to `check`; `campaigns[<i>]` on the server. A
+   *  registry error no single input reproduces names all of them. */
+  inputs: readonly string[];
+  /** English, informative only. */
+  message: string;
+  /** `registry` findings only: the `ValidationError` or `ValidationWarning` fields. */
+  code?: ReasonCode;
+  path?: string;
+  details?: Readonly<Record<string, string | number | boolean>>;
+}
+
+interface CheckedCampaign {
+  campaignId: string;
+  kindId: string;
+  version: string;
+  input: string;
+  /** `CampaignCheckReport` (§19) over the campaign as the built registry holds it; `null` for a
+   *  kind with no search. */
+  reachability: CampaignCheckReport | null;
+}
+```
+
+A field may be added in a minor version; removing or retyping one raises `reportVersion`. Schema
+findings are capped per input, the last one saying how many more there were.
+
+### 13.6 `game-engine check`
+
+```text
+game-engine check --campaign <file> [--campaign <file> ...]
+```
+
+`--campaign` is required and repeatable; any other argument or a missing value is a usage error.
+Stdout carries one `CheckReport` as JSON and nothing else, on exit `0`, `5` and `8`.
+
+| Exit | Meaning |
+|---|---|
+| `0` | `ok` is true. |
+| `1` | An unexpected fault. |
+| `2` | Usage error. |
+| `5` | `errors` is not empty; the same refusal `mcp` makes of a named input (§13.1). |
+| `8` | No errors, and a reachability report has failures. |
+
+It writes no file and runs on every platform.
+
+### 13.7 `game-engine check-mcp`
+
+```text
+game-engine check-mcp
+```
+
+It takes no argument. Protocol revisions, requests, notifications, argument validation and the
+`invalid_arguments` and JSON-RPC error channels are §13.3's. Exit codes are `0`, `1` and `2`
+above. It reads no campaign from disk, writes nothing and keeps nothing between calls.
+
+| Tool | Arguments | `structuredContent` |
+|---|---|---|
+| `check_campaign` | `campaigns: object[]`, required, at least one | `CheckReport` |
+| `get_campaign_schema` | none | `{ schema: object }`, the pinned `content-contract/v2/campaign.json` |
+
+A campaign with errors is a normal result, not `isError`. These two tools are not `McpTools`
+members and are absent from the descriptors export (§13.2).
+
+---

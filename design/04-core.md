@@ -96,6 +96,12 @@
 
 ### 13.4 The data directory
 
+### 13.5 The checker's report
+
+### 13.6 `game-engine check`
+
+### 13.7 `game-engine check-mcp`
+
 ## 14. Determinism Harness
 
 ## 15. How the Story-Graph Kind Plugs In

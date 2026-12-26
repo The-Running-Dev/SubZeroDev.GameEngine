@@ -79,6 +79,7 @@ const sidebars: SidebarsConfig = {
         'engine/content-packs',
         'engine/content-epochs',
         'engine/local-mcp-server',
+        'engine/campaign-checks',
         {
           type: 'category',
           label: 'World-Graph Kind',
