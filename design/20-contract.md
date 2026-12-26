@@ -182,6 +182,15 @@ defeat it (§9.1).
 - **C32.** Stdout of `game-engine mcp` carries JSON-RPC frames and nothing else (§13.3).
   *Enforced by test — a full session's stdout parsed line by line (S193,
   `src/cli/mcp/cli.test.ts`).*
+- **C33.** `game-engine check` without `--data` and `check-mcp` answer the same report for the
+  same documents, input labels aside. A set with no file error passes `mcp`'s campaign file
+  checks. With `--data` and no error at all, the platform and directory checks §13.6 names passed
+  too, at the time of the run; neither says anything of the lock, `holder.json`, whether an absent
+  directory can be created, or a later change (§13.5, §13.6). *To be enforced by test; designed
+  2026-12-26, not built.*
+- **C34.** Neither writes a file or opens a network connection, and stdout carries the report
+  only (`check`) or JSON-RPC frames only (`check-mcp`) (§13.6, §13.7). *To be enforced by test;
+  designed 2026-12-26, not built.*
 
 
 ## Unresolved
@@ -3640,6 +3649,147 @@ is never re-minted over existing data.
 - **Durability.** Every replacement is write-to-temp, flush, rename; every write-once file is
   published no-clobber. Against process interruption each file is old-complete or new-complete.
   Against power loss nothing is promised on Windows, which offers no directory flush.
+
+---
+
+### 13.5 The checker's report
+
+`game-engine check` and `check-mcp` answer with the same shape, designed in
+[`19-campaign-checks.md`](19-campaign-checks.md). Designed 2026-12-26, not built.
+
+```typescript
+interface CheckReport {
+  reportVersion: 1;
+  /** No error, and `reportHasFailures` false for every reachability report. Warnings and
+   *  `unknown` verdicts do not clear it. */
+  ok: boolean;
+  /** No file has an error, no reachability report is `bounded`, and none holds an `unknown`
+   *  verdict. A campaign of a kind with no search has no report and does not clear it.
+   *  Independent of `ok`. */
+  complete: boolean;
+  errors: readonly CheckFinding[];
+  warnings: readonly CheckFinding[];
+  /** One per campaign, sorted by id. Empty when any file has an error; `--data` errors do not
+   *  empty it. */
+  campaigns: readonly CheckedCampaign[];
+}
+
+interface CheckFinding {
+  stage: "read" | "json" | "schema" | "convert" | "duplicate_id" | "registry"
+    | "platform" | "directory" | "evidence";
+  /** The inputs it arose from: paths as given to `check`; `campaigns[<i>]` on the server. The
+   *  last three stages name the `--data` directory. In input order, and no one of them is
+   *  singled out as at fault. */
+  inputs: readonly string[];
+  /** `registry` findings only: the campaign being checked or composed, when there is one. */
+  campaignId?: string;
+  /** English, informative only. */
+  message: string;
+  /** `registry`: the `ValidationError` or `ValidationWarning` fields. `schema`: the failing
+   *  keyword and the JSON pointer of the value it failed on, `""` for the document. */
+  code?: string;
+  path?: string;
+  /** `registry` findings only. */
+  details?: Readonly<Record<string, string | number | boolean>>;
+}
+
+interface CheckedCampaign {
+  campaignId: string;
+  kindId: string;
+  version: string;
+  input: string;
+  /** `CampaignCheckReport` (§19) over the campaign as the built registry holds it; `null` for a
+   *  kind with no search. */
+  reachability: CampaignCheckReport | null;
+}
+```
+
+**Registry findings are the combined build's errors and warnings, one for one.** `inputs` comes
+from provenance the build records where each is raised, never from building a file alone:
+
+- a campaign's own checks: that campaign and every module composed into it, transitively;
+- a `composeContent` rejection: the host and the modules being composed;
+- an include or compose-support check: the host, and the target when it is present;
+- an include cycle: every campaign on it;
+- a string conflict: every campaign whose own strings hold the key;
+- anything else the build cannot tie to particular campaigns: every input.
+
+The provenance is internal. No registry function's signature or result changes, and `mcp` accepts
+and refuses the same sets as before.
+
+A field may be added in a minor version; removing or retyping one raises `reportVersion`. Schema
+findings are capped per input, the last one, with no `code` or `path`, saying how many more there
+were.
+
+**One work budget covers the search of a request**: a `check` run or a `check_campaign` call.
+Campaigns are searched in id order and all draw on it. A unit is charged, before the operation,
+for each:
+
+- state taken from the queue;
+- node of a condition tree evaluated: `showWhen`, `requirements`, a branch arm's `when`, an
+  achievement's condition;
+- declared parameter resolved, and each parameter assignment generated;
+- transition attempted, and each consequence it applies, whether or not the resulting state is
+  new or is queued.
+
+When the next unit is not there, the search stops. That campaign's report and every later one's
+is `bounded`, and so `complete` is false; what was not proven is `unknown`. A later campaign's
+report lists its declared endings as `unknown` and no choice requirement. The same request gives
+the same report. The figure is not exported, is chosen by measurement when this is built, and may
+rise in a minor version.
+
+The budget bounds search work. It does not bound reading, the schema check, conversion,
+composition or validation, and it promises nothing about time or memory.
+`checkCampaignReachability` (§19) takes no budget and behaves as it does today.
+
+### 13.6 `game-engine check`
+
+```text
+game-engine check --campaign <file> [--campaign <file> ...] [--data <dir>] [--require-complete]
+```
+
+`--campaign` is required and repeatable. `--data`, at most once, and `--require-complete` are
+optional. Any other argument, a repeated `--data` or a missing value is a usage error. Stdout
+carries one `CheckReport` as JSON and nothing else, on every exit but `1` and `2`.
+
+`--data` runs, read-only, the refusals `mcp` makes of a platform and a data directory (§13.1):
+an unsupported platform, an unknown `layoutVersion`, an unreadable or missing `layout.json` over
+data, a link or junction below the root, and refused epoch or save evidence. A directory that
+does not exist passes. It does not test the lock or `holder.json`. The epoch and save checks need
+a built registry, so they run only when no file has an error.
+
+| Exit | Meaning |
+|---|---|
+| `1` | An unexpected fault. |
+| `2` | Usage error. |
+| `5` | A file has an error; the same refusal `mcp` makes of a named input (§13.1). |
+| `7` | `--data` on a platform `mcp` does not serve. |
+| `3` | `--data`: the directory was refused. |
+| `6` | `--data`: persisted evidence was refused. |
+| `8` | A reachability report has failures. |
+| `9` | `--require-complete`, and `complete` is false. |
+| `0` | None of the above. Without `--require-complete`, `complete: false` exits `0`. |
+
+The exit is the first row of this table that applies, so `0` is reached only when no other does.
+It writes no file, and without `--data` it runs on every platform.
+
+### 13.7 `game-engine check-mcp`
+
+```text
+game-engine check-mcp
+```
+
+It takes no argument. Protocol revisions, requests, notifications, argument validation and the
+`invalid_arguments` and JSON-RPC error channels are §13.3's. Exit codes are `0`, `1` and `2`
+above. It reads no campaign from disk, writes nothing and keeps nothing between calls.
+
+| Tool | Arguments | `structuredContent` |
+|---|---|---|
+| `check_campaign` | `campaigns: unknown[]`, any JSON values, required, at least one | `CheckReport` |
+| `get_campaign_schema` | none | `{ schema: object }`, the pinned `content-contract/v2/campaign.json` |
+
+A campaign with errors, a `null` or a string included, is a normal result, not `isError`. These two tools are not `McpTools`
+members and are absent from the descriptors export (§13.2).
 
 ---
 
