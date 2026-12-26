@@ -1,24 +1,24 @@
-# Release Checklist — `@the-running-dev/game-engine@0.20.0`
+# Release Checklist — `@the-running-dev/game-engine@0.21.0`
 
-This is the `0.20.0` release checklist. It records what was verified, on exactly which commit
+This is the `0.21.0` release checklist. It records what was verified, on exactly which commit
 and exactly which archive, and what a release owner must do to publish — **as a separate,
 explicit action that nothing in this repository performs.**
 
 > **Publication requires a separate explicit user action.** This checklist prepares and verifies
-> a candidate. It does not publish the package, push the `v0.20.0` tag, create a GitHub release,
+> a candidate. It does not publish the package, push the `v0.21.0` tag, create a GitHub release,
 > deploy the site, change DNS, or release anything in a companion repository.
 >
-> **The owner decided on 2026-12-25 to release `0.20.0`** and to merge its release pull requests and
-> publish once their checks pass. That instruction authorizes the steps in
-> [§6](#6-publication--the-separate-explicit-action) for `0.20.0` and no other version.
+> **The owner decided on 2026-12-26 to release `0.21.0`**, with its companion revisions bumped, and
+> to publish once their checks pass. That instruction authorizes the steps in
+> [§6](#6-publication--the-separate-explicit-action) for `0.21.0` and no other version.
 >
 > **`0.20.0` was published on 2026-12-25** by run [51786482422](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/51786482422)
 > from tag `v0.20.0` at `40304c1`, and released as
-> [v0.20.0](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.20.0).
+> [v0.20.0](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.20.0). `0.21.0` is **not yet published**.
 
-`0.20.0` is a minor release on the published `0.19.6`, and it **breaks hosts that implement the
-persistence port**: `SessionRecordStore.delete` is now required (#819). It adds `SessionStore.deleteSession` and the
-`delete_session` MCP tool, and simulation scenes report `SceneBody.bindings` as story-graph scenes already did (#818).
+`0.21.0` is a minor release on the published `0.20.0`. It adds `game-engine check`, `check --data` and
+`check-mcp` (#826–#830), and a refused start now names every file behind each problem. No host port
+and no package export changes.
 
 Readiness status, and the wording that authorizes publication, is in
 [§8 Authorization](#8-authorization). Read that before acting on anything below it.
@@ -30,20 +30,19 @@ Readiness status, and the wording that authorizes publication, is in
 | | |
 |---|---|
 | Package | `@the-running-dev/game-engine` |
-| Version | `0.20.0` |
-| Required tag | `v0.20.0` (the guard rejects any other tag against this manifest) |
-| Candidate commit | `734f02357274c7ffdb5e948cfbec4a415b0ad505` (see §1.1) |
-| Candidate `src/engine` tree | `478ecfdc095972b0d2fc7c66e6192b53b06a5a89` |
-| Archive | `the-running-dev-game-engine-0.20.0.tgz` |
-| Archive SHA-256 | `1fae280269557efa913bf262be8531f60d90f0d001ecb7bf78c7c3f36ea4fbdb` |
-| Baseline for compatibility | tag `v0.19.6` |
+| Version | `0.21.0` |
+| Required tag | `v0.21.0` (the guard rejects any other tag against this manifest) |
+| Candidate commit | `bdb47aeef01e576d601f906a39ebfd1062a8a1c5` (see §1.1) |
+| Candidate `src/engine` tree | `881e6c190edd42f430290cab0aea625a72e1deda` |
+| Archive | `the-running-dev-game-engine-0.21.0.tgz` |
+| Archive SHA-256 | `ebbfacd40eac19de4d71e048eb3404dce8963f31abe8e8471d0c0867190af327` |
+| Baseline for compatibility | tag `v0.20.0` |
 | Registry | `https://npm.pkg.github.com` (GitHub Packages) |
 | Intended visibility | public — the decision is in `design/90-decisions.md` §2 and is **not** reopened here |
 
-**The candidate is a version bump on `main`.** `0.20.0` was cut by
-[#820](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/820), which moved the package version and its lockfiles
-from `0.19.6` and nothing else. The changes to `src/engine` since `v0.19.6` are
-[#818](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/818) and [#819](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/819).
+**The candidate is a version bump on `main`.** `0.21.0` was cut by
+[#832](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/832), which moved the package version and its lockfiles
+from `0.20.0` and nothing else in `src/engine`.
 
 **Why the candidate identity is recorded by a later commit.** A candidate is a committed tree. Its
 SHA cannot be written into a file that is part of the same commit, and its archive digest cannot
@@ -58,19 +57,19 @@ rather than trusting this paragraph.
 <!-- candidate:start -->
 | | |
 |---|---|
-| Candidate commit | `734f02357274c7ffdb5e948cfbec4a415b0ad505` |
-| Candidate committed | 2026-12-25T11:42:55+00:00 |
-| Archive | `the-running-dev-game-engine-0.20.0.tgz` |
-| Archive SHA-256 | `1fae280269557efa913bf262be8531f60d90f0d001ecb7bf78c7c3f36ea4fbdb` |
-| Archive entries | 424 |
+| Candidate commit | `bdb47aeef01e576d601f906a39ebfd1062a8a1c5` |
+| Candidate committed | 2026-12-26T15:00:23+00:00 |
+| Archive | `the-running-dev-game-engine-0.21.0.tgz` |
+| Archive SHA-256 | `ebbfacd40eac19de4d71e048eb3404dce8963f31abe8e8471d0c0867190af327` |
+| Archive entries | 451 |
 | Node / npm | Node 24 (`npx -p node@24`) for the local pack; Node 24 on CI |
 
-The release validation run [51781800704](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/51781800704) at the evidence record's commit `0bc776e` packed the candidate's `src/engine`
+The release validation run [51967895371](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/51967895371) at the evidence record's commit `9d4a368` packed the candidate's `src/engine`
 tree on Linux under Node 24 and passed the consumer matrix against the digest a local pack of the same tree recorded.
 <!-- candidate:end -->
 
 The full per-gate record — command, exit code, duration, digest, evidence link, and every row
-that did not run and why — is `.claude/release-candidate-0.20.0.json`. The `0.19.6` record and
+that did not run and why — is `.claude/release-candidate-0.21.0.json`. The `0.20.0` record and
 the records before it are history and are not evidence for this candidate.
 
 ## 2. Registry access, checked read-only
@@ -81,10 +80,10 @@ The access mechanism is a GitHub token with `read:packages` (to check availabili
 or entered while producing this checklist**, and the check below is read-only.
 
 ```bash
-node src/engine/scripts/verify-release.mjs registry --package @the-running-dev/game-engine --version 0.20.0
+node src/engine/scripts/verify-release.mjs registry --package @the-running-dev/game-engine --version 0.21.0
 ```
 
-Result on the candidate: the `release game-engine package` job of the validation run ([51781800704](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/51781800704)) passed, where the
+Result on the candidate: the `release game-engine package` job of the validation run ([51967895371](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/51967895371)) passed, where the
 workflow's own token reads the scoped registry. Locally the check was not run: there is no package-read token in the
 environment.
 
@@ -92,8 +91,8 @@ The same guard **rejects** an already-published version, which is what makes the
 worth anything:
 
 ```bash
-node src/engine/scripts/verify-release.mjs registry --package @the-running-dev/game-engine --version 0.19.6
-# REJECTED registry — @the-running-dev/game-engine@0.19.6 is already published … (exit 1)
+node src/engine/scripts/verify-release.mjs registry --package @the-running-dev/game-engine --version 0.20.0
+# REJECTED registry — @the-running-dev/game-engine@0.20.0 is already published … (exit 1)
 ```
 
 An absent credential, a 401, a 403 or an unreachable registry all exit **2** — "could not be
@@ -108,11 +107,11 @@ Every command here is non-publishing. `npm publish` is not reachable from any of
 
 ```bash
 # the guards, individually
-node src/engine/scripts/verify-release.mjs mode --event workflow_dispatch --ref refs/heads/main --input-tag v0.20.0
-node src/engine/scripts/verify-release.mjs tag --tag v0.20.0
+node src/engine/scripts/verify-release.mjs mode --event workflow_dispatch --ref refs/heads/main --input-tag v0.21.0
+node src/engine/scripts/verify-release.mjs tag --tag v0.21.0
 node src/engine/scripts/verify-release.mjs clean
 node src/engine/scripts/verify-release.mjs archive --archive src/engine/<tarball> --expect <sha256>
-node src/engine/scripts/verify-release.mjs registry --package @the-running-dev/game-engine --version 0.20.0
+node src/engine/scripts/verify-release.mjs registry --package @the-running-dev/game-engine --version 0.21.0
 ```
 
 `archive --expect` takes the archive's SHA-256 digest, not the candidate's commit SHA. Passing
@@ -120,7 +119,7 @@ the commit SHA is rejected, which is the guard working.
 
 ```bash
 # the guards, as the release workflow runs them, with the negatives, publishing nothing
-gh workflow run release-engine-package.yml --ref <evidence branch> -f tag=v0.20.0
+gh workflow run release-engine-package.yml --ref <evidence branch> -f tag=v0.21.0
 ```
 
 The same validation path also runs automatically on any pull request touching
@@ -129,7 +128,7 @@ derived from the trigger, not from an input: only a real `refs/tags/v*` push ret
 
 ## 4. Gate evidence
 
-`.claude/release-candidate-0.20.0.json` is the record. Every row carries its command, exit code,
+`.claude/release-candidate-0.21.0.json` is the record. Every row carries its command, exit code,
 duration, artifact digest and evidence link. Rows that did not run say so and name why; an
 unavailable check is never rendered as a pass.
 
@@ -142,23 +141,18 @@ The changelog is generated from `main`'s merge history into `docs/docs/engine/CH
 docs workflow's `changelog` input (GitHub-ActionTemplates `actions/changelog`). There is no
 hand-maintained changelog and this checklist does not start one.
 
-The immutable release-note source for `0.20.0` is the commit range — 3 commits, from
-`0.19.6`'s release evidence to the cut:
+The immutable release-note source for `0.21.0` is the commit range from `0.20.0`'s tag to the cut:
 
 ```bash
-git log --oneline v0.19.6..734f02357274c7ffdb5e948cfbec4a415b0ad505
+git log --oneline v0.20.0..bdb47aeef01e576d601f906a39ebfd1062a8a1c5
 ```
-
-The notes say first that the release **breaks hosts implementing `SessionPersistence`**: `SessionRecordStore.delete` is
-required, conditional on `revision`.
 
 Use the generated changelog entries in that range as the release notes. Do not retype them.
 
 ## 6. Publication — the separate explicit action
 
-**Status for `0.20.0`.** The owner's instruction of 2026-12-25 covers these steps. All of them are done: the evidence pull
-request [#821](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/821) merged as `40304c1`, the tag and the publish run
-are recorded below, and the GitHub release is [v0.20.0](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.20.0).
+**Status for `0.21.0`.** The owner's instruction of 2026-12-26 covers these steps. Steps 1 to 5 are done; the tag,
+the publish run and the GitHub release are not.
 
 The steps. Two files carry the consumer proof: **`release/consumer-matrix.json` is the
 identity record** — the version, the candidate, its archive digest and each consumer's revision —
@@ -249,7 +243,9 @@ entry's — must stay reachable from a branch or tag of its repository from the 
 run be re-run, and a re-run checks every pin out again; §7's recovery needs the same. A pull-request
 branch does not qualify on its own: a squash merge rewrites its commits and deleting the branch
 leaves the pin unreachable. A source pin's owner therefore keeps a named ref at the pinned commit
-for that window — for `0.20.0`, Adventures' branch `engine-0.20.0-candidate` at `2c5cb29` stays
+for that window — for `0.21.0`, the branch `feature/project-thread-aidutz` in Platform (`5090db5`) and Adventures
+(`8d09236`) stays until 2027-01-25 (30 days after the expected publication on 2026-12-26; moved later if the publish run
+is). `0.20.0`'s: Adventures' branch `engine-0.20.0-candidate` at `2c5cb29` stays
 until 2027-01-24 (30 days after the expected publication on 2026-12-25; moved later if the publish run is). `0.19.6`'s
 branch `engine-0.19.6-candidate` at `d11dbc5` stays until 2027-01-20. `0.19.5`'s branch `engine-0.19.5-candidate` at `567ea7d` stays
 until 2027-01-15. `0.19.4`'s branch `engine-0.19.4-candidate` at `6b51fff` stays
@@ -264,19 +260,20 @@ until 2027-01-14. `0.19.1`'s branch
 check names a pin held by branches only, so a fragile hold is visible before it is lost. Nothing
 here writes to a companion repository; the ref is its owner's to push and to delete.
 
-**Step 2 for `0.20.0`.** ServiceContract
-[#35](https://github.com/The-Running-Dev/SubZeroDev.ServiceContract/pull/35) merged as `7e4ac82` (contract `0.22.0`, declaring engine `0.20.0`, adding
-`delete-session`); Platform [#524](https://github.com/The-Running-Dev/SubZeroDev.Platform/pull/524) merged as `82e72db`, vendoring the candidate archive and
-that contract; Adventures [#195](https://github.com/The-Running-Dev/SubZeroDev.Adventures/pull/195) pins the candidate at `2c5cb29` and is held for step 9.
-Its branch `engine-0.20.0-candidate` is at `2c5cb29` and stays until 2027-01-24.
+**Step 2 for `0.21.0`.** ServiceContract
+[#36](https://github.com/The-Running-Dev/SubZeroDev.ServiceContract/pull/36) merged as `9274740` (contract `0.23.0`, declaring engine `0.21.0`). Platform
+[#555](https://github.com/The-Running-Dev/SubZeroDev.Platform/pull/555) at `5090db5` vendors the candidate archive and that contract, and
+Adventures [#198](https://github.com/The-Running-Dev/SubZeroDev.Adventures/pull/198) pins the candidate at `8d09236`. Both are unmerged: the owner chose to
+merge them after publication. Their pins are held by the branch `feature/project-thread-aidutz` in each repository;
+after a merge that deletes it, recreate it at the pinned commit until 30 days after publication.
 
-**Steps 3 to 5 for `0.20.0`.** The digest came from a local pack of the candidate, and the record was completed at `0bc776e`,
+**Steps 3 to 5 for `0.21.0`.** The digest came from a local pack of the candidate, and the record was completed at `9d4a368`,
 where its check reported `state=prepared` and `publish=would-proceed`. Validation run
-[51781800704](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/51781800704) at that commit concluded success with verdict `passed`: all five required entries and the pair
+[51967895371](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/51967895371) at that commit concluded success with verdict `passed`: all five required entries and the pair
 negative passed and the four optional entries were not run. Its artifact is
-[`release/results/consumer-matrix-0.20.0.json`](release/results/consumer-matrix-0.20.0.json).
+[`release/results/consumer-matrix-0.21.0.json`](release/results/consumer-matrix-0.21.0.json).
 
-**Steps 6 to 9 for `0.20.0`.** `v0.20.0` was tagged at `40304c1`, whose `src/engine` tree is the candidate's. The publish run
+**Steps 6 to 9 for `0.20.0`, for comparison.** `v0.20.0` was tagged at `40304c1`, whose `src/engine` tree is the candidate's. The publish run
 [51786482422](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/51786482422) succeeded: the release job, all four consumer jobs, the verdict and
 the publish job passed. Adventures [#195](https://github.com/The-Running-Dev/SubZeroDev.Adventures/pull/195) merged as `b031ec0` after the tag, and
 `engine-0.20.0-candidate` is still at `2c5cb29`.
@@ -288,23 +285,19 @@ the publish job passed. Adventures [#195](https://github.com/The-Running-Dev/Sub
 
 ## 7. After publication — verification and recovery
 
-**Verified after publication:** the `Verify Published Package` run
-([51787752762](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/51787752762)) downloaded
-`@the-running-dev/game-engine@0.20.0` from GitHub Packages with the run token, matched its SHA-256 to §1.1, checked
-the archive's public surface and ran `consumer-smoke` against that copy. Every step passed. The registry-metadata
-guard was not run separately.
+**Not yet published.** The checks below run after the publish run.
 
 **Verify (separately executed):**
 
 1. Registry metadata:
    ```bash
-   node src/engine/scripts/verify-release.mjs registry --package @the-running-dev/game-engine --version 0.20.0
+   node src/engine/scripts/verify-release.mjs registry --package @the-running-dev/game-engine --version 0.21.0
    # must now REJECT with "already published" (exit 1) — that is the success signal here
    ```
 2. Download the published tarball and compare its SHA-256 against §1.1. A different digest means
    something other than the approved artifact was published; stop and investigate.
    ```bash
-   npm pack @the-running-dev/game-engine@0.20.0
+   npm pack @the-running-dev/game-engine@0.21.0
    node src/engine/scripts/verify-release.mjs archive --archive <downloaded tarball> --expect <§1.1 digest>
    ```
 3. Isolated install and consumer smoke from the registry copy — a clean directory, no workspace
@@ -323,19 +316,18 @@ guard was not run separately.
    npm --prefix consumer-smoke run mcp
    ```
 
-**Recovery.** The last known-good published version is **`0.19.6`**. Consumer rollback is a
+**Recovery.** The last known-good published version is **`0.20.0`**. Consumer rollback is a
 pinned reinstall:
 
 ```bash
-npm install @the-running-dev/game-engine@0.19.6
+npm install @the-running-dev/game-engine@0.20.0
 ```
 
-Companions pin exact versions rather than ranges, so rollback needs no registry operation. A host that implemented
-`sessions.delete` loses nothing by it: `0.19.6` never calls the method.
+Companions pin exact versions rather than ranges, so rollback needs no registry operation. `0.21.0` adds no host obligation, so a rollback loses only the new commands.
 
-**Deprecation — and its limits.** `0.20.0` is never overwritten, republished, or
-reused, and the `v0.20.0` tag is never moved. **The recovery procedure this checklist promises is
-consumer-side rollback to `0.19.6` plus publishing a corrected higher version, full stop** — decided 2026-09-13
+**Deprecation — and its limits.** `0.21.0` is never overwritten, republished, or
+reused, and the `v0.21.0` tag is never moved. **The recovery procedure this checklist promises is
+consumer-side rollback to `0.20.0` plus publishing a corrected higher version, full stop** — decided 2026-09-13
 (`design/90-decisions.md`). `npm deprecate` and `dist-tag` management are npmjs-registry features
 whose GitHub Packages support this repository has never exercised, and npmjs behaviour must not be
 assumed. A registry-supported deprecation remains available to test if a real withdrawal is ever
@@ -343,43 +335,44 @@ needed; it is not a precondition for this procedure.
 
 ## 8. Authorization
 
-**Authorized.** The owner decided on 2026-12-25 to release `0.20.0`, merging its release pull requests and publishing once
-checks pass. Every gate below that ran passed against the candidate in §1.1. Publishing is the §6 steps; nothing in this file
+**Authorized.** The owner decided on 2026-12-26 to release `0.21.0` and to bump the three companion repositories for it.
+Every gate below that ran passed against the candidate in §1.1. Publishing is the §6 steps; nothing in this file
 performs them.
 
-Nothing was carried forward from the `0.19.6` record.
+Nothing was carried forward from the `0.20.0` record.
 
 | Gate | Result on the candidate |
 |---|---|
-| Engine `typecheck`, `lint`, `test` | `engine / Test` on Ubuntu and Windows (Node 24) and `engine / Result` passed on #820's head; the release job passed on the validation run |
-| Compatibility sweep vs `v0.19.6` | `build/Test-CompatibilitySweep.ps1 -BaselineTag v0.19.6` passed locally on the evidence branch, whose `src/engine` tree is the candidate's |
-| Release guards, local | `matrix` OK at the evidence record: `state=prepared`, `publish=would-proceed`, engine tree `478ecfd`. `pins` in publish mode passed before the tag, with the Adventures pin held by branches only. `registry`: not run without a package-read token — never counted as a pass |
-| Release validation run on CI | [51781800704](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/51781800704), verdict `passed` (§6) |
-| ServiceContract | [#35](https://github.com/The-Running-Dev/SubZeroDev.ServiceContract/pull/35), merged as `7e4ac82`: contract `0.22.0`, fourteen operations; CI `package / Build` passed |
-| Platform `game-service` | [#524](https://github.com/The-Running-Dev/SubZeroDev.Platform/pull/524), merged as `82e72db`: vendors the candidate archive and ServiceContract `0.22.0`; both session adapters implement `delete`. All its checks passed |
+| Engine `typecheck`, `lint`, `test` | `engine / Test` on Ubuntu and Windows (Node 24) and `engine / Result` passed on #832's head and on the evidence commit |
+| Compatibility sweep vs `v0.20.0` | `build/Test-CompatibilitySweep.ps1 -BaselineTag v0.20.0` passed locally on the evidence branch, whose `src/engine` tree is the candidate's |
+| Release guards, local | `matrix` OK at the evidence record: `state=prepared`, `publish=would-proceed`. `pins` in publish mode passed with 0 unreachable, the Platform and Adventures pins held by branches only. `registry`: not run without a package-read token — never counted as a pass |
+| Release validation run on CI | [51967895371](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/51967895371), verdict `passed` (§6) |
+| ServiceContract | [#36](https://github.com/The-Running-Dev/SubZeroDev.ServiceContract/pull/36), merged as `9274740`: contract `0.23.0`; CI `package / Build` passed |
+| Platform `game-service` | [#555](https://github.com/The-Running-Dev/SubZeroDev.Platform/pull/555) at `5090db5`: vendors the candidate archive and ServiceContract `0.23.0`. Its checks passed |
 | Adventures (host evidence) | see below |
-| Static host | the `Build, run, and smoke the image` job passed on #820. `Platform Static Host Image` run [51786245823](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/51786245823) on `main` at `40304c1`, the tagged commit, concluded success |
-| GameOfLife | Not run for `0.20.0`; it pins its own engine submodule. A host there that implements the persistence port needs `sessions.delete` when it upgrades |
+| Static host | the `Build, run, and smoke the image` job passed on #832 |
+| GameOfLife | Not run for `0.21.0`; it pins its own engine submodule |
 
 **Adventures host evidence**, bound as `design/90-decisions.md` (2026-10-25) requires, on
-[SubZeroDev.Adventures#195](https://github.com/The-Running-Dev/SubZeroDev.Adventures/pull/195):
+[SubZeroDev.Adventures#198](https://github.com/The-Running-Dev/SubZeroDev.Adventures/pull/198):
 
 | | |
 |---|---|
-| Engine SHA | `734f02357274c7ffdb5e948cfbec4a415b0ad505` |
-| Archive digest | `1fae280269557efa913bf262be8531f60d90f0d001ecb7bf78c7c3f36ea4fbdb` |
-| Adventures commit | `2c5cb290b946c562f38d0f43cc28a7321ee570c4` |
+| Engine SHA | `bdb47aeef01e576d601f906a39ebfd1062a8a1c5` |
+| Archive digest | `ebbfacd40eac19de4d71e048eb3404dce8963f31abe8e8471d0c0867190af327` |
+| Adventures commit | `8d09236b3d0b637971fb570f9e53effb0f0e993f` |
 | Content snapshot | bundled campaigns unchanged; the manifest digest was not recomputed |
-| CI run | the checks on #195's head, all passed |
+| CI run | the checks on #198's head, all passed |
 
-The change itself: the PostgreSQL and browser adapters implement `sessions.delete`, and `ownedStore.deleteSession` is
-owner-checked. No route serves deletion yet, so the browser's remote stores refuse `deleteSession`.
+The change itself: the submodule pin and two lockfile version lines.
 
-**Compatibility with `0.19.6`.** `formatVersion` stays 2 and the bundled campaigns are unchanged. **A host that implements
-`SessionPersistence` must add `sessions.delete`** before upgrading. `SessionStore` gains `deleteSession`, so an object a host
-declares as a `SessionStore` must add it too.
+**Compatibility with `0.20.0`.** `formatVersion` stays 2 and no host port changes.
 
 ## 9. History
+
+`0.20.0` was qualified at `734f023`, tagged at `40304c1`, published on 2026-12-25 and released as
+[v0.20.0](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.20.0). Its checklist, with its publication
+record, is this file at `25ff83a`, and its record is `.claude/release-candidate-0.20.0.json`.
 
 `0.19.6` was qualified at `13ee85e`, tagged at `a50aa2c`, published on 2026-12-21 and released as
 [v0.19.6](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.19.6). Its checklist, with its publication
@@ -433,7 +426,7 @@ at `9a8a54a`. None of it is evidence for `0.19.6`; every row was rerun.
 
 ## 10. Scope fence
 
-The candidate in §1.1 is closed. A change to `src/engine` is post-`0.20.0` scope and needs a new
+The candidate in §1.1 is closed. A change to `src/engine` is post-`0.21.0` scope and needs a new
 version, a new candidate and its own matrix.
 
 ## 11. The Hollow Moon pilot candidate — `0.16.0` (S183)
@@ -457,6 +450,6 @@ SHA-256 matches the pilot record's; the comparison is
 [`release/hollow-moon-pilot-0.16.0-publication.json`](release/hollow-moon-pilot-0.16.0-publication.json),
 beside the record, not over it.
 
-`0.17.0` carried `hollow-moon` `1.2.0` (S188, S189) and `0.18.0`, `0.19.0`, `0.19.1`, `0.19.2`, `0.19.3`, `0.19.4`, `0.19.5`, `0.19.6` and `0.20.0` carry `1.3.0` (S190), not the
+`0.17.0` carried `hollow-moon` `1.2.0` (S188, S189) and `0.18.0`, `0.19.0`, `0.19.1`, `0.19.2`, `0.19.3`, `0.19.4`, `0.19.5`, `0.19.6`, `0.20.0` and `0.21.0` carry `1.3.0` (S190), not the
 pilot's `1.1.0`. The pilot record is history: Hollow Moon adopts a later engine and its campaign
 digest in its own pull request, and nothing here writes to it.
