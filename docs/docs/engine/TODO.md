@@ -3131,7 +3131,7 @@ Out of scope: Repairing or migrating a folder; testing the lock; `--data` on `ch
 
 ## S207 — An Agent With No Shell Checks Its Campaign
 
-Status: todo
+Status: done
 Delivers: An agent connected only over MCP can fetch the campaign format, send the campaigns it
           wrote and read back what is wrong with them.
 Touches: a new server module under `src/engine/src/cli/check/`, `src/engine/src/cli/main.ts`,

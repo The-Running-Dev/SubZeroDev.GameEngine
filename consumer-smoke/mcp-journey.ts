@@ -78,10 +78,26 @@ async function branchedAt1(call: (name: string, args: object) => Promise<Result>
   return JSON.stringify({ scene: await call("get_scene", { sessionId: branched }), state: await call("get_state", { sessionId: branched }) });
 }
 
+/** S207.6: the installed checker server, given the packaged campaign inline. */
+async function checkedOverMcp(cwd: string): Promise<void> {
+  const client = new Client({ name: "consumer-smoke", version: "1" });
+  await client.connect(new StdioClientTransport({ command: "game-engine", args: ["check-mcp"], cwd, env: environment(), stderr: "inherit" }));
+  try {
+    const campaign = JSON.parse(readFileSync(join(cwd, "hollow-moon.campaign.json"), "utf8")) as unknown;
+    const result = await client.callTool({ name: "check_campaign", arguments: { campaigns: [campaign] } });
+    const report = result.structuredContent as Result;
+    assert.deepEqual([result.isError ?? false, report["ok"], report["errors"]], [false, true, []]);
+  } finally {
+    await client.close();
+  }
+  console.log("check-mcp OK: the packaged campaign sent inline passes");
+}
+
 const cwd = mkdtempSync(join(tmpdir(), "game-engine-consumer-"));
 try {
   copyFileSync(campaignSource, join(cwd, "hollow-moon.campaign.json"));
   const data = join(cwd, "data");
+  await checkedOverMcp(cwd);
   checked(cwd, [], 0);
   checked(cwd, ["--require-complete"], 9);
   console.log("check OK: the packaged campaign passes, and --require-complete refuses its unfinished search");

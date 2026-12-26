@@ -60,8 +60,8 @@ All three run in CI on every push and pull request (the `engine` job).
 
 ## Playing a Campaign From an MCP Client
 
-The package ships one command, `game-engine mcp`, a local stdio MCP server that plays portable
-campaign files and keeps saves in a folder you name. Install the package from GitHub Packages,
+The package ships one command, `game-engine`. `game-engine mcp` is a local stdio MCP server that
+plays portable campaign files and keeps saves in a folder you name. Install the package from GitHub Packages,
 which needs your own registry authentication; the command needs none when it runs:
 
 ```bash
@@ -98,6 +98,24 @@ The server exposes fourteen tools, described in the packaged `mcp/tools.json`
 (`@the-running-dev/game-engine/mcp/tools.json`). Windows and Linux are supported; on macOS the
 command refuses to start. The full contract is the local MCP server design in
 `design/10-design.md`.
+
+## Checking a Campaign
+
+`game-engine check --campaign <file>` reports, as JSON, what is wrong with campaign files and
+which endings cannot be reached. Add `--data <dir>` to ask whether a data folder would still load
+with them. It writes nothing.
+
+An agent with no shell uses `game-engine check-mcp`, a second stdio server with two tools:
+`check_campaign` takes the campaign documents themselves, and `get_campaign_schema` returns the
+format they must match.
+
+```json
+{
+  "mcpServers": {
+    "game-engine-check": { "command": "game-engine", "args": ["check-mcp"] }
+  }
+}
+```
 
 ## Full-tick performance measurements
 
