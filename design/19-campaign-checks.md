@@ -20,4 +20,6 @@
 
 ## 8. Alternatives Considered
 
-## 9. Open Questions
+## 9. Acceptance Criteria
+
+## 10. Open Questions
