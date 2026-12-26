@@ -41,6 +41,7 @@ export function evaluateAchievements(
   achievements: readonly AchievementDefinition[],
   state: StoryGraphKindState,
   emit?: ResolutionEmitter,
+  evaluate: typeof evaluateStoryGraphCondition = evaluateStoryGraphCondition,
 ): { unlockedAchievements: string[]; changes: StateChange[] } {
   // One copy of the input up front (never mutated after), then a Set for O(1)
   // membership checks and in-place pushes instead of an O(n) `.includes` scan and an
@@ -54,7 +55,7 @@ export function evaluateAchievements(
     if (unlockedIds.has(achievement.id)) continue;
 
     const context = toConditionContext({ ...state, unlockedAchievements: unlocked });
-    if (!evaluateStoryGraphCondition(achievement.condition, context)) continue;
+    if (!evaluate(achievement.condition, context)) continue;
 
     unlockedIds.add(achievement.id);
     unlocked.push(achievement.id);

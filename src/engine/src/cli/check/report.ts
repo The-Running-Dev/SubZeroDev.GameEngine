@@ -3,7 +3,7 @@
  * story-graph campaign as the built registry holds it, so composed includes are searched composed.
  */
 
-import { checkCampaignReachability, reportHasFailures, type CampaignCheckReport } from "../../authoring/reachability.js";
+import { reportHasFailures, searchWithBudget, type CampaignCheckReport } from "../../authoring/reachability.js";
 import type { CheckedDocuments, CheckFinding } from "./checker.js";
 
 export interface CheckedCampaign {
@@ -32,14 +32,22 @@ function proven(report: CampaignCheckReport): boolean {
   return !report.bounded && [...report.endings, ...report.choiceRequirements].every(({ status }) => status !== "unknown");
 }
 
-export function buildCheckReport(checked: CheckedDocuments): CheckReport {
+/**
+ * The units of search one request may spend (04 §13.5), across its campaigns in id order. Not
+ * exported by the package; it may rise in a minor version. The measurement it came from is in
+ * the decisions log (S205).
+ */
+export const CHECK_SEARCH_BUDGET = 5_000_000;
+
+export function buildCheckReport(checked: CheckedDocuments, budgetUnits: number = CHECK_SEARCH_BUDGET): CheckReport {
   const { errors, warnings, registry } = checked;
   const campaigns: CheckedCampaign[] = [];
   if (registry !== undefined) {
+    const budget = { remaining: budgetUnits };
     const sorted = [...checked.campaigns].sort((a, b) => (a.built.campaign.id < b.built.campaign.id ? -1 : 1));
     for (const { input, built } of sorted) {
       const campaign = registry.campaigns.get(built.campaign.id)!;
-      const reachability = campaign.kindId === "story-graph" ? checkCampaignReachability({ campaign, strings: built.strings }) : null;
+      const reachability = campaign.kindId === "story-graph" ? searchWithBudget({ campaign, strings: built.strings }, budget) : null;
       campaigns.push({ campaignId: campaign.id, kindId: campaign.kindId, version: campaign.version, input, reachability });
     }
   }

@@ -1560,3 +1560,9 @@ Context: A targeted review of PR 824 at `f6894ddb` raised four defects in the re
 Chosen: F01, exit `0` is the fallback after every failure row, `9` included. F02, `complete` also requires that no search report is `bounded`. F03, registry findings take their `inputs` from provenance recorded where each is raised, superseding the isolated-build matching in the RT-01 entry above. F04, the request budget charges every evaluation and attempted transition, and bounds search work only.
 Rejected: **Matching isolated builds by `code` and `path`** (F03), which can drop a file that shares a fault. **Counting successor states** (F04), which leaves hidden and unsatisfiable choices free. **A change to the public registry functions** to carry provenance.
 Reversibility: cheap until released.
+
+### 2026-12-26 — S205: a check's search budget is 5,000,000 units
+Context: 04 §13.5 leaves the figure to measurement. Units were counted over every story-graph campaign in the repository, on a 4-core 2.1 GHz Xeon under Node 24. Hollow Moon stops at the library's state cap after 2,352,259 units and about 17 seconds. Bulgaria Bureaucracy finishes after 3,471 units in either language, and the unreachable-ending fixture after 4.
+Chosen: 5,000,000. A single check of any repository campaign gives the library's own verdicts, Hollow Moon included, and at Hollow Moon's rate a request's search ends within about 40 seconds.
+Rejected: **2,500,000**, which clears Hollow Moon by 6%, so a small content change would cut its verdicts. **10,000,000 or more**, which lets one request search for over a minute.
+Reversibility: cheap. The figure is not exported and 04 §13.5 lets it rise in a minor version.

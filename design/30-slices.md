@@ -3093,7 +3093,7 @@ Out of scope: The work budget (S205); `--data` (S206); `check-mcp` (S207); a hum
 
 ## S205 — A Check's Search Always Stops
 
-Status: todo
+Status: done
 Delivers: An author checking large campaigns gets an answer after a fixed amount of search, told
           plainly which verdicts were not proven.
 Touches: `src/engine/src/authoring/reachability.ts`, `src/engine/src/cli/check/`, the decisions
