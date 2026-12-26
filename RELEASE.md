@@ -12,9 +12,13 @@ explicit action that nothing in this repository performs.**
 > to publish once their checks pass. That instruction authorizes the steps in
 > [§6](#6-publication--the-separate-explicit-action) for `0.21.0` and no other version.
 >
+> **`0.21.0` was published on 2026-12-26** by run [51971185494](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/51971185494)
+> from tag `v0.21.0` at `4a29aa5`, and released as
+> [v0.21.0](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.21.0).
+>
 > **`0.20.0` was published on 2026-12-25** by run [51786482422](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/51786482422)
 > from tag `v0.20.0` at `40304c1`, and released as
-> [v0.20.0](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.20.0). `0.21.0` is **not yet published**.
+> [v0.20.0](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/releases/tag/v0.20.0).
 
 `0.21.0` is a minor release on the published `0.20.0`. It adds `game-engine check`, `check --data` and
 `check-mcp` (#826–#830), and a refused start now names every file behind each problem. No host port
@@ -99,7 +103,7 @@ An absent credential, a 401, a 403 or an unreachable registry all exit **2** —
 evaluated" — and never `publishable`. A failing availability check is not proof that publication
 is possible, and this guard will not let it read as one.
 
-**The registry is level with the last tag.** `0.20.0` is the latest published version.
+**The registry is level with the last tag.** `0.21.0` is the latest published version.
 
 ## 3. Non-publishing validation commands
 
@@ -151,8 +155,8 @@ Use the generated changelog entries in that range as the release notes. Do not r
 
 ## 6. Publication — the separate explicit action
 
-**Status for `0.21.0`.** The owner's instruction of 2026-12-26 covers these steps. Steps 1 to 5 are done; the tag,
-the publish run and the GitHub release are not.
+**Status for `0.21.0`.** The owner's instruction of 2026-12-26 covers these steps. All of them are done: the evidence pull
+request [#833](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/833) merged as `4a29aa5`, and the tag, publish run and GitHub release are recorded below.
 
 The steps. Two files carry the consumer proof: **`release/consumer-matrix.json` is the
 identity record** — the version, the candidate, its archive digest and each consumer's revision —
@@ -273,6 +277,11 @@ where its check reported `state=prepared` and `publish=would-proceed`. Validatio
 negative passed and the four optional entries were not run. Its artifact is
 [`release/results/consumer-matrix-0.21.0.json`](release/results/consumer-matrix-0.21.0.json).
 
+**Steps 6 to 9 for `0.21.0`.** `v0.21.0` was tagged at `4a29aa5`, whose `src/engine` tree is the candidate's. The publish run
+[51971185494](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/51971185494) succeeded. Adventures
+[#198](https://github.com/The-Running-Dev/SubZeroDev.Adventures/pull/198) merged as `b6da213` after the tag, and
+`feature/project-thread-aidutz` was recreated there at `8d09236`.
+
 **Steps 6 to 9 for `0.20.0`, for comparison.** `v0.20.0` was tagged at `40304c1`, whose `src/engine` tree is the candidate's. The publish run
 [51786482422](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/51786482422) succeeded: the release job, all four consumer jobs, the verdict and
 the publish job passed. Adventures [#195](https://github.com/The-Running-Dev/SubZeroDev.Adventures/pull/195) merged as `b031ec0` after the tag, and
@@ -285,7 +294,9 @@ the publish job passed. Adventures [#195](https://github.com/The-Running-Dev/Sub
 
 ## 7. After publication — verification and recovery
 
-**Not yet published.** The checks below run after the publish run.
+**Verified after publication:** the `Verify Published Package` run
+([51972469809](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/actions/runs/51972469809)) passed against the digest in §1.1. The registry-metadata
+guard was not run separately.
 
 **Verify (separately executed):**
 
