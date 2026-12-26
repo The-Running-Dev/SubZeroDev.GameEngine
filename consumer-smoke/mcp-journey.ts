@@ -12,6 +12,7 @@
  */
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -37,6 +38,15 @@ function environment(): Record<string, string> {
 }
 
 type Result = Record<string, unknown>;
+
+/** S204.7: the installed command checks the packaged campaign, which the library's cap leaves unproven. */
+function checked(cwd: string, extra: string[], status: number): void {
+  // Windows installs the bin as a `.cmd` shim, which only a shell launches.
+  const run = spawnSync("game-engine", ["check", "--campaign", "hollow-moon.campaign.json", ...extra], { cwd, env: environment(), encoding: "utf8", shell: process.platform === "win32" });
+  assert.equal(run.status, status, run.stderr);
+  const report = JSON.parse(run.stdout) as Result;
+  assert.deepEqual([report["reportVersion"], report["ok"], report["complete"], report["errors"]], [1, true, false, []]);
+}
 
 /** One served process: connect, run `use` against its tools, and close it, which is how it exits. */
 async function served<T>(cwd: string, data: string, use: (call: (name: string, args: object) => Promise<Result>, client: Client) => Promise<T>): Promise<T> {
@@ -72,6 +82,9 @@ const cwd = mkdtempSync(join(tmpdir(), "game-engine-consumer-"));
 try {
   copyFileSync(campaignSource, join(cwd, "hollow-moon.campaign.json"));
   const data = join(cwd, "data");
+  checked(cwd, [], 0);
+  checked(cwd, ["--require-complete"], 9);
+  console.log("check OK: the packaged campaign passes, and --require-complete refuses its unfinished search");
 
   const { saveId, before } = await served(cwd, data, async (call, client) => {
     const listed = await client.listTools();

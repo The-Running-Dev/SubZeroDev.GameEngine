@@ -85,7 +85,7 @@ export function checkDocuments(
   for (const { input, document } of documents) {
     const schema = checkSchema(document);
     if (!schema.ok) {
-      for (const message of schema.errors) errors.push({ stage: "schema", inputs: [input], message });
+      for (const error of schema.errors) errors.push({ stage: "schema", inputs: [input], ...error });
       continue;
     }
     try {

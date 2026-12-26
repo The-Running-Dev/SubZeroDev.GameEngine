@@ -3057,7 +3057,7 @@ Out of scope: The `check` command; a file that includes a duplicated id still re
 
 ## S204 — An Author Checks Campaign Files From a Shell
 
-Status: todo
+Status: done
 Delivers: An author or their agent runs one command over their campaign files and gets back, as
           data, everything wrong with them and which endings cannot be reached, without writing
           any code.

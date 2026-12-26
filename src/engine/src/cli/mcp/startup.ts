@@ -23,9 +23,6 @@ import type { ContentRegistry } from "../../core/registry/types.js";
 import { createContentArchive, type ContentArchive } from "../../core/registry/archive.js";
 import { defaultClock } from "../../core/composition/defaults.js";
 import { createSessionLayer } from "../../core/session/store.js";
-import { simulationKind } from "../../kinds/simulation/kind.js";
-import { storyGraphKind } from "../../kinds/story-graph/kind.js";
-import { worldGraphKind } from "../../kinds/world-graph/kind.js";
 import { createMcpTools } from "../../mcp/server.js";
 import { establishIdentity, randomHex, sweepTmp } from "../local/directory.js";
 import { epochKey, epochPath, restoreEpochFiles, writeEpoch, type NamedInput } from "../local/epochs.js";
@@ -34,6 +31,7 @@ import { createFileProfileStore } from "../local/profiles.js";
 import { createFileSaveStore, createMemorySessionStore, verifySaves } from "../local/saves.js";
 import { readDescriptors } from "./arguments.js";
 import { checkCampaignFiles } from "../check/files.js";
+import { shippedKinds } from "../kinds.js";
 import { createWireServer, screenFrames } from "./wire.js";
 
 /** 04 §13.1's exit codes. */
@@ -86,11 +84,6 @@ export function parseMcpArguments(argv: readonly string[]): { ok: true; value: M
   if (data === undefined) return { ok: false, error: "--data is required" };
   if (campaigns.length === 0) return { ok: false, error: "at least one --campaign is required" };
   return { ok: true, value: { data, campaigns, profile: profile ?? "local" } };
-}
-
-/** The kinds this package ships — every campaign a named input can be is one of these. */
-function shippedKinds(): KindRegistry {
-  return { "story-graph": storyGraphKind, simulation: simulationKind, "world-graph": worldGraphKind } as unknown as KindRegistry;
 }
 
 function messageOf(error: unknown): string {

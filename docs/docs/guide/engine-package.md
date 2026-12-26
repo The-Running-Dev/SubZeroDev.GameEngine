@@ -184,6 +184,14 @@ package read permission.
 
 ### The `game-engine` Command
 
+`game-engine check --campaign <file> [--campaign <file> ...] [--require-complete]` checks
+campaign files without serving them. It writes one JSON report to stdout, with every file's
+findings and, for each story-graph campaign, which endings and choice requirements a search can
+reach. It writes no file. `ok` means no errors and no unreachable verdict. `complete` is false
+when a search hit its limit, so some verdicts are unproven; `--require-complete` turns that into
+exit 9. Exit 0 passes, 2 is a bad command line, 5 a file with an error, 8 a reachability failure.
+The full contract is [04 — Core §13.6](../engine/04-core.md).
+
 The package also ships a local stdio MCP server, `game-engine mcp`, reached only through its
 `bin`; the three library entries never import it. How a client configures it is in the package
 README (`src/engine/README.md`, *Playing a Campaign From an MCP Client*). Two checks hold it to
@@ -196,7 +204,8 @@ the archive a consumer installs (S197), and both run in the `engine` CI job on W
   which must reach no CLI module, MCP SDK or Ajv. Its own fixtures live in
   `scripts/package-surface.test.ts`.
 - `consumer-smoke`'s `npm run mcp` (`consumer-smoke/mcp-journey.ts`) drives the installed
-  command through the real MCP SDK client from an unrelated working directory: it lists the
+  command through the real MCP SDK client from an unrelated working directory. It first runs
+  `game-engine check` on the packaged campaign. Then it lists the
   fourteen tools, plays, saves, exits, restarts, loads, branches and deletes a save and a session.
 
 ## Where the work is going
