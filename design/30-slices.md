@@ -13,7 +13,7 @@ slug: todo
 # TODO
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->82<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->87<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -69,6 +69,9 @@ S199 makes a refused simulation week name the planned action that caused it, the
 found.
 S200 gives a branch the freshness S169 gave a capture.
 S201 gives a host a suite to check its `SessionPersistence` adapter against the port, the gap D13's played slice found.
+S203–S207 build campaign checks, [`19-campaign-checks.md`](19-campaign-checks.md): findings that
+name the files they arose from, the `check` command, its work budget, its data folder checks and
+the authoring MCP server.
 
 > **Where a retired unit's full text is.** Every W unit's body — what it delivers, its numbered
 > acceptance criteria, its scope, and the programme prose that grouped units together — is in this
@@ -3031,6 +3034,129 @@ Acceptance:
   - S202.6 The packed consumer smoke passes a conforming adapter, names a non-deleting one, and drives `delete_session` over the MCP host.
   - S202.7 `engine / Result` and `docs / Build` pass.
 Out of scope: Platform and Adventures adopting `deleteSession`, which are those repositories' changes; retention or expiry; deleting profiles; the `0.20.0` candidate, which is its own assignment.
+
+## S203 — A Refused Start Names Every File Behind Each Problem
+
+Status: todo
+Delivers: An author whose campaign files are refused at startup sees every problem the whole set
+          has, each tied to the files it arose from, so a loop between two campaigns is no longer
+          reported as a missing campaign.
+Touches: `src/engine/src/core/registry/compose.ts`, `src/engine/src/core/validation/tiered.ts`,
+         a new checker module under `src/engine/src/cli/check/`,
+         `src/engine/src/cli/mcp/startup.ts`, contract §13.5
+Depends on: none
+Acceptance:
+  - S203.1 For A includes B and B includes A, `game-engine mcp` exits `5`, and stderr names
+    `include_cycle` with both files and prints no `include_missing`.
+  - S203.2 A includes a valid module B, and A and an unrelated C use the same missing string key.
+    The findings are one naming A and B with `campaignId` A, and one naming C with `campaignId` C.
+  - S203.3 Warnings carry `inputs` and `campaignId` by the same rules as errors.
+  - S203.4 A missing include target names the host, a string conflict names every file whose own
+    strings hold the key, and a finding the build cannot tie to campaigns names every file.
+  - S203.5 No file is built alone to attribute a finding, and the signatures and results of
+    `buildValidatedContentRegistry` and `buildValidatedPackRegistry` are unchanged.
+  - S203.6 Every file set the existing tests accept or refuse is still accepted or refused, with
+    the same exit code.
+  - S203.7 `engine / Result` and `docs / Build` pass.
+Out of scope: The `check` command; a file that includes a duplicated id still reporting
+              `include_missing`; any change to what `mcp` accepts.
+
+## S204 — An Author Checks Campaign Files From a Shell
+
+Status: todo
+Delivers: An author or their agent runs one command over their campaign files and gets back, as
+          data, everything wrong with them and which endings cannot be reached, without writing
+          any code.
+Touches: `src/engine/src/cli/check/`, `src/engine/src/cli/main.ts`, the package-surface checks,
+         `consumer-smoke/`, `docs/docs/guide/engine-package.md`, contract §13.5–§13.6
+Depends on: S203
+Acceptance:
+  - S204.1 `game-engine check --campaign <file>` on a sound campaign writes one `CheckReport` with
+    `reportVersion: 1`, `ok: true` and `complete: true` to stdout, nothing else, and exits `0`.
+  - S204.2 Over one unreadable file, one that is not JSON and one that breaks the schema, one run
+    reports all three, exits `5` and reports no campaigns. The schema finding's `code` is the
+    failing keyword and its `path` the JSON pointer.
+  - S204.3 A story-graph campaign with an unreachable ending exits `8`. A campaign that includes a
+    module is searched as composed. A `simulation` or `world-graph` campaign has
+    `reachability: null`.
+  - S204.4 The packaged `hollow-moon` file gives `ok: true` and `complete: false`: it exits `0`,
+    and `9` with `--require-complete`.
+  - S204.5 A `bounded` search whose reported endings are all reachable, with no `unknown` verdict,
+    gives `complete: false`.
+  - S204.6 A missing `--campaign`, a missing value or an unknown argument exits `2`. Each row of
+    §13.6 that this slice can produce takes precedence in the table's order.
+  - S204.7 The command writes no file. The root, `/authoring` and `/conformance` graphs still
+    reach no CLI module, SDK or Ajv, and the packed consumer smoke runs the command.
+  - S204.8 `engine / Result` and `docs / Build` pass.
+Out of scope: The work budget (S205); `--data` (S206); `check-mcp` (S207); a human-readable
+              output; reachability for other kinds.
+
+## S205 — A Check's Search Always Stops
+
+Status: todo
+Delivers: An author checking large campaigns gets an answer after a fixed amount of search, told
+          plainly which verdicts were not proven.
+Touches: `src/engine/src/authoring/reachability.ts`, `src/engine/src/cli/check/`, the decisions
+         log, contract §13.5
+Depends on: S204
+Acceptance:
+  - S205.1 One budget covers all campaigns of a run, searched in id order. A unit is charged
+    before each operation §13.5 lists.
+  - S205.2 A campaign whose choices are all hidden or unsatisfiable spends the budget.
+  - S205.3 With a budget injected small enough to run out, that campaign and every later one is
+    `bounded`, `complete` is false, and a later campaign lists its declared endings as `unknown`
+    and no choice requirement.
+  - S205.4 The same files twice give byte-identical reports.
+  - S205.5 `checkCampaignReachability` returns what it returned before, for every campaign in the
+    repository.
+  - S205.6 The budget figure is recorded in the decisions log with the measurement it came from,
+    and no campaign in the repository that the library's caps let finish is stopped by it.
+  - S205.7 `engine / Result` and `docs / Build` pass.
+Out of scope: A time limit or a worker thread; bounding the schema check or composition; changing
+              the library's caps so that `hollow-moon` finishes.
+
+## S206 — A Check Says Whether a Data Folder Would Load
+
+Status: todo
+Delivers: An author can ask whether their campaign files still agree with the saves in an existing
+          data folder before starting the server, without the question changing the folder.
+Touches: `src/engine/src/cli/check/`, `src/engine/src/cli/local/`, contract §13.6
+Depends on: S204
+Acceptance:
+  - S206.1 For a directory `mcp` accepts, `check --data <dir>` exits `0` and every file in it is
+    byte-identical afterwards, with no file added.
+  - S206.2 A directory that does not exist passes and is not created.
+  - S206.3 An unknown `layoutVersion`, an unreadable or missing `layout.json` over data, or a link
+    below the root exits `3`. Refused epoch or save evidence exits `6`. An unsupported platform
+    exits `7`. Each is a finding naming the directory.
+  - S206.4 With a file error, the exit is `5` and the epoch and save checks do not run.
+  - S206.5 A directory held by a running server is checked, not refused: neither the lock nor
+    `holder.json` is tested.
+  - S206.6 `engine / Result` and `docs / Build` pass.
+Out of scope: Repairing or migrating a folder; testing the lock; `--data` on `check-mcp`.
+
+## S207 — An Agent With No Shell Checks Its Campaign
+
+Status: todo
+Delivers: An agent connected only over MCP can fetch the campaign format, send the campaigns it
+          wrote and read back what is wrong with them.
+Touches: a new server module under `src/engine/src/cli/check/`, `src/engine/src/cli/main.ts`,
+         `consumer-smoke/`, `docs/docs/guide/engine-package.md`, contract §13.7
+Depends on: S205
+Acceptance:
+  - S207.1 `game-engine check-mcp` lists exactly `check_campaign` and `get_campaign_schema`, over
+    the protocol revisions of §13.3. Any argument exits `2`.
+  - S207.2 `check_campaign` returns the report `check` returns for the same documents, input
+    labels aside, for a sound set, a failing set and a set that exhausts the budget.
+  - S207.3 A `null`, an array or a string among `campaigns` is a schema finding in a normal result.
+    A missing or empty `campaigns` is `invalid_arguments`.
+  - S207.4 `get_campaign_schema` returns the pinned `content-contract/v2/campaign.json`.
+  - S207.5 A full session's stdout is JSON-RPC frames only, and no file is written.
+  - S207.6 The gameplay server's tool list and `mcp/tools.json` are unchanged, and the packed
+    consumer smoke drives `check_campaign`.
+  - S207.7 `engine / Result` and `docs / Build` pass.
+Out of scope: Reading campaigns from paths; a tool on the gameplay server; serving the schema one
+              kind at a time; releasing the version that carries these commands.
 
 ## Landed
 

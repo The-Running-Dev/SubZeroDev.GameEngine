@@ -170,4 +170,14 @@
 
 ## S202 — A session can be deleted
 
+## S203 — A Refused Start Names Every File Behind Each Problem
+
+## S204 — An Author Checks Campaign Files From a Shell
+
+## S205 — A Check's Search Always Stops
+
+## S206 — A Check Says Whether a Data Folder Would Load
+
+## S207 — An Agent With No Shell Checks Its Campaign
+
 ## Landed
