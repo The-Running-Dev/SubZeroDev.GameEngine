@@ -65,13 +65,14 @@
  */
 
 import type { BuiltCampaign } from "../core/registry/types.js";
+import type { Condition } from "../core/condition/types.js";
 import { applyConsequences, buildInitialVariables } from "../kinds/story-graph/variables.js";
 import { enter, type StoryGraphKindState } from "../kinds/story-graph/state.js";
 import type { Node } from "../kinds/story-graph/nodes.js";
 import type { Consequence, VarValue } from "../kinds/story-graph/variables.js";
 import { resolveParams, type ParamDecls, type ResolvedParamDecl } from "../kinds/story-graph/params.js";
 import type { ActionParams } from "../core/kernel/types.js";
-import { evaluateStoryGraphCondition, toConditionContext } from "../kinds/story-graph/conditions.js";
+import { evaluateStoryGraphCondition, toConditionContext, type ConditionContext } from "../kinds/story-graph/conditions.js";
 import { evaluateAchievements } from "../kinds/story-graph/achievements.js";
 import { SETTLE_STEPS } from "../kinds/story-graph/settle.js";
 import { storyGraphContent, type StoryGraphCampaign } from "../kinds/story-graph/campaign.js";
@@ -86,6 +87,36 @@ const MAX_TURN_DEPTH = 200;
 /** Parameter assignments one choice or one awaited result is expanded into before the rest
  *  are left untried. Not exported, as above. */
 const MAX_ASSIGNMENTS_PER_TRANSITION = 1_024;
+
+/** Search work left to spend (20-contract §13.5). One object may cover several searches. */
+export interface SearchBudget {
+  remaining: number;
+}
+
+/** Thrown by `charge` to stop a search wherever it stands; caught in the search loop. */
+const BUDGET_SPENT = Symbol("search budget spent");
+
+/** Spends `units` before the operation they pay for. A budget that cannot pay is emptied, so
+ *  no later search on it does anything either. */
+function charge(budget: SearchBudget, units = 1): void {
+  if (budget.remaining < units) {
+    budget.remaining = 0;
+    throw BUDGET_SPENT;
+  }
+  budget.remaining -= units;
+}
+
+/** `evaluateStoryGraphCondition`, charging a unit for each node of the tree it evaluates. */
+function meteredCondition(budget: SearchBudget): (condition: Condition, context: ConditionContext) => boolean {
+  const evaluate = (condition: Condition, context: ConditionContext): boolean => {
+    charge(budget);
+    if ("all" in condition) return condition.all.every((c) => evaluate(c, context));
+    if ("any" in condition) return condition.any.some((c) => evaluate(c, context));
+    if ("not" in condition) return !evaluate(condition.not, context);
+    return evaluateStoryGraphCondition(condition, context);
+  };
+  return evaluate;
+}
 
 /** Every value a resolved declaration accepts, in the order the search tries them. */
 function domainSize(decl: ResolvedParamDecl): number {
@@ -124,8 +155,10 @@ function assignmentsFor(
   decls: Readonly<ParamDecls> | undefined,
   effects: readonly Consequence[],
   variables: Readonly<Record<string, VarValue>>,
+  budget: SearchBudget,
 ): { assignments: ActionParams[]; truncated: boolean } {
   if (decls === undefined) return { assignments: [{}], truncated: false };
+  charge(budget, Object.keys(decls).length);
   const resolved = resolveParams(decls, variables);
   const read = new Set(effects.flatMap((c) => (c.op === "set_param" ? [c.param] : [])));
   const names = Object.keys(resolved);
@@ -141,6 +174,7 @@ function assignmentsFor(
   const assignments: ActionParams[] = [];
   const digits = names.map(() => 0);
   for (let n = 0; n < count; n++) {
+    charge(budget);
     assignments.push(Object.fromEntries(names.map((name, i) => [name, domainValue(resolved[name]!, digits[i]!)])));
     for (let i = names.length - 1; i >= 0; i--) {
       digits[i]!++;
@@ -202,7 +236,14 @@ function canonicalStateKey({ state, afterChoice }: SearchNode): string {
  * Pure — no RNG, no I/O, no emitter — every branch a `random` node could take is walked,
  * not sampled.
  */
-function checkStoryGraphContent(campaignId: string, hasIncludes: boolean, content: StoryGraphCampaign): CampaignCheckReport {
+function checkStoryGraphContent(campaignId: string, hasIncludes: boolean, content: StoryGraphCampaign, budget: SearchBudget): CampaignCheckReport {
+  const evaluate = meteredCondition(budget);
+  /** One transition attempted: its own unit and one for each consequence, then applied. */
+  const apply = (variables: Readonly<Record<string, VarValue>>, effects: readonly Consequence[], params?: ActionParams) => {
+    charge(budget, 1 + effects.length);
+    return applyConsequences(content.variables, variables, effects, undefined, params);
+  };
+
   const lookupNode = (nodeId: string): Node => {
     if (Object.hasOwn(content.nodes, nodeId)) return content.nodes[nodeId] as Node;
     const hint = hasIncludes
@@ -250,98 +291,104 @@ function checkStoryGraphContent(campaignId: string, hasIncludes: boolean, conten
   /** Every successor of one choice or one awaited result: its effects applied under each
    *  parameter assignment, then the transition onto `goto` that opens a fresh settle chain. */
   const pushTransition = (from: StoryGraphKindState, decls: Readonly<ParamDecls> | undefined, effects: readonly Consequence[], goto: string): void => {
-    const { assignments, truncated } = assignmentsFor(decls, effects, from.variables);
+    const { assignments, truncated } = assignmentsFor(decls, effects, from.variables, budget);
     if (truncated) bounded = true;
     for (const params of assignments) {
-      const applied = applyConsequences(content.variables, from.variables, effects, undefined, params);
+      const applied = apply(from.variables, effects, params);
       push({ state: enter({ ...from, variables: applied.variables, turn: from.turn + 1 }, goto), chainSteps: 0, afterChoice: true });
     }
   };
 
-  while (head < queue.length) {
-    const { state, chainSteps, afterChoice } = queue[head]!;
-    head++;
+  try {
+    while (head < queue.length) {
+      charge(budget);
+      const { state, chainSteps, afterChoice } = queue[head]!;
+      head++;
 
-    if (state.turn > MAX_TURN_DEPTH || chainSteps >= SETTLE_STEPS) {
-      bounded = true;
-      continue;
-    }
+      if (state.turn > MAX_TURN_DEPTH || chainSteps >= SETTLE_STEPS) {
+        bounded = true;
+        continue;
+      }
 
-    const node = lookupNode(state.currentNodeId);
+      const node = lookupNode(state.currentNodeId);
 
-    if (node.kind === "ending") {
-      reachedEndings.add(node.endingId);
-      continue;
-    }
+      if (node.kind === "ending") {
+        reachedEndings.add(node.endingId);
+        continue;
+      }
 
-    if (node.kind === "auto") {
-      const applied = applyConsequences(content.variables, state.variables, node.effects ?? []);
-      push({
-        state: enter({ ...state, variables: applied.variables, turn: state.turn + 1 }, node.goto),
-        chainSteps: chainSteps + 1,
-        afterChoice,
-      });
-      continue;
-    }
-
-    if (node.kind === "branch") {
-      // A branch is decided by the state, not by a roll or a player: follow only the arm this
-      // state takes, exactly as settle does (S179).
-      const context = toConditionContext(state);
-      const arm = node.branches.find((b) => evaluateStoryGraphCondition(b.when, context)) ?? node.otherwise;
-      const applied = applyConsequences(content.variables, state.variables, arm.effects ?? []);
-      push({
-        state: enter({ ...state, variables: applied.variables, turn: state.turn + 1 }, arm.goto),
-        chainSteps: chainSteps + 1,
-        afterChoice,
-      });
-      continue;
-    }
-
-    if (node.kind === "random") {
-      for (const transition of node.transitions) {
-        const applied = applyConsequences(content.variables, state.variables, transition.effects ?? []);
+      if (node.kind === "auto") {
+        const applied = apply(state.variables, node.effects ?? []);
         push({
-          state: enter({ ...state, variables: applied.variables, turn: state.turn + 1 }, transition.goto),
+          state: enter({ ...state, variables: applied.variables, turn: state.turn + 1 }, node.goto),
           chainSteps: chainSteps + 1,
           afterChoice,
         });
+        continue;
       }
-      continue;
-    }
 
-    // choice — a settle boundary. The engine evaluates achievements after the settle that
-    // follows a choice (advance.ts), never after initialState's own settle (settle.ts), so
-    // they are recomputed here only once a choice has been taken. This state's downstream
-    // pushes reset chainSteps to 0.
-    let currentState = state;
-    if (afterChoice) {
-      const achieved = evaluateAchievements(content.achievements, state);
-      if (achieved.unlockedAchievements.length !== state.unlockedAchievements.length) {
-        currentState = { ...state, unlockedAchievements: achieved.unlockedAchievements };
+      if (node.kind === "branch") {
+        // A branch is decided by the state, not by a roll or a player: follow only the arm this
+        // state takes, exactly as settle does (S179).
+        const context = toConditionContext(state);
+        const arm = node.branches.find((b) => evaluate(b.when, context)) ?? node.otherwise;
+        const applied = apply(state.variables, arm.effects ?? []);
+        push({
+          state: enter({ ...state, variables: applied.variables, turn: state.turn + 1 }, arm.goto),
+          chainSteps: chainSteps + 1,
+          afterChoice,
+        });
+        continue;
       }
+
+      if (node.kind === "random") {
+        for (const transition of node.transitions) {
+          const applied = apply(state.variables, transition.effects ?? []);
+          push({
+            state: enter({ ...state, variables: applied.variables, turn: state.turn + 1 }, transition.goto),
+            chainSteps: chainSteps + 1,
+            afterChoice,
+          });
+        }
+        continue;
+      }
+
+      // choice — a settle boundary. The engine evaluates achievements after the settle that
+      // follows a choice (advance.ts), never after initialState's own settle (settle.ts), so
+      // they are recomputed here only once a choice has been taken. This state's downstream
+      // pushes reset chainSteps to 0.
+      let currentState = state;
+      if (afterChoice) {
+        const achieved = evaluateAchievements(content.achievements, state, undefined, evaluate);
+        if (achieved.unlockedAchievements.length !== state.unlockedAchievements.length) {
+          currentState = { ...state, unlockedAchievements: achieved.unlockedAchievements };
+        }
+      }
+
+      const context = toConditionContext(currentState);
+      for (const choice of node.choices) {
+        const choiceKey = `${node.id}::${choice.id}`;
+
+        const visible = !choice.showWhen || evaluate(choice.showWhen, context);
+        if (!visible) continue;
+
+        if (choice.requirements !== undefined) choicesWithRequirements.set(choiceKey, { nodeId: node.id, choiceId: choice.id });
+
+        const requirementsOk = !choice.requirements || evaluate(choice.requirements, context);
+        if (!requirementsOk) continue;
+
+        choiceEverSatisfied.add(choiceKey);
+        pushTransition(currentState, choice.params, choice.effects ?? [], choice.goto);
+      }
+
+      // A node that awaits a result can also be left by the host's report (`acceptResult`):
+      // its values are checked against this state, its effects applied, its `goto` entered and
+      // settled, and achievements evaluated after — the same order as a choice.
+      if (node.awaits !== undefined) pushTransition(currentState, node.awaits.values, node.awaits.effects ?? [], node.awaits.goto);
     }
-
-    const context = toConditionContext(currentState);
-    for (const choice of node.choices) {
-      const choiceKey = `${node.id}::${choice.id}`;
-
-      const visible = !choice.showWhen || evaluateStoryGraphCondition(choice.showWhen, context);
-      if (!visible) continue;
-
-      if (choice.requirements !== undefined) choicesWithRequirements.set(choiceKey, { nodeId: node.id, choiceId: choice.id });
-
-      const requirementsOk = !choice.requirements || evaluateStoryGraphCondition(choice.requirements, context);
-      if (!requirementsOk) continue;
-
-      choiceEverSatisfied.add(choiceKey);
-      pushTransition(currentState, choice.params, choice.effects ?? [], choice.goto);
-    }
-
-    // A node that awaits a result can also be left by the host's report (`acceptResult`):
-    // its values are checked against this state, its effects applied, its `goto` entered and
-    // settled, and achievements evaluated after — the same order as a choice.
-    if (node.awaits !== undefined) pushTransition(currentState, node.awaits.values, node.awaits.effects ?? [], node.awaits.goto);
+  } catch (stop) {
+    if (stop !== BUDGET_SPENT) throw stop;
+    bounded = true;
   }
 
   const endings: EndingCheck[] = [...declaredEndings.entries()].map(([endingId, nodeId]) => ({
@@ -369,12 +416,21 @@ function checkStoryGraphContent(campaignId: string, hasIncludes: boolean, conten
  * the search reaches a node the content does not hold, as an uncomposed host does.
  */
 export function checkCampaignReachability(campaign: BuiltCampaign): CampaignCheckReport {
+  return searchWithBudget(campaign, { remaining: Number.POSITIVE_INFINITY });
+}
+
+/**
+ * `checkCampaignReachability` drawing on `budget`, for the checker (20-contract §13.5). Not on
+ * any library entry. A search that runs out stops there: its report is `bounded`, and what it
+ * had not proven is `unknown`.
+ */
+export function searchWithBudget(campaign: BuiltCampaign, budget: SearchBudget): CampaignCheckReport {
   const kindId = campaign.campaign.kindId;
   if (kindId !== "story-graph") {
     throw new Error(`checkCampaignReachability: campaign "${campaign.campaign.id}" is a "${kindId}" campaign — reachability is only checked for kindId "story-graph".`);
   }
   const hasIncludes = (campaign.campaign.includes?.length ?? 0) > 0;
-  return checkStoryGraphContent(campaign.campaign.id, hasIncludes, storyGraphContent(campaign.campaign.content));
+  return checkStoryGraphContent(campaign.campaign.id, hasIncludes, storyGraphContent(campaign.campaign.content), budget);
 }
 
 /** True iff `report` names a finding the author needs to fix — the exit-code condition.

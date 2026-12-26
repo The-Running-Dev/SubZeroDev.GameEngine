@@ -188,7 +188,8 @@ package read permission.
 campaign files without serving them. It writes one JSON report to stdout, with every file's
 findings and, for each story-graph campaign, which endings and choice requirements a search can
 reach. It writes no file. `ok` means no errors and no unreachable verdict. `complete` is false
-when a search hit its limit, so some verdicts are unproven; `--require-complete` turns that into
+when a search hit its limit, so some verdicts are unproven. One run also has an overall search
+limit shared by its campaigns, taken in id order; what it does not reach is reported unproven; `--require-complete` turns that into
 exit 9. Exit 0 passes, 2 is a bad command line, 5 a file with an error, 8 a reachability failure.
 The full contract is [04 — Core §13.6](../engine/04-core.md).
 
