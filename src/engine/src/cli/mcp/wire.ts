@@ -15,7 +15,8 @@
  * it validates, applies the profile default, dispatches to `McpTools` and maps the outcome.
  */
 
-import { Transform, type Writable } from "node:stream";
+import { Transform, type Readable, type Writable } from "node:stream";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { deserializeMessage, ProtocolError, ProtocolErrorCode, Server, STDIO_DEFAULT_MAX_BUFFER_SIZE } from "@modelcontextprotocol/server";
 import type { McpTools } from "../../mcp/server.js";
 import { SessionStoreError, type SessionStoreErrorCode } from "../../core/session/types.js";
@@ -43,7 +44,7 @@ export interface WireOptions {
 /** The tools whose `profileId` the adapter defaults (04 §13.3, M2). */
 const PROFILE_DEFAULTED: ReadonlySet<string> = new Set(["delete_session", "list_campaigns", "start_game"]);
 
-interface ToolResult {
+export interface ToolResult {
   [key: string]: unknown;
   content: { type: "text"; text: string }[];
   structuredContent: Record<string, unknown>;
@@ -51,7 +52,7 @@ interface ToolResult {
 }
 
 /** Every result is an object mirrored by exactly one text block holding the same JSON. */
-function result(structured: Record<string, unknown>, isError: boolean): ToolResult {
+export function toolResult(structured: Record<string, unknown>, isError: boolean): ToolResult {
   return {
     content: [{ type: "text", text: JSON.stringify(structured) }],
     structuredContent: structured,
@@ -72,14 +73,22 @@ function describe(error: unknown): string {
   return error instanceof Error ? (error.stack ?? `${error.name}: ${error.message}`) : String(error);
 }
 
+/** One tool's handler, given arguments its descriptor's schema has passed. */
+export type ToolHandler = (args: Readonly<Record<string, unknown>>) => Promise<ToolResult>;
+
 /**
- * Builds the server over `tools`. Not connected: the caller connects a transport — stdio in the
- * host, an in-memory pair in tests.
+ * The server both hosts share: `tools/list` answers `descriptors`, and `tools/call` checks the
+ * arguments against the named tool's schema before its handler runs. An unknown tool and a
+ * handler that throws are JSON-RPC errors.
  */
-export function createWireServer(tools: McpTools, descriptors: McpToolDescriptorFile, options: WireOptions): Server {
+export function createToolServer(
+  info: Pick<WireOptions, "name" | "version" | "diagnostic">,
+  descriptors: McpToolDescriptorFile,
+  handlerFor: (name: string) => ToolHandler | undefined,
+): Server {
   const validators = compileArgumentValidators(descriptors);
   const server = new Server(
-    { name: options.name, version: options.version },
+    { name: info.name, version: info.version },
     { capabilities: { tools: {} }, supportedProtocolVersions: [...SUPPORTED_PROTOCOL_VERSIONS] },
   );
 
@@ -88,26 +97,73 @@ export function createWireServer(tools: McpTools, descriptors: McpToolDescriptor
   server.setRequestHandler("tools/call", async (request) => {
     const name = request.params.name;
     const validate = validators.get(name);
-    const tool = (tools as unknown as Record<string, ((args: unknown) => Promise<unknown>) | undefined>)[name];
-    if (validate === undefined || tool === undefined) {
-      options.diagnostic(`tools/call: no tool is named ${JSON.stringify(name)}`);
+    const handler = validate === undefined ? undefined : handlerFor(name);
+    if (validate === undefined || handler === undefined) {
+      info.diagnostic(`tools/call: no tool is named ${JSON.stringify(name)}`);
       throw new ProtocolError(ProtocolErrorCode.InvalidParams, "Unknown tool.");
     }
 
     const checked = validate(request.params.arguments ?? {});
-    if (!checked.ok) return result({ code: "invalid_arguments", paths: checked.paths } satisfies LocalToolError, true);
+    if (!checked.ok) return toolResult({ code: "invalid_arguments", paths: checked.paths } satisfies LocalToolError, true);
 
-    const args = PROFILE_DEFAULTED.has(name) && !Object.hasOwn(checked.value, "profileId") ? { ...checked.value, profileId: options.defaultProfileId } : checked.value;
     try {
-      return result(successShape(name, await tool(args)), false);
+      return await handler(checked.value);
     } catch (error) {
-      if (error instanceof SessionStoreError) return result({ code: error.code, operation: error.operation } satisfies LocalToolError, true);
-      options.diagnostic(`tools/call ${name}: unexpected fault\n${describe(error)}`);
+      info.diagnostic(`tools/call ${name}: unexpected fault\n${describe(error)}`);
       throw new ProtocolError(ProtocolErrorCode.InternalError, "Internal error.");
     }
   });
 
   return server;
+}
+
+/**
+ * Builds the gameplay server over `tools`. Not connected: the caller connects a transport —
+ * stdio in the host, an in-memory pair in tests.
+ */
+export function createWireServer(tools: McpTools, descriptors: McpToolDescriptorFile, options: WireOptions): Server {
+  return createToolServer(options, descriptors, (name) => {
+    const tool = (tools as unknown as Record<string, ((args: unknown) => Promise<unknown>) | undefined>)[name];
+    if (tool === undefined) return undefined;
+    return async (value) => {
+      const args = PROFILE_DEFAULTED.has(name) && !Object.hasOwn(value, "profileId") ? { ...value, profileId: options.defaultProfileId } : value;
+      try {
+        return toolResult(successShape(name, await tool(args)), false);
+      } catch (error) {
+        if (error instanceof SessionStoreError) return toolResult({ code: error.code, operation: error.operation } satisfies LocalToolError, true);
+        throw error;
+      }
+    };
+  });
+}
+
+/**
+ * Answers `server` over stdio until stdin closes or the process is asked to stop. `diagnostic`
+ * takes what stderr is told; stdout carries JSON-RPC frames only.
+ */
+export async function serveStdio(server: Server, stdin: Readable, stdout: Writable, diagnostic: (line: string) => void): Promise<void> {
+  const closed = new Promise<void>((resolveClosed) => {
+    server.onclose = () => resolveClosed();
+  });
+  const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+  server.onerror = (error) => diagnostic(`transport: ${messageOf(error)}`);
+  const stop = (): void => {
+    server.close().catch((error: unknown) => diagnostic(`close: ${messageOf(error)}`));
+  };
+  process.once("SIGINT", stop);
+  process.once("SIGTERM", stop);
+  try {
+    const screened = stdin.pipe(screenFrames(stdout, diagnostic));
+    await server.connect(new StdioServerTransport(screened, stdout));
+    await closed;
+  } finally {
+    process.off("SIGINT", stop);
+    process.off("SIGTERM", stop);
+    // A stop by signal closes the transport while stdin is still open, and an open stdin keeps
+    // the process alive: it is let go here, so the caller can finish and the process end.
+    stdin.unpipe();
+    stdin.destroy();
+  }
 }
 
 /**

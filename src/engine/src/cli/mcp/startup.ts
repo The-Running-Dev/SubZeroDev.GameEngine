@@ -13,10 +13,9 @@
  * transport.
  */
 
-import { mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { mkdirSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Readable, Writable } from "node:stream";
-import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { createEngine } from "../../core/kernel/engine.js";
 import type { KindRegistry } from "../../core/kernel/types.js";
 import type { ContentRegistry } from "../../core/registry/types.js";
@@ -33,7 +32,8 @@ import { readDescriptors } from "./arguments.js";
 import { checkCampaignFiles } from "../check/files.js";
 import { inspectEvidence, type Evidence } from "../local/evidence.js";
 import { shippedKinds } from "../kinds.js";
-import { createWireServer, screenFrames } from "./wire.js";
+import { packageVersion } from "../version.js";
+import { createWireServer, serveStdio } from "./wire.js";
 
 /** 04 §13.1's exit codes. */
 export const EXIT = { ok: 0, fault: 1, usage: 2, directory: 3, held: 4, input: 5, evidence: 6, platform: 7 } as const;
@@ -134,11 +134,6 @@ function canonicalizeDirectory(data: string, cwd: string): string {
   const path = resolve(cwd, data);
   mkdirSync(path, { recursive: true });
   return realpathSync.native(path);
-}
-
-/** The package's own version, for `serverInfo`. Three levels up from `src/cli/mcp/` and `dist/cli/mcp/`. */
-function packageVersion(): string {
-  return (JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8")) as { version: string }).version;
 }
 
 /**
@@ -271,26 +266,6 @@ async function serve(io: HostIo, registry: ContentRegistry, kinds: KindRegistry,
     diagnostic: (line) => io.stderr(`game-engine mcp: ${line}`),
   });
 
-  const closed = new Promise<void>((resolveClosed) => {
-    server.onclose = () => resolveClosed();
-  });
-  server.onerror = (error) => io.stderr(`game-engine mcp: transport: ${messageOf(error)}`);
-  const stop = (): void => {
-    server.close().catch((error: unknown) => io.stderr(`game-engine mcp: close: ${messageOf(error)}`));
-  };
-  process.once("SIGINT", stop);
-  process.once("SIGTERM", stop);
-  try {
-    const screened = io.stdin.pipe(screenFrames(io.stdout, (line) => io.stderr(`game-engine mcp: ${line}`)));
-    await server.connect(new StdioServerTransport(screened, io.stdout));
-    await closed;
-  } finally {
-    process.off("SIGINT", stop);
-    process.off("SIGTERM", stop);
-    // A stop by signal closes the transport while stdin is still open, and an open stdin keeps
-    // the process alive: it is let go here, so the lock is released and the process ends.
-    io.stdin.unpipe();
-    io.stdin.destroy();
-  }
+  await serveStdio(server, io.stdin, io.stdout, diagnostic);
   return EXIT.ok;
 }
