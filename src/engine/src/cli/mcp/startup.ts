@@ -20,17 +20,18 @@ import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { createEngine } from "../../core/kernel/engine.js";
 import type { KindRegistry } from "../../core/kernel/types.js";
 import type { ContentRegistry } from "../../core/registry/types.js";
-import { createContentArchive, type ContentArchive } from "../../core/registry/archive.js";
+import type { ContentArchive } from "../../core/registry/archive.js";
 import { defaultClock } from "../../core/composition/defaults.js";
 import { createSessionLayer } from "../../core/session/store.js";
 import { createMcpTools } from "../../mcp/server.js";
 import { establishIdentity, randomHex, sweepTmp } from "../local/directory.js";
-import { epochKey, epochPath, restoreEpochFiles, writeEpoch, type NamedInput } from "../local/epochs.js";
+import { epochKey, epochPath, writeEpoch, type NamedInput } from "../local/epochs.js";
 import { acquireEndpoint, claimHolder, describeNotice, endpointName, lockScope, lockSupported, releaseEndpoint, releaseHolder, type LocalHolder } from "../local/lock.js";
 import { createFileProfileStore } from "../local/profiles.js";
-import { createFileSaveStore, createMemorySessionStore, verifySaves } from "../local/saves.js";
+import { createFileSaveStore, createMemorySessionStore } from "../local/saves.js";
 import { readDescriptors } from "./arguments.js";
 import { checkCampaignFiles } from "../check/files.js";
+import { inspectEvidence, type Evidence } from "../local/evidence.js";
 import { shippedKinds } from "../kinds.js";
 import { createWireServer, screenFrames } from "./wire.js";
 
@@ -222,49 +223,20 @@ export async function runMcp(argv: readonly string[], io: HostIo): Promise<numbe
   }
 }
 
-interface Evidence {
-  readonly archive: ContentArchive;
-  /** Keys (`epochKey`) whose epoch is unsupported by this build, with the sentence saying so. */
-  readonly unsupported: ReadonlyMap<string, string>;
-  /** Keys (`epochKey`) a loadable save references. */
-  readonly referenced: ReadonlySet<string>;
-}
-
-/**
- * Steps 6 and 7 (18 §5): restore every epoch file into an archive over the active registry, then
- * check every save's references against it. Writes nothing. Every outcome of a step is collected
- * before any is acted on; a link below the root refuses with 3, refused evidence with 6.
- */
+/** Steps 6 and 7 (18 §5), said on stderr: a link refuses with 3, refused evidence with 6. */
 function verifyEvidence(io: HostIo, root: string, kinds: KindRegistry, registry: ContentRegistry, inputs: ReadonlyMap<string, NamedInput>): Evidence | number {
   const say = (line: string): void => io.stderr(`game-engine mcp: ${line}`);
-  const archive = createContentArchive({ kinds, initial: registry });
-
-  const restored = restoreEpochFiles(root, archive, inputs);
-  for (const line of restored.notes) say(line);
-  if (restored.links.length > 0) {
-    for (const line of restored.links) say(line);
-    say(`refused: the data directory ${root} holds a link; nothing was served`);
-    return EXIT.directory;
-  }
-  if (restored.refusals.length > 0) {
-    for (const line of restored.refusals) say(line);
-    say(`refused: the data directory ${root} holds epoch evidence this start cannot accept; nothing was served, and no file was changed`);
-    return EXIT.evidence;
-  }
-
-  const saves = verifySaves(root, { archive, unsupported: restored.unsupported });
-  for (const line of saves.notes) say(line);
-  if (saves.links.length > 0) {
-    for (const line of saves.links) say(line);
-    say(`refused: the data directory ${root} holds a link; nothing was served`);
-    return EXIT.directory;
-  }
-  if (saves.refusals.length > 0) {
-    for (const line of saves.refusals) say(line);
-    say(`refused: the data directory ${root} holds saves this start cannot accept; nothing was served, and no file was changed`);
-    return EXIT.evidence;
-  }
-  return { archive, unsupported: restored.unsupported, referenced: saves.referenced };
+  const inspected = inspectEvidence(root, kinds, registry, inputs);
+  for (const line of inspected.notes) say(line);
+  if (inspected.ok) return inspected.evidence;
+  for (const line of inspected.lines) say(line);
+  const holds = {
+    link: "holds a link; nothing was served",
+    epochs: "holds epoch evidence this start cannot accept; nothing was served, and no file was changed",
+    saves: "holds saves this start cannot accept; nothing was served, and no file was changed",
+  }[inspected.refused];
+  say(`refused: the data directory ${root} ${holds}`);
+  return inspected.refused === "link" ? EXIT.directory : EXIT.evidence;
 }
 
 /**

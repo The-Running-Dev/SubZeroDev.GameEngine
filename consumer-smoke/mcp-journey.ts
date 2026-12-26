@@ -111,6 +111,9 @@ try {
     assert.deepEqual(await call("delete_session", { sessionId: String(loaded["sessionId"]) }), {});
   });
 
+  // S206: the folder those two runs left behind is one a check accepts.
+  checked(cwd, ["--data", data], 0);
+
   console.log(`mcp journey OK: ${descriptors.tools.length} tools, a save kept across a restart, loaded, branched and deleted, and its session deleted`);
 } finally {
   rmSync(cwd, { recursive: true, force: true });

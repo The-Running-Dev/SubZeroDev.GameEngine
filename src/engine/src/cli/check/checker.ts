@@ -16,7 +16,7 @@ import type { ValidationError, ValidationWarning } from "../../core/validation/t
 import { fromPortable, type PortableCampaign } from "../../portable/format.js";
 import { compileCampaignSchema } from "../mcp/campaign-schema.js";
 
-export type CheckStage = "read" | "json" | "schema" | "convert" | "duplicate_id" | "registry";
+export type CheckStage = "read" | "json" | "schema" | "convert" | "duplicate_id" | "registry" | "platform" | "directory" | "evidence";
 
 export interface CheckFinding {
   readonly stage: CheckStage;

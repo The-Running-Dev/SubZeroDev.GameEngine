@@ -3117,7 +3117,7 @@ Out of scope: A time limit or a worker thread; bounding the schema check or comp
 
 ## S206 — A Check Says Whether a Data Folder Would Load
 
-Status: todo
+Status: done
 Delivers: An author can ask whether their campaign files still agree with the saves in an existing
           data folder before starting the server, without the question changing the folder.
 Touches: `src/engine/src/cli/check/`, `src/engine/src/cli/local/`, contract §13.6
