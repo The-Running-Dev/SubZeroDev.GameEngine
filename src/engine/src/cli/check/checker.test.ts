@@ -10,57 +10,12 @@ import type { KindRegistry } from "../../core/kernel/types.js";
 import { simulationKind } from "../../kinds/simulation/kind.js";
 import { storyGraphKind } from "../../kinds/story-graph/kind.js";
 import { worldGraphKind } from "../../kinds/world-graph/kind.js";
-import { checkDocuments, type CheckDocument, type CheckFinding } from "./checker.js";
+import { checkDocuments, type CheckFinding } from "./checker.js";
+import { storyDocument } from "./documents.test-support.js";
 
 const kinds = { "story-graph": storyGraphKind, simulation: simulationKind, "world-graph": worldGraphKind } as unknown as KindRegistry;
 
-interface Options {
-  /** Module ids this campaign includes. */
-  readonly includes?: readonly string[];
-  /** A choice label key with no string behind it. */
-  readonly missingKey?: string;
-  readonly strings?: Readonly<Record<string, string>>;
-  /** Adds a node nothing reaches, which story-graph validation warns about. */
-  readonly orphan?: boolean;
-}
-
-function campaign(id: string, options: Options = {}): CheckDocument {
-  const includes = options.includes ?? [];
-  const document = {
-    formatVersion: 2,
-    catalog: { title: id, description: id, duration: "short", contentNotice: "none", featured: false },
-    campaign: {
-      id,
-      kindId: "story-graph",
-      version: "1.0.0",
-      titleKey: `${id}.title`,
-      content: {
-        descriptionKey: `${id}.desc`,
-        variables: {},
-        startNodeId: "start",
-        achievements: [],
-        module: { inputs: [], outputs: [] },
-        nodes: {
-          start: { id: "start", kind: "choice", textKey: `${id}.start`, choices: [{ id: "go", labelKey: options.missingKey ?? `${id}.go`, goto: "end" }] },
-          end: { id: "end", kind: "ending", textKey: `${id}.end`, endingId: "done" },
-          ...(options.orphan ? { orphan: { id: "orphan", kind: "ending", textKey: `${id}.end`, endingId: "never" } } : {}),
-        },
-      },
-      ...(includes.length === 0
-        ? {}
-        : { includes: includes.map((target) => ({ alias: target, ref: { id: target, version: "1.0.0" }, binding: { exits: { done: "end" } } })) }),
-    },
-    strings: {
-      [`${id}.title`]: id,
-      [`${id}.desc`]: id,
-      [`${id}.start`]: id,
-      [`${id}.go`]: id,
-      [`${id}.end`]: id,
-      ...options.strings,
-    },
-  };
-  return { input: `${id}.json`, document };
-}
+const campaign = (id: string, options?: Parameters<typeof storyDocument>[1]) => ({ input: `${id}.json`, document: storyDocument(id, options) });
 
 const registry = (findings: readonly CheckFinding[]) => findings.map((f) => ({ code: f.code, inputs: f.inputs, campaignId: f.campaignId }));
 

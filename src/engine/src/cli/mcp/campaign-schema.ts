@@ -21,7 +21,15 @@ export const CAMPAIGN_PIN_URL = new URL("../../../schemas/content-contract/v2/ca
  *  `anyOf` branch, so the full list is long and the first few already say what is wrong. */
 const MAX_REPORTED_ERRORS = 10;
 
-export type CampaignSchemaCheck = { readonly ok: true } | { readonly ok: false; readonly errors: readonly string[] };
+export interface CampaignSchemaError {
+  readonly message: string;
+  /** The failing keyword. Absent on the line that counts the errors left out. */
+  readonly code?: string;
+  /** The JSON pointer of the value the keyword failed on, `""` for the document. */
+  readonly path?: string;
+}
+
+export type CampaignSchemaCheck = { readonly ok: true } | { readonly ok: false; readonly errors: readonly CampaignSchemaError[] };
 
 /** Compiles the pinned schema and returns a checker over parsed documents. */
 export function compileCampaignSchema(url: URL = CAMPAIGN_SCHEMA_URL): (document: unknown) => CampaignSchemaCheck {
@@ -29,9 +37,13 @@ export function compileCampaignSchema(url: URL = CAMPAIGN_SCHEMA_URL): (document
   const validate = ajv.compile(JSON.parse(readFileSync(url, "utf8")) as object);
   return (document) => {
     if (validate(document)) return { ok: true };
-    const all = (validate.errors ?? []).map((error: ErrorObject) => `${error.instancePath || "/"} ${error.message ?? error.keyword}`);
+    const all: CampaignSchemaError[] = (validate.errors ?? []).map((error: ErrorObject) => ({
+      message: `${error.instancePath || "/"} ${error.message ?? error.keyword}`,
+      code: error.keyword,
+      path: error.instancePath,
+    }));
     const listed = all.slice(0, MAX_REPORTED_ERRORS);
-    if (all.length > listed.length) listed.push(`… and ${all.length - listed.length} more`);
+    if (all.length > listed.length) listed.push({ message: `… and ${all.length - listed.length} more` });
     return { ok: false, errors: listed };
   };
 }
