@@ -6124,23 +6124,44 @@ rule and one combined registry build. Then it runs the reachability search on ea
 story-graph campaign **as the built registry holds it**, so composed `includes` are searched
 composed. `mcp`'s startup check moves onto it, so both apply one set of file checks.
 
-**Registry errors are the combined build's.** Each is attributed to the inputs whose build alone
-reports the same code and path, and to every input when none does. Warnings follow the same rule.
-`mcp`'s startup check today prints the single-file errors instead whenever there are any, which
-loses an include cycle: the set reports `include_cycle`, each file alone `include_missing`.
-Moving onto the checker changes what `mcp` prints for such a set, not what it refuses.
+**Registry errors are the combined build's, and each carries its origin from where it was
+raised.** No file is built alone to attribute anything. The registry build records internally,
+beside every error and warning, which campaigns it was working on; the public
+`buildValidatedContentRegistry` returns what it returns today.
+
+| Raised by | `inputs` | `campaignId` |
+|---|---|---|
+| A campaign's own checks, errors and warnings, over its composed content | The campaign's file and every module composed into it, transitively | The campaign |
+| A `composeContent` rejection | The host's file and the modules being composed | The host |
+| An include or compose-support check | The host's file, and the target's when it is present | The host |
+| An include cycle | Every file on the cycle | Absent |
+| A string conflict | Every file whose own strings hold the key | Absent |
+| Anything the build cannot tie to particular campaigns | Every file | Absent |
+
+`inputs` is the set the finding arose from. It does not say which file in it holds the mistake:
+composed content is validated as one, so a finding on a host may come from a module.
+
+`mcp`'s startup check today builds each file alone and prints those errors whenever there are
+any, which drops an include cycle and can blame only one of two files sharing a fault. Moving
+onto the checker changes what `mcp` prints, not what it accepts or refuses.
 
 **The data folder checks are `mcp`'s, run read-only.** `check --data <dir>` runs the platform,
 layout, link, epoch and save checks of 18 §5 against an existing directory. It does not create
 the directory, mint its identity, take its lock, sweep `tmp/` or write an epoch, so it needs a
 read-only form of the identity step.
 
-**One work budget bounds a request.** Every successor state the search generates, across all the
-campaigns of one run or call, draws on one fixed budget. Campaigns are searched in id order.
-When it runs out, the search stops, the report is `bounded` and what is unproven is `unknown`.
-The count is deterministic, so the same input gives the same report. The library's
-`checkCampaignReachability` (04 §19) is unchanged. The figure is chosen when this is built, from
-measurement, and every campaign in this repository must complete inside it.
+**One work budget bounds a request's search.** All the campaigns of one run or call draw on one
+fixed budget of work units (04 §13.5), in campaign id order. Units are charged for what the
+search attempts, so a choice that is hidden or unsatisfiable, or an assignment that leads to a
+state already seen, costs as much to evaluate as one that leads somewhere new. Counting is
+deterministic, so the same input gives the same report. The library's
+`checkCampaignReachability` (04 §19) is unchanged.
+
+The budget bounds search work only. It does not bound reading, the schema check, conversion,
+composition or validation, and it is no guarantee of time or memory. The figure is chosen when
+this is built, from measurement, and set so that it never stops a search that the library's own
+caps would let finish for a campaign in this repository. Some searches those caps already stop:
+`hollow-moon` is `bounded` today, so it reports `complete: false`.
 
 Everything here sits under `src/cli/`, so C30 holds as written: nothing on the root,
 `/authoring` or `/conformance` entry reaches the SDK or Ajv. No new dependency.
@@ -6172,7 +6193,7 @@ publish. An MCP client configures `game-engine check-mcp` as a second stdio serv
 | Schema, conversion, duplicate-id or registry error | A finding per error; exit 5; reachability is not run for any file |
 | Unsupported platform, or refused directory or evidence, under `--data` | A finding; exit 7, 3 or 6, as `mcp` |
 | Unreachable ending or unsatisfiable requirement | Listed in the campaign's reachability report; exit 8 |
-| Search cap or work budget reached | `bounded: true`, `unknown` verdicts and `complete: false`; a failure only under `--require-complete`, exit 9 |
+| Search cap or work budget reached | `bounded: true` and `complete: false`, with `unknown` for what is unproven; a failure only under `--require-complete`, exit 9 |
 | Unexpected fault | stderr; exit 1, or a JSON-RPC error on the server |
 
 Reachability is skipped for the whole run when any file has a load-time error, because the search
@@ -6181,9 +6202,9 @@ needs a validated registry and a partial one would answer about a set the author
 ## 7. Concurrency
 
 None. The command runs once. The server holds no state between calls, so calls do not interact.
-A search runs on the event loop and is bounded by the work budget (§3); a `ping` or a
-cancellation sent during one waits for it. The budget covers the search only: the cost of the
-schema check and composition grows with the size of the request.
+A search runs on the event loop, its work bounded by the budget (§3); a `ping` or a
+cancellation sent during one waits for it. The schema check, composition and validation run
+outside the budget and their cost grows with the size of the request.
 
 `check --data` takes no lock, so a server running on the same directory may write while it
 reads. Each file is replaced atomically (04 §13.4), and the answer is for the time of the run.
@@ -6196,12 +6217,46 @@ reads. Each file is replaced atomically (04 §13.4), and the answer is for the t
 | A separate server | A tool on `game-engine mcp` | That server's list is exactly the `McpTools` operations, mirrored by ServiceContract's parity corpus, and it starts only when every named file is valid, which is the opposite of what a check is for. |
 | `check_campaign` takes documents inline | It takes file paths | Paths would give the server filesystem reads, with rules about which. Inline costs the agent the document's tokens on every call. |
 | `--data` checks the folder's contents read-only | It also checks the lock and `holder.json` | Both describe which process holds the folder now, not whether its contents load, and testing the lock means taking it. |
+| Attribution recorded where each error is raised | Matching the combined errors against each file built alone, by code and path | A file that includes another fails differently alone, so a shared fault gets pinned on one file only. |
 | One work budget per request | A worker thread with a time limit | A time limit gives different verdicts on different machines. The cost is a server that waits on the search. |
 | `complete` and `--require-complete` | `unknown` failing by default | `reportHasFailures` already treats `unknown` as no failure, and a strict pipeline can ask. |
 | JSON output only | A human-readable format as well | The audience is agents and pipelines; a second format is a second thing to keep stable. |
 | One registry over all named files | Each file checked alone | Includes and duplicate ids are only visible across the set, and it is what `mcp` loads. |
 
-## 9. Open Questions
+## 9. Acceptance Criteria
+
+What the build of this design has to prove.
+
+**Exit codes.**
+
+- A report with `complete: false` and nothing else wrong exits `0` without `--require-complete`,
+  and `9` with it.
+- Each refusal and failure row of 04 §13.6 keeps its code and its place above `9` and `0`.
+
+**Completeness.**
+
+- A `bounded` search whose reported endings are all reachable, with no `unknown` verdict, gives
+  `complete: false`.
+- A spent work budget gives `complete: false`.
+- `ok` and `complete` each take both values independently of the other.
+
+**Attribution.**
+
+- A includes a valid module B, and A and an unrelated C use the same missing string key: A's
+  finding names A and B with `campaignId` A, and C's names C.
+- A missing include target, and an include cycle, are each reported for the set.
+- Warnings carry `inputs` and `campaignId` by the same rules as errors.
+- `mcp` accepts and refuses the same sets of files as before.
+
+**Work budget.**
+
+- One budget is shared by every campaign of a request, and the same request twice gives the same
+  report.
+- A campaign of hidden or unsatisfiable choices spends the budget.
+- A spent budget gives `bounded: true` and `complete: false`.
+- `checkCampaignReachability` returns what it returns today.
+
+## 10. Open Questions
 
 - Whether `get_campaign_schema` should serve one kind at a time. The pinned schema is about
   166 KB, which an agent pays for in full.

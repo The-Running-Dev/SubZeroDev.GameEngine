@@ -3663,8 +3663,9 @@ interface CheckReport {
   /** No error, and `reportHasFailures` false for every reachability report. Warnings and
    *  `unknown` verdicts do not clear it. */
   ok: boolean;
-  /** No file error, and no `unknown` verdict in any reachability report. A campaign of a kind
-   *  with no search has no verdict and does not clear it. */
+  /** No file has an error, no reachability report is `bounded`, and none holds an `unknown`
+   *  verdict. A campaign of a kind with no search has no report and does not clear it.
+   *  Independent of `ok`. */
   complete: boolean;
   errors: readonly CheckFinding[];
   warnings: readonly CheckFinding[];
@@ -3676,10 +3677,12 @@ interface CheckReport {
 interface CheckFinding {
   stage: "read" | "json" | "schema" | "convert" | "duplicate_id" | "registry"
     | "platform" | "directory" | "evidence";
-  /** The inputs it belongs to: paths as given to `check`; `campaigns[<i>]` on the server. The
-   *  last three stages name the `--data` directory. A registry finding is one of the combined
-   *  build's, naming the inputs whose own build reports the same code and path, else all. */
+  /** The inputs it arose from: paths as given to `check`; `campaigns[<i>]` on the server. The
+   *  last three stages name the `--data` directory. In input order, and no one of them is
+   *  singled out as at fault. */
   inputs: readonly string[];
+  /** `registry` findings only: the campaign being checked or composed, when there is one. */
+  campaignId?: string;
   /** English, informative only. */
   message: string;
   /** `registry`: the `ValidationError` or `ValidationWarning` fields. `schema`: the failing
@@ -3701,15 +3704,43 @@ interface CheckedCampaign {
 }
 ```
 
+**Registry findings are the combined build's errors and warnings, one for one.** `inputs` comes
+from provenance the build records where each is raised, never from building a file alone:
+
+- a campaign's own checks: that campaign and every module composed into it, transitively;
+- a `composeContent` rejection: the host and the modules being composed;
+- an include or compose-support check: the host, and the target when it is present;
+- an include cycle: every campaign on it;
+- a string conflict: every campaign whose own strings hold the key;
+- anything else the build cannot tie to particular campaigns: every input.
+
+The provenance is internal. No registry function's signature or result changes, and `mcp` accepts
+and refuses the same sets as before.
+
 A field may be added in a minor version; removing or retyping one raises `reportVersion`. Schema
 findings are capped per input, the last one, with no `code` or `path`, saying how many more there
 were.
 
-**One work budget covers a request**: a `check` run or a `check_campaign` call. Every successor
-state the search generates, for any campaign, draws on it, campaigns being searched in id order.
-Once spent, the search stops and the affected reports are `bounded`, their unproven verdicts
-`unknown`. The figure is not exported and may rise in a minor version. It bounds the search only,
-and leaves `checkCampaignReachability` (§19) as it is.
+**One work budget covers the search of a request**: a `check` run or a `check_campaign` call.
+Campaigns are searched in id order and all draw on it. A unit is charged, before the operation,
+for each:
+
+- state taken from the queue;
+- node of a condition tree evaluated: `showWhen`, `requirements`, a branch arm's `when`, an
+  achievement's condition;
+- declared parameter resolved, and each parameter assignment generated;
+- transition attempted, and each consequence it applies, whether or not the resulting state is
+  new or is queued.
+
+When the next unit is not there, the search stops. That campaign's report and every later one's
+is `bounded`, and so `complete` is false; what was not proven is `unknown`. A later campaign's
+report lists its declared endings as `unknown` and no choice requirement. The same request gives
+the same report. The figure is not exported, is chosen by measurement when this is built, and may
+rise in a minor version.
+
+The budget bounds search work. It does not bound reading, the schema check, conversion,
+composition or validation, and it promises nothing about time or memory.
+`checkCampaignReachability` (§19) takes no budget and behaves as it does today.
 
 ### 13.6 `game-engine check`
 
@@ -3729,18 +3760,18 @@ a built registry, so they run only when no file has an error.
 
 | Exit | Meaning |
 |---|---|
-| `0` | `ok` is true. |
 | `1` | An unexpected fault. |
 | `2` | Usage error. |
 | `5` | A file has an error; the same refusal `mcp` makes of a named input (§13.1). |
 | `7` | `--data` on a platform `mcp` does not serve. |
 | `3` | `--data`: the directory was refused. |
 | `6` | `--data`: persisted evidence was refused. |
-| `8` | No errors, and a reachability report has failures. |
-| `9` | `--require-complete`, no errors or failures, and `complete` is false. |
+| `8` | A reachability report has failures. |
+| `9` | `--require-complete`, and `complete` is false. |
+| `0` | None of the above. Without `--require-complete`, `complete: false` exits `0`. |
 
-When several apply, the first in this table is the exit. It writes no file, and without `--data`
-it runs on every platform.
+The exit is the first row of this table that applies, so `0` is reached only when no other does.
+It writes no file, and without `--data` it runs on every platform.
 
 ### 13.7 `game-engine check-mcp`
 

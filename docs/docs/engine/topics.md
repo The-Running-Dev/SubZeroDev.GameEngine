@@ -31,14 +31,14 @@ Index page: [Core Specification](04-core.md).
 | 10 | [Content, Saves, Migration](core/10-content-saves-migration.md) | 22.9 | design/20-contract.md:2785-3167 |
 | 11 | [Tiered Validation](core/11-tiered-validation.md) | 6.5 | design/20-contract.md:3168-3275 |
 | 12 | [Reason Codes, State Changes, Messages](core/12-reason-codes-state-changes-messages.md) | 11.4 | design/20-contract.md:3276-3457 |
-| 13 | [The MCP Surface](core/13-the-mcp-surface.md) | 16.9 | design/20-contract.md:3458-3764 |
-| 14 | [Determinism Harness](core/14-determinism-harness.md) | 2.7 | design/20-contract.md:3765-3811 |
-| 15 | [How the Story-Graph Kind Plugs In](core/15-how-the-story-graph-kind-plugs-in.md) | 2.5 | design/20-contract.md:3812-3853 |
-| 16 | [What This Unblocks](core/16-what-this-unblocks.md) | 1.0 | design/20-contract.md:3854-3871 |
-| 17 | [Identifier Conventions](core/17-identifier-conventions.md) | 1.8 | design/20-contract.md:3872-3900 |
-| 18 | [Frozen Primitives](core/18-frozen-primitives.md) | 3.5 | design/20-contract.md:3901-3965 |
-| 19 | [Published Narrative Authoring](core/19-published-narrative-authoring.md) | 23.7 | design/20-contract.md:3966-4338 |
-| 20 | [The Ordered System Pipeline](core/20-the-ordered-system-pipeline.md) | 5.2 | design/20-contract.md:4339-4404 |
+| 13 | [The MCP Surface](core/13-the-mcp-surface.md) | 18.5 | design/20-contract.md:3458-3795 |
+| 14 | [Determinism Harness](core/14-determinism-harness.md) | 2.7 | design/20-contract.md:3796-3842 |
+| 15 | [How the Story-Graph Kind Plugs In](core/15-how-the-story-graph-kind-plugs-in.md) | 2.5 | design/20-contract.md:3843-3884 |
+| 16 | [What This Unblocks](core/16-what-this-unblocks.md) | 1.0 | design/20-contract.md:3885-3902 |
+| 17 | [Identifier Conventions](core/17-identifier-conventions.md) | 1.8 | design/20-contract.md:3903-3931 |
+| 18 | [Frozen Primitives](core/18-frozen-primitives.md) | 3.5 | design/20-contract.md:3932-3996 |
+| 19 | [Published Narrative Authoring](core/19-published-narrative-authoring.md) | 23.7 | design/20-contract.md:3997-4369 |
+| 20 | [The Ordered System Pipeline](core/20-the-ordered-system-pipeline.md) | 5.2 | design/20-contract.md:4370-4435 |
 
 ## Simulation Kind — Contract
 
@@ -46,22 +46,22 @@ Index page: [Simulation Kind — Contract](10-simulation-kind.md).
 
 | Section | Topic | KB | Canonical lines |
 |---|---|---|---|
-| 1 | [What This Kind Is](simulation-kind/01-what-this-kind-is.md) | 0.6 | design/20-contract.md:5567-5578 |
-| 2 | [KindState — What Belongs Here](simulation-kind/02-kindstate-what-belongs-here.md) | 30.4 | design/20-contract.md:5579-6154 |
-| 3 | [The Turn Is a Week](simulation-kind/03-the-turn-is-a-week.md) | 6.6 | design/20-contract.md:6155-6257 |
-| 4 | [Actions — One Model, Richer Verbs](simulation-kind/04-actions-one-model-richer-verbs.md) | 7.8 | design/20-contract.md:6258-6395 |
-| 5 | [Resolution and StateChange](simulation-kind/05-resolution-and-statechange.md) | 5.9 | design/20-contract.md:6396-6513 |
-| 6 | [Player State](simulation-kind/06-player-state.md) | 19.5 | design/20-contract.md:6514-7021 |
-| 7 | [Content Definition Types](simulation-kind/07-content-definition-types.md) | 57.5 | design/20-contract.md:7022-8209 |
-| 8 | [Conditions and Requirements](simulation-kind/08-conditions-and-requirements.md) | 7.0 | design/20-contract.md:8210-8324 |
-| 9 | [Projection](simulation-kind/09-projection.md) | 6.9 | design/20-contract.md:8325-8479 |
-| 10 | [Reason Codes](simulation-kind/10-reason-codes.md) | 10.6 | design/20-contract.md:8480-8608 |
-| 11 | [Events](simulation-kind/11-events.md) | 1.6 | design/20-contract.md:8609-8636 |
-| 12 | [Terminal Identity](simulation-kind/12-terminal-identity.md) | 5.4 | design/20-contract.md:8637-8722 |
-| 13 | [Determinism](simulation-kind/13-determinism.md) | 0.7 | design/20-contract.md:8723-8735 |
-| 14 | [Validation](simulation-kind/14-validation.md) | 7.3 | design/20-contract.md:8736-8831 |
-| 15 | [What Was Ported, and What Was Found Along the Way](simulation-kind/15-what-was-ported-and-what-was-found-along-the-way.md) | 11.6 | design/20-contract.md:8832-8989 |
-| 16 | [Save Migration (W102)](simulation-kind/16-save-migration-w102.md) | 5.2 | design/20-contract.md:8990-9063 |
+| 1 | [What This Kind Is](simulation-kind/01-what-this-kind-is.md) | 0.6 | design/20-contract.md:5598-5609 |
+| 2 | [KindState — What Belongs Here](simulation-kind/02-kindstate-what-belongs-here.md) | 30.4 | design/20-contract.md:5610-6185 |
+| 3 | [The Turn Is a Week](simulation-kind/03-the-turn-is-a-week.md) | 6.6 | design/20-contract.md:6186-6288 |
+| 4 | [Actions — One Model, Richer Verbs](simulation-kind/04-actions-one-model-richer-verbs.md) | 7.8 | design/20-contract.md:6289-6426 |
+| 5 | [Resolution and StateChange](simulation-kind/05-resolution-and-statechange.md) | 5.9 | design/20-contract.md:6427-6544 |
+| 6 | [Player State](simulation-kind/06-player-state.md) | 19.5 | design/20-contract.md:6545-7052 |
+| 7 | [Content Definition Types](simulation-kind/07-content-definition-types.md) | 57.5 | design/20-contract.md:7053-8240 |
+| 8 | [Conditions and Requirements](simulation-kind/08-conditions-and-requirements.md) | 7.0 | design/20-contract.md:8241-8355 |
+| 9 | [Projection](simulation-kind/09-projection.md) | 6.9 | design/20-contract.md:8356-8510 |
+| 10 | [Reason Codes](simulation-kind/10-reason-codes.md) | 10.6 | design/20-contract.md:8511-8639 |
+| 11 | [Events](simulation-kind/11-events.md) | 1.6 | design/20-contract.md:8640-8667 |
+| 12 | [Terminal Identity](simulation-kind/12-terminal-identity.md) | 5.4 | design/20-contract.md:8668-8753 |
+| 13 | [Determinism](simulation-kind/13-determinism.md) | 0.7 | design/20-contract.md:8754-8766 |
+| 14 | [Validation](simulation-kind/14-validation.md) | 7.3 | design/20-contract.md:8767-8862 |
+| 15 | [What Was Ported, and What Was Found Along the Way](simulation-kind/15-what-was-ported-and-what-was-found-along-the-way.md) | 11.6 | design/20-contract.md:8863-9020 |
+| 16 | [Save Migration (W102)](simulation-kind/16-save-migration-w102.md) | 5.2 | design/20-contract.md:9021-9094 |
 
 ## World-Graph Kind — Contract
 
@@ -69,20 +69,20 @@ Index page: [World-Graph Kind — Contract](12-world-graph-kind.md).
 
 | Section | Topic | KB | Canonical lines |
 |---|---|---|---|
-| 1 | [What This Kind Is](world-graph-kind/01-what-this-kind-is.md) | 1.6 | design/20-contract.md:9095-9119 |
-| 2 | [Why It Is a Kind](world-graph-kind/02-why-it-is-a-kind.md) | 1.4 | design/20-contract.md:9120-9142 |
-| 3 | [KindState — What Belongs Here](world-graph-kind/03-kindstate-what-belongs-here.md) | 31.9 | design/20-contract.md:9143-9709 |
-| 4 | [The Turn Is a Tick Batch](world-graph-kind/04-the-turn-is-a-tick-batch.md) | 23.6 | design/20-contract.md:9710-10096 |
-| 5 | [Batch Invariance — and the Two Seam Changes It Forced](world-graph-kind/05-batch-invariance-and-the-two-seam-changes-it-forced.md) | 2.0 | design/20-contract.md:10097-10128 |
-| 6 | [Actions — One Model, Spatial Verbs](world-graph-kind/06-actions-one-model-spatial-verbs.md) | 2.4 | design/20-contract.md:10129-10165 |
-| 7 | [Scene, Available Actions, and the Parameter Problem](world-graph-kind/07-scene-available-actions-and-the-parameter-problem.md) | 2.3 | design/20-contract.md:10166-10203 |
-| 8 | [Status, Win, Loss, and Terminal Identity](world-graph-kind/08-status-win-loss-and-terminal-identity.md) | 3.8 | design/20-contract.md:10204-10269 |
-| 9 | [Determinism Beyond the Seed](world-graph-kind/09-determinism-beyond-the-seed.md) | 11.3 | design/20-contract.md:10270-10464 |
-| 10 | [Projection](world-graph-kind/10-projection.md) | 9.0 | design/20-contract.md:10465-10707 |
-| 11 | [Reason Codes](world-graph-kind/11-reason-codes.md) | 9.8 | design/20-contract.md:10708-10845 |
-| 12 | [Events](world-graph-kind/12-events.md) | 5.7 | design/20-contract.md:10846-10920 |
-| 13 | [StateChange at Batch Grain](world-graph-kind/13-statechange-at-batch-grain.md) | 8.6 | design/20-contract.md:10921-11052 |
-| 14 | [Content, Definitions, and Packs](world-graph-kind/14-content-definitions-and-packs.md) | 36.6 | design/20-contract.md:11053-11832 |
-| 15 | [Validation](world-graph-kind/15-validation.md) | 20.8 | design/20-contract.md:11833-12366 |
-| 16 | [Replay](world-graph-kind/16-replay.md) | 0.7 | design/20-contract.md:12367-12378 |
-| 17 | [What Remains in the Game Repository](world-graph-kind/17-what-remains-in-the-game-repository.md) | 1.8 | design/20-contract.md:12379-12401 |
+| 1 | [What This Kind Is](world-graph-kind/01-what-this-kind-is.md) | 1.6 | design/20-contract.md:9126-9150 |
+| 2 | [Why It Is a Kind](world-graph-kind/02-why-it-is-a-kind.md) | 1.4 | design/20-contract.md:9151-9173 |
+| 3 | [KindState — What Belongs Here](world-graph-kind/03-kindstate-what-belongs-here.md) | 31.9 | design/20-contract.md:9174-9740 |
+| 4 | [The Turn Is a Tick Batch](world-graph-kind/04-the-turn-is-a-tick-batch.md) | 23.6 | design/20-contract.md:9741-10127 |
+| 5 | [Batch Invariance — and the Two Seam Changes It Forced](world-graph-kind/05-batch-invariance-and-the-two-seam-changes-it-forced.md) | 2.0 | design/20-contract.md:10128-10159 |
+| 6 | [Actions — One Model, Spatial Verbs](world-graph-kind/06-actions-one-model-spatial-verbs.md) | 2.4 | design/20-contract.md:10160-10196 |
+| 7 | [Scene, Available Actions, and the Parameter Problem](world-graph-kind/07-scene-available-actions-and-the-parameter-problem.md) | 2.3 | design/20-contract.md:10197-10234 |
+| 8 | [Status, Win, Loss, and Terminal Identity](world-graph-kind/08-status-win-loss-and-terminal-identity.md) | 3.8 | design/20-contract.md:10235-10300 |
+| 9 | [Determinism Beyond the Seed](world-graph-kind/09-determinism-beyond-the-seed.md) | 11.3 | design/20-contract.md:10301-10495 |
+| 10 | [Projection](world-graph-kind/10-projection.md) | 9.0 | design/20-contract.md:10496-10738 |
+| 11 | [Reason Codes](world-graph-kind/11-reason-codes.md) | 9.8 | design/20-contract.md:10739-10876 |
+| 12 | [Events](world-graph-kind/12-events.md) | 5.7 | design/20-contract.md:10877-10951 |
+| 13 | [StateChange at Batch Grain](world-graph-kind/13-statechange-at-batch-grain.md) | 8.6 | design/20-contract.md:10952-11083 |
+| 14 | [Content, Definitions, and Packs](world-graph-kind/14-content-definitions-and-packs.md) | 36.6 | design/20-contract.md:11084-11863 |
+| 15 | [Validation](world-graph-kind/15-validation.md) | 20.8 | design/20-contract.md:11864-12397 |
+| 16 | [Replay](world-graph-kind/16-replay.md) | 0.7 | design/20-contract.md:12398-12409 |
+| 17 | [What Remains in the Game Repository](world-graph-kind/17-what-remains-in-the-game-repository.md) | 1.8 | design/20-contract.md:12410-12432 |
