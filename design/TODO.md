@@ -180,4 +180,12 @@
 
 ## S207 — An Agent With No Shell Checks Its Campaign
 
+## S208 — A Running Life Takes Retuned Terms
+
+## S209 — A Running Life Gains What Was Added
+
+## S210 — A Running Park Takes Retuned Rules
+
+## S211 — A Running Park Takes a Redrawn Map
+
 ## Landed
