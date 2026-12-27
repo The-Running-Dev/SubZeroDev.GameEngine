@@ -48,6 +48,7 @@ upstream as a gap in this contract's shape.
 | 14 | [Validation](simulation-kind/14-validation.md) |
 | 15 | [What Was Ported, and What Was Found Along the Way](simulation-kind/15-what-was-ported-and-what-was-found-along-the-way.md) |
 | 16 | [Save Migration (W102)](simulation-kind/16-save-migration-w102.md) |
+| 17 | [Content Adoption](simulation-kind/17-content-adoption.md) |
 
 **Headings**
 
@@ -113,3 +114,4 @@ upstream as a gap in this contract's shape.
 - <a id="15-what-was-ported-and-what-was-found-along-the-way"></a>[15. What Was Ported, and What Was Found Along the Way](simulation-kind/15-what-was-ported-and-what-was-found-along-the-way.md#15-what-was-ported-and-what-was-found-along-the-way)
   - <a id="151-companion-lifecycle-mirror-w1031"></a>[15.1 Companion Lifecycle Mirror (W103.1)](simulation-kind/15-what-was-ported-and-what-was-found-along-the-way.md#151-companion-lifecycle-mirror-w1031)
 - <a id="16-save-migration-w102"></a>[16. Save Migration (W102)](simulation-kind/16-save-migration-w102.md#16-save-migration-w102)
+- <a id="17-content-adoption"></a>[17. Content Adoption](simulation-kind/17-content-adoption.md#17-content-adoption)

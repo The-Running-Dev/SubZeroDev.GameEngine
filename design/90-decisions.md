@@ -1566,3 +1566,9 @@ Context: 04 §13.5 leaves the figure to measurement. Units were counted over eve
 Chosen: 5,000,000. A single check of any repository campaign gives the library's own verdicts, Hollow Moon included, and at Hollow Moon's rate a request's search ends within about 40 seconds.
 Rejected: **2,500,000**, which clears Hollow Moon by 6%, so a small content change would cut its verdicts. **10,000,000 or more**, which lets one request search for over a minute.
 Reversibility: cheap. The figure is not exported and 04 §13.5 lets it rise in a minor version.
+
+### 2026-12-27 — Simulation and world-graph adoption rewrites the values a save copied from content
+Context: only story-graph declares `Kind.adoptContent`, so simulation and world-graph sessions always stay pinned. Both copy content into state (rent, pay, prices, the map). The owner chose this approach on a design card, over additive-only adoption and over removing the copies.
+Chosen: each kind compares the state with what `from` and `to` authored. An unmoved copy takes the new value, a play-moved one is kept or clamped, play is never rewritten, and a held id the target no longer defines refuses unless it is an unaccepted offer or an untouched seeded record. The design is `16-content-epochs.md` §5.8 to §5.10. Design only; nothing is built.
+Rejected: **Additive only**, which never delivers a retune. **Removing the copies from state**, which changes both state shapes and migrates every save.
+Reversibility: design only. Once built, a rule change can make a recorded adoption replay differently.

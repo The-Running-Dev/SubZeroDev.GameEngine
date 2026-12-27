@@ -4944,6 +4944,96 @@ design choices behind it are these:
   and a client must not persist one apart from the table it came with: the same key may alias
   differently after the host restores or retires an epoch, which is why 04 C27 excludes aliases.
 
+### 5.8 Simulation and world-graph: rewrite what was copied
+
+Story-graph state holds ids and play. Simulation and world-graph state also holds **copies of
+content**: the rent stamped at move-in, a price set from a product's default, the whole map.
+Adding only what is new would leave every retuned copy at its old value, so for these two kinds
+an adoption rewrites the copies (`90-decisions.md`, 2026-12-27). Neither rule is built.
+
+Each rule compares three things: the value in the state, the value `from` authored and the
+value `to` authored. `adoptContent` already receives both campaigns, so no state field, port or
+core signature changes.
+
+| The value is | Recognised by | On adoption |
+|---|---|---|
+| A **copy** play has not moved | equal to what `from` authored | takes `to`'s value |
+| A copy play **has** moved | different from what `from` authored | kept, except where `to` bounds it (a price band, a capacity, a meter range), when it is clamped |
+| **Play**: money held or owed, history, counters, progress, draws already taken | named below per kind | never rewritten |
+| A value the kind **reads from content live** | not stored in state | nothing to do; the new value applies from the next command |
+
+Four consequences hold for both kinds.
+
+- **Adoption never charges, refunds, completes or resolves anything.** It restates the terms a
+  game is played on. A course, project or objective that the new terms already satisfy
+  completes at the next tick or action that would have judged it (C24).
+- **An id the state holds and the target does not define refuses the adoption**, after the
+  target's `migrateState` has had its chance to remap it. The exceptions are the entries the
+  tables below say are **dropped**: offers not yet accepted, seeded records, and copies that
+  exist only because the content listed them.
+- **A change that would end the game on the spot refuses**: a week or tick limit the target
+  sets at or before the game's current week or tick.
+- **An id a migration renamed has no `from` value under its new name**, so nothing can show it
+  is an unmoved copy. It is kept, and only the bounds apply.
+
+A play-moved value that happens to equal `from`'s is indistinguishable from a copy and follows
+the content. A price a player deliberately set back to the default is the ordinary case, and
+following the new default is accepted rather than tracked with a flag in state.
+
+### 5.9 The simulation rule
+
+Actor rules apply identically to the player and every rival (10 §6.2).
+
+| State | Rule |
+|---|---|
+| `housing.weeklyCostCents`, `utilitiesCents`, `transportCents` | Copies of the held `HousingDefinition`. A new rent applies from the next charge |
+| `housing.depositPaidCents`, `overdueRentCents`, `evictionStage`, `rentDueWeek` | Play |
+| `currentEmployment.weeklyPayCents` | Copy of the job's base pay. A negotiated raise differs from it, so it is kept |
+| `currentEmployment.employerId` | Copy of the job's |
+| Finances, needs, attributes, skills, counters, flags, history records, `purchasePriceCents`, tuition paid and outstanding | Play |
+| Starting cash, background, inventory and location | The opening of the game, never granted again |
+| `calendar.totalTimeUnits` | Left alone: `start_of_week` already rereads the campaign, so the new budget starts next week and a plan already queued stays payable |
+| `activeEffects` seeded from `startingEffects` | Copy, matched by effect id. Effects granted in play are kept, and item effects are already rebuilt from content every week |
+| `world.npcs` | `currentRole` and `availability` are copies. A new NPC is seeded as at creation. A removed NPC is dropped only if it has no relationship and no memory beyond its starting ones |
+| `goals`, the player's and each rival's | The set follows the scenario's `goalIds`: a new goal starts fresh, a removed `active` goal is dropped, a removed `completed` or `failed` goal refuses |
+| Rivals | The set is unchanged. `strategyId` and `displayNameKey` are copies |
+| `jobMarket.openings` | `contested` and `positionsAvailable` are copies. An opening for a removed job is an offer, and is dropped |
+| `activeOpportunities` | `kind`, `targetId` and `terms` are copies; `expiresAtWeek` was shown to the player and is kept. A removed opportunity is dropped |
+| `pendingEventResponses.availableChoiceIds` | Copy of the event's choices. A removed event refuses |
+| `headlinePool` | A removed headline leaves the pool; a new one enters at the next refill |
+| `chainStates.scope` | Copy. A removed chain refuses |
+| The queued `plan` | An action naming a dropped offer or a removed choice refuses the adoption: the plan is the player's, and adoption does not edit it |
+
+A removed job, course, housing, item, event, location, project, business, trait or goal
+definition that history still names refuses too. A campaign retiring a job, course, housing,
+item or event can remove or remap the reference in its migration (10 §16). The published
+migration has no domain for the others, so removing one of those pins any game that names it.
+
+### 5.10 The world-graph rule
+
+| State | Rule |
+|---|---|
+| Map terrain, paths, zones, spawn points, exits, size | Rebuilt from the target's map definition. Play cannot edit them. `map.revision` rises by one |
+| Scenery | Rebuilt from the scenario's placements, since no action creates or moves it. A placement that matches keeps its id |
+| Buildings and construction sites | Keep id and position. `width` and `height` are copies of the footprint. Each must still pass the placement check, in entity-id order, on the new map |
+| Scenario building placements added by the target | Not built: they are the opening of the game |
+| `pricesCents` | A price equal to the old default takes the new one; any other is clamped into the new band. A product added to a service building enters at its default price and `initialUnits` |
+| A product the target no longer lists for a building | Its price and stock entries are dropped |
+| `inventory` | Stock is play. It is clamped to a lower capacity; a product that becomes unlimited holds `null`, and one that becomes finite holds `initialUnits` |
+| `workRemaining` | Work done is kept: the new remainder is the new total less it, not below zero |
+| `unlockedContent`, `activePolicyIds` | What the target's scenario adds is added and what it removes is removed. Changes made in play stand |
+| `objectives`, `failures` | The sets follow the scenario as goals do (§5.9). `target` is a copy. A `met` objective stays met |
+| Guests and staff | Position kept. Every path is cleared so it is found again on the new map. A staff member's task is dropped as `assign_staff` drops it; the site or incident still holds its remaining work |
+| A guest's intent | Reset to wait when its building, product or exit is gone |
+| A guest's `needs`, `conditions`, `opinions`, `preferences` | Clamped to the new range. A meter the archetype gains starts at the midpoint of its initial range, rounded down, because adoption draws nothing. A meter it loses is removed |
+| Guest cash, satisfaction, patience and stay; finances; wear, cleanliness; incidents; counters | Play |
+
+The rule refuses when `startScenarioId` or the scenario's `mapId` changes, a building changes
+operation kind, any placement check fails, a guest or staff member would stand on a cell that
+is no longer walkable or is now inside a footprint, a referenced zone is gone, or an id held in
+state is undefined in the target. World-graph has no published migration, so a removed id there
+always pins unless the host's campaign supplies `migrateState` in code.
+
 ---
 
 ## 6. Distribution
@@ -5012,6 +5102,7 @@ against something else.
 | `branchSession` | A recorded content entry now refuses | `invalid_state`; nothing written |
 | `branchSession` | The log carries a migration entry | `invalid_state` — the existing `replayCompatible: false` refusal, readable from the log where the entry exists |
 | Adoption, story-graph | The target's node at `currentNodeId` is not a choice node, or offers no available choice | Pinned `content_incompatible` (§5.5) |
+| Adoption, simulation or world-graph | A held id is undefined in the target, a queued or placed thing no longer fits, or a new limit would end the game | Pinned `content_incompatible` (§5.9, §5.10) |
 | `getStrings` | A key an earlier result carried is absent from the current epoch | Resolved through the most recent live epoch that defines it (§5.7) |
 | `getStrings` | A live epoch no longer resolves | Skipped; the union of the rest is returned (§5.7) |
 | Replay | The campaign id is gone from the runner's registry | `unrunnable: campaign_withdrawn` |
@@ -5053,6 +5144,9 @@ against something else.
 
 | Rejected | Why |
 |---|---|
+| **Additive adoption only for simulation and world-graph** | Keeps every value a save copied, so a retuned rent, price or map never reaches a running game, which is the point of adopting (`90-decisions.md`, 2026-12-27). |
+| **Stop copying content into simulation and world-graph state** | Retunes would apply by themselves, but both state shapes change, every save migrates and both kinds' golden files are re-recorded. |
+| **A flag in state marking each player-moved value** | Exact, but changes both state shapes to tell apart a case the content comparison gets right except when a player restores a default. |
 | **Adopt before the command runs** | The player's action would resolve against content they were not shown (§5.3). |
 | **A version field on `NewGameConfig`** | Config is what a player chose; 07 §2's reasoning that a version is not one of those still holds. The caller's second argument carries it instead. |
 | **An `Engine.withContent(registry)` decorator** | A per-command engine over one registry cannot replay a log that crosses an epoch boundary: replay needs every epoch the log names, which is an archive by definition. |
@@ -5149,6 +5243,14 @@ appears twice in a profile that holds both.
   designed.
 - **A shared `packVersion` helper.** Already in the register; epochs make the convention more
   load-bearing, since a pack that changed without moving its version now publishes a conflict.
+
+- **A published migration accepts one predecessor.** A portable `migration` block names a
+  single `fromVersion`, so a session two publications behind is pinned `migration_failed`
+  even where the kind would adopt it. This reaches story-graph too. It needs either a list of
+  accepted versions in the portable format or a rule for skipping the migration, and neither
+  is chosen.
+- **A migration-renamed copy keeps its old value** (§5.8). Carrying the rename to the
+  comparison would mean passing the migration's map to the kind.
 <!-- human-doc:end -->
 
 <!-- human-doc:start path="engine/17-documentation-front-door.md" -->
