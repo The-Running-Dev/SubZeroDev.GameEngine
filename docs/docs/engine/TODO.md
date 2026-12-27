@@ -7,7 +7,7 @@ slug: todo
 <!-- Generated from design/30-slices.md by build/ConvertTo-HumanDocumentation.ps1. Do not edit directly. -->
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->87<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->91<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -52,6 +52,8 @@ S188 fixes two defects Hollow Moon's Windows pilot found in the packaged campaig
 [issue 739](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/issues/739).
 S191 is dropped: the portable campaign schema it would have built already exists in
 ServiceContract (2026-12-10).
+S208–S211 build content adoption for simulation and world-graph
+([`16-content-epochs.md`](16-content-epochs.md) §5.8–§5.10).
 S193–S197 build the local stdio MCP server,
 [`18-local-mcp-server.md`](18-local-mcp-server.md): the command and its wire, the directory's
 owner, persistent profiles, persistent saves with the content they were made under, and the
@@ -3151,6 +3153,112 @@ Acceptance:
   - S207.7 `engine / Result` and `docs / Build` pass.
 Out of scope: Reading campaigns from paths; a tool on the gameplay server; serving the schema one
               kind at a time; releasing the version that carries these commands.
+
+## S208 — A Running Life Takes Retuned Terms
+
+Status: todo
+Delivers: A player partway through a simulation game picks up a publication's new rent and pay,
+          keeps what they negotiated and everything they earned, and is left on the old content
+          when the new one no longer has something their game uses.
+Touches: `src/engine/src/kinds/simulation/` (a new adoption module and the kind assembly);
+         contract 10 §17; design 16 §5.8 and §5.9
+Depends on: none
+Acceptance:
+  - S208.1 A game renting at 10000 cents a week adopts a version charging 12000 and holds 12000
+    in `housing.weeklyCostCents`; utilities and transport behave the same. Cash, deposit, arrears
+    and eviction stage are unchanged.
+  - S208.2 Base pay retuned from 40000 to 45000 gives an unraised job 45000. A job negotiated to
+    42000 keeps 42000. `employerId` follows the target's job.
+  - S208.3 S208.1 and S208.2 give the same results for a rival's actor as for the player's.
+  - S208.4 A `startingEffects` entry the game still holds as authored takes the target's value by
+    effect id. An effect granted in play is unchanged.
+  - S208.5 A target that no longer defines an id the state holds, in any collection including
+    history, offers and seeded records, pins `content_incompatible` and returns the state
+    unchanged. So does a queued plan action naming a removed id or choice.
+  - S208.6 A target whose scenario week limit is at or before the current week pins
+    `content_incompatible`.
+  - S208.7 A renamed housing id remapped by the campaign's migration keeps its old weekly cost.
+  - S208.8 Adopting a campaign onto itself under a new version returns an equal `kindState`, and
+    two runs over the same inputs serialize identically.
+  - S208.9 A session that adopts after an action replays byte for byte through the determinism
+    harness, and a branch taken after the adoption reaches the same state.
+Out of scope: Dropping offers or seeding new NPCs and goals (S209); a `kindState` field marking
+              player-moved values; the single `fromVersion` of a published migration.
+
+## S209 — A Running Life Gains What Was Added
+
+Status: todo
+Delivers: A player partway through a simulation game meets newly added people and goals, and a
+          withdrawn offer quietly disappears instead of holding the game on old content.
+Touches: the adoption module of S208
+Depends on: S208
+Acceptance:
+  - S209.1 A new NPC appears in `world.npcs` seeded as at game creation; `currentRole` and
+    `availability` follow the target for existing ones.
+  - S209.2 A removed NPC with no relationship and only its starting memories is dropped. One with
+    either of them pins `content_incompatible`.
+  - S209.3 A goal added to the scenario starts fresh for the player and each rival. A removed
+    `active` goal is dropped. A removed `completed` or `failed` goal pins.
+  - S209.4 A job opening for a removed job and a removed opportunity are dropped. A surviving
+    opportunity takes the target's `kind`, `targetId` and `terms` and keeps `expiresAtWeek`.
+  - S209.5 A pending event response takes the target's choice ids. A removed event pins.
+  - S209.6 A removed headline leaves the pool. A removed chain definition pins, and a surviving
+    chain takes the target's scope.
+  - S209.7 A queued plan action naming a dropped offer or removed choice pins, and the plan is
+    never edited.
+Out of scope: Adding or removing rivals; regranting starting cash, inventory or location; new
+              migration domains.
+
+## S210 — A Running Park Takes Retuned Rules
+
+Status: todo
+Delivers: A player partway through a world-graph game picks up new prices, products, limits and
+          objectives, while their money, stock and buildings stay as they are.
+Touches: `src/engine/src/kinds/world-graph/` (a new adoption module and the kind assembly);
+         contract 12 §18; design 16 §5.8 and §5.10
+Depends on: none
+Acceptance:
+  - S210.1 A price at the old default of 500 becomes the new default of 600. A price the player
+    set to 700 stays, and is clamped to the nearer bound when the new band excludes it.
+  - S210.2 A product added to a service building enters at its default price and `initialUnits`;
+    one removed from the building loses its price and stock entries.
+  - S210.3 Stock above a new capacity is clamped to it. A product made unlimited holds `null`,
+    and one made finite holds `initialUnits`.
+  - S210.4 Guest meters are clamped to new ranges, a gained meter starts at the midpoint of its
+    initial range rounded down, and a lost meter is removed. A guest whose building or product is
+    gone is reset to wait.
+  - S210.5 Objective and failure sets follow the scenario, `target` takes the new value, and a
+    `met` objective stays met. Scenario additions and removals apply to `unlockedContent` and
+    `activePolicyIds` while changes made in play stand.
+  - S210.6 A removed id the state holds, a changed operation kind, a changed `startScenarioId` or
+    `mapId`, and a time limit at or before the current tick each pin `content_incompatible`.
+  - S210.7 A target that changes the map, scenery placements or a placed building's footprint
+    pins `content_incompatible`, until S211.
+  - S210.8 `finances`, `counters`, `tick` and `nextEntityOrdinal` are unchanged, no randomness is
+    drawn, and an adopting session replays byte for byte through the determinism harness.
+Out of scope: Rebuilding the map (S211); building the target's added scenario buildings.
+
+## S211 — A Running Park Takes a Redrawn Map
+
+Status: todo
+Delivers: A player partway through a world-graph game sees a publication's redrawn map under the
+          park they built, or keeps the old map when the park no longer fits.
+Touches: the adoption module of S210, the existing placement checks
+Depends on: S210
+Acceptance:
+  - S211.1 Terrain, paths, zones, spawn points, exits and size equal the target's map, and
+    `map.revision` rises by one.
+  - S211.2 A scenery placement that matches keeps its id. A new one takes the next ordinal.
+  - S211.3 Every building and construction site keeps id and position, takes the target's
+    footprint, and passes the placement check in entity-id order; any failure pins.
+  - S211.4 A construction site with 30 of 100 work done, retuned to 50, has 20 remaining; retuned
+    to 20 it has 0 and completes on the next tick, not during adoption.
+  - S211.5 A guest or staff member on a cell that is now unwalkable or inside a footprint, or a
+    staff zone that is gone, pins `content_incompatible`.
+  - S211.6 Every path is cleared, staff tasks are dropped as `assign_staff` drops them, an exit
+    that is gone resets the guest to wait, and the next tick finds new paths.
+Out of scope: Moving buildings, guests or staff to make them fit; a published world-graph
+              migration.
 
 ## Landed
 
