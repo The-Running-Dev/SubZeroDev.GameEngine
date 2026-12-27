@@ -142,7 +142,9 @@ defeat it (§9.1).
   integrity failure; by instruction for a host-supplied archive.*
 - **C24.** Adoption invents no play and draws no randomness: it yields no `StateChange` and no
   `OutcomeMessage`, derives no stream, and changes `kindState` only through the target campaign's
-  `migrateState` (bound by C13) and the kind's `adoptContent`. *Enforced by code for the stream
+  `migrateState` (bound by C13) and the kind's `adoptContent`. The latter may restate values the
+  state copied from content and drop unaccepted offers, and never charges, refunds, completes or
+  resolves anything. *Enforced by code for the stream
   and the outputs — no `content` stream exists and `AdoptionResult` has no field for either; by
   instruction for the kind's half.*
 - **C25.** A session adopts only at the four adoption points (§7), never on a query and never on
@@ -228,8 +230,9 @@ entry removed here never returns.
   Linux (exit `7`): the kernel-held endpoint the
   lock depends on (18 §9) has no abstract-namespace equivalent, and a socket file reintroduces
   the stale-file problem the design avoids. The mechanism is undecided, so no signature is.
-- **`adoptContent` for simulation and world-graph.** Neither kind declares the member, so their
-  sessions always stay pinned. Each rule is its own design.
+- **A portable migration that accepts more than one predecessor.** `fromVersion` is a single
+  string, so a session two publications behind pins `migration_failed` at adoption (10-design,
+  Content Epochs §11). The format change, or a skip rule, is not chosen.
 
 <!-- human-doc:start path="engine/04-core.md" partition="h2" -->
 ---
@@ -9094,6 +9097,23 @@ document carrying no migration produces `save_requires_migration`. Both are 04 �
 that have existed since W31 and neither is widened. Nothing is partially written: the walk
 produces a new `kindState` or it produces a rejection, and `SessionStore.loadGame` writes no
 session record on a rejection.
+
+## 17. Content Adoption
+
+**`adoptContent` (04 §3) rewrites what the state copied from content.** *Designed, not built.*
+The per-field rules are [`16-content-epochs.md`](16-content-epochs.md) §5.8 and §5.9, and they
+are normative. In signature terms the kind returns `{ adopt: true, state }` or
+`{ adopt: false, reason: "content_incompatible" }`, and may rely on `kindState` having been
+through the target campaign's `migrateState`. It must:
+
+- return a state `validateState` accepts whose every content id `to` defines;
+- take `to`'s value for a copy equal to `from`'s, keep one that differs, and clamp a kept
+  value only to a bound `to` declares;
+- leave money held or owed, history, counters and progress unchanged;
+- refuse where a held id is undefined in `to`, a queued action names a dropped offer or
+  removed choice, or `to`'s week limit is at or before the current week;
+- be a pure function of `(state, from, to)`: the same three give the same answer, and
+  adopting from a campaign to itself returns an equal state.
 <!-- human-doc:end -->
 
 <!-- human-doc:start path="engine/12-world-graph-kind.md" partition="h2" -->
@@ -12432,4 +12452,24 @@ where it now disagrees, this contract is authoritative by that draft's own state
 What remains with the game is the data carried by the schema and the balance decisions
 behind it. That is the same contract/content split as every other kind, not a special
 ownership exception for spatial games.
+
+## 18. Content Adoption
+
+**`adoptContent` (04 §3) rewrites what the state copied from content.** *Designed, not built.*
+The per-field rules are [`16-content-epochs.md`](16-content-epochs.md) §5.8 and §5.10, and they
+are normative. The kind returns `{ adopt: true, state }` or
+`{ adopt: false, reason: "content_incompatible" }`. It must:
+
+- return a state `validateState` accepts whose every content id `to` defines;
+- rebuild the map and scenery from `to`, keeping the id of any scenery placement that matches;
+- keep every building and construction site where it stands, and refuse unless each passes the
+  placement check on the new map in entity-id order;
+- leave no guest or staff member on an unwalkable cell or inside a footprint, and no cached
+  path;
+- draw no randomness, and leave `finances`, `counters`, `tick` and `nextEntityOrdinal`
+  unchanged, except that the ordinal advances past each newly placed scenery id;
+- refuse a changed `startScenarioId` or `mapId`, a changed operation kind, and a `to` time
+  limit at or before the current tick;
+- be a pure function of `(state, from, to)`, returning an equal state from a campaign to itself
+  apart from `map.revision` and cleared paths and tasks.
 <!-- human-doc:end -->

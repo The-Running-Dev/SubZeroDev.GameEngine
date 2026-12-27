@@ -49,6 +49,7 @@ what and why.
 | 15 | [Validation](world-graph-kind/15-validation.md) |
 | 16 | [Replay](world-graph-kind/16-replay.md) |
 | 17 | [What Remains in the Game Repository](world-graph-kind/17-what-remains-in-the-game-repository.md) |
+| 18 | [Content Adoption](world-graph-kind/18-content-adoption.md) |
 
 **Headings**
 
@@ -113,3 +114,4 @@ what and why.
   - <a id="153-resolution-verification-matrix-for-w46w47"></a>[15.3 Resolution verification matrix for W46/W47](world-graph-kind/15-validation.md#153-resolution-verification-matrix-for-w46w47)
 - <a id="16-replay"></a>[16. Replay](world-graph-kind/16-replay.md#16-replay)
 - <a id="17-what-remains-in-the-game-repository"></a>[17. What Remains in the Game Repository](world-graph-kind/17-what-remains-in-the-game-repository.md#17-what-remains-in-the-game-repository)
+- <a id="18-content-adoption"></a>[18. Content Adoption](world-graph-kind/18-content-adoption.md#18-content-adoption)

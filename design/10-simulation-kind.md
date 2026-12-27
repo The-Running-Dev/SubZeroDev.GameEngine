@@ -127,3 +127,5 @@
 ### 15.1 Companion Lifecycle Mirror (W103.1)
 
 ## 16. Save Migration (W102)
+
+## 17. Content Adoption

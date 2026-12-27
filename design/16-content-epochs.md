@@ -46,6 +46,12 @@
 
 ### 5.7 Strings across an adoption
 
+### 5.8 Simulation and world-graph: rewrite what was copied
+
+### 5.9 The simulation rule
+
+### 5.10 The world-graph rule
+
 ## 6. Distribution
 
 ## 7. Failure Modes

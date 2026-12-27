@@ -125,3 +125,5 @@
 ## 16. Replay
 
 ## 17. What Remains in the Game Repository
+
+## 18. Content Adoption

@@ -52,7 +52,8 @@
     "engine/simulation-kind/determinism",
     "engine/simulation-kind/validation",
     "engine/simulation-kind/what-was-ported-and-what-was-found-along-the-way",
-    "engine/simulation-kind/save-migration-w102"
+    "engine/simulation-kind/save-migration-w102",
+    "engine/simulation-kind/content-adoption"
   ],
   "engine/world-graph-kind": [
     "engine/world-graph-kind/what-this-kind-is",
@@ -71,6 +72,7 @@
     "engine/world-graph-kind/content-definitions-and-packs",
     "engine/world-graph-kind/validation",
     "engine/world-graph-kind/replay",
-    "engine/world-graph-kind/what-remains-in-the-game-repository"
+    "engine/world-graph-kind/what-remains-in-the-game-repository",
+    "engine/world-graph-kind/content-adoption"
   ]
 }

@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 9c102d15b205736b6dba9854841ed48389460dd27f41ffc7b15519afecb5d19e -->
+<!-- design-digest: 8aa1c016feaa1bf105251d8ed53e2125e6d3a1e3758d2d3afb0f8b83b8c9d066 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -324,7 +324,10 @@ Three rules are worth planning around:
   anything that could strand the player: removing the node they stand on, turning it into
   anything but a choice node with a choice they can take, silently dropping a variable the
   state carries, or narrowing a variable's declaration so the value it holds no longer fits.
-  Simulation and world-graph have no rule yet, so their sessions stay pinned. Because the
+  Simulation and world-graph have no rule built yet, so their sessions stay pinned. Their rule
+  is designed: both kinds copy content into the save, so adoption rewrites copies that play has
+  not moved (a rent, a price, a map), leaves money, history and progress alone, and refuses
+  when something the save holds is gone or no longer fits. Because the
   target's migration runs first, a campaign migration must accept every earlier version it
   can reach, including ones it has nothing to move.
 
