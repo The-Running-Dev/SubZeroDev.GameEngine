@@ -28,7 +28,23 @@ which `ActionType`s are currently offerable, and the plan itself, so a client ca
 valid `plan.remove` index — is projection, in `SimulationView.plan` below.
 
 ```typescript
+interface SimulationPlanning {          // `SimulationView.planning`: what the plan does, computed by the resolvers
+  entries: { index: number; actionType: ActionType; targetId?: string; ok: boolean;
+             reasonCode?: string; messageKey?: LocKey; timeCost: number; moneyCostCents: Cents }[];
+  plannedTimeUnits: number;
+  remainingTimeUnits: number;
+  locationId: string;                   // where the player stands once the plan has run
+  cashCents: Cents;
+  options: { actionType: ActionType; targetId?: string; choiceId?: string; available: boolean;
+             reasonCode?: string; messageKey?: LocKey; unmet?: LocKey[];
+             successChance?: number;    // under `checks: "roll"`; the roll itself is never projected
+             timeCost: number; moneyCostCents: Cents }[];
+  forecast: { wageCents: Cents; housingChargeCents: Cents; shortfallCents: Cents; interestCents: Cents;
+              consumption: { group: string; definitionId?: string }[] };
+}
+
 interface SimulationView {
+  planning: SimulationPlanning;    // S212
   calendar: {
     currentWeek: number;
     currentYear: number;

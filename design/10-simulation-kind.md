@@ -104,6 +104,10 @@
 
 ### 7.14 Remaining Campaign Physics (#524)
 
+### 7.15 Week Rules: Employment, Needs, Possessions and Rent (S212)
+
+### 7.16 Week Rules: Checks, Rewards, Planning and Money (S212)
+
 ## 8. Conditions and Requirements
 
 ### 8.1 Requirements

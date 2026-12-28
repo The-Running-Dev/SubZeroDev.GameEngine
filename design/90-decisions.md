@@ -1572,3 +1572,21 @@ Context: only story-graph declares `Kind.adoptContent`, so simulation and world-
 Chosen: each kind compares the state with what `from` and `to` authored. An unmoved copy takes the new value, a play-moved one is kept or clamped, play is never rewritten, and a held id the target no longer defines refuses unless it is an unaccepted offer or an untouched seeded record. The design is `16-content-epochs.md` §5.8 to §5.10. Design only; nothing is built.
 Rejected: **Additive only**, which never delivers a retune. **Removing the copies from state**, which changes both state shapes and migrates every save.
 Reversibility: design only. Once built, a rule change can make a recorded adoption replay differently.
+
+### 2026-12-28 — S212: simulation week rules are opt-in campaign fields
+Context: The first game built on the simulation kind found that declared content did nothing: wages without work, food and checks with no effect, rewards dropped, and no authoritative preview.
+Chosen: One optional field per rule (simulation contract §7.15, §7.16). Absent is the earlier behaviour, so no state shape or `kindVersion` moves. Three defects are fixed for every campaign. `locationGatedActions` covers `eat` and `rest`, which were possible anywhere. Skill event rewards apply under `eventEffects: "once"`.
+Rejected: **Fixing everything unconditionally**, which changes every existing campaign's replay. **Client-side rules**, which the game's owner ruled out. **A raised kind version**, with no state shape to migrate.
+Reversibility: cheap until released; after that the field names are public.
+
+### 2026-12-28 — S212: readings the field names leave open
+Context: Several rules had more than one defensible reading.
+Chosen: A wage is paid for the job actually worked, even in the week it ends or changes. A termination warning is added at most once a week. A `flag` reward is boolean. An unlock reward sets `unlocked:<id>`. A missing skill, reputation or held job reads as zero in conditions.
+Rejected: **Failing on a missing path**, which crashed the planning view on an ordinary requirement. **Enforcing `unlockedBy` here**, which no campaign asked for.
+Reversibility: cheap until released.
+
+### 2026-12-28 — S212: save compatibility gaps recorded, not built
+Context: Reviewing the game's save contract against the engine.
+Chosen: Record two gaps. `SimulationMigration` takes one `fromVersion`, so a save two campaign versions old fails; it is needed before a third version. `deserialize` does not check the kind version and `StoredSessionRecord` carries none.
+Rejected: **Building either now**: S212 adds no state shape, so nothing yet needs them.
+Reversibility: not applicable.

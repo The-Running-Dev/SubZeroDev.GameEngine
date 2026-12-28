@@ -8243,6 +8243,88 @@ ladder from an omitted saved stage, and fixed time costs in both validation and 
 
 ---
 
+### 7.15 Week Rules: Employment, Needs, Possessions and Rent (S212)
+
+Optional fields that close gaps between what content declares and what a week does. **An absent
+field is the behaviour before S212.** No saved state gains a field, so `kindVersion` does not
+move. Every mutation a rule adds is a `StateChange` with a §10 reason.
+
+```typescript
+interface SimulationCampaign {
+  employmentRules?: EmploymentRules;
+  needThresholds?: readonly NeedThreshold[];
+  eventEffects?: "once";                      // absent: event effects stay standing effects
+  rentShortfall?: "overdraw" | "arrears";     // absent: "overdraw"
+}
+interface EmploymentRules {
+  commitsTime?: boolean;              // the job's hours are committed each week; `work` costs none and happens once
+  payRequiresAttendance?: boolean;    // a week without `work` pays no wage
+  allowJobChange?: boolean;           // an employed actor may apply for, and be hired into, another job
+  enforceTermination?: boolean;       // `terminationRules` warn at most once a week, then end the job with severance
+}
+interface NeedThreshold {             // exactly one of the two bounds
+  need: NeedKey;
+  atOrBelow?: number;
+  atOrAbove?: number;
+  needDeltas?: SimulationNeedDeltas;
+  committedTimeUnits?: number;
+}
+interface ItemDefinition {
+  consumable?: { group: string; needDeltas: SimulationNeedDeltas };
+}
+```
+
+- **`consumable`**: at each week's end the oldest owned unit of every `group` is used up and its
+  `needDeltas` apply once to base needs.
+- **`eventEffects: "once"`**: an event's need effects, and its money, relationship and skill
+  rewards, apply a single time.
+- **`rentShortfall: "arrears"`**: the housing charge never takes cash below zero. The unpaid part,
+  plus the late fee, becomes overdue.
+
+Three corrections apply to every campaign. A hire or promotion raises `highestTierAchieved`, and a
+promotion emits a change and a message. `finances.overdueBalanceCents` equals overdue rent plus
+outstanding tuition; a save made before this shows its stored figure until a week ends. A skill or
+reputation never gained, and any figure of a job not held, reads as `0` (`jobId` as `""`) in a
+condition.
+
+### 7.16 Week Rules: Checks, Rewards, Planning and Money (S212)
+
+```typescript
+interface SimulationCampaign {
+  checks?: "roll";
+  rewards?: "all";
+  planValidation?: "strict";
+  housingEffects?: "weekly";
+  debtInterestBasisPointsPerWeek?: number;    // a non-negative integer
+  traitEffects?: "apply";
+  locationGatedActions?: readonly ("eat" | "rest")[];
+}
+interface JobDefinition { hiringCheck?: CheckDefinition }
+```
+
+- **`checks: "roll"`** evaluates `EventChoice.check` (its degree selects `onDegree` outcomes),
+  `MaintenanceRule.skillCheck` (failure spends the time and money and restores nothing),
+  `JobDefinition.hiringCheck` as an application resolves, and `PromotionPath.baseChance` as a
+  percentage. Chance is `clamp(50 + value − difficulty + Σ(weight × modifier value),
+  minimumChance ?? 5, maximumChance ?? 95)`, `value` being the named skill or attribute. Each
+  draw comes from a stream keyed by actor and subject, so one actor never shifts another's.
+- **`rewards: "all"`** applies every `Reward` type wherever one is declared, honours an outcome's
+  `generatedEvents` and `generatedOpportunities`, and makes accepting a `job_offer` or `promotion`
+  change the job. A `flag` reward's value is boolean. `unlock_location` and `unlock_course` set
+  `player.flags["unlocked:<id>"]`; nothing yet reads `unlockedBy`.
+- **`planValidation: "strict"`**: `plan.add` refuses, with the resolver's own code, what the state
+  after the plan so far would refuse. `plan.remove` always works; an entry it invalidates shows
+  `ok: false` and `end_week` still refuses it.
+- **`housingEffects: "weekly"`** applies the home's energy, happiness and health modifiers to base
+  needs each week.
+- **`debtInterestBasisPointsPerWeek`** adds weekly interest to `debtCents`.
+- **`traitEffects: "apply"`** makes the player's trait effects standing effects from the start.
+  Rivals' traits are not applied.
+- **`locationGatedActions`**: a listed type is refused with `wrong_location` unless the current
+  location's `actionTypes` has it.
+
+---
+
 ## 8. Conditions and Requirements
 
 Reused verbatim from the core's frozen operator set (04 §18), which originated here
@@ -8380,7 +8462,23 @@ which `ActionType`s are currently offerable, and the plan itself, so a client ca
 valid `plan.remove` index — is projection, in `SimulationView.plan` below.
 
 ```typescript
+interface SimulationPlanning {          // `SimulationView.planning`: what the plan does, computed by the resolvers
+  entries: { index: number; actionType: ActionType; targetId?: string; ok: boolean;
+             reasonCode?: string; messageKey?: LocKey; timeCost: number; moneyCostCents: Cents }[];
+  plannedTimeUnits: number;
+  remainingTimeUnits: number;
+  locationId: string;                   // where the player stands once the plan has run
+  cashCents: Cents;
+  options: { actionType: ActionType; targetId?: string; choiceId?: string; available: boolean;
+             reasonCode?: string; messageKey?: LocKey; unmet?: LocKey[];
+             successChance?: number;    // under `checks: "roll"`; the roll itself is never projected
+             timeCost: number; moneyCostCents: Cents }[];
+  forecast: { wageCents: Cents; housingChargeCents: Cents; shortfallCents: Cents; interestCents: Cents;
+              consumption: { group: string; definitionId?: string }[] };
+}
+
 interface SimulationView {
+  planning: SimulationPlanning;    // S212
   calendar: {
     currentWeek: number;
     currentYear: number;
@@ -8594,6 +8692,10 @@ namespace exempt from §12's completeness rule.
 | `opportunity_offered`, `opportunity_expired`, `opportunity_revoked` | the `opportunities` system (W57) |
 | `headline_shown`, `world_strangeness_shifted` | the `headline` and `events` systems (W57) |
 | `relationship_drift` | the `relationships` end-of-week system, only when `SimulationCampaign.relationshipDrift` (§7.11) is declared |
+| `career_tier_reached`, `job_started`, `job_ended`, `job_promoted`, `termination_warning`, `job_terminated`, `severance_paid` | hiring, job changes, promotion and `enforceTermination` (§7.15) |
+| `job_time_committed`, `already_worked` | `employmentRules.commitsTime`: the weekly commitment, and the refusal of a second `work` (§7.15) |
+| `item_consumed`, `need_threshold`, `need_time_committed`, `event_effect`, `overdue_balance_updated` | consumables, need thresholds, one-time event effects and the overdue total (§7.15) |
+| `reward_granted`, `hiring_check_failed`, `housing_effect`, `debt_interest`, `trait_applied` | the §7.16 rules |
 | `attendance_updated` | the `employment` end-of-week system, only when `SimulationCampaign.attendanceTracking` (§7.11) is declared |
 | `action_start_project`, `action_work_on_project`, `action_start_business`, `action_operate_business` | the project/business resolvers (§5.1, W101) |
 | `project_completed` | the `work_on_project` resolver, when `progressUnits` reaches `requiredUnits` (§6.12, W101) |
@@ -8847,6 +8949,10 @@ total, run once at registry construction, before the registry is frozen. Tiered 
   `invalid_tuning_value`, `unknown_tuning_key` and `invalid_eviction_stages` respectively, each
   with the path §7.14's table names. An omitted field is never an error: absence is the
   default (§7.14).
+- Every supplied §7.15 and §7.16 field holds a declared value: `invalid_tuning_value`, or
+  `unknown_tuning_key` for an unknown need or employment rule. A `NeedThreshold` sets exactly one
+  bound. Under `rewards: "all"` an `item`, `credential`, `unlock_course`, `unlock_location` or
+  `opportunity` reward names existing content (`dangling_reference`).
 
 **Tier 2 — load-time, warning:**
 

@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 8aa1c016feaa1bf105251d8ed53e2125e6d3a1e3758d2d3afb0f8b83b8c9d066 -->
+<!-- design-digest: b259557fc416aa1745695a204a20e0e26bdb6f474fb00cc61fd15addc6bd2d28 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -1141,6 +1141,15 @@ holding a duplicate reward.
 
 The full state, content-definition, and reason-code catalogue is in
 [Simulation Kind](/docs/engine/simulation-kind).
+
+### Week rules a campaign opts into
+
+Jobs that commit hours, pay only for attendance and can end; food that is used up; thresholds on
+needs; rent arrears; rolled checks; applied rewards; strict planning; housing effects; debt
+interest; trait effects; and location-gated `eat` and `rest` are each one optional
+`SimulationCampaign` field. A campaign without a field behaves as it did before that field
+existed. The view's `planning` reports what the pending plan will do, so a client never computes
+it. See [week rules](/docs/engine/simulation-kind/content-definition-types).
 
 ## World-graph campaigns
 

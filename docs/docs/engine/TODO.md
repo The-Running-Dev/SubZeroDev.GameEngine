@@ -7,7 +7,7 @@ slug: todo
 <!-- Generated from design/30-slices.md by build/ConvertTo-HumanDocumentation.ps1. Do not edit directly. -->
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->91<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->92<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -3259,6 +3259,23 @@ Acceptance:
     that is gone resets the guest to wait, and the next tick finds new paths.
 Out of scope: Moving buildings, guests or staff to make them fit; a published world-graph
               migration.
+
+## S212 — A Simulation Week Does What Its Content Says
+
+Status: done
+Delivers: A player sees what a week will cost before ending it, and jobs, food, rent, checks,
+          rewards and debt do what the campaign declares (contract §7.15, §7.16, §9).
+Touches: the simulation kind
+Depends on: none
+Acceptance:
+  - S212.1 The view's `planning` carries entry validity, planned and remaining time, options and a
+    forecast, computed by the functions `end_week` uses.
+  - S212.2 A hire records the tier reached, and the overdue total equals the arrears.
+  - S212.3 Each opt-in field changes the week, and a campaign without it behaves as before.
+  - S212.4 Tier 1 rejects a malformed value of each field.
+  - S212.5 A condition on a skill never gained evaluates instead of throwing.
+Out of scope: Rivals' trait effects; enforcing `unlockedBy`; regenerating the portable schema,
+              which ServiceContract owns.
 
 ## Landed
 

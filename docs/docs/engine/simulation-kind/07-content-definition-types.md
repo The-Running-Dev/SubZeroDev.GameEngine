@@ -1193,3 +1193,85 @@ wiring covers the remaining fields and validates a partial record, explicit zero
 ladder from an omitted saved stage, and fixed time costs in both validation and outcome.
 
 ---
+
+### 7.15 Week Rules: Employment, Needs, Possessions and Rent (S212)
+
+Optional fields that close gaps between what content declares and what a week does. **An absent
+field is the behaviour before S212.** No saved state gains a field, so `kindVersion` does not
+move. Every mutation a rule adds is a `StateChange` with a §10 reason.
+
+```typescript
+interface SimulationCampaign {
+  employmentRules?: EmploymentRules;
+  needThresholds?: readonly NeedThreshold[];
+  eventEffects?: "once";                      // absent: event effects stay standing effects
+  rentShortfall?: "overdraw" | "arrears";     // absent: "overdraw"
+}
+interface EmploymentRules {
+  commitsTime?: boolean;              // the job's hours are committed each week; `work` costs none and happens once
+  payRequiresAttendance?: boolean;    // a week without `work` pays no wage
+  allowJobChange?: boolean;           // an employed actor may apply for, and be hired into, another job
+  enforceTermination?: boolean;       // `terminationRules` warn at most once a week, then end the job with severance
+}
+interface NeedThreshold {             // exactly one of the two bounds
+  need: NeedKey;
+  atOrBelow?: number;
+  atOrAbove?: number;
+  needDeltas?: SimulationNeedDeltas;
+  committedTimeUnits?: number;
+}
+interface ItemDefinition {
+  consumable?: { group: string; needDeltas: SimulationNeedDeltas };
+}
+```
+
+- **`consumable`**: at each week's end the oldest owned unit of every `group` is used up and its
+  `needDeltas` apply once to base needs.
+- **`eventEffects: "once"`**: an event's need effects, and its money, relationship and skill
+  rewards, apply a single time.
+- **`rentShortfall: "arrears"`**: the housing charge never takes cash below zero. The unpaid part,
+  plus the late fee, becomes overdue.
+
+Three corrections apply to every campaign. A hire or promotion raises `highestTierAchieved`, and a
+promotion emits a change and a message. `finances.overdueBalanceCents` equals overdue rent plus
+outstanding tuition; a save made before this shows its stored figure until a week ends. A skill or
+reputation never gained, and any figure of a job not held, reads as `0` (`jobId` as `""`) in a
+condition.
+
+### 7.16 Week Rules: Checks, Rewards, Planning and Money (S212)
+
+```typescript
+interface SimulationCampaign {
+  checks?: "roll";
+  rewards?: "all";
+  planValidation?: "strict";
+  housingEffects?: "weekly";
+  debtInterestBasisPointsPerWeek?: number;    // a non-negative integer
+  traitEffects?: "apply";
+  locationGatedActions?: readonly ("eat" | "rest")[];
+}
+interface JobDefinition { hiringCheck?: CheckDefinition }
+```
+
+- **`checks: "roll"`** evaluates `EventChoice.check` (its degree selects `onDegree` outcomes),
+  `MaintenanceRule.skillCheck` (failure spends the time and money and restores nothing),
+  `JobDefinition.hiringCheck` as an application resolves, and `PromotionPath.baseChance` as a
+  percentage. Chance is `clamp(50 + value − difficulty + Σ(weight × modifier value),
+  minimumChance ?? 5, maximumChance ?? 95)`, `value` being the named skill or attribute. Each
+  draw comes from a stream keyed by actor and subject, so one actor never shifts another's.
+- **`rewards: "all"`** applies every `Reward` type wherever one is declared, honours an outcome's
+  `generatedEvents` and `generatedOpportunities`, and makes accepting a `job_offer` or `promotion`
+  change the job. A `flag` reward's value is boolean. `unlock_location` and `unlock_course` set
+  `player.flags["unlocked:<id>"]`; nothing yet reads `unlockedBy`.
+- **`planValidation: "strict"`**: `plan.add` refuses, with the resolver's own code, what the state
+  after the plan so far would refuse. `plan.remove` always works; an entry it invalidates shows
+  `ok: false` and `end_week` still refuses it.
+- **`housingEffects: "weekly"`** applies the home's energy, happiness and health modifiers to base
+  needs each week.
+- **`debtInterestBasisPointsPerWeek`** adds weekly interest to `debtCents`.
+- **`traitEffects: "apply"`** makes the player's trait effects standing effects from the start.
+  Rivals' traits are not applied.
+- **`locationGatedActions`**: a listed type is refused with `wrong_location` unless the current
+  location's `actionTypes` has it.
+
+---
