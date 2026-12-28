@@ -67,7 +67,8 @@ export function newEmployment(job: JobDefinition, week: number): Employment {
 export function endEmployment<A extends ActorState>(actor: A, jobs: readonly JobDefinition[], week: number, endReason: string): A {
   const held = actor.career.currentEmployment;
   if (!held) return actor;
-  const { currentEmployment: _ended, ...career } = actor.career;
+  const career = { ...actor.career };
+  delete career.currentEmployment;
   return {
     ...actor,
     career: {

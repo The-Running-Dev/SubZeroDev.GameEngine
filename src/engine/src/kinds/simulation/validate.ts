@@ -30,7 +30,7 @@ import type { Campaign } from "../../core/registry/types.js";
 import type { LocKey } from "../../core/localization/types.js";
 import type { ValidationError, ValidationResult, ValidationWarning } from "../../core/validation/types.js";
 import type { Condition } from "../../core/condition/types.js";
-import { simulationContent, type SimulationCampaign, type SimulationFixedTimeAction } from "./campaign.js";
+import { simulationContent, type EmploymentRules, type SimulationCampaign, type SimulationFixedTimeAction } from "./campaign.js";
 import type { EvictionStage, NeedKey } from "./actor.js";
 import type { Modifier } from "./state.js";
 import type { Reward, Requirement } from "./content.js";
@@ -472,6 +472,114 @@ function validateWeekScalars(content: SimulationCampaign): ValidationError[] {
 }
 
 // ---------------------------------------------------------------------------
+// Tier 1 — the opt-in week rules of §7.15 and §7.16 (S212)
+// ---------------------------------------------------------------------------
+
+/** Each switch with the values it accepts. Absent is always legal. */
+const SWITCHES: readonly (readonly [keyof SimulationCampaign, string])[] = [
+  ["eventEffects", "once"],
+  ["rentShortfall", "overdraw"],
+  ["rentShortfall", "arrears"],
+  ["checks", "roll"],
+  ["rewards", "all"],
+  ["planValidation", "strict"],
+  ["housingEffects", "weekly"],
+  ["traitEffects", "apply"],
+];
+
+const EMPLOYMENT_RULES: Readonly<Record<keyof EmploymentRules, true>> = {
+  commitsTime: true, payRequiresAttendance: true, allowJobChange: true, enforceTermination: true,
+};
+
+const LOCATION_GATED: ReadonlySet<unknown> = new Set(["eat", "rest"]);
+
+/** A need-delta record: the closed need keys, integer values. */
+function needDeltaErrors(record: unknown, path: string): ValidationError[] {
+  if (!isPlainObject(record)) return [error("invalid_tuning_value", path)];
+  return Object.keys(record).flatMap((key) => {
+    if (!Object.prototype.hasOwnProperty.call(NEED_KEYS, key)) return [error("unknown_tuning_key", `${path}.${key}`)];
+    return satisfies(record[key], "integer") ? [] : [error("invalid_tuning_value", `${path}.${key}`)];
+  });
+}
+
+/** One error per offending field, under the codes the other tuning fields use. */
+function validateWeekRules(content: SimulationCampaign): ValidationError[] {
+  const errors: ValidationError[] = [];
+  const bad = (path: string): void => { errors.push(error("invalid_tuning_value", path)); };
+
+  for (const field of new Set(SWITCHES.map(([name]) => name))) {
+    const value: unknown = content[field];
+    if (value !== undefined && !SWITCHES.some(([name, accepted]) => name === field && accepted === value)) bad(field);
+  }
+
+  const rules: unknown = content.employmentRules;
+  if (rules !== undefined) {
+    if (!isPlainObject(rules)) bad("employmentRules");
+    else {
+      for (const [key, value] of Object.entries(rules)) {
+        if (!Object.prototype.hasOwnProperty.call(EMPLOYMENT_RULES, key)) errors.push(error("unknown_tuning_key", `employmentRules.${key}`));
+        else if (typeof value !== "boolean") bad(`employmentRules.${key}`);
+      }
+    }
+  }
+
+  const interest: unknown = content.debtInterestBasisPointsPerWeek;
+  if (interest !== undefined && !satisfies(interest, "nonnegative_integer")) bad("debtInterestBasisPointsPerWeek");
+
+  const gated: unknown = content.locationGatedActions;
+  if (gated !== undefined && (!Array.isArray(gated) || !gated.every((entry) => LOCATION_GATED.has(entry)))) bad("locationGatedActions");
+
+  const thresholds: unknown = content.needThresholds;
+  if (thresholds !== undefined) {
+    if (!Array.isArray(thresholds)) bad("needThresholds");
+    else {
+      thresholds.forEach((entry: unknown, i) => {
+        const path = `needThresholds.${i}`;
+        if (!isPlainObject(entry)) return bad(path);
+        if (!Object.prototype.hasOwnProperty.call(NEED_KEYS, entry.need as string)) errors.push(error("unknown_tuning_key", `${path}.need`));
+        // Exactly one bound: none never fires and two leave the direction open.
+        const bounds = [entry.atOrBelow, entry.atOrAbove].filter((bound) => bound !== undefined);
+        if (bounds.length !== 1 || !satisfies(bounds[0], "integer")) bad(path);
+        if (entry.needDeltas !== undefined) errors.push(...needDeltaErrors(entry.needDeltas, `${path}.needDeltas`));
+        if (entry.committedTimeUnits !== undefined && !satisfies(entry.committedTimeUnits, "nonnegative_integer")) bad(`${path}.committedTimeUnits`);
+      });
+    }
+  }
+
+  for (const item of content.items) {
+    const rule: unknown = item.consumable;
+    if (rule === undefined) continue;
+    const path = `items.${item.id}.consumable`;
+    if (!isPlainObject(rule) || typeof rule.group !== "string" || rule.group === "") bad(path);
+    else errors.push(...needDeltaErrors(rule.needDeltas, `${path}.needDeltas`));
+  }
+
+  for (const job of content.jobs) {
+    const check: unknown = job.hiringCheck;
+    if (check !== undefined && (!isPlainObject(check) || !satisfies(check.difficulty, "integer"))) bad(`jobs.${job.id}.hiringCheck`);
+  }
+
+  return errors;
+}
+
+/** Under `rewards: "all"` a reward that names content must name content that exists: applying
+ *  it would otherwise do nothing, silently. */
+function validateRewardTargets(content: SimulationCampaign): ValidationError[] {
+  if (content.rewards !== "all") return [];
+  const known: Partial<Record<Reward["type"], ReadonlySet<string>>> = {
+    item: new Set(content.items.map((i) => i.id)),
+    credential: new Set(content.courses.map((c) => c.id)),
+    unlock_course: new Set(content.courses.map((c) => c.id)),
+    unlock_location: new Set(content.locations.map((l) => l.id)),
+    opportunity: new Set(content.opportunities.map((o) => o.id)),
+  };
+  return allRewards(content).flatMap((reward) => {
+    const ids = known[reward.type];
+    return ids && !ids.has(reward.target ?? "") ? [error("dangling_reference", reward.target ?? reward.type)] : [];
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Tier 1 — collection names an `exists`/`count` condition addresses (§8.2, W111)
 // ---------------------------------------------------------------------------
 
@@ -784,6 +892,8 @@ function validateContent(content: SimulationCampaign, strings: ReadonlyMap<LocKe
     ...validateTuningRecords(content),
     ...validateWeekScalars(content),
     ...validateEvictionStages(content),
+    ...validateWeekRules(content),
+    ...validateRewardTargets(content),
     ...validateCollectionNames(content),
     ...validateWhereFields(content),
   ];
