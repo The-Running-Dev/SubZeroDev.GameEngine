@@ -18,22 +18,20 @@ import type { PlanningOption } from "./planning.js";
 export interface Temperament {
   /** Cash held back beyond a purchase or a tuition before it is made. */
   reserveCents: number;
-  /** Study waits until the goals' tier is reached. */
-  workFirst: boolean;
-  /** Gives up full-time pay for a part-time post while a course runs. */
-  partTimeToStudy: boolean;
   /** Sleeps below this energy. */
   restBelow: number;
   /** Looks after a need this far above the goals' floor for it. */
   margin: number;
+  /** Never applies for a post above the tier the goals ask for. */
+  settles: boolean;
   /** Exercise sessions in a week that needs them. */
   exercise: number;
 }
 
-/** Saves, studies early and keeps itself well. */
-const STEADY: Temperament = { reserveCents: 60_000, workFirst: true, partTimeToStudy: true, restBelow: 45, margin: 15, exercise: 2 };
-/** Holds the full-time job through the course and runs closer to the edge. */
-const CLIMBER: Temperament = { reserveCents: 20_000, workFirst: false, partTimeToStudy: false, restBelow: 30, margin: 5, exercise: 1 };
+/** Saves before it studies, stops climbing once it has what the goals ask, and keeps well. */
+const STEADY: Temperament = { reserveCents: 100_000, restBelow: 45, margin: 15, settles: true, exercise: 2 };
+/** Studies on thinner savings, keeps reaching for the next post and runs closer to the edge. */
+const CLIMBER: Temperament = { reserveCents: 70_000, restBelow: 30, margin: 5, settles: false, exercise: 1 };
 
 /** What the goals ask for, as far as their conditions say it. */
 interface Targets {
@@ -156,32 +154,62 @@ function chooser(temper: Temperament, turn: RivalTurn): () => GameAction | undef
     return needs.energy < below && done("rest") < 2 ? go("rest", undefined, 0) : undefined;
   }
 
+  /** Whether a post is the shorter-hours one on its path. */
+  const partTimeHours = (j: JobDefinition) => content.jobs.some((other) =>
+    other.careerPathId === j.careerPathId && other.tier === j.tier && other.schedule.weeklyTimeCost > j.schedule.weeklyTimeCost);
+
+  const rank = (j: JobDefinition) => JOB_TIER_RANK[j.tier];
+  /** Whether the skills a post asks for are there. What it asks to be worn can be bought. */
+  const skilledFor = (j: JobDefinition) => j.requirements.flatMap((r) => leaves(r.condition)).every((leaf) =>
+    !("field" in leaf) || !leaf.field.startsWith("player.skills.") || typeof leaf.value !== "number"
+    || (actor.skills[leaf.field.slice("player.skills.".length)] ?? 0) >= leaf.value);
+
+  /** A course fits beside a post that takes no more than half the longest week. */
+  const longest = Math.max(0, ...content.jobs.map((j) => j.schedule.weeklyTimeCost));
+  const roomFor = (j: JobDefinition) => j.schedule.weeklyTimeCost * 2 <= longest;
+
+  /** A course and the longest week's work do not fit together. Study starts once the goals' tier is reached and a tuition is saved. */
+  const course = credentialed ? undefined : content.courses
+    .filter((c) => targets.credentials.includes(c.awardsCredential ?? ""))
+    .sort((a, b) => a.durationWeeks - b.durationWeeks || a.tuitionCents - b.tuitionCents || a.id.localeCompare(b.id, "en-US-POSIX"))[0];
+  const studying = enrolled !== undefined
+    || (course !== undefined && tiered && cash >= course.tuitionCents + temper.reserveCents)
+    // Once the hours are given up, stay with the plan while the tuition is still there.
+    || (course !== undefined && tiered && job !== undefined && roomFor(job) && cash >= course.tuitionCents);
+  /** What must be kept back for the study still to come. */
+  const saving = course ? course.tuitionCents + temper.reserveCents : 0;
+
   /** The post worth applying for: a higher tier, a way into work, or the other number of
-   *  hours at the same tier. */
+   *  hours. */
   function seek(): GameAction | undefined {
     if (actor.career.pendingApplications.length > 0 || done("apply_for_job") > 0) return undefined;
-    const studying = temper.partTimeToStudy && !credentialed && (enrolled !== undefined || (tiered && cash >= temper.reserveCents));
+    // With the money made and unhappy, the hours are better spent getting well.
     const shortOfTime = studying || (credentialed && tiered && cash >= targets.cashCents && needs.happiness < (targets.floors["happiness"] ?? 0));
-    const rank = (j: JobDefinition) => JOB_TIER_RANK[j.tier];
     const wanted = content.jobs.filter((candidate) => {
-      if (!job) return true;
-      if (rank(candidate) > rank(job)) return true;
-      if (candidate.careerPathId !== job.careerPathId || rank(candidate) !== rank(job)) return false;
-      return shortOfTime
-        ? candidate.schedule.weeklyTimeCost < job.schedule.weeklyTimeCost
-        : weekly(candidate) > weekly(job);
-    }).sort((a, b) =>
-      rank(b) - rank(a)
-      || (shortOfTime && !job ? 0 : shortOfTime ? a.schedule.weeklyTimeCost - b.schedule.weeklyTimeCost : weekly(b) - weekly(a))
-      || skillSum(b.careerPathId) - skillSum(a.careerPathId)
-      || a.id.localeCompare(b.id, "en-US-POSIX"));
+      // Out of work, take what takes anyone. The step up can come once the rent is covered.
+      if (!job) return candidate.tier === "entry";
+      if (shortOfTime) {
+        return candidate.careerPathId === job.careerPathId && candidate.schedule.weeklyTimeCost < job.schedule.weeklyTimeCost;
+      }
+      if (rank(candidate) > rank(job)) return skilledFor(candidate) && !(temper.settles && rank(candidate) > JOB_TIER_RANK[targets.tier]);
+      return candidate.careerPathId === job.careerPathId && rank(candidate) === rank(job) && weekly(candidate) > weekly(job);
+    }).filter((candidate) => shortOfTime || !partTimeHours(candidate))
+      .sort((a, b) =>
+        rank(b) - rank(a)
+        || weekly(b) - weekly(a)
+        || skillSum(b.careerPathId) - skillSum(a.careerPathId)
+        || a.id.localeCompare(b.id, "en-US-POSIX"));
     if (wanted.length === 0) return undefined;
 
     for (const candidate of wanted) {
       const apply = option("apply_for_job", candidate.id);
       if (apply) return act(apply);
     }
-    if (done("search_for_work") === 0) return go("search_for_work", undefined, 1);
+    // Look only while none of them is posted: a posting stays posted.
+    const posted = new Set(options.filter((o) => o.actionType === "apply_for_job").map((o) => o.targetId));
+    if (!wanted.some((candidate) => posted.has(candidate.id)) && done("search_for_work") === 0) {
+      return go("search_for_work", undefined, 1);
+    }
 
     // Nothing on offer is open: buy what the best of them asks to be worn or owned.
     for (const candidate of wanted) {
@@ -192,23 +220,30 @@ function chooser(temper: Temperament, turn: RivalTurn): () => GameAction | undef
         }
       }
     }
-    return travel("apply_for_job", 1);
+    // Elsewhere, a posting reads as out of place rather than out of reach.
+    const elsewhere = wanted.some((candidate) =>
+      options.some((o) => o.actionType === "apply_for_job" && o.targetId === candidate.id && o.reasonCode === "wrong_location"));
+    return elsewhere ? travel("apply_for_job", 1) : undefined;
   }
 
   function learn(): GameAction | undefined {
     if (enrolled) {
-      for (const type of ["attend_class", "study"] as const) {
+      for (const type of ["study", "attend_class"] as const) {
         if (done(type, enrolled.courseId) > 0) continue;
         const next = go(type, enrolled.courseId, 0);
         if (next) return next;
       }
       return undefined;
     }
-    if (credentialed || (temper.workFirst && !tiered) || done("enroll_course") > 0) return undefined;
-    const course = content.courses
-      .filter((c) => targets.credentials.includes(c.awardsCredential ?? "") && cash >= c.tuitionCents + temper.reserveCents)
-      .sort((a, b) => a.durationWeeks - b.durationWeeks || a.tuitionCents - b.tuitionCents || a.id.localeCompare(b.id, "en-US-POSIX"))[0];
-    return course && go("enroll_course", course.id, 2);
+    if (!course || !studying || done("enroll_course") > 0 || (job && !roomFor(job))) return undefined;
+    return cash >= course.tuitionCents ? go("enroll_course", course.id, 2) : undefined;
+  }
+
+  /** The reading goes with them, so it is done wherever the week finds them, before the
+   *  week's time is spent on anything else. */
+  function read(): GameAction | undefined {
+    const here = enrolled && done("study", enrolled.courseId) === 0 ? option("study", enrolled.courseId) : undefined;
+    return here && act(here);
   }
 
   function work(): GameAction | undefined {
@@ -224,9 +259,12 @@ function chooser(temper: Temperament, turn: RivalTurn): () => GameAction | undef
       const flush = cash >= 40_000 + temper.reserveCents;
       if (held >= (flush ? 4 : 1)) continue;
       // Poorer food is cheaper; take the dearer only with money to spare.
+      // Rent comes before food, until hunger starts to tell.
+      const rent = actor.housing.weeklyCostCents + actor.housing.utilitiesCents + actor.housing.transportCents;
+      const spare = needs.satiety <= 25 ? cash : cash - rent;
       const byPrice = [...items].sort((a, b) => a.purchasePriceCents - b.purchasePriceCents || a.id.localeCompare(b.id, "en-US-POSIX"));
       for (const item of cash >= 20_000 ? byPrice.reverse() : byPrice) {
-        if (cash < item.purchasePriceCents) continue;
+        if (spare < item.purchasePriceCents) continue;
         const next = go("shop", item.id, 0);
         if (next) return next;
       }
@@ -237,7 +275,7 @@ function chooser(temper: Temperament, turn: RivalTurn): () => GameAction | undef
   function wellbeing(): GameAction | undefined {
     const short = (need: "happiness" | "health") => needs[need] < (targets.floors[need] ?? 40) + temper.margin;
     if (!short("happiness") && !short("health")) return undefined;
-    if (short("happiness") && cash >= 40_000 + temper.reserveCents && done("shop") === 0) {
+    if (short("happiness") && cash >= 40_000 + temper.reserveCents + saving) {
       const comfort = content.items
         .filter((i) => owned(i.id) === 0 && i.effects.some((e) => e.target === "player.needs.happiness" && e.value > 0))
         .sort((a, b) => a.purchasePriceCents - b.purchasePriceCents || a.id.localeCompare(b.id, "en-US-POSIX"))[0];
@@ -247,8 +285,16 @@ function chooser(temper: Temperament, turn: RivalTurn): () => GameAction | undef
     return needs.energy > 20 && done("exercise") < temper.exercise ? go("exercise", undefined, 0) : undefined;
   }
 
-  return () => answer() ?? payRent() ?? sleep(temper.restBelow) ?? seek() ?? learn() ?? work()
-    ?? provision() ?? wellbeing() ?? sleep(70);
+  // The week's wage comes before anything that spends the week's time, except a change of
+  // hours: the office is too far from the job to visit after it, so that week's shift is missed.
+  const changingHours = studying && job !== undefined && !roomFor(job);
+  // Nor does a step up wait for a free afternoon, once there is something saved to live on.
+  const climbing = job !== undefined && !tiered && cash >= temper.reserveCents / 4
+    && content.jobs.some((c) => rank(c) > rank(job) && !partTimeHours(c) && skilledFor(c));
+  return () => answer() ?? payRent() ?? read() ?? sleep(temper.restBelow) ?? (changingHours || climbing ? seek() : undefined) ?? work()
+    ?? (needs.satiety > 30 ? learn() : undefined) ?? provision() ?? seek() ?? learn() ?? wellbeing() ?? sleep(70)
+    // A week ends at home, a step from everywhere the next one starts.
+    ?? travel("rest");
 }
 
 function strategy(id: string, temper: Temperament): AgentStrategy {
