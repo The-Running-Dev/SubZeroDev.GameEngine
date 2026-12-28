@@ -95,7 +95,7 @@
  * spent-time change only when a campaign prices one positive.
  */
 
-import { uncommittedFlag } from "./startOfWeek.js";
+import { enrolledThisWeek, uncommittedFlag } from "./startOfWeek.js";
 import type { KindContext } from "../../core/kernel/types.js";
 import type { StateChange, OutcomeMessage } from "../../core/kernel/reasons.js";
 import type { ValidationError, ValidationWarning } from "../../core/validation/types.js";
@@ -790,7 +790,8 @@ export const attendClassResolver: ActionResolver = pricedByCampaign("attend_clas
     if (!activeEnrollment(state, action.targetId)) return requirementUnmetError();
     const campaign = simulationCampaign(ctx);
     if (!locationAllows(state, campaign, "attend_class")) return wrongLocationError();
-    if (state.player.flags[uncommittedFlag(`course:${action.targetId}`)] === true) return notCommitted();
+    if (enrolledThisWeek(state, activeEnrollment(state, action.targetId)!, campaign)
+      || state.player.flags[uncommittedFlag(`course:${action.targetId}`)] === true) return notCommitted();
     return { valid: true, errors: [], warnings: [], calculatedTimeCost: 0, calculatedMoneyCostCents: NO_MONEY_COST };
   },
   calculate: (state, action): ActionOutcome => {
@@ -817,6 +818,7 @@ export const studyResolver: ActionResolver = {
     if (!activeEnrollment(state, action.targetId)) return requirementUnmetError();
     const campaign = simulationCampaign(ctx);
     if (!locationAllows(state, campaign, "study")) return wrongLocationError();
+    if (enrolledThisWeek(state, activeEnrollment(state, action.targetId)!, campaign)) return notCommitted();
     const cost = fixedTimeCost(ctx, "study");
     if (availableTimeUnits(state) < cost) return insufficientTimeError();
     return { valid: true, errors: [], warnings: [], calculatedTimeCost: cost, calculatedMoneyCostCents: NO_MONEY_COST };

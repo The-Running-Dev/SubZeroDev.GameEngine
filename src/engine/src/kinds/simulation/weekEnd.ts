@@ -6,7 +6,7 @@
 import type { ResolutionEmitter } from "../../core/observability/types.js";
 import type { OutcomeMessage, StateChange } from "../../core/kernel/reasons.js";
 import type { SimulationCampaign } from "./campaign.js";
-import { runEndOfWeek, type EndOfWeekWorld } from "./endOfWeek.js";
+import { runEndOfWeek, type EndOfWeekWorld, type WeekFigures } from "./endOfWeek.js";
 import { SIMULATION_EVENTS } from "./events.js";
 import { jobCommitment, passedThresholds, runStartOfWeek, uncommittedFlag } from "./startOfWeek.js";
 import type { SimulationKindState } from "./state.js";
@@ -72,7 +72,7 @@ export function resolveWeekEnd(
   content: SimulationCampaign,
   emit: ResolutionEmitter,
   draws: WeekEndDraws,
-): { state: SimulationKindState; changes: StateChange[]; messages: OutcomeMessage[] } {
+): { state: SimulationKindState; changes: StateChange[]; messages: OutcomeMessage[]; figures: WeekFigures } {
   // Folded before the end-of-week pass, not after it, so a `goals`/`failure`/
   // `achievements` condition reading `player.counters.<reason>` sees what the player
   // actually did *this* week. §6.2 fixes the rule and not its timing; the boundary this
@@ -124,5 +124,6 @@ export function resolveWeekEnd(
     state: foldCounters(started, commitment.changes),
     changes: [...endOfWeekResult.changes, ...commitment.changes],
     messages: [...endOfWeekResult.messages, ...commitment.messages],
+    figures: endOfWeekResult.figures,
   };
 }

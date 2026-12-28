@@ -184,14 +184,17 @@ export interface RewardSource {
  *  rejects such content before play. */
 export function grantReward(state: SimulationKindState, campaign: SimulationCampaign, reward: Reward, source: RewardSource): Ruled {
   const none: Ruled = { state, changes: [] };
-  const { reason, sourceId } = source;
+  const { sourceId } = source;
+  // `corrections` says a reward that takes something away is a loss.
+  const reasonFor = (loses: boolean): string => (loses && campaign.corrections === "apply" ? "reward_deducted" : source.reason);
+  const reason = source.reason;
   const week = state.calendar.currentWeek;
   const player = state.player;
   const target = reward.target ?? "";
   const amount = typeof reward.value === "number" ? reward.value : undefined;
   const set = (next: SimulationKindState, path: string, value: unknown, previous?: unknown): Ruled => ({
     state: next,
-    changes: [{ path, op: "set", value, ...(previous !== undefined ? { previous } : {}), reason, visible: true } as StateChange],
+    changes: [{ path, op: "set", value, ...(previous !== undefined ? { previous } : {}), reason: reasonFor(typeof value === "number" && typeof previous === "number" && value < previous), visible: true } as StateChange],
   });
   const withPlayer = (patch: Partial<SimulationKindState["player"]>): SimulationKindState => ({ ...state, player: { ...player, ...patch } });
   const flag = (key: string, value: boolean): Ruled =>
@@ -226,7 +229,7 @@ export function grantReward(state: SimulationKindState, campaign: SimulationCamp
       return after === before ? none : set(withPlayer({ reputation: { ...player.reputation, [target]: after } }), `player.reputation.${target}`, after, before);
     }
     case "relationship":
-      return amount === undefined ? none : addAffinity(state, campaign, target, amount, reason);
+      return amount === undefined ? none : addAffinity(state, campaign, target, amount, reasonFor(amount < 0));
     case "item": {
       const def = campaign.items.find((i) => i.id === target);
       if (!def) return none;

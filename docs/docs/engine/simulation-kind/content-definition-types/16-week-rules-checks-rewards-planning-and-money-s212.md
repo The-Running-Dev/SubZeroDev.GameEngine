@@ -26,17 +26,21 @@ interface JobDefinition { hiringCheck?: CheckDefinition }
   `JobDefinition.hiringCheck` as an application resolves, and `PromotionPath.baseChance` as a
   percentage. Chance is `clamp(50 + value − difficulty + Σ(weight × modifier value),
   minimumChance ?? 5, maximumChance ?? 95)`, `value` being the named skill or attribute. Each
-  draw comes from a stream keyed by actor and subject, so one actor never shifts another's.
+  draw comes from a stream keyed by actor and subject, so one actor never shifts another's. A
+  `baseChance` of 100 draws nothing.
 - **`rewards: "all"`** applies every `Reward` type wherever one is declared, honours an outcome's
   `generatedEvents` and `generatedOpportunities`, and makes accepting a `job_offer` or `promotion`
-  change the job. A reward must be well formed or the campaign is refused (§14). Two rewards from
+  change the job. A reward must be well formed or the campaign is refused (§14);
+  a `skill` or `reputation` target is the bare key, and a skill must be one the campaign declares
+  where it declares any. Two rewards from
   one source in one week make two effects, the second's id suffixed `:1`. The change takes effect at the week's end, after pay, so `work` and the week's
   committed hours stay the held job's. An accepted offer outranks an application resolving the same
   week, which lapses. A `flag` reward's value is boolean. `unlock_location` and `unlock_course` set
   `player.flags["unlocked:<id>"]`; nothing yet reads `unlockedBy`.
 - **`planValidation: "strict"`** judges a plan on its preview, in which every draw made while the
-  plan runs fails (`maintain_item` with a `skillCheck` under `checks: "roll"`, and
-  `negotiate_job_terms`); such an entry carries `successChance`. `plan.add` refuses, with the
+  plan runs takes the worst roll (`maintain_item` with a `skillCheck` under `checks: "roll"`, and
+  `negotiate_job_terms`). An entry with a check carries `successChance`, including one drawn only as
+  a week ends (an application, an event answer), on which no later entry rests. `plan.add` refuses, with the
   resolver's own code, what that preview would refuse. `end_week` first refuses, naming the entry
   and drawing nothing, a plan with an entry that is `ok: false`. It then runs with real draws, and
   an entry that no longer validates is skipped: no time, no money, an `action_skipped` change and a

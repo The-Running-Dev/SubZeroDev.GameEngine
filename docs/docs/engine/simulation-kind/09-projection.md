@@ -8,9 +8,14 @@ hide_title: true
 
 ## 9. Projection
 
-**Forecast.** `planning.forecast` is the week's end and the next week's start run on the preview
-by the same code `end_week` runs, with every check failing, no random draw and no rival. So it
-equals what the week does except for what `uncertain` names.
+**Forecast.** `planning.forecast` is the week's end and the next week's start run on the preview,
+after folding the plan's own changes into the counters, by the same code `end_week` runs, with the
+worst roll for every check, no random draw and no rival. Every figure is one that run produced, so
+each equals what the week does except for what `uncertain` names: `checks` only where a draw that
+could go either way is made, `events`, `opportunities` and `rivals` where the campaign has any.
+
+A condition that throws when read, such as one naming a field that does not exist, is unmet in the
+view (`requirement_unmet`), and `forecast` is absent where the week's end cannot read one.
 
 **Goal progress.** Under `corrections: "apply"` each active goal's `progressNotes` in the view has
 one note per top-level clause of its `conditions` (the children of `all` or `any`, else the whole
@@ -49,7 +54,7 @@ interface SimulationPlanning {          // `SimulationView.planning`: what the p
              reasonCode?: string; messageKey?: LocKey; unmet?: LocKey[];
              successChance?: number;    // under `checks: "roll"`; the roll itself is never projected
              timeCost: number; moneyCostCents: Cents }[];
-  forecast: { wageCents: Cents; housingChargeCents: Cents; shortfallCents: Cents; interestCents: Cents;
+  forecast?: { wageCents: Cents; housingChargeCents: Cents; shortfallCents: Cents; interestCents: Cents;
               consumption: { group: string; definitionId?: string }[];
               severanceCents: Cents; runningCostCents: Cents; lateFeeCents: Cents;
               cashCents: Cents; debtCents: Cents; overdueRentCents: Cents;   // at the next week's start

@@ -1,0 +1,501 @@
+{
+ "capturedAt": "d8712e724ba07dfdf928a9c859084d297906c77f",
+ "weeks": [
+  {
+   "job": null,
+   "changes": [
+    {
+     "path": "calendar.spentTimeUnits",
+     "op": "increment",
+     "value": 2,
+     "reason": "action_search_for_work",
+     "visible": true
+    },
+    {
+     "path": "world.jobMarket.openings.job-cashier.postedWeek",
+     "op": "set",
+     "value": 1,
+     "reason": "action_search_for_work",
+     "visible": true
+    },
+    {
+     "path": "world.jobMarket.openings.job-cashier.contested",
+     "op": "set",
+     "value": false,
+     "reason": "action_search_for_work",
+     "visible": false
+    },
+    {
+     "path": "world.jobMarket.openings.job-accountant.postedWeek",
+     "op": "set",
+     "value": 1,
+     "reason": "action_search_for_work",
+     "visible": true
+    },
+    {
+     "path": "world.jobMarket.openings.job-accountant.contested",
+     "op": "set",
+     "value": false,
+     "reason": "action_search_for_work",
+     "visible": false
+    },
+    {
+     "path": "calendar.spentTimeUnits",
+     "op": "increment",
+     "value": 1,
+     "reason": "action_apply_for_job",
+     "visible": true
+    },
+    {
+     "path": "player.career.pendingApplications.job-cashier.resolvesWeek",
+     "op": "set",
+     "value": 2,
+     "reason": "action_apply_for_job",
+     "visible": true
+    },
+    {
+     "path": "player.career.pendingApplications.job-cashier.contested",
+     "op": "set",
+     "value": false,
+     "reason": "action_apply_for_job",
+     "visible": false
+    },
+    {
+     "path": "player.finances.cashCents",
+     "op": "decrement",
+     "value": 5000,
+     "previous": 20000,
+     "reason": "rent_charged",
+     "visible": true
+    },
+    {
+     "path": "player.needs.energy",
+     "op": "set",
+     "value": 47,
+     "previous": 50,
+     "reason": "need_drift",
+     "visible": true
+    },
+    {
+     "path": "player.needs.happiness",
+     "op": "set",
+     "value": 58,
+     "previous": 60,
+     "reason": "need_drift",
+     "visible": true
+    },
+    {
+     "path": "player.needs.health",
+     "op": "set",
+     "value": 79,
+     "previous": 80,
+     "reason": "need_drift",
+     "visible": true
+    },
+    {
+     "path": "player.needs.satiety",
+     "op": "set",
+     "value": 76,
+     "previous": 80,
+     "reason": "need_drift",
+     "visible": true
+    },
+    {
+     "path": "player.needs.stress",
+     "op": "set",
+     "value": 22,
+     "previous": 20,
+     "reason": "need_drift",
+     "visible": true
+    }
+   ],
+   "save": "{\"actionLog\":[{\"actionId\":\"plan.add\",\"params\":{\"actionType\":\"search_for_work\"},\"seq\":0},{\"actionId\":\"plan.add\",\"params\":{\"actionType\":\"apply_for_job\",\"targetId\":\"job-cashier\"},\"seq\":1},{\"actionId\":\"end_week\",\"seq\":2}],\"campaignId\":\"s212\",\"campaignVersion\":\"1.0.0\",\"formatVersion\":1,\"gameId\":\"game\",\"kindId\":\"simulation\",\"kindState\":{\"activeEffects\":[],\"activeOpportunities\":[],\"calendar\":{\"committedTimeUnits\":0,\"currentWeek\":2,\"currentYear\":1,\"spentTimeUnits\":0,\"totalTimeUnits\":14},\"economy\":{\"flags\":{},\"inflation\":200,\"interestRate\":300,\"marketPrices\":{},\"publishedIndicators\":[],\"sectorDemand\":{},\"unemploymentRate\":500},\"goals\":[{\"consecutiveWeeksSatisfied\":0,\"definitionId\":\"goal-well-rested\",\"progressNotes\":[],\"satisfiedThisWeek\":false,\"status\":\"active\"}],\"pendingEventResponses\":[],\"plan\":{\"actions\":[],\"week\":2},\"player\":{\"attributes\":{\"charisma\":50,\"creativity\":50,\"discipline\":50,\"intelligence\":50,\"luck\":50,\"resilience\":50,\"wisdom\":50},\"businesses\":[],\"career\":{\"highestTierAchieved\":\"entry\",\"history\":[],\"pendingApplications\":[{\"contested\":false,\"jobId\":\"job-cashier\",\"outcome\":\"pending\",\"resolvesWeek\":2,\"submittedWeek\":1}],\"totalWeeksEmployed\":0},\"counters\":{\"action_apply_for_job\":3,\"action_search_for_work\":5,\"need_drift\":5,\"rent_charged\":1},\"currentLocationId\":\"home\",\"education\":{\"completedCourseIds\":[],\"credentials\":[],\"enrollments\":[],\"failedCourseIds\":[]},\"finances\":{\"accounts\":[],\"cashCents\":15000,\"debtCents\":0,\"overdueBalanceCents\":0,\"savingsCents\":0,\"weeklyExpensesCents\":0,\"weeklyIncomeCents\":0},\"flags\":{},\"housing\":{\"damage\":0,\"definitionId\":\"housing-default\",\"depositPaidCents\":0,\"evictionStage\":\"none\",\"missedPayments\":0,\"movedInWeek\":1,\"overdueRentCents\":0,\"ownership\":\"renting\",\"rentDueWeek\":1,\"transportCents\":0,\"utilitiesCents\":0,\"weeklyCostCents\":5000},\"identity\":{\"actorId\":\"player\",\"age\":28,\"backgroundId\":\"background-default\",\"name\":\"Alex\"},\"inventory\":[],\"needs\":{\"energy\":47,\"happiness\":58,\"health\":79,\"satiety\":76,\"stress\":22},\"projects\":[],\"relationships\":[],\"reputation\":{},\"skills\":{\"bookkeeping\":0},\"traits\":[]},\"resolution\":null,\"scheduledEvents\":[],\"world\":{\"agents\":[],\"chainStates\":[],\"eventCooldowns\":{},\"firedUniqueEvents\":[],\"flags\":{},\"headlinePool\":{\"cyclesCompleted\":0,\"remainingIds\":[]},\"jobMarket\":{\"openings\":[{\"contested\":false,\"jobId\":\"job-cashier\",\"postedWeek\":1},{\"contested\":false,\"jobId\":\"job-accountant\",\"postedWeek\":1}]},\"locations\":[{\"accessible\":true,\"definitionId\":\"home\",\"discovered\":true}],\"npcs\":[],\"strangenessBase\":0}},\"seed\":\"seed\",\"status\":\"active\"}"
+  },
+  {
+   "job": "job-cashier",
+   "changes": [
+    {
+     "path": "player.needs.energy",
+     "op": "set",
+     "value": 67,
+     "previous": 47,
+     "reason": "action_rest",
+     "visible": true
+    },
+    {
+     "path": "player.needs.stress",
+     "op": "set",
+     "value": 17,
+     "previous": 22,
+     "reason": "action_rest",
+     "visible": true
+    },
+    {
+     "path": "player.finances.cashCents",
+     "op": "increment",
+     "value": 30000,
+     "previous": 15000,
+     "reason": "wage_payment",
+     "visible": true
+    },
+    {
+     "path": "player.finances.cashCents",
+     "op": "decrement",
+     "value": 5000,
+     "previous": 45000,
+     "reason": "rent_charged",
+     "visible": true
+    },
+    {
+     "path": "player.needs.energy",
+     "op": "set",
+     "value": 64,
+     "previous": 67,
+     "reason": "need_drift",
+     "visible": true
+    },
+    {
+     "path": "player.needs.happiness",
+     "op": "set",
+     "value": 56,
+     "previous": 58,
+     "reason": "need_drift",
+     "visible": true
+    },
+    {
+     "path": "player.needs.health",
+     "op": "set",
+     "value": 78,
+     "previous": 79,
+     "reason": "need_drift",
+     "visible": true
+    },
+    {
+     "path": "player.needs.satiety",
+     "op": "set",
+     "value": 72,
+     "previous": 76,
+     "reason": "need_drift",
+     "visible": true
+    },
+    {
+     "path": "player.needs.stress",
+     "op": "set",
+     "value": 19,
+     "previous": 17,
+     "reason": "need_drift",
+     "visible": true
+    }
+   ],
+   "save": "{\"actionLog\":[{\"actionId\":\"plan.add\",\"params\":{\"actionType\":\"search_for_work\"},\"seq\":0},{\"actionId\":\"plan.add\",\"params\":{\"actionType\":\"apply_for_job\",\"targetId\":\"job-cashier\"},\"seq\":1},{\"actionId\":\"end_week\",\"seq\":2},{\"actionId\":\"plan.add\",\"params\":{\"actionType\":\"rest\"},\"seq\":3},{\"actionId\":\"end_week\",\"seq\":4}],\"campaignId\":\"s212\",\"campaignVersion\":\"1.0.0\",\"formatVersion\":1,\"gameId\":\"game\",\"kindId\":\"simulation\",\"kindState\":{\"activeEffects\":[],\"activeOpportunities\":[],\"calendar\":{\"committedTimeUnits\":0,\"currentWeek\":3,\"currentYear\":1,\"spentTimeUnits\":0,\"totalTimeUnits\":14},\"economy\":{\"flags\":{},\"inflation\":200,\"interestRate\":300,\"marketPrices\":{},\"publishedIndicators\":[],\"sectorDemand\":{},\"unemploymentRate\":500},\"goals\":[{\"consecutiveWeeksSatisfied\":0,\"definitionId\":\"goal-well-rested\",\"progressNotes\":[],\"satisfiedThisWeek\":false,\"status\":\"active\"}],\"pendingEventResponses\":[],\"plan\":{\"actions\":[],\"week\":3},\"player\":{\"attributes\":{\"charisma\":50,\"creativity\":50,\"discipline\":50,\"intelligence\":50,\"luck\":50,\"resilience\":50,\"wisdom\":50},\"businesses\":[],\"career\":{\"currentEmployment\":{\"attendanceRatio\":100,\"employerId\":\"employer-cornerstore\",\"jobId\":\"job-cashier\",\"performance\":50,\"startedWeek\":2,\"warnings\":0,\"weeklyPayCents\":30000,\"weeksAtCurrentPay\":0},\"highestTierAchieved\":\"entry\",\"history\":[],\"pendingApplications\":[],\"totalWeeksEmployed\":0},\"counters\":{\"action_apply_for_job\":3,\"action_rest\":2,\"action_search_for_work\":5,\"need_drift\":10,\"rent_charged\":2,\"wage_payment\":1},\"currentLocationId\":\"home\",\"education\":{\"completedCourseIds\":[],\"credentials\":[],\"enrollments\":[],\"failedCourseIds\":[]},\"finances\":{\"accounts\":[],\"cashCents\":40000,\"debtCents\":0,\"overdueBalanceCents\":0,\"savingsCents\":0,\"weeklyExpensesCents\":0,\"weeklyIncomeCents\":0},\"flags\":{\"workedOvertimeThisWeek\":false,\"workedThisWeek\":false},\"housing\":{\"damage\":0,\"definitionId\":\"housing-default\",\"depositPaidCents\":0,\"evictionStage\":\"none\",\"missedPayments\":0,\"movedInWeek\":1,\"overdueRentCents\":0,\"ownership\":\"renting\",\"rentDueWeek\":1,\"transportCents\":0,\"utilitiesCents\":0,\"weeklyCostCents\":5000},\"identity\":{\"actorId\":\"player\",\"age\":28,\"backgroundId\":\"background-default\",\"name\":\"Alex\"},\"inventory\":[],\"needs\":{\"energy\":64,\"happiness\":56,\"health\":78,\"satiety\":72,\"stress\":19},\"projects\":[],\"relationships\":[],\"reputation\":{},\"skills\":{\"bookkeeping\":0},\"traits\":[]},\"resolution\":null,\"scheduledEvents\":[],\"world\":{\"agents\":[],\"chainStates\":[],\"eventCooldowns\":{},\"firedUniqueEvents\":[],\"flags\":{},\"headlinePool\":{\"cyclesCompleted\":0,\"remainingIds\":[]},\"jobMarket\":{\"openings\":[{\"contested\":false,\"jobId\":\"job-accountant\",\"postedWeek\":1}]},\"locations\":[{\"accessible\":true,\"definitionId\":\"home\",\"discovered\":true}],\"npcs\":[],\"strangenessBase\":0}},\"seed\":\"seed\",\"status\":\"active\"}"
+  },
+  {
+   "job": "job-cashier",
+   "changes": [
+    {
+     "path": "calendar.spentTimeUnits",
+     "op": "increment",
+     "value": 6,
+     "reason": "action_work",
+     "visible": true
+    },
+    {
+     "path": "player.flags.workedThisWeek",
+     "op": "set",
+     "value": true,
+     "previous": false,
+     "reason": "action_work",
+     "visible": true
+    },
+    {
+     "path": "player.finances.cashCents",
+     "op": "increment",
+     "value": 30000,
+     "previous": 40000,
+     "reason": "wage_payment",
+     "visible": true
+    },
+    {
+     "path": "player.finances.cashCents",
+     "op": "decrement",
+     "value": 5000,
+     "previous": 70000,
+     "reason": "rent_charged",
+     "visible": true
+    },
+    {
+     "path": "player.needs.energy",
+     "op": "set",
+     "value": 61,
+     "previous": 64,
+     "reason": "need_drift",
+     "visible": true
+    },
+    {
+     "path": "player.needs.happiness",
+     "op": "set",
+     "value": 54,
+     "previous": 56,
+     "reason": "need_drift",
+     "visible": true
+    },
+    {
+     "path": "player.needs.health",
+     "op": "set",
+     "value": 77,
+     "previous": 78,
+     "reason": "need_drift",
+     "visible": true
+    },
+    {
+     "path": "player.needs.satiety",
+     "op": "set",
+     "value": 68,
+     "previous": 72,
+     "reason": "need_drift",
+     "visible": true
+    },
+    {
+     "path": "player.needs.stress",
+     "op": "set",
+     "value": 21,
+     "previous": 19,
+     "reason": "need_drift",
+     "visible": true
+    }
+   ],
+   "save": "{\"actionLog\":[{\"actionId\":\"plan.add\",\"params\":{\"actionType\":\"search_for_work\"},\"seq\":0},{\"actionId\":\"plan.add\",\"params\":{\"actionType\":\"apply_for_job\",\"targetId\":\"job-cashier\"},\"seq\":1},{\"actionId\":\"end_week\",\"seq\":2},{\"actionId\":\"plan.add\",\"params\":{\"actionType\":\"rest\"},\"seq\":3},{\"actionId\":\"end_week\",\"seq\":4},{\"actionId\":\"plan.add\",\"params\":{\"actionType\":\"work\"},\"seq\":5},{\"actionId\":\"end_week\",\"seq\":6}],\"campaignId\":\"s212\",\"campaignVersion\":\"1.0.0\",\"formatVersion\":1,\"gameId\":\"game\",\"kindId\":\"simulation\",\"kindState\":{\"activeEffects\":[],\"activeOpportunities\":[],\"calendar\":{\"committedTimeUnits\":0,\"currentWeek\":4,\"currentYear\":1,\"spentTimeUnits\":0,\"totalTimeUnits\":14},\"economy\":{\"flags\":{},\"inflation\":200,\"interestRate\":300,\"marketPrices\":{},\"publishedIndicators\":[],\"sectorDemand\":{},\"unemploymentRate\":500},\"goals\":[{\"consecutiveWeeksSatisfied\":0,\"definitionId\":\"goal-well-rested\",\"progressNotes\":[],\"satisfiedThisWeek\":false,\"status\":\"active\"}],\"pendingEventResponses\":[],\"plan\":{\"actions\":[],\"week\":4},\"player\":{\"attributes\":{\"charisma\":50,\"creativity\":50,\"discipline\":50,\"intelligence\":50,\"luck\":50,\"resilience\":50,\"wisdom\":50},\"businesses\":[],\"career\":{\"currentEmployment\":{\"attendanceRatio\":100,\"employerId\":\"employer-cornerstore\",\"jobId\":\"job-cashier\",\"performance\":58,\"startedWeek\":2,\"warnings\":0,\"weeklyPayCents\":30000,\"weeksAtCurrentPay\":0},\"highestTierAchieved\":\"entry\",\"history\":[],\"pendingApplications\":[],\"totalWeeksEmployed\":1},\"counters\":{\"action_apply_for_job\":3,\"action_rest\":2,\"action_search_for_work\":5,\"action_work\":2,\"need_drift\":15,\"rent_charged\":3,\"wage_payment\":2},\"currentLocationId\":\"home\",\"education\":{\"completedCourseIds\":[],\"credentials\":[],\"enrollments\":[],\"failedCourseIds\":[]},\"finances\":{\"accounts\":[],\"cashCents\":65000,\"debtCents\":0,\"overdueBalanceCents\":0,\"savingsCents\":0,\"weeklyExpensesCents\":0,\"weeklyIncomeCents\":0},\"flags\":{\"workedOvertimeThisWeek\":false,\"workedThisWeek\":false},\"housing\":{\"damage\":0,\"definitionId\":\"housing-default\",\"depositPaidCents\":0,\"evictionStage\":\"none\",\"missedPayments\":0,\"movedInWeek\":1,\"overdueRentCents\":0,\"ownership\":\"renting\",\"rentDueWeek\":1,\"transportCents\":0,\"utilitiesCents\":0,\"weeklyCostCents\":5000},\"identity\":{\"actorId\":\"player\",\"age\":28,\"backgroundId\":\"background-default\",\"name\":\"Alex\"},\"inventory\":[],\"needs\":{\"energy\":61,\"happiness\":54,\"health\":77,\"satiety\":68,\"stress\":21},\"projects\":[],\"relationships\":[],\"reputation\":{},\"skills\":{\"bookkeeping\":0},\"traits\":[]},\"resolution\":null,\"scheduledEvents\":[],\"world\":{\"agents\":[],\"chainStates\":[],\"eventCooldowns\":{},\"firedUniqueEvents\":[],\"flags\":{},\"headlinePool\":{\"cyclesCompleted\":0,\"remainingIds\":[]},\"jobMarket\":{\"openings\":[{\"contested\":false,\"jobId\":\"job-accountant\",\"postedWeek\":1}]},\"locations\":[{\"accessible\":true,\"definitionId\":\"home\",\"discovered\":true}],\"npcs\":[],\"strangenessBase\":0}},\"seed\":\"seed\",\"status\":\"active\"}"
+  },
+  {
+   "job": "job-cashier",
+   "changes": [
+    {
+     "path": "calendar.spentTimeUnits",
+     "op": "increment",
+     "value": 6,
+     "reason": "action_work",
+     "visible": true
+    },
+    {
+     "path": "player.flags.workedThisWeek",
+     "op": "set",
+     "value": true,
+     "previous": false,
+     "reason": "action_work",
+     "visible": true
+    },
+    {
+     "path": "player.finances.cashCents",
+     "op": "increment",
+     "value": 30000,
+     "previous": 65000,
+     "reason": "wage_payment",
+     "visible": true
+    },
+    {
+     "path": "player.finances.cashCents",
+     "op": "decrement",
+     "value": 5000,
+     "previous": 95000,
+     "reason": "rent_charged",
+     "visible": true
+    },
+    {
+     "path": "player.needs.energy",
+     "op": "set",
+     "value": 58,
+     "previous": 61,
+     "reason": "need_drift",
+     "visible": true
+    },
+    {
+     "path": "player.needs.happiness",
+     "op": "set",
+     "value": 52,
+     "previous": 54,
+     "reason": "need_drift",
+     "visible": true
+    },
+    {
+     "path": "player.needs.health",
+     "op": "set",
+     "value": 76,
+     "previous": 77,
+     "reason": "need_drift",
+     "visible": true
+    },
+    {
+     "path": "player.needs.satiety",
+     "op": "set",
+     "value": 64,
+     "previous": 68,
+     "reason": "need_drift",
+     "visible": true
+    },
+    {
+     "path": "player.needs.stress",
+     "op": "set",
+     "value": 23,
+     "previous": 21,
+     "reason": "need_drift",
+     "visible": true
+    }
+   ],
+   "save": "{\"actionLog\":[{\"actionId\":\"plan.add\",\"params\":{\"actionType\":\"search_for_work\"},\"seq\":0},{\"actionId\":\"plan.add\",\"params\":{\"actionType\":\"apply_for_job\",\"targetId\":\"job-cashier\"},\"seq\":1},{\"actionId\":\"end_week\",\"seq\":2},{\"actionId\":\"plan.add\",\"params\":{\"actionType\":\"rest\"},\"seq\":3},{\"actionId\":\"end_week\",\"seq\":4},{\"actionId\":\"plan.add\",\"params\":{\"actionType\":\"work\"},\"seq\":5},{\"actionId\":\"end_week\",\"seq\":6},{\"actionId\":\"plan.add\",\"params\":{\"actionType\":\"work\"},\"seq\":7},{\"actionId\":\"end_week\",\"seq\":8}],\"campaignId\":\"s212\",\"campaignVersion\":\"1.0.0\",\"formatVersion\":1,\"gameId\":\"game\",\"kindId\":\"simulation\",\"kindState\":{\"activeEffects\":[],\"activeOpportunities\":[],\"calendar\":{\"committedTimeUnits\":0,\"currentWeek\":5,\"currentYear\":1,\"spentTimeUnits\":0,\"totalTimeUnits\":14},\"economy\":{\"flags\":{},\"inflation\":200,\"interestRate\":300,\"marketPrices\":{},\"publishedIndicators\":[],\"sectorDemand\":{},\"unemploymentRate\":500},\"goals\":[{\"consecutiveWeeksSatisfied\":0,\"definitionId\":\"goal-well-rested\",\"progressNotes\":[],\"satisfiedThisWeek\":false,\"status\":\"active\"}],\"pendingEventResponses\":[],\"plan\":{\"actions\":[],\"week\":5},\"player\":{\"attributes\":{\"charisma\":50,\"creativity\":50,\"discipline\":50,\"intelligence\":50,\"luck\":50,\"resilience\":50,\"wisdom\":50},\"businesses\":[],\"career\":{\"currentEmployment\":{\"attendanceRatio\":100,\"employerId\":\"employer-cornerstore\",\"jobId\":\"job-cashier\",\"performance\":66,\"startedWeek\":2,\"warnings\":0,\"weeklyPayCents\":30000,\"weeksAtCurrentPay\":0},\"highestTierAchieved\":\"entry\",\"history\":[],\"pendingApplications\":[],\"totalWeeksEmployed\":2},\"counters\":{\"action_apply_for_job\":3,\"action_rest\":2,\"action_search_for_work\":5,\"action_work\":4,\"need_drift\":20,\"rent_charged\":4,\"wage_payment\":3},\"currentLocationId\":\"home\",\"education\":{\"completedCourseIds\":[],\"credentials\":[],\"enrollments\":[],\"failedCourseIds\":[]},\"finances\":{\"accounts\":[],\"cashCents\":90000,\"debtCents\":0,\"overdueBalanceCents\":0,\"savingsCents\":0,\"weeklyExpensesCents\":0,\"weeklyIncomeCents\":0},\"flags\":{\"workedOvertimeThisWeek\":false,\"workedThisWeek\":false},\"housing\":{\"damage\":0,\"definitionId\":\"housing-default\",\"depositPaidCents\":0,\"evictionStage\":\"none\",\"missedPayments\":0,\"movedInWeek\":1,\"overdueRentCents\":0,\"ownership\":\"renting\",\"rentDueWeek\":1,\"transportCents\":0,\"utilitiesCents\":0,\"weeklyCostCents\":5000},\"identity\":{\"actorId\":\"player\",\"age\":28,\"backgroundId\":\"background-default\",\"name\":\"Alex\"},\"inventory\":[],\"needs\":{\"energy\":58,\"happiness\":52,\"health\":76,\"satiety\":64,\"stress\":23},\"projects\":[],\"relationships\":[],\"reputation\":{},\"skills\":{\"bookkeeping\":0},\"traits\":[]},\"resolution\":null,\"scheduledEvents\":[],\"world\":{\"agents\":[],\"chainStates\":[],\"eventCooldowns\":{},\"firedUniqueEvents\":[],\"flags\":{},\"headlinePool\":{\"cyclesCompleted\":0,\"remainingIds\":[]},\"jobMarket\":{\"openings\":[{\"contested\":false,\"jobId\":\"job-accountant\",\"postedWeek\":1}]},\"locations\":[{\"accessible\":true,\"definitionId\":\"home\",\"discovered\":true}],\"npcs\":[],\"strangenessBase\":0}},\"seed\":\"seed\",\"status\":\"active\"}"
+  },
+  {
+   "job": "job-accountant",
+   "changes": [
+    {
+     "path": "calendar.spentTimeUnits",
+     "op": "increment",
+     "value": 6,
+     "reason": "action_work",
+     "visible": true
+    },
+    {
+     "path": "player.flags.workedThisWeek",
+     "op": "set",
+     "value": true,
+     "previous": false,
+     "reason": "action_work",
+     "visible": true
+    },
+    {
+     "path": "player.finances.cashCents",
+     "op": "increment",
+     "value": 45000,
+     "previous": 90000,
+     "reason": "wage_payment",
+     "visible": true
+    },
+    {
+     "path": "player.finances.cashCents",
+     "op": "decrement",
+     "value": 5000,
+     "previous": 135000,
+     "reason": "rent_charged",
+     "visible": true
+    },
+    {
+     "path": "player.needs.energy",
+     "op": "set",
+     "value": 55,
+     "previous": 58,
+     "reason": "need_drift",
+     "visible": true
+    },
+    {
+     "path": "player.needs.happiness",
+     "op": "set",
+     "value": 50,
+     "previous": 52,
+     "reason": "need_drift",
+     "visible": true
+    },
+    {
+     "path": "player.needs.health",
+     "op": "set",
+     "value": 75,
+     "previous": 76,
+     "reason": "need_drift",
+     "visible": true
+    },
+    {
+     "path": "player.needs.satiety",
+     "op": "set",
+     "value": 60,
+     "previous": 64,
+     "reason": "need_drift",
+     "visible": true
+    },
+    {
+     "path": "player.needs.stress",
+     "op": "set",
+     "value": 25,
+     "previous": 23,
+     "reason": "need_drift",
+     "visible": true
+    }
+   ],
+   "save": "{\"actionLog\":[{\"actionId\":\"plan.add\",\"params\":{\"actionType\":\"search_for_work\"},\"seq\":0},{\"actionId\":\"plan.add\",\"params\":{\"actionType\":\"apply_for_job\",\"targetId\":\"job-cashier\"},\"seq\":1},{\"actionId\":\"end_week\",\"seq\":2},{\"actionId\":\"plan.add\",\"params\":{\"actionType\":\"rest\"},\"seq\":3},{\"actionId\":\"end_week\",\"seq\":4},{\"actionId\":\"plan.add\",\"params\":{\"actionType\":\"work\"},\"seq\":5},{\"actionId\":\"end_week\",\"seq\":6},{\"actionId\":\"plan.add\",\"params\":{\"actionType\":\"work\"},\"seq\":7},{\"actionId\":\"end_week\",\"seq\":8},{\"actionId\":\"plan.add\",\"params\":{\"actionType\":\"work\"},\"seq\":9},{\"actionId\":\"end_week\",\"seq\":10}],\"campaignId\":\"s212\",\"campaignVersion\":\"1.0.0\",\"formatVersion\":1,\"gameId\":\"game\",\"kindId\":\"simulation\",\"kindState\":{\"activeEffects\":[],\"activeOpportunities\":[],\"calendar\":{\"committedTimeUnits\":0,\"currentWeek\":6,\"currentYear\":1,\"spentTimeUnits\":0,\"totalTimeUnits\":14},\"economy\":{\"flags\":{},\"inflation\":200,\"interestRate\":300,\"marketPrices\":{},\"publishedIndicators\":[],\"sectorDemand\":{},\"unemploymentRate\":500},\"goals\":[{\"consecutiveWeeksSatisfied\":0,\"definitionId\":\"goal-well-rested\",\"progressNotes\":[],\"satisfiedThisWeek\":false,\"status\":\"active\"}],\"pendingEventResponses\":[],\"plan\":{\"actions\":[],\"week\":6},\"player\":{\"attributes\":{\"charisma\":50,\"creativity\":50,\"discipline\":50,\"intelligence\":50,\"luck\":50,\"resilience\":50,\"wisdom\":50},\"businesses\":[],\"career\":{\"currentEmployment\":{\"attendanceRatio\":100,\"employerId\":\"employer-cornerstore\",\"jobId\":\"job-accountant\",\"performance\":74,\"startedWeek\":5,\"warnings\":0,\"weeklyPayCents\":45000,\"weeksAtCurrentPay\":0},\"highestTierAchieved\":\"entry\",\"history\":[],\"pendingApplications\":[],\"totalWeeksEmployed\":3},\"counters\":{\"action_apply_for_job\":3,\"action_rest\":2,\"action_search_for_work\":5,\"action_work\":6,\"need_drift\":25,\"rent_charged\":5,\"wage_payment\":4},\"currentLocationId\":\"home\",\"education\":{\"completedCourseIds\":[],\"credentials\":[],\"enrollments\":[],\"failedCourseIds\":[]},\"finances\":{\"accounts\":[],\"cashCents\":130000,\"debtCents\":0,\"overdueBalanceCents\":0,\"savingsCents\":0,\"weeklyExpensesCents\":0,\"weeklyIncomeCents\":0},\"flags\":{\"workedOvertimeThisWeek\":false,\"workedThisWeek\":false},\"housing\":{\"damage\":0,\"definitionId\":\"housing-default\",\"depositPaidCents\":0,\"evictionStage\":\"none\",\"missedPayments\":0,\"movedInWeek\":1,\"overdueRentCents\":0,\"ownership\":\"renting\",\"rentDueWeek\":1,\"transportCents\":0,\"utilitiesCents\":0,\"weeklyCostCents\":5000},\"identity\":{\"actorId\":\"player\",\"age\":28,\"backgroundId\":\"background-default\",\"name\":\"Alex\"},\"inventory\":[],\"needs\":{\"energy\":55,\"happiness\":50,\"health\":75,\"satiety\":60,\"stress\":25},\"projects\":[],\"relationships\":[],\"reputation\":{},\"skills\":{\"bookkeeping\":0},\"traits\":[]},\"resolution\":null,\"scheduledEvents\":[],\"world\":{\"agents\":[],\"chainStates\":[],\"eventCooldowns\":{},\"firedUniqueEvents\":[],\"flags\":{},\"headlinePool\":{\"cyclesCompleted\":0,\"remainingIds\":[]},\"jobMarket\":{\"openings\":[{\"contested\":false,\"jobId\":\"job-accountant\",\"postedWeek\":1}]},\"locations\":[{\"accessible\":true,\"definitionId\":\"home\",\"discovered\":true}],\"npcs\":[],\"strangenessBase\":0}},\"seed\":\"seed\",\"status\":\"active\"}"
+  },
+  {
+   "job": "job-accountant",
+   "changes": [
+    {
+     "path": "calendar.spentTimeUnits",
+     "op": "increment",
+     "value": 6,
+     "reason": "action_work",
+     "visible": true
+    },
+    {
+     "path": "player.flags.workedThisWeek",
+     "op": "set",
+     "value": true,
+     "previous": false,
+     "reason": "action_work",
+     "visible": true
+    },
+    {
+     "path": "player.finances.cashCents",
+     "op": "increment",
+     "value": 45000,
+     "previous": 130000,
+     "reason": "wage_payment",
+     "visible": true
+    },
+    {
+     "path": "player.finances.cashCents",
+     "op": "decrement",
+     "value": 5000,
+     "previous": 175000,
+     "reason": "rent_charged",
+     "visible": true
+    },
+    {
+     "path": "player.needs.energy",
+     "op": "set",
+     "value": 52,
+     "previous": 55,
+     "reason": "need_drift",
+     "visible": true
+    },
+    {
+     "path": "player.needs.happiness",
+     "op": "set",
+     "value": 48,
+     "previous": 50,
+     "reason": "need_drift",
+     "visible": true
+    },
+    {
+     "path": "player.needs.health",
+     "op": "set",
+     "value": 74,
+     "previous": 75,
+     "reason": "need_drift",
+     "visible": true
+    },
+    {
+     "path": "player.needs.satiety",
+     "op": "set",
+     "value": 56,
+     "previous": 60,
+     "reason": "need_drift",
+     "visible": true
+    },
+    {
+     "path": "player.needs.stress",
+     "op": "set",
+     "value": 27,
+     "previous": 25,
+     "reason": "need_drift",
+     "visible": true
+    }
+   ],
+   "save": "{\"actionLog\":[{\"actionId\":\"plan.add\",\"params\":{\"actionType\":\"search_for_work\"},\"seq\":0},{\"actionId\":\"plan.add\",\"params\":{\"actionType\":\"apply_for_job\",\"targetId\":\"job-cashier\"},\"seq\":1},{\"actionId\":\"end_week\",\"seq\":2},{\"actionId\":\"plan.add\",\"params\":{\"actionType\":\"rest\"},\"seq\":3},{\"actionId\":\"end_week\",\"seq\":4},{\"actionId\":\"plan.add\",\"params\":{\"actionType\":\"work\"},\"seq\":5},{\"actionId\":\"end_week\",\"seq\":6},{\"actionId\":\"plan.add\",\"params\":{\"actionType\":\"work\"},\"seq\":7},{\"actionId\":\"end_week\",\"seq\":8},{\"actionId\":\"plan.add\",\"params\":{\"actionType\":\"work\"},\"seq\":9},{\"actionId\":\"end_week\",\"seq\":10},{\"actionId\":\"plan.add\",\"params\":{\"actionType\":\"work\"},\"seq\":11},{\"actionId\":\"end_week\",\"seq\":12}],\"campaignId\":\"s212\",\"campaignVersion\":\"1.0.0\",\"formatVersion\":1,\"gameId\":\"game\",\"kindId\":\"simulation\",\"kindState\":{\"activeEffects\":[],\"activeOpportunities\":[],\"calendar\":{\"committedTimeUnits\":0,\"currentWeek\":7,\"currentYear\":1,\"spentTimeUnits\":0,\"totalTimeUnits\":14},\"economy\":{\"flags\":{},\"inflation\":200,\"interestRate\":300,\"marketPrices\":{},\"publishedIndicators\":[],\"sectorDemand\":{},\"unemploymentRate\":500},\"goals\":[{\"consecutiveWeeksSatisfied\":0,\"definitionId\":\"goal-well-rested\",\"progressNotes\":[],\"satisfiedThisWeek\":false,\"status\":\"active\"}],\"pendingEventResponses\":[],\"plan\":{\"actions\":[],\"week\":7},\"player\":{\"attributes\":{\"charisma\":50,\"creativity\":50,\"discipline\":50,\"intelligence\":50,\"luck\":50,\"resilience\":50,\"wisdom\":50},\"businesses\":[],\"career\":{\"currentEmployment\":{\"attendanceRatio\":100,\"employerId\":\"employer-cornerstore\",\"jobId\":\"job-accountant\",\"performance\":82,\"startedWeek\":5,\"warnings\":0,\"weeklyPayCents\":45000,\"weeksAtCurrentPay\":0},\"highestTierAchieved\":\"entry\",\"history\":[],\"pendingApplications\":[],\"totalWeeksEmployed\":4},\"counters\":{\"action_apply_for_job\":3,\"action_rest\":2,\"action_search_for_work\":5,\"action_work\":8,\"need_drift\":30,\"rent_charged\":6,\"wage_payment\":5},\"currentLocationId\":\"home\",\"education\":{\"completedCourseIds\":[],\"credentials\":[],\"enrollments\":[],\"failedCourseIds\":[]},\"finances\":{\"accounts\":[],\"cashCents\":170000,\"debtCents\":0,\"overdueBalanceCents\":0,\"savingsCents\":0,\"weeklyExpensesCents\":0,\"weeklyIncomeCents\":0},\"flags\":{\"workedOvertimeThisWeek\":false,\"workedThisWeek\":false},\"housing\":{\"damage\":0,\"definitionId\":\"housing-default\",\"depositPaidCents\":0,\"evictionStage\":\"none\",\"missedPayments\":0,\"movedInWeek\":1,\"overdueRentCents\":0,\"ownership\":\"renting\",\"rentDueWeek\":1,\"transportCents\":0,\"utilitiesCents\":0,\"weeklyCostCents\":5000},\"identity\":{\"actorId\":\"player\",\"age\":28,\"backgroundId\":\"background-default\",\"name\":\"Alex\"},\"inventory\":[],\"needs\":{\"energy\":52,\"happiness\":48,\"health\":74,\"satiety\":56,\"stress\":27},\"projects\":[],\"relationships\":[],\"reputation\":{},\"skills\":{\"bookkeeping\":0},\"traits\":[]},\"resolution\":null,\"scheduledEvents\":[],\"world\":{\"agents\":[],\"chainStates\":[],\"eventCooldowns\":{},\"firedUniqueEvents\":[],\"flags\":{},\"headlinePool\":{\"cyclesCompleted\":0,\"remainingIds\":[]},\"jobMarket\":{\"openings\":[{\"contested\":false,\"jobId\":\"job-accountant\",\"postedWeek\":1}]},\"locations\":[{\"accessible\":true,\"definitionId\":\"home\",\"discovered\":true}],\"npcs\":[],\"strangenessBase\":0}},\"seed\":\"seed\",\"status\":\"active\"}"
+  }
+ ]
+}

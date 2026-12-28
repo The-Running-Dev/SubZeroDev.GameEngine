@@ -8293,13 +8293,32 @@ In every campaign, a skill or reputation never gained, and any figure of a job n
 `0` (`jobId` as `""`) in a condition. The condition is read strictly first and this reading is
 used only where the strict one threw, so no condition that answered before answers differently.
 
-**Commitments.** At each week's start time is claimed in this order: passed thresholds, the job,
-then active courses. Where `commitsTime` or `minimumFreeTimeUnits` is set, each claim is taken
-whole or not at all. `minimumFreeTimeUnits` applies only while a threshold is passed and is what
-commitments must then leave free. A job or course that did not fit sets
-`player.flags["uncommitted:job"]` or `["uncommitted:course:<courseId>"]` for that week, with a
-`time_not_committed` change; `work`, `work_overtime` and that course's `attend_class` are refused
-with `time_not_committed`, so the week pays no attendance wage for that job.
+**Commitments** are set only as a week starts. Where `commitsTime` or `minimumFreeTimeUnits` is
+set, time is claimed in this order:
+
+1. One block: the passed thresholds' units with every time-committing effect applied to them.
+   While a threshold is passed, it stops at the week's total less `minimumFreeTimeUnits`.
+2. The job.
+3. Active courses, in enrollment order.
+
+The job and each course are committed whole or not at all, against the same limit. A block that
+nets negative frees time for the rest; committed time is never below `0`. Where neither field is
+set, everything is summed and the effects apply to the sum, as before S212.
+
+A job or course that did not fit sets `player.flags["uncommitted:job"]` or
+`["uncommitted:course:<courseId>"]` for that week, with a `time_not_committed` change. `work`,
+`work_overtime` and that course's `attend_class` are then refused with `time_not_committed`, so the
+job pays no attendance wage. The course's week is a missed session and does not count toward its
+duration.
+
+**Course weeks.** Under `corrections: "apply"` a course has no committed hours in the week of
+enrolling, so `attend_class` and `study` for it are refused with `time_not_committed` and the week
+is neither progress nor a miss. Duration counts from the first week that starts with the course
+enrolled. Withdrawing keeps the week's hours committed; enrolling again is a new enrollment, with
+the same first week. Without `corrections`, a class may be attended in the week of enrolling.
+
+**Promotion** requirements read the career as the week was worked: `totalWeeksEmployed` does not yet
+count the week that is ending. This holds in every campaign and predates S212.
 
 **`rentShortfall: "arrears"`** also covers items: a week's running cost takes cash down to `0` and
 the rest is added to `debtCents`, as a `running_cost_owed` change.
@@ -8331,17 +8350,21 @@ interface JobDefinition { hiringCheck?: CheckDefinition }
   `JobDefinition.hiringCheck` as an application resolves, and `PromotionPath.baseChance` as a
   percentage. Chance is `clamp(50 + value − difficulty + Σ(weight × modifier value),
   minimumChance ?? 5, maximumChance ?? 95)`, `value` being the named skill or attribute. Each
-  draw comes from a stream keyed by actor and subject, so one actor never shifts another's.
+  draw comes from a stream keyed by actor and subject, so one actor never shifts another's. A
+  `baseChance` of 100 draws nothing.
 - **`rewards: "all"`** applies every `Reward` type wherever one is declared, honours an outcome's
   `generatedEvents` and `generatedOpportunities`, and makes accepting a `job_offer` or `promotion`
-  change the job. A reward must be well formed or the campaign is refused (§14). Two rewards from
+  change the job. A reward must be well formed or the campaign is refused (§14);
+  a `skill` or `reputation` target is the bare key, and a skill must be one the campaign declares
+  where it declares any. Two rewards from
   one source in one week make two effects, the second's id suffixed `:1`. The change takes effect at the week's end, after pay, so `work` and the week's
   committed hours stay the held job's. An accepted offer outranks an application resolving the same
   week, which lapses. A `flag` reward's value is boolean. `unlock_location` and `unlock_course` set
   `player.flags["unlocked:<id>"]`; nothing yet reads `unlockedBy`.
 - **`planValidation: "strict"`** judges a plan on its preview, in which every draw made while the
-  plan runs fails (`maintain_item` with a `skillCheck` under `checks: "roll"`, and
-  `negotiate_job_terms`); such an entry carries `successChance`. `plan.add` refuses, with the
+  plan runs takes the worst roll (`maintain_item` with a `skillCheck` under `checks: "roll"`, and
+  `negotiate_job_terms`). An entry with a check carries `successChance`, including one drawn only as
+  a week ends (an application, an event answer), on which no later entry rests. `plan.add` refuses, with the
   resolver's own code, what that preview would refuse. `end_week` first refuses, naming the entry
   and drawing nothing, a plan with an entry that is `ok: false`. It then runs with real draws, and
   an entry that no longer validates is skipped: no time, no money, an `action_skipped` change and a
@@ -8476,9 +8499,14 @@ somewhere real to point.
 
 ## 9. Projection
 
-**Forecast.** `planning.forecast` is the week's end and the next week's start run on the preview
-by the same code `end_week` runs, with every check failing, no random draw and no rival. So it
-equals what the week does except for what `uncertain` names.
+**Forecast.** `planning.forecast` is the week's end and the next week's start run on the preview,
+after folding the plan's own changes into the counters, by the same code `end_week` runs, with the
+worst roll for every check, no random draw and no rival. Every figure is one that run produced, so
+each equals what the week does except for what `uncertain` names: `checks` only where a draw that
+could go either way is made, `events`, `opportunities` and `rivals` where the campaign has any.
+
+A condition that throws when read, such as one naming a field that does not exist, is unmet in the
+view (`requirement_unmet`), and `forecast` is absent where the week's end cannot read one.
 
 **Goal progress.** Under `corrections: "apply"` each active goal's `progressNotes` in the view has
 one note per top-level clause of its `conditions` (the children of `all` or `any`, else the whole
@@ -8517,7 +8545,7 @@ interface SimulationPlanning {          // `SimulationView.planning`: what the p
              reasonCode?: string; messageKey?: LocKey; unmet?: LocKey[];
              successChance?: number;    // under `checks: "roll"`; the roll itself is never projected
              timeCost: number; moneyCostCents: Cents }[];
-  forecast: { wageCents: Cents; housingChargeCents: Cents; shortfallCents: Cents; interestCents: Cents;
+  forecast?: { wageCents: Cents; housingChargeCents: Cents; shortfallCents: Cents; interestCents: Cents;
               consumption: { group: string; definitionId?: string }[];
               severanceCents: Cents; runningCostCents: Cents; lateFeeCents: Cents;
               cashCents: Cents; debtCents: Cents; overdueRentCents: Cents;   // at the next week's start
@@ -8744,6 +8772,7 @@ namespace exempt from §12's completeness rule.
 | `job_time_committed`, `already_worked` | `employmentRules.commitsTime`: the weekly commitment, and the refusal of a second `work` (§7.15) |
 | `item_consumed`, `need_threshold`, `need_time_committed`, `event_effect`, `overdue_balance_updated` | consumables, need thresholds, one-time event effects and the overdue total (§7.15) |
 | `reward_granted`, `hiring_check_failed`, `housing_effect`, `debt_interest`, `trait_applied` | the §7.16 rules |
+| `reward_deducted` | a reward that lowers a value, under `corrections: "apply"` (§7.15); `reward_granted` otherwise |
 | `time_not_committed`, `running_cost_owed` | a commitment that did not fit, and a running cost added to debt (§7.15) |
 | `action_skipped`, `application_lapsed` | the strict week's skip, and an application an accepted offer outranks (§7.15, §7.16) |
 | `attendance_updated` | the `employment` end-of-week system, only when `SimulationCampaign.attendanceTracking` (§7.11) is declared |
