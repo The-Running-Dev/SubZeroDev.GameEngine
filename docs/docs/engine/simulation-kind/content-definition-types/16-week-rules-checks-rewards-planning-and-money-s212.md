@@ -27,15 +27,22 @@ interface JobDefinition { hiringCheck?: CheckDefinition }
   percentage. Chance is `clamp(50 + value − difficulty + Σ(weight × modifier value),
   minimumChance ?? 5, maximumChance ?? 95)`, `value` being the named skill or attribute. Each
   draw comes from a stream keyed by actor and subject, so one actor never shifts another's. A
-  `baseChance` of 100 draws nothing.
+  `baseChance` of 100 or 0, and a check whose chance is 100 or 0 with no margin to grade it, draw
+  nothing. A missed promotion adds a `promotion_check_failed` change and message, and a failed
+  maintenance check a `check_failed` change.
 - **`rewards: "all"`** applies every `Reward` type wherever one is declared, honours an outcome's
   `generatedEvents` and `generatedOpportunities`, and makes accepting a `job_offer` or `promotion`
   change the job. A reward must be well formed or the campaign is refused (§14);
+  a modifier's `durationWeeks`, if given, is a positive integer;
   a `skill` or `reputation` target is the bare key, and a skill must be one the campaign declares
   where it declares any. Two rewards from
-  one source in one week make two effects, the second's id suffixed `:1`. The change takes effect at the week's end, after pay, so `work` and the week's
-  committed hours stay the held job's. An accepted offer outranks an application resolving the same
-  week, which lapses. A `flag` reward's value is boolean. `unlock_location` and `unlock_course` set
+  one source in one week make two effects, the second's id suffixed `:1`. A completed course and a
+  `credential` reward award by one rule: a course's level is awarded once a week, whichever source
+  comes first, and a second level that week has its id suffixed `-1`. The
+  change of job takes effect at the week's end, after pay, so `work` and the week's committed hours
+  stay the held job's. An offer accepted
+  while unemployed pays nothing that week, with or without `employmentRules`. An accepted offer
+  outranks an application resolving the same week, which lapses. A `flag` reward's value is boolean. `unlock_location` and `unlock_course` set
   `player.flags["unlocked:<id>"]`; nothing yet reads `unlockedBy`.
 - **`planValidation: "strict"`** judges a plan on its preview, in which every draw made while the
   plan runs takes the worst roll (`maintain_item` with a `skillCheck` under `checks: "roll"`, and

@@ -3293,7 +3293,17 @@ Acceptance:
   - S212.15 Thresholds and time effects claim time before the job, and the job before courses.
   - S212.16 A portable campaign with every new field passes the pinned schema and `game-engine
     check`, and plays as the built one; a misspelled or misvalued field is refused.
-Out of scope: Rivals' trait effects; enforcing `unlockedBy`.
+  - S212.17 A missed promotion and a failed maintenance check each say so, and nothing is called
+    uncertain that can go only one way.
+  - S212.18 A job whose hours did not fit pays nothing, and an accepted offer never pays for the week
+    it was accepted in.
+  - S212.19 The forecast lists what will not fit next week and what the week wears.
+  - S212.20 A course completing in the week any reward awards its credential yields one credential
+    per level, each with its own id.
+  - S212.21 The forecast keeps an unusable item apart from a stored breakage, and each matches what
+    the week then does.
+  - S212.22 A home or item is reachable only where every location left on the way permits `travel`.
+Out of scope: Rivals' trait effects; enforcing `unlockedBy`; random item breakage.
 
 ## Landed
 

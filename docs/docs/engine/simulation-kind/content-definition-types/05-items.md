@@ -35,7 +35,7 @@ interface MaintenanceRule {
   timeCost: number;
   skillCheck?: CheckDefinition;     // §7.6
   conditionLossIfSkipped: number;
-  breakageChanceAtZeroCondition: number;
+  breakageChanceAtZeroCondition: number;   // deferred, not read (§6.10)
 }
 ```
 
@@ -45,8 +45,8 @@ per definition** — a definition is a template, `InventoryItem` (§6.10) the th
 owned, and a player may hold zero, one, or several instances of the same `ItemDefinition`.
 The `inventory` end-of-week system (§3) — the same pass that already decays `condition` and
 resyncs `activeEffects` from every owned instance — additionally sums `weeklyCostCents` (absent
-= 0) across every `InventoryItem` whose `condition > 0` (mirroring the existing rule that a
-broken item's `effects` stop contributing, §3) and charges the total against `cashCents`,
+= 0) across every `InventoryItem` whose `condition > 0` (mirroring the existing rule that an
+unusable item's `effects` stop contributing, §6.10) and charges the total against `cashCents`,
 **unconditionally**, running after `finance_income` and before `housing` — the same position
 and the same "wages before costs" ordering claim §3's own W53/W55 entry already states for
 rent, extended to a second cost that can also make `cashCents` go negative.

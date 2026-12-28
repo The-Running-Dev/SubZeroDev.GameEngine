@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 96ff2068c380d6374c28e12a806ee4ccf1ea99cbc8f8e1b63d5690fc662b5101 -->
+<!-- design-digest: cb5b11e81eefb59a62be1a14a56d4154800145caac87eb3f870d48756b2579c1 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -1045,13 +1045,13 @@ Important constraints:
 - Hidden exact economy values project as bands (`cold`/`steady`/`hot`), not raw optimization
   inputs a player could game the job-availability formula with.
 - **An item's `weeklyCostCents` is a running cost, charged per owned instance.** The inventory
-  system sums it across every unbroken owned item and charges the total unconditionally,
+  system sums it across every usable owned item and charges the total unconditionally,
   alongside condition decay, in the same pass and by the same "wages before costs" rule rent
   already follows — there is no arrears or repossession mechanism for an unpaid item cost.
 - **Housing's weekly charge can carry three components, not just rent.** `weeklyCostCents`,
   `utilitiesCents`, and `transportCents` post as one combined levy, and any shortfall feeds the
   same arrears/eviction pipeline rent alone used to drive. Transport is waived for a week the
-  player owns an unbroken item tagged the reserved literal `"vehicle"` — the one tag value this
+  player owns a usable item tagged the reserved literal `"vehicle"` — the one tag value this
   kind's engine code itself reads, everywhere else `tags` is free-text content metadata. **The
   waiver is invisible in the projection.** It only changes the amount charged; the player view's
   `HousingState` fields still show the stamped, non-zero `transportCents` regardless of whether
