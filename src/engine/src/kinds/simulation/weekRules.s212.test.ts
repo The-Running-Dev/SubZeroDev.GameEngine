@@ -100,7 +100,11 @@ describe("S212 — defects fixed for every campaign", () => {
     const session = (await client.createSession({ campaignId: "s212", seed: "seed" })).value.sessionId;
     await client.submitAction(session, "plan.add", { actionType: "search_for_work" });
     await expect(client.getScene(session)).resolves.toBeDefined();
-    expect(play(juggler).endWeek().ok).toBe(true);
+    // Applying reads the requirement; before S212 this threw.
+    const game = play(juggler);
+    game.plan("search_for_work");
+    expect(() => game.plan("apply_for_job", { targetId: "job-cashier" })).not.toThrow();
+    expect(() => game.endWeek()).not.toThrow();
   });
 });
 
