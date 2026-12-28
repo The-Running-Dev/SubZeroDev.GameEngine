@@ -17,6 +17,26 @@ could go either way is made, `events`, `opportunities` and `rivals` where the ca
 A condition that throws when read, such as one naming a field that does not exist, is unmet in the
 view (`requirement_unmet`), and `forecast` is absent where the week's end cannot read one.
 
+**The rest of the map (S213).** `planning.destinations` has every location but the one the plan ends
+at, nearest first, with those no way leads to last. A route is the cheapest in time, then in stops,
+under `travel`'s own rules: each place left lists `travel`, and entering a place costs its
+`travelTimeUnits`. There is no multi-stop action; a client adds one `travel` per stop. A destination
+is refused with `event_response_pending`, `wrong_location` (no way leads there) or
+`insufficient_time`, in that order. Its `options` are the actions the place lists, `travel` aside, as
+they would stand on arriving. Where the destination is refused, none of them is available. An
+option's `offeredAt` is nearest first, and empty where no reachable place lists the action.
+
+**Jobs (S213).** `planning.jobs` has every job of the campaign, posted or not. A requirement carries
+its values only where it is one comparison on a figure this view shows. Any other, one on `luck` or a
+counter included, says only whether it is met.
+
+**Courses (S213).** `planning.courses` has every active course. Apart from `weeksLeft`, its figures
+are as this week leaves them if it ends on this plan. `classThisWeek` is `"none"` in the week of
+enrolling and in one whose hours did not fit. `risk` is `"certain"` where attending every
+class left would still fail the course on attendance or missed sessions. It is `"at_risk"` where a
+course ending on these figures would fail, with study held to the weeks done so far, or where no miss
+is left to spare. `risks` names the rules.
+
 **Goal progress.** Under `corrections: "apply"` each active goal's `progressNotes` in the view has
 one note per top-level clause of its `conditions` (the children of `all` or `any`, else the whole
 condition), with `currentValue` and `targetValue` set for a comparison and `null` otherwise. The
@@ -45,7 +65,9 @@ valid `plan.remove` index — is projection, in `SimulationView.plan` below.
 interface SimulationPlanning {          // `SimulationView.planning`: what the plan does, computed by the resolvers
   entries: { index: number; actionType: ActionType; targetId?: string; ok: boolean;
              reasonCode?: string; messageKey?: LocKey; timeCost: number; moneyCostCents: Cents; successChance?: number;
-             certainty?: "guaranteed" | "conditional" }[];   // set where `ok`
+             certainty?: "guaranteed" | "conditional";   // set where `ok`
+             changes: StateChange[];       // S213: its visible changes, none where refused
+             remainingTimeUnits: number }[];
   plannedTimeUnits: number;
   remainingTimeUnits: number;
   locationId: string;                   // where the player stands once the plan has run
@@ -53,7 +75,11 @@ interface SimulationPlanning {          // `SimulationView.planning`: what the p
   options: { actionType: ActionType; targetId?: string; choiceId?: string; available: boolean;
              reasonCode?: string; messageKey?: LocKey; unmet?: LocKey[];
              successChance?: number;    // under `checks: "roll"`; the roll itself is never projected
-             timeCost: number; moneyCostCents: Cents }[];
+             timeCost: number; moneyCostCents: Cents;
+             offeredAt?: string[] }[];  // where this place does not list it: the reachable places that do
+  destinations: PlanningDestination[];  // S213, as are the next two
+  jobs: JobStanding[];
+  courses: CourseStanding[];
   forecast?: { wageCents: Cents; housingChargeCents: Cents; shortfallCents: Cents; interestCents: Cents;
               consumption: { group: string; definitionId?: string }[];
               severanceCents: Cents; runningCostCents: Cents; lateFeeCents: Cents;
@@ -64,6 +90,41 @@ interface SimulationPlanning {          // `SimulationView.planning`: what the p
                       unusable: boolean;   // zero condition (§6.10)
                       broken: boolean }[];   // the stored flag, which wear never sets
               uncertain: ("events" | "opportunities" | "checks" | "rivals")[] };
+}
+
+interface PlanningDestination {
+  locationId: string;
+  available: boolean;
+  reasonCode?: string; messageKey?: LocKey;
+  route: string[];                 // the `travel` targets to add, in order; empty where no way leads here
+  timeCost?: number;               // the whole route; absent where no way leads here
+  moneyCostCents: Cents;
+  shortfallTimeUnits?: number;
+  options: SimulationPlanning["options"];
+}
+
+interface JobStanding {
+  jobId: string;
+  open: boolean;                   // among the current openings
+  weeklyPayCents: Cents; weeklyTimeUnits: number;   // what a new hire starts on
+  requirements: { type: RequirementType; messageKey: LocKey; met: boolean;
+                  operator?: ComparisonOperator;
+                  currentValue?: number | string | boolean; targetValue?: number | string | boolean }[];
+}
+
+interface CourseStanding {
+  courseId: string;
+  weeksLeft: number;               // course weeks still to complete, counting this one
+  durationWeeks: number;
+  classThisWeek: "planned" | "unplanned" | "none";
+  attendancePercent: number; minimumAttendancePercent: number;
+  missedSessions: number; maximumMissedSessions: number;
+  studyUnits: number; requiredStudyUnits: number;   // for the whole course
+  studyUnitsPerWeek: number;
+  studyUnitsDue: number;           // to keep pace by the end of this week
+  studySessionsNeeded: number;     // `study` actions still short of that
+  risk: "none" | "at_risk" | "certain";
+  risks: ("attendance" | "missed_sessions" | "study" | "stress")[];
 }
 
 interface SimulationView {

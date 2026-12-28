@@ -14,13 +14,15 @@ import type { StateChange } from "../../core/kernel/reasons.js";
 import type { KindContext, ProjectionContext } from "../../core/kernel/types.js";
 import type { LocKey } from "../../core/localization/types.js";
 import { simulationContent, type SimulationCampaign } from "./campaign.js";
-import { evaluateSimulationCondition } from "./conditions.js";
-import type { CheckDefinition, Requirement } from "./content.js";
+import type { ComparisonOperator } from "../../core/condition/types.js";
+import { evaluateSimulationCondition, resolveField } from "./conditions.js";
+import type { CheckDefinition, Requirement, RequirementType } from "./content.js";
+import { attendanceFlagKey, attendancePercent, type CourseFailureRule, courseWeek, failedCourseRules } from "./endOfWeek.js";
 import type { ActionType, GameAction } from "./plan.js";
-import { type ActionValidation, RESOLVER_TABLE, fixedTimeCost, governingMaintenanceRule, repairCostCents, totalMoveCost, workTimeCost } from "./resolvers.js";
+import { type ActionValidation, RESOLVER_TABLE, STUDY_UNITS_PER_SESSION, fixedTimeCost, governingMaintenanceRule, repairCostCents, totalMoveCost, workTimeCost } from "./resolvers.js";
 import { resolveAction } from "./resolve.js";
 import { checkChance, isUsable } from "./rules.js";
-import { uncommittedFlag } from "./startOfWeek.js";
+import { enrolledThisWeek, uncommittedFlag } from "./startOfWeek.js";
 import type { SimulationFixedTimeAction } from "./campaign.js";
 import { unaddressedPendingResponses, type Cents, type SimulationKindState } from "./state.js";
 
@@ -38,6 +40,10 @@ export interface PlannedEntry {
   successChance?: number;
   /** Set where `ok`. `"conditional"` follows an entry that draws, so the draw may change it. */
   certainty?: "guaranteed" | "conditional";
+  /** What it changes that the player may see, in order. Empty where refused. */
+  changes: StateChange[];
+  /** The week's time left once it has run. */
+  remainingTimeUnits: number;
 }
 
 export interface PlanningOption {
@@ -53,6 +59,70 @@ export interface PlanningOption {
   successChance?: number;
   timeCost: number;
   moneyCostCents: Cents;
+  /** Set where this place does not list the action: the reachable places that do, nearest first. */
+  offeredAt?: string[];
+}
+
+/** Somewhere else the player could be, and what they could do there. */
+export interface PlanningDestination {
+  locationId: string;
+  available: boolean;
+  reasonCode?: string;
+  messageKey?: LocKey;
+  /** The `travel` targets to add, in order, ending here. Empty where no way leads here. */
+  route: string[];
+  /** The whole route's cost. Absent where no way leads here. */
+  timeCost?: number;
+  moneyCostCents: Cents;
+  /** How much more time the route needs than the week has left. */
+  shortfallTimeUnits?: number;
+  /** What this place lists, `travel` aside, as it would stand on arriving. */
+  options: PlanningOption[];
+}
+
+export interface JobStanding {
+  jobId: string;
+  /** Whether the job is among the current openings. */
+  open: boolean;
+  /** Pay and hours a new hire starts on. */
+  weeklyPayCents: Cents;
+  weeklyTimeUnits: number;
+  requirements: RequirementStanding[];
+}
+
+export interface RequirementStanding {
+  type: RequirementType;
+  messageKey: LocKey;
+  met: boolean;
+  /** These three are set only where the requirement compares one figure the view shows. */
+  operator?: ComparisonOperator;
+  currentValue?: number | string | boolean;
+  targetValue?: number | string | boolean;
+}
+
+/** An active course as this week will leave it if it ends on this plan. */
+export interface CourseStanding {
+  courseId: string;
+  /** Course weeks still to complete, counting this one. */
+  weeksLeft: number;
+  durationWeeks: number;
+  /** `"none"` in a week that holds no class: the week of enrolling, or one its hours did not fit. */
+  classThisWeek: "planned" | "unplanned" | "none";
+  attendancePercent: number;
+  minimumAttendancePercent: number;
+  missedSessions: number;
+  maximumMissedSessions: number;
+  studyUnits: number;
+  /** What the whole course asks for. */
+  requiredStudyUnits: number;
+  studyUnitsPerWeek: number;
+  /** What keeping pace asks for by the end of this week, and the `study` actions still short of it. */
+  studyUnitsDue: number;
+  studySessionsNeeded: number;
+  /** `"certain"` where attending every class left would still fail it. */
+  risk: "none" | "at_risk" | "certain";
+  /** The rules behind `risk`. */
+  risks: CourseFailureRule[];
 }
 
 export interface WeekForecast {
@@ -100,6 +170,11 @@ export interface SimulationPlanning {
   locationId: string;
   cashCents: Cents;
   options: PlanningOption[];
+  /** Every other location, nearest first, with those no way leads to last. */
+  destinations: PlanningDestination[];
+  /** Every job the campaign has, open or not. */
+  jobs: JobStanding[];
+  courses: CourseStanding[];
   /** Absent only where content holds a condition the week's end cannot read. */
   forecast?: WeekForecast;
 }
@@ -231,6 +306,10 @@ function chanceOf(action: GameAction, state: SimulationKindState, content: Simul
   return check ? { successChance: checkChance(state, check) } : {};
 }
 
+/** Whether an action is possible only where the location lists it. */
+const needsPlace = (type: ActionType, content: SimulationCampaign): boolean =>
+  !ANYWHERE.has(type) || content.locationGatedActions?.includes(type as "eat" | "rest") === true;
+
 interface Candidate { type: ActionType; targetId?: string; choiceId?: string }
 
 /** Every action the player could ask to add, before asking any resolver about it. */
@@ -264,7 +343,7 @@ function candidates(state: SimulationKindState, content: SimulationCampaign): Ca
     ...targeted("operate_business", state.player.businesses.map((b) => b.instanceId)),
     ...state.pendingEventResponses.flatMap((p) =>
       p.availableChoiceIds.map((choiceId): Candidate => ({ type: "respond_to_event", targetId: p.id, choiceId }))),
-  ].filter((c) => listed.has(c.type) || (ANYWHERE.has(c.type) && !content.locationGatedActions?.includes(c.type as "eat" | "rest")));
+  ].filter((c) => listed.has(c.type) || !needsPlace(c.type, content));
 }
 
 function asAction(candidate: Candidate): GameAction {
@@ -289,6 +368,9 @@ function seated(state: SimulationKindState, actorId: string): SimulationKindStat
   return { ...state, player: { ...state.player, ...agent.actor }, plan: null };
 }
 
+const timeLeft = ({ calendar }: SimulationKindState): number =>
+  calendar.totalTimeUnits - calendar.committedTimeUnits - calendar.spentTimeUnits;
+
 /** The plan run onto a copy: what each entry would do, and where it would leave the actor.
  *  Both the view and `plan.add` under `planValidation: "strict"` read this. */
 export function planResult(
@@ -305,11 +387,12 @@ export function planResult(
   const changes: StateChange[] = [];
   const acceptedOffers: Record<string, string> = {};
 
+  const unchanged = () => ({ changes: [], remainingTimeUnits: timeLeft(working) });
   const entries: PlannedEntry[] = (state.plan?.actions ?? []).map((action, index) => {
     const base = { index, actionType: action.type, ...(action.targetId !== undefined ? { targetId: action.targetId } : {}) };
     if (action.type === "custom") {
       const code = "action_not_available";
-      return { ...base, ok: false, reasonCode: code, messageKey: engineRef(`core.reason.${code}`), timeCost: 0, moneyCostCents: 0 };
+      return { ...base, ok: false, reasonCode: code, messageKey: engineRef(`core.reason.${code}`), timeCost: 0, moneyCostCents: 0, ...unchanged() };
     }
     const type = action.type;
     const validation = readable(() => RESOLVER_TABLE[type].canExecute(working, action, planCtx), UNREADABLE);
@@ -319,7 +402,7 @@ export function planResult(
     const drawsNow = (type === "maintain_item" || type === "negotiate_job_terms") && isDraw(drawn.successChance);
     if (!validation.valid) {
       const error = validation.errors[0]!;
-      return { ...base, ok: false, reasonCode: error.code, messageKey: refKey(engineRef, error.code, error.messageKey), ...price, ...drawn };
+      return { ...base, ok: false, reasonCode: error.code, messageKey: refKey(engineRef, error.code, error.messageKey), ...price, ...drawn, ...unchanged() };
     }
     const resolved = resolveAction(working, action, planCtx);
     working = resolved.state;
@@ -335,20 +418,24 @@ export function planResult(
       ok: true,
       timeCost: validation.calculatedTimeCost ?? price.timeCost,
       moneyCostCents: validation.calculatedMoneyCostCents ?? price.moneyCostCents,
+      changes: resolved.changes.filter((c) => c.visible),
+      remainingTimeUnits: timeLeft(working),
     };
   });
 
   return { state: working, entries, acceptedOffers, changes, drew: afterDraw };
 }
 
-export function planningFor(source: SimulationKindState, actorId: string, ctx: ProjectionContext): SimulationPlanning {
-  const state = seated(source, actorId);
-  const content = simulationContent(ctx.campaign.content);
+/** What could be added next, asked of the resolvers at the state given. */
+function optionsAt(
+  working: SimulationKindState,
+  content: SimulationCampaign,
+  ctx: ProjectionContext,
+  answersDue: boolean,
+  wanted: (candidate: Candidate) => boolean = () => true,
+): PlanningOption[] {
   const planCtx = withoutChance(ctx);
-  const { state: working, entries, acceptedOffers, changes, drew } = planResult(source, actorId, ctx, ctx.engineRef);
-
-  const answersDue = unaddressedPendingResponses(state).length > 0;
-  const options: PlanningOption[] = candidates(working, content).map((candidate) => {
+  return candidates(working, content).filter(wanted).map((candidate) => {
     const action = asAction(candidate);
     const price = listPrice(action, working, content, planCtx);
     const unmet = targetRequirements(action, working, content)
@@ -363,8 +450,7 @@ export function planningFor(source: SimulationKindState, actorId: string, ctx: P
     };
     // `plan.add`'s own gate (W94.1): nothing but an answer can be added while one is due.
     if (answersDue && candidate.type !== "respond_to_event") {
-      const code = "event_response_pending";
-      return { ...base, available: false, reasonCode: code, messageKey: ctx.engineRef(`simulation.reason.${code}`), ...price };
+      return { ...base, available: false, ...refusal(ctx, "event_response_pending"), ...price };
     }
     const type = candidate.type as Exclude<ActionType, "custom">;
     const validation = readable(() => RESOLVER_TABLE[type].canExecute(working, action, planCtx), UNREADABLE);
@@ -379,16 +465,172 @@ export function planningFor(source: SimulationKindState, actorId: string, ctx: P
       moneyCostCents: AMOUNT_ACTIONS.has(candidate.type) ? 0 : validation.calculatedMoneyCostCents ?? price.moneyCostCents,
     };
   });
+}
+
+const refusal = (ctx: ProjectionContext, code: string) =>
+  ({ reasonCode: code, messageKey: ctx.engineRef(`simulation.reason.${code}`) });
+
+interface Route { path: string[]; timeCost: number }
+
+/** The cheapest way from a place to every other, by the rules `travel` itself applies: each place
+ *  left must list it, and entering a place costs that place's time. A tie takes fewer stops, then
+ *  the way found first. */
+function routesFrom(start: string, content: SimulationCampaign): Map<string, Route> {
+  const settled = new Map<string, Route>();
+  const open = new Map<string, Route>([[start, { path: [], timeCost: 0 }]]);
+  while (open.size > 0) {
+    const [id, route] = [...open].reduce((best, next) => (shorter(next[1], best[1]) ? next : best));
+    open.delete(id);
+    settled.set(id, route);
+    const place = content.locations.find((l) => l.id === id);
+    if (!place?.actionTypes.includes("travel")) continue;
+    for (const nextId of place.connections) {
+      const next = content.locations.find((l) => l.id === nextId);
+      if (!next || settled.has(nextId)) continue;
+      const candidate = { path: [...route.path, nextId], timeCost: route.timeCost + next.travelTimeUnits };
+      const known = open.get(nextId);
+      if (!known || shorter(candidate, known)) open.set(nextId, candidate);
+    }
+  }
+  settled.delete(start);
+  return settled;
+}
+
+const shorter = (a: Route, b: Route): boolean =>
+  a.timeCost < b.timeCost || (a.timeCost === b.timeCost && a.path.length < b.path.length);
+
+function destinationsFrom(
+  working: SimulationKindState,
+  content: SimulationCampaign,
+  ctx: ProjectionContext,
+  answersDue: boolean,
+  routes: ReadonlyMap<string, Route>,
+  remainingTimeUnits: number,
+): PlanningDestination[] {
+  const stranded = content.locations.map((l) => l.id).filter((id) => id !== working.player.currentLocationId && !routes.has(id));
+  return [...routes.keys(), ...stranded].map((locationId) => {
+    const route = routes.get(locationId);
+    const place = content.locations.find((l) => l.id === locationId)!;
+    const arrived: SimulationKindState = {
+      ...working,
+      calendar: { ...working.calendar, spentTimeUnits: working.calendar.spentTimeUnits + (route?.timeCost ?? 0) },
+      player: { ...working.player, currentLocationId: locationId },
+    };
+    const short = Math.max(0, (route?.timeCost ?? 0) - remainingTimeUnits);
+    const refused = answersDue ? refusal(ctx, "event_response_pending")
+      : !route ? refusal(ctx, "wrong_location")
+        : short > 0 ? refusal(ctx, "insufficient_time")
+          : undefined;
+    return {
+      locationId,
+      available: refused === undefined,
+      ...refused,
+      route: route?.path ?? [],
+      ...(route ? { timeCost: route.timeCost } : {}),
+      moneyCostCents: 0,
+      ...(short > 0 ? { shortfallTimeUnits: short } : {}),
+      // Nothing can be done in a place that cannot be got to, whatever its own resolver says.
+      options: optionsAt(arrived, content, ctx, answersDue, (c) => c.type !== "travel" && place.actionTypes.includes(c.type))
+        .map((option) => (refused && option.available ? { ...option, available: false, ...refused } : option)),
+    };
+  });
+}
+
+/** The fields a requirement may show: the view's own, less the ones it withholds. */
+const SHOWN = ["player.needs.", "player.skills.", "player.reputation.", "player.attributes.", "player.finances.",
+  "player.career.", "player.education.", "player.housing.", "calendar.current"];
+const isShown = (field: string): boolean => field !== "player.attributes.luck" && SHOWN.some((prefix) => field.startsWith(prefix));
+const isFigure = (value: unknown): value is number | string | boolean => ["number", "string", "boolean"].includes(typeof value);
+
+function requirementStanding(requirement: Requirement, state: SimulationKindState): RequirementStanding {
+  const { type, messageKey, condition } = requirement;
+  const standing = { type, messageKey, met: readable(() => evaluateSimulationCondition(condition, state), false) };
+  if (!("field" in condition) || !isShown(condition.field)) return standing;
+  const currentValue = readable(() => resolveField(state, condition.field, true), undefined);
+  return isFigure(currentValue) && isFigure(condition.value)
+    ? { ...standing, operator: condition.operator, currentValue, targetValue: condition.value }
+    : standing;
+}
+
+function courseStandings(state: SimulationKindState, content: SimulationCampaign): CourseStanding[] {
+  return state.player.education.enrollments.filter((e) => e.status === "active").flatMap((enrollment) => {
+    const course = content.courses.find((c) => c.id === enrollment.courseId);
+    if (!course) return [];
+    const { minimumAttendanceRatio, maximumMissedSessions, minimumStudyUnitsPerWeek } = course.failureRules;
+    const after = courseWeek(state, enrollment, content);
+    const weeksLeft = Math.max(0, course.durationWeeks - enrollment.weeksCompleted);
+
+    const studyUnitsDue = minimumStudyUnitsPerWeek * after.weeksCompleted;
+
+    // Every class left attended. A week whose hours did not fit is missed whatever the player does.
+    const unfitted = !enrolledThisWeek(state, enrollment, content)
+      && state.player.flags[uncommittedFlag(`course:${enrollment.courseId}`)] === true;
+    const best = {
+      weeksCompleted: enrollment.weeksCompleted + weeksLeft,
+      attendedUnits: enrollment.attendedUnits + weeksLeft,
+      missedSessions: enrollment.missedSessions + (unfitted ? 1 : 0),
+      studyUnits: enrollment.studyUnits,
+    };
+    const lost = failedCourseRules(course, best, 0, 0);
+    // The rules a finished course is judged by, held to the weeks done so far. No miss left to
+    // spare counts, since the next one fails the course.
+    const slipping = failedCourseRules(course, after, studyUnitsDue, state.player.needs.stress);
+    const noneToSpare = after.missedSessions > 0 && after.missedSessions === maximumMissedSessions;
+    const risks = lost.length > 0 ? lost : [...slipping, ...(noneToSpare ? ["missed_sessions" as const] : [])];
+    return [{
+      courseId: course.id,
+      weeksLeft,
+      durationWeeks: course.durationWeeks,
+      classThisWeek: after.weeksCompleted === enrollment.weeksCompleted ? "none" as const
+        : state.player.flags[attendanceFlagKey(course.id)] === true ? "planned" as const : "unplanned" as const,
+      attendancePercent: attendancePercent(after),
+      minimumAttendancePercent: minimumAttendanceRatio,
+      missedSessions: after.missedSessions,
+      maximumMissedSessions,
+      studyUnits: after.studyUnits,
+      requiredStudyUnits: minimumStudyUnitsPerWeek * course.durationWeeks,
+      studyUnitsPerWeek: minimumStudyUnitsPerWeek,
+      studyUnitsDue,
+      studySessionsNeeded: Math.ceil(Math.max(0, studyUnitsDue - after.studyUnits) / (content.studyUnitsPerSession ?? STUDY_UNITS_PER_SESSION)),
+      risk: lost.length > 0 ? "certain" as const : risks.length > 0 ? "at_risk" as const : "none" as const,
+      risks,
+    }];
+  });
+}
+
+export function planningFor(source: SimulationKindState, actorId: string, ctx: ProjectionContext): SimulationPlanning {
+  const state = seated(source, actorId);
+  const content = simulationContent(ctx.campaign.content);
+  const { state: working, entries, acceptedOffers, changes, drew } = planResult(source, actorId, ctx, ctx.engineRef);
+
+  const answersDue = unaddressedPendingResponses(state).length > 0;
+  const remainingTimeUnits = timeLeft(working);
+  const routes = routesFrom(working.player.currentLocationId, content);
+  const listing = (type: ActionType, locationId: string): boolean =>
+    content.locations.find((l) => l.id === locationId)?.actionTypes.includes(type) === true;
+  const elsewhere = (type: ActionType): { offeredAt?: string[] } =>
+    type === "travel" || !needsPlace(type, content) || listing(type, working.player.currentLocationId)
+      ? {}
+      : { offeredAt: [...routes.keys()].filter((id) => listing(type, id)) };
 
   const week = { weekStartEmployment: state.player.career.currentEmployment ?? null, acceptedOffers };
   const ahead = readable(() => forecast(working, changes, content, week, drew), undefined);
   return {
     entries,
     plannedTimeUnits: working.calendar.spentTimeUnits - state.calendar.spentTimeUnits,
-    remainingTimeUnits: working.calendar.totalTimeUnits - working.calendar.committedTimeUnits - working.calendar.spentTimeUnits,
+    remainingTimeUnits,
     locationId: working.player.currentLocationId,
     cashCents: working.player.finances.cashCents,
-    options,
+    options: optionsAt(working, content, ctx, answersDue).map((option) => ({ ...option, ...elsewhere(option.actionType) })),
+    destinations: destinationsFrom(working, content, ctx, answersDue, routes, remainingTimeUnits),
+    jobs: content.jobs.map((job) => ({
+      jobId: job.id,
+      open: working.world.jobMarket.openings.some((o) => o.jobId === job.id),
+      weeklyPayCents: job.compensation.baseWeeklyPayCents,
+      weeklyTimeUnits: job.schedule.weeklyTimeCost,
+      requirements: job.requirements.map((r) => requirementStanding(r, working)),
+    })),
+    courses: courseStandings(working, content),
     ...(ahead !== undefined ? { forecast: ahead } : {}),
   };
 }

@@ -699,7 +699,7 @@ export const negotiateJobTermsResolver: ActionResolver = {
 // W54 — Education and Skills
 // ---------------------------------------------------------------------------
 
-const STUDY_UNITS_PER_SESSION = 1;
+export const STUDY_UNITS_PER_SESSION = 1;
 
 function attendanceFlagKey(courseId: string): string {
   return `attendedClass:${courseId}`;
