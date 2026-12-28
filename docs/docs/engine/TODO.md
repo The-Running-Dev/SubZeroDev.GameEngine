@@ -3287,6 +3287,11 @@ Acceptance:
   - S212.15 Thresholds and time effects claim time before the job, and the job before courses.
   - S212.16 A portable campaign with every new field passes the pinned schema and `game-engine
     check`, and plays as the built one; a misspelled or misvalued field is refused.
+  - S212.17 A missed promotion and a failed maintenance check each say so, and nothing is called
+    uncertain that can go only one way.
+  - S212.18 A job whose hours did not fit pays nothing, and an accepted offer never pays for the week
+    it was accepted in.
+  - S212.19 The forecast lists what will not fit next week and what the week wears.
 Out of scope: Rivals' trait effects; enforcing `unlockedBy`.
 
 ## Landed

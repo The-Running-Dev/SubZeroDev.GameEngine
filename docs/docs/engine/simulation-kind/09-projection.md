@@ -59,6 +59,8 @@ interface SimulationPlanning {          // `SimulationView.planning`: what the p
               severanceCents: Cents; runningCostCents: Cents; lateFeeCents: Cents;
               cashCents: Cents; debtCents: Cents; overdueRentCents: Cents;   // at the next week's start
               nextCommittedTimeUnits: number; dismissed: boolean;
+              nextUncommitted: string[];   // what will not fit next week: "job", "course:<courseId>"
+              wear: { instanceId: string; condition: number; broken: boolean }[];   // items the week wears
               uncertain: ("events" | "opportunities" | "checks" | "rivals")[] };
 }
 

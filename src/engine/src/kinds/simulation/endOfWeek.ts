@@ -633,7 +633,13 @@ function promote(
     const target = findJob(jobs, path.toJobId);
     if (!target) continue;
     // §7.16 — `baseChance` is a percentage; a missed roll means no promotion this week.
-    if (campaign?.checks === "roll" && path.baseChance < 100 && world.checkRng && world.checkRng(`player.promotion.${target.id}`).nextPercent() > path.baseChance) break;
+    if (campaign?.checks === "roll" && path.baseChance < 100 && world.checkRng) {
+      if (path.baseChance <= 0 || world.checkRng(`player.promotion.${target.id}`).nextPercent() > path.baseChance) {
+        changes.push({ path: `player.career.promotion.${target.id}.outcome`, op: "set", value: "passed_over", reason: "promotion_check_failed", visible: true });
+        messages.push({ key: "simulation.reason.promotion_check_failed", visible: true });
+        break;
+      }
+    }
     const corrected = campaign?.corrections === "apply";
     const reached = corrected ? reachTier(state.player, target, "player", true) : { actor: state.player, changes: [] };
     tiered = reached.actor;
@@ -701,8 +707,11 @@ function employment(
     messages.push(...promoted.messages);
   }
 
+  // An accepted offer never pays for the week it was accepted in, whoever was held before.
+  const tookOffer = world.acceptedOffers?.["player"] !== undefined && changed;
   const paidFor = world.campaign?.employmentRules && world.weekStartEmployment !== undefined
     ? world.weekStartEmployment
+    : tookOffer && held === undefined ? null
     : held !== undefined && (changed || before === undefined) ? held : undefined;
   return { state: next, changes, messages, ...(paidFor !== undefined ? { paidFor } : {}) };
 }
@@ -851,6 +860,8 @@ export function weekWageCents(
   payRequiresAttendance: boolean,
 ): Cents {
   if (payRequiresAttendance && state.player.flags["workedThisWeek"] !== true) return 0;
+  // §7.15 — hours that did not fit the week were not worked, so nothing is owed for them.
+  if (state.player.flags[uncommittedFlag("job")] === true) return 0;
   const job = findJob(jobs, employment.jobId);
   let pay = employment.weeklyPayCents;
   if (state.player.flags["workedOvertimeThisWeek"] === true && job?.compensation.overtimeRate) {

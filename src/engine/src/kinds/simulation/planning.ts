@@ -20,6 +20,7 @@ import type { ActionType, GameAction } from "./plan.js";
 import { type ActionValidation, RESOLVER_TABLE, fixedTimeCost, governingMaintenanceRule, repairCostCents, totalMoveCost, workTimeCost } from "./resolvers.js";
 import { resolveAction } from "./resolve.js";
 import { checkChance } from "./rules.js";
+import { uncommittedFlag } from "./startOfWeek.js";
 import type { SimulationFixedTimeAction } from "./campaign.js";
 import { unaddressedPendingResponses, type Cents, type SimulationKindState } from "./state.js";
 
@@ -71,6 +72,10 @@ export interface WeekForecast {
   debtCents: Cents;
   overdueRentCents: Cents;
   nextCommittedTimeUnits: number;
+  /** The job and courses whose hours will not fit next week (§7.15): `"job"`, `"course:<courseId>"`. */
+  nextUncommitted: string[];
+  /** Each owned item the week wears or breaks, as it will then stand. */
+  wear: { instanceId: string; condition: number; broken: boolean }[];
   dismissed: boolean;
   /** What the figures above cannot anticipate. */
   uncertain: ForecastUncertainty[];
@@ -414,6 +419,13 @@ function forecast(
     debtCents: finances.debtCents,
     overdueRentCents: housing.overdueRentCents,
     nextCommittedTimeUnits: next.calendar.committedTimeUnits,
+    nextUncommitted: Object.keys(next.player.flags).filter((key) => next.player.flags[key] && key.startsWith(uncommittedFlag("")))
+      .map((key) => key.slice(uncommittedFlag("").length)).sort(),
+    wear: next.player.inventory.flatMap((item) => {
+      const now = state.player.inventory.find((i) => i.instanceId === item.instanceId);
+      return now === undefined || now.condition === item.condition ? []
+        : [{ instanceId: item.instanceId, condition: item.condition, broken: item.condition <= 0 }];
+    }),
     dismissed: changes.some((c) => c.reason === "job_terminated"),
     uncertain: [
       ...(content.events.length > 0 ? ["events" as const] : []),

@@ -622,3 +622,156 @@ describe("review: rewards", () => {
     expect(new Set(ids).size).toBe(2);
   });
 });
+
+describe("after the second review: outcomes that said nothing", () => {
+  const promotes = (baseChance: number): Edit => (s) => {
+    s.jobs[0]!.promotionPaths = [{ toJobId: "job-accountant", minimumWeeksInRole: 1, minimumPerformance: 0, requirements: [], contested: false, baseChance }];
+  };
+  const serviced = (chance: number): Edit[] => [bike({
+    maintenanceRules: [{ intervalWeeks: 4, costCents: 0, timeCost: 1, conditionLossIfSkipped: 10, breakageChanceAtZeroCondition: 0, skillCheck: { difficulty: 0, minimumChance: chance, maximumChance: chance } }],
+  }), owns];
+  const maintained = (chance: number) => {
+    const game = play(serviced(chance));
+    game.endWeek();
+    game.plan("maintain_item", { targetId: game.kind.player.inventory[0]!.instanceId });
+    game.endWeek();
+    return game;
+  };
+
+  it("says a promotion was missed", () => {
+    const game = play([promotes(0)]).hire();
+    game.endWeek();
+    expect(game.job).toBe("job-cashier");
+    expect(game.week).toContainEqual(expect.objectContaining({ value: "passed_over", reason: "promotion_check_failed", visible: true }));
+  });
+
+  it("says a maintenance check failed, and restores nothing", () => {
+    const failed = maintained(0);
+    expect(failed.week).toContainEqual(expect.objectContaining({ value: "failure", reason: "check_failed", visible: true }));
+    expect(failed.kind.player.inventory[0]!.weeksSinceMaintenance).toBe(2);
+    const passed = maintained(100);
+    expect(passed.week.some((c) => c.reason === "check_failed")).toBe(false);
+    expect(passed.kind.player.inventory[0]!.weeksSinceMaintenance).toBe(1);
+  });
+
+  it("calls nothing uncertain that can go only one way", async () => {
+    const certain = (chance: number): Edit => (s) => { s.jobs[0]!.hiringCheck = { difficulty: 0, minimumChance: chance, maximumChance: chance }; };
+    const applied = [{ actionType: "search_for_work" }, { actionType: "apply_for_job", targetId: "job-cashier" }];
+    for (const [chance, uncertain] of [[0, []], [100, []], [50, ["checks"]]] as const) {
+      const game = play([certain(chance)]);
+      for (const { actionType, targetId } of applied) game.plan(actionType, targetId === undefined ? {} : { targetId });
+      game.endWeek();
+      expect(planningFor(game.kind, "player", projection(game)).forecast!.uncertain, `chance ${chance}`).toEqual(uncertain);
+      game.endWeek();
+      if (chance !== 50) expect(game.job).toBe(chance === 100 ? "job-cashier" : undefined);
+    }
+    const passedOver = play([promotes(0)]).hire();
+    expect(planningFor(passedOver.kind, "player", projection(passedOver)).forecast!.uncertain).toEqual([]);
+  });
+});
+
+describe("after the second review: rewards", () => {
+  const COURSE = "course-bookkeeping";
+  const always = { field: "player.needs.energy", operator: "greater_or_equal" as const, value: 0 };
+  const rewarding = (...rewards: unknown[]): Edit => (s) => {
+    const goal = { ...s.goals[0]!, conditions: always, requiredDurationWeeks: 1, rewards };
+    delete (goal as { failureConditions?: unknown }).failureConditions;
+    s.goals = [goal as never];
+  };
+
+  it("awards two levels from one course in one week, and one level once", () => {
+    const credential = (value: string) => ({ type: "credential", target: COURSE, value });
+    const game = play([rewarding(credential("certificate"), credential("diploma"), credential("diploma"))]);
+    game.endWeek();
+    const { credentials } = game.kind.player.education;
+    expect(credentials.map((c) => c.level)).toEqual(["certificate", "diploma"]);
+    expect(new Set(credentials.map((c) => c.id)).size).toBe(2);
+  });
+
+  it.each([0, -3, 1.5, "2"])("refuses a modifier lasting %j weeks", (durationWeeks) => {
+    const lasting = (weeks: unknown) => rewarding({ type: "modifier", value: { target: "player.needs.energy", operation: "add", value: 1, sourceId: "g", durationWeeks: weeks } });
+    expect(() => setup(lasting(2))).not.toThrow();
+    expect(() => setup(lasting(durationWeeks))).toThrow("rewards.modifier");
+  });
+
+  it("applies what an event's outcome grants and generates, once each", () => {
+    const event = (id: string, automaticOutcome: Record<string, unknown>, first: boolean): Record<string, unknown> => ({
+      id, category: "test", title: { key: `s212.${id}`, text: id }, description: { key: `s212.${id}.d`, text: id }, weight: 1, unique: true,
+      conditions: { field: "calendar.currentWeek", operator: first ? "greater_or_equal" : "less_than", value: first ? 1 : 0 }, tags: [],
+      automaticOutcome: { effects: [], messages: [], ...automaticOutcome },
+    });
+    const game = play([(s) => {
+      s.eventEffects = "once";
+      s.opportunities = [{
+        id: "offer", kind: "job_offer", targetId: "job-accountant", name: { key: "s212.offer", text: "Offer" }, description: { key: "s212.offer.d", text: "Offer." },
+        durationWeeks: 4, weight: 0, contested: false, tags: [], conditions: { field: "calendar.currentWeek", operator: "less_than", value: 0 },
+      } as never];
+      s.events = [
+        event("event-first", { rewards: [{ type: "counter", target: "luckyDays", value: 2 }], generatedEvents: ["event-next"], generatedOpportunities: ["offer"] }, true),
+        event("event-next", { rewards: [{ type: "flag", target: "followed" }] }, false),
+      ] as never;
+    }]);
+    for (let week = 0; week < 3; week += 1) game.endWeek();
+    expect(game.kind.player.counters["luckyDays"]).toBe(2);
+    expect(game.kind.activeOpportunities.map((o) => o.definitionId)).toEqual(["offer"]);
+    expect(game.kind.player.flags["followed"]).toBe(true);
+  });
+});
+
+describe("after the second review: hours, pay and the forecast", () => {
+  const COURSE = "course-bookkeeping";
+
+  it("refuses study for a course whose hours did not fit", () => {
+    const game = play([(s) => { s.needThresholds = [{ need: "energy", atOrBelow: 100, committedTimeUnits: 11 }]; s.minimumFreeTimeUnits = 2; s.courses[0]!.weeklyTimeCost = 3; }]);
+    game.plan("enroll_course", { targetId: COURSE });
+    const { forecast } = planningFor(game.kind, "player", projection(game));
+    expect(forecast!.nextUncommitted).toEqual([`course:${COURSE}`]);
+    game.endWeek();
+    expect(game.plan("study", { targetId: COURSE }).errors[0]?.code).toBe("time_not_committed");
+  });
+
+  it("pays nothing for a job that did not fit, whether or not pay asks for attendance", () => {
+    const game = play([fullTime, exhausted, (s) => { s.employmentRules = { commitsTime: true }; }]).hire();
+    expect(game.kind.player.flags["uncommitted:job"]).toBe(true);
+    const { forecast } = planningFor(game.kind, "player", projection(game));
+    game.endWeek();
+    expect([game.wages(), forecast!.wageCents]).toEqual([[], 0]);
+    expect(forecast!.nextUncommitted).toEqual(["job"]);
+  });
+
+  it("pays an unemployed player nothing in the week an offer is accepted, without employmentRules", () => {
+    const game = play([bike(), (s) => {
+      delete s.employmentRules;
+      s.opportunities = [{
+        id: "offer", kind: "job_offer", targetId: "job-accountant", name: { key: "s212.offer", text: "Offer" }, description: { key: "s212.offer.d", text: "Offer." },
+        durationWeeks: 4, weight: 1, contested: false, tags: [],
+      } as never];
+    }]);
+    for (let week = 0; week < 10 && game.kind.activeOpportunities.length === 0; week += 1) game.endWeek();
+    game.plan("accept_opportunity", { targetId: game.kind.activeOpportunities[0]!.id });
+    game.endWeek();
+    expect([game.job, game.wages()]).toEqual(["job-accountant", []]);
+    game.endWeek();
+    expect(game.wages()).toEqual([30000]);
+  });
+
+  it("refuses a second work entry in one week", () => {
+    const game = play().hire();
+    expect(game.plan("work").ok).toBe(true);
+    expect(game.plan("work").errors[0]?.code).toBe("already_worked");
+  });
+
+  it("lists what the week wears and breaks, as it will then stand", () => {
+    const game = play([bike({
+      maintenanceRules: [{ intervalWeeks: 1, costCents: 0, timeCost: 1, conditionLossIfSkipped: 60, breakageChanceAtZeroCondition: 0 }],
+    }), owns]);
+    for (let week = 0; week < 3; week += 1) {
+      const { wear } = planningFor(game.kind, "player", projection(game)).forecast!;
+      const before = game.kind.player.inventory[0]!;
+      game.endWeek();
+      const { instanceId, condition } = game.kind.player.inventory[0]!;
+      expect(wear).toEqual(condition === before.condition ? [] : [{ instanceId, condition, broken: condition <= 0 }]);
+      if (week === 1) expect(condition).toBe(0);
+    }
+  });
+});

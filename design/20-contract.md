@@ -8307,8 +8307,9 @@ set, everything is summed and the effects apply to the sum, as before S212.
 
 A job or course that did not fit sets `player.flags["uncommitted:job"]` or
 `["uncommitted:course:<courseId>"]` for that week, with a `time_not_committed` change. `work`,
-`work_overtime` and that course's `attend_class` are then refused with `time_not_committed`, so the
-job pays no attendance wage. The course's week is a missed session and does not count toward its
+`work_overtime` and that course's `attend_class` and `study` are then refused with
+`time_not_committed`. The job pays nothing that week, whether or not `payRequiresAttendance` is set.
+The course's week is a missed session and does not count toward its
 duration.
 
 **Course weeks.** Under `corrections: "apply"` a course has no committed hours in the week of
@@ -8351,15 +8352,19 @@ interface JobDefinition { hiringCheck?: CheckDefinition }
   percentage. Chance is `clamp(50 + value − difficulty + Σ(weight × modifier value),
   minimumChance ?? 5, maximumChance ?? 95)`, `value` being the named skill or attribute. Each
   draw comes from a stream keyed by actor and subject, so one actor never shifts another's. A
-  `baseChance` of 100 draws nothing.
+  `baseChance` of 100 or 0, and a check whose chance is 100 or 0 with no margin to grade it, draw
+  nothing. A missed promotion adds a `promotion_check_failed` change and message, and a failed
+  maintenance check a `check_failed` change.
 - **`rewards: "all"`** applies every `Reward` type wherever one is declared, honours an outcome's
   `generatedEvents` and `generatedOpportunities`, and makes accepting a `job_offer` or `promotion`
   change the job. A reward must be well formed or the campaign is refused (§14);
+  a modifier's `durationWeeks`, if given, is a positive integer;
   a `skill` or `reputation` target is the bare key, and a skill must be one the campaign declares
   where it declares any. Two rewards from
   one source in one week make two effects, the second's id suffixed `:1`. The change takes effect at the week's end, after pay, so `work` and the week's
-  committed hours stay the held job's. An accepted offer outranks an application resolving the same
-  week, which lapses. A `flag` reward's value is boolean. `unlock_location` and `unlock_course` set
+  committed hours stay the held job's. An offer accepted
+  while unemployed pays nothing that week, with or without `employmentRules`. An accepted offer
+  outranks an application resolving the same week, which lapses. A `flag` reward's value is boolean. `unlock_location` and `unlock_course` set
   `player.flags["unlocked:<id>"]`; nothing yet reads `unlockedBy`.
 - **`planValidation: "strict"`** judges a plan on its preview, in which every draw made while the
   plan runs takes the worst roll (`maintain_item` with a `skillCheck` under `checks: "roll"`, and
@@ -8550,6 +8555,8 @@ interface SimulationPlanning {          // `SimulationView.planning`: what the p
               severanceCents: Cents; runningCostCents: Cents; lateFeeCents: Cents;
               cashCents: Cents; debtCents: Cents; overdueRentCents: Cents;   // at the next week's start
               nextCommittedTimeUnits: number; dismissed: boolean;
+              nextUncommitted: string[];   // what will not fit next week: "job", "course:<courseId>"
+              wear: { instanceId: string; condition: number; broken: boolean }[];   // items the week wears
               uncertain: ("events" | "opportunities" | "checks" | "rivals")[] };
 }
 
@@ -8771,7 +8778,7 @@ namespace exempt from §12's completeness rule.
 | `career_tier_reached`, `job_started`, `job_ended`, `job_promoted`, `termination_warning`, `job_terminated`, `severance_paid` | hiring, job changes, promotion and `enforceTermination` (§7.15) |
 | `job_time_committed`, `already_worked` | `employmentRules.commitsTime`: the weekly commitment, and the refusal of a second `work` (§7.15) |
 | `item_consumed`, `need_threshold`, `need_time_committed`, `event_effect`, `overdue_balance_updated` | consumables, need thresholds, one-time event effects and the overdue total (§7.15) |
-| `reward_granted`, `hiring_check_failed`, `housing_effect`, `debt_interest`, `trait_applied` | the §7.16 rules |
+| `reward_granted`, `hiring_check_failed`, `promotion_check_failed`, `housing_effect`, `debt_interest`, `trait_applied` | the §7.16 rules |
 | `reward_deducted` | a reward that lowers a value, under `corrections: "apply"` (§7.15); `reward_granted` otherwise |
 | `time_not_committed`, `running_cost_owed` | a commitment that did not fit, and a running cost added to debt (§7.15) |
 | `action_skipped`, `application_lapsed` | the strict week's skip, and an application an accepted offer outranks (§7.15, §7.16) |

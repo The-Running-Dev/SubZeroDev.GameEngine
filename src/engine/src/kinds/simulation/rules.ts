@@ -142,6 +142,9 @@ export function checkChance(state: SimulationKindState, check: CheckDefinition):
 
 export function rollCheck(state: SimulationKindState, check: CheckDefinition, rng: RngHandle): CheckDegree {
   const chance = checkChance(state, check);
+  // A result only one way open draws nothing, unless a margin still grades it.
+  if (chance >= 100 && check.criticalSuccessMargin === undefined) return "success";
+  if (chance <= 0 && check.criticalFailureMargin === undefined) return "failure";
   const roll = rng.nextPercent();
   if (roll <= chance) {
     return check.criticalSuccessMargin !== undefined && chance - roll >= check.criticalSuccessMargin ? "critical" : "success";
@@ -246,8 +249,10 @@ export function grantReward(state: SimulationKindState, campaign: SimulationCamp
       const course = campaign.courses.find((c) => c.id === target);
       const level = typeof reward.value === "string" ? reward.value : course?.awardsCredential;
       if (!course || level === undefined || level === "none") return none;
-      const id = `${course.id}-credential-${week}`;
-      if (player.education.credentials.some((c) => c.id === id)) return none;
+      const awarded = player.education.credentials;
+      if (awarded.some((c) => c.courseId === course.id && c.awardedWeek === week && c.level === level)) return none;
+      let id = `${course.id}-credential-${week}`;
+      for (let n = 1; awarded.some((c) => c.id === id); n += 1) id = `${course.id}-credential-${week}-${n}`;
       const credential = { id, courseId: course.id, awardedWeek: week, level: level as never, labelKey: course.nameKey };
       return set(
         withPlayer({ education: { ...player.education, credentials: [...player.education.credentials, credential] } }),

@@ -593,7 +593,9 @@ function validateRewards(content: SimulationCampaign): ValidationError[] {
     if (reward.type === "modifier") {
       const modifier = value as Partial<Modifier> | undefined;
       const shaped = isPlainObject(value) && typeof modifier!.target === "string" && typeof modifier!.value === "number"
-        && Number.isInteger(modifier!.value) && ["add", "subtract", "multiply", "set"].includes(modifier!.operation as string);
+        && Number.isInteger(modifier!.value)
+        && (modifier!.durationWeeks === undefined || (integer(modifier!.durationWeeks) && modifier!.durationWeeks > 0))
+        && ["add", "subtract", "multiply", "set"].includes(modifier!.operation as string);
       return shaped ? validateModifiers([modifier as Modifier]) : [error("invalid_tuning_value", "rewards.modifier")];
     }
     const valid = ({
