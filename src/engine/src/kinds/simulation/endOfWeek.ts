@@ -76,8 +76,8 @@
 import type { ResolutionEmitter } from "../../core/observability/types.js";
 import type { RngHandle } from "../../core/determinism/types.js";
 import type { OutcomeMessage, StateChange } from "../../core/kernel/reasons.js";
-import type { ActorState, Credential, CourseEnrollment, Employment, EvictionStage, JobApplication, NeedKey, RelationshipState } from "./actor.js";
-import type { AttendanceTrackingConfig, RelationshipDriftRule, SimulationNeedDeltas } from "./campaign.js";
+import type { ActorState, Credential, CourseEnrollment, Employment, EvictionStage, InventoryItem, JobApplication, NeedKey, RelationshipState } from "./actor.js";
+import type { AttendanceTrackingConfig, RelationshipDriftRule, SimulationCampaign, SimulationNeedDeltas } from "./campaign.js";
 import type {
   AchievementDefinition,
   BusinessDefinition,
@@ -98,6 +98,11 @@ import { runSystems, type SystemEntry } from "../../core/pipeline/systems.js";
 import { SIMULATION_EVENTS } from "./events.js";
 import { collectModifiers, combineModifiers, insertStatusEffect } from "./modifiers.js";
 import { governingMaintenanceRule } from "./resolvers.js";
+import {
+  applyNeedDeltas, endEmployment, grantRewards, offerOpportunity, passed, reachTier, rollCheck, syncOverdueBalance, takeJob,
+  type CheckDegree,
+} from "./rules.js";
+import { enrolledThisWeek, passedThresholds, uncommittedFlag } from "./startOfWeek.js";
 import type {
   Cents,
   ContestClaim,
@@ -140,7 +145,8 @@ const DRIFT_PER_WEEK: Readonly<Record<NeedKey, number>> = {
 function needs(
   state: SimulationKindState,
   campaignDrift: SimulationNeedDeltas | undefined,
-): { state: SimulationKindState; changes: StateChange[] } {
+  campaign?: SimulationCampaign,
+): { state: SimulationKindState; changes: StateChange[]; messages: OutcomeMessage[] } {
   const changes: StateChange[] = [];
   const nextNeeds = { ...state.player.needs };
 
@@ -162,10 +168,33 @@ function needs(
     });
   }
 
-  return {
-    state: { ...state, player: { ...state.player, needs: nextNeeds } },
-    changes,
+  let next: SimulationKindState = { ...state, player: { ...state.player, needs: nextNeeds } };
+  const apply = (deltas: SimulationNeedDeltas, reason: string): void => {
+    const applied = applyNeedDeltas(next.player.needs, deltas, reason);
+    next = { ...next, player: { ...next.player, needs: applied.needs } };
+    changes.push(...applied.changes);
   };
+
+  // §7.16 — the home's own modifiers, after drift.
+  if (campaign?.housingEffects === "weekly") {
+    const home = campaign.housing.find((h) => h.id === next.player.housing.definitionId);
+    if (home) {
+      apply({ energy: home.energyRecoveryModifier, happiness: home.happinessModifier, health: home.healthModifier }, "housing_effect");
+    }
+  }
+
+  // §7.15 — every threshold is judged against the same needs, then their deltas are summed.
+  const passed = passedThresholds(next, campaign);
+  const summed: SimulationNeedDeltas = {};
+  for (const threshold of passed) {
+    for (const [key, delta] of Object.entries(threshold.needDeltas ?? {}) as [NeedKey, number][]) summed[key] = (summed[key] ?? 0) + delta;
+  }
+  apply(summed, "need_threshold");
+  const messages: OutcomeMessage[] = passed.some((t) => t.needDeltas !== undefined)
+    ? [{ key: "simulation.reason.need_threshold", visible: true }]
+    : [];
+
+  return { state: next, changes, messages };
 }
 
 /** An opportunity is live for the week only while `expiresAtWeek` is still ahead of it —
@@ -277,6 +306,14 @@ function opportunities(
   return { state: { ...state, activeOpportunities: [...surviving, offered] }, changes };
 }
 
+interface EmploymentResult {
+  state: SimulationKindState;
+  changes: StateChange[];
+  messages: OutcomeMessage[];
+  /** The job the week is paid for, when that is not the one held afterwards; `null` pays none. */
+  paidFor?: Employment | null;
+}
+
 const PERFORMANCE_WORK_BONUS = 8;
 /** Fraction of the gap to `weeklyDriftToward` closed each week absent work — placeholder,
  *  same caveat as `DRIFT_PER_WEEK`. */
@@ -344,7 +381,11 @@ function resolveApplications(
   state: SimulationKindState,
   jobs: readonly JobDefinition[],
   emit: ResolutionEmitter,
+  world: EndOfWeekWorld,
+  changes: StateChange[],
+  messages: OutcomeMessage[],
 ): SimulationKindState {
+  const campaign = world.campaign;
   const week = state.calendar.currentWeek;
   const actorRefs: readonly { id: string; actor: ActorState }[] = [
     { id: "player", actor: state.player },
@@ -367,12 +408,30 @@ function resolveApplications(
     remainingByActor.set(ref.id, remaining);
   }
 
-  if (dueByJob.size === 0) return state;
+  // §7.16 — an accepted offer outranks an application resolving the same week.
+  const offers = Object.entries(world.acceptedOffers ?? {})
+    .flatMap(([actorId, jobId]) => { const job = findJob(jobs, jobId); return job ? [{ actorId, job }] : []; });
+  for (const { actorId } of offers) {
+    for (const [jobId, list] of dueByJob) {
+      const rest = list.filter((a) => a.actorId !== actorId);
+      if (rest.length === list.length) continue;
+      if (rest.length === 0) dueByJob.delete(jobId);
+      else dueByJob.set(jobId, rest);
+      if (actorId === "player") {
+        changes.push({ path: `player.career.pendingApplications.${jobId}.outcome`, op: "set", value: "lapsed", reason: "application_lapsed", visible: true });
+        messages.push({ key: "simulation.reason.application_lapsed", visible: true });
+      }
+    }
+  }
+
+  if (dueByJob.size === 0 && offers.length === 0) return state;
 
   const alreadyEmployed = new Set(actorRefs.filter((r) => r.actor.career.currentEmployment !== undefined).map((r) => r.id));
   const hiredThisPass = new Set<string>();
-  const employmentByActor = new Map<string, Employment>();
+  const employmentByActor = new Map<string, JobDefinition>();
+  const allowJobChange = campaign?.employmentRules?.allowJobChange === true;
   let openings = state.world.jobMarket.openings;
+  for (const { actorId, job } of offers) employmentByActor.set(actorId, job);
 
   const jobIds = [...dueByJob.keys()].sort((a, b) => a.localeCompare(b, "en-US-POSIX"));
   for (const jobId of jobIds) {
@@ -385,7 +444,21 @@ function resolveApplications(
       continue;
     }
 
-    const eligible = applicants.filter((a) => !alreadyEmployed.has(a.actorId) && !hiredThisPass.has(a.actorId));
+    let eligible = applicants.filter((a) => !hiredThisPass.has(a.actorId)
+      && (allowJobChange ? actorFor(actorRefs, a.actorId).career.currentEmployment?.jobId !== jobId : !alreadyEmployed.has(a.actorId)));
+    // §7.16 — the hiring check, one draw per applicant from that applicant's own stream.
+    const check = campaign?.checks === "roll" ? job.hiringCheck : undefined;
+    if (check && world.checkRng) {
+      eligible = eligible.filter((a) => {
+        const seat = a.actorId === "player" ? state : { ...state, player: { ...state.player, ...actorFor(actorRefs, a.actorId) } };
+        if (passed(rollCheck(seat, check, world.checkRng!(`${a.actorId}.hiring.${jobId}`)))) return true;
+        const prefix = a.actorId === "player" ? "player" : `world.agents.${a.actorId}.actor`;
+        const visible = a.actorId === "player";
+        changes.push({ path: `${prefix}.career.pendingApplications.${jobId}.outcome`, op: "set", value: "rejected", reason: "hiring_check_failed", visible });
+        if (visible) messages.push({ key: "simulation.reason.hiring_check_failed", visible: true });
+        return false;
+      });
+    }
     if (eligible.length === 0) continue;
 
     const opening = openings.find((o) => o.jobId === jobId);
@@ -401,16 +474,7 @@ function resolveApplications(
 
     for (const actorId of won) {
       hiredThisPass.add(actorId);
-      employmentByActor.set(actorId, {
-        jobId: job.id,
-        employerId: job.employerId,
-        startedWeek: week,
-        performance: 50,
-        attendanceRatio: 100,
-        warnings: 0,
-        weeklyPayCents: job.compensation.baseWeeklyPayCents,
-        weeksAtCurrentPay: 0,
-      });
+      employmentByActor.set(actorId, job);
     }
 
     if (won.length > 0) {
@@ -427,10 +491,15 @@ function resolveApplications(
     const remaining = remainingByActor.get(ref.id)!;
     const hired = employmentByActor.get(ref.id);
     if (remaining.length === ref.actor.career.pendingApplications.length && hired === undefined) continue;
-    const updatedActor: ActorState = {
-      ...ref.actor,
-      career: { ...ref.actor.career, pendingApplications: remaining, ...(hired ? { currentEmployment: hired } : {}) },
-    };
+    let updatedActor: ActorState = { ...ref.actor, career: { ...ref.actor.career, pendingApplications: remaining } };
+    if (hired) {
+      const prefix = ref.id === "player" ? "player" : `world.agents.${ref.id}.actor`;
+      const taken = takeJob(updatedActor, hired, jobs, week, prefix, ref.id === "player", campaign?.corrections === "apply");
+      updatedActor = taken.actor;
+      // Without `employmentRules`, a hire is recorded as it always was: the tier alone.
+      const offered = offers.some((o) => o.actorId === ref.id);
+      changes.push(...(campaign?.employmentRules || offered ? taken.changes : taken.changes.filter((c) => c.reason !== "job_started")));
+    }
     next = ref.id === "player"
       ? { ...next, player: updatedActor }
       : { ...next, world: { ...next.world, agents: next.world.agents.map((a) => (a.id === ref.id ? { ...a, actor: updatedActor } : a)) } };
@@ -461,11 +530,14 @@ function advanceEmployment(
   attendanceConfig: AttendanceTrackingConfig | undefined,
   driftRate: number = PERFORMANCE_DRIFT_RATE,
   workBonus: number = PERFORMANCE_WORK_BONUS,
-): { state: SimulationKindState; changes: StateChange[] } {
+  world: EndOfWeekWorld = {},
+): EmploymentResult {
   const employment = state.player.career.currentEmployment;
-  if (!employment) return { state, changes: [] };
+  if (!employment) return { state, changes: [], messages: [] };
   const job = findJob(jobs, employment.jobId);
-  if (!job) return { state, changes: [] };
+  if (!job) return { state, changes: [], messages: [] };
+  const campaign = world.campaign;
+  const messages: OutcomeMessage[] = [];
 
   const workedThisWeek = state.player.flags["workedThisWeek"] === true;
   const performance = workedThisWeek
@@ -489,22 +561,36 @@ function advanceEmployment(
     }
   }
 
-  for (const path of job.promotionPaths) {
-    if (path.contested) continue;
-    if (state.calendar.currentWeek - employment.startedWeek < path.minimumWeeksInRole) continue;
-    if (performance < path.minimumPerformance) continue;
-    if (!path.requirements.every((r) => evaluateSimulationCondition(r.condition, state))) continue;
-    const target = findJob(jobs, path.toJobId);
-    if (!target) continue;
-    next = {
-      ...next,
-      jobId: target.id,
-      employerId: target.employerId,
-      startedWeek: state.calendar.currentWeek,
-      weeklyPayCents: target.compensation.baseWeeklyPayCents,
-      weeksAtCurrentPay: 0,
-    };
-    break;
+  // §7.15 — judged after the attendance update, one warning a week at most.
+  if (campaign?.employmentRules?.enforceTermination === true) {
+    const current = { ...state, player: { ...state.player, career: { ...state.player.career, currentEmployment: next } } };
+    const broken = job.terminationRules.filter((rule) => evaluateSimulationCondition(rule.condition, current));
+    const warnings = broken.length === 0 ? 0 : next.warnings + 1;
+    if (warnings !== next.warnings) {
+      changes.push({
+        path: "player.career.currentEmployment.warnings", op: "set", value: warnings,
+        previous: next.warnings, reason: "termination_warning", visible: true,
+      });
+      next = { ...next, warnings };
+    }
+    const fired = broken.find((rule) => warnings > rule.warningsBeforeTermination);
+    if (fired) {
+      const held: SimulationKindState = {
+        ...current,
+        player: { ...current.player, career: { ...current.player.career, currentEmployment: next, totalWeeksEmployed: state.player.career.totalWeeksEmployed + 1 } },
+      };
+      let player = endEmployment(held.player, jobs, state.calendar.currentWeek, fired.code);
+      changes.push({ path: "player.career.currentEmployment.jobId", op: "set", value: "", previous: job.id, reason: "job_terminated", visible: true });
+      messages.push({ key: fired.messageKey, visible: true });
+      const severance = (fired.severanceWeeks ?? 0) * (world.weekStartEmployment ?? next).weeklyPayCents;
+      if (severance > 0) {
+        const before = player.finances.cashCents;
+        player = { ...player, finances: { ...player.finances, cashCents: before + severance } };
+        changes.push({ path: "player.finances.cashCents", op: "increment", value: severance, previous: before, reason: "severance_paid", visible: true });
+      }
+      return { state: { ...held, player }, changes, messages };
+    }
+    if (broken.length > 0) messages.push({ key: "simulation.reason.termination_warning", visible: true });
   }
 
   return {
@@ -516,6 +602,65 @@ function advanceEmployment(
       },
     },
     changes,
+    messages,
+  };
+}
+
+/** The first promotion path the held job's judged week qualifies for. Conditions read the
+ *  state as the week ended, before judgement; `startedWeek` and `performance` are the judged job's. */
+function promote(
+  state: SimulationKindState,
+  judged: SimulationKindState,
+  jobs: readonly JobDefinition[],
+  world: EndOfWeekWorld,
+): EmploymentResult {
+  const employment = state.player.career.currentEmployment;
+  const current = judged.player.career.currentEmployment;
+  const job = employment && findJob(jobs, employment.jobId);
+  if (!employment || !current || !job) return { state: judged, changes: [], messages: [] };
+  const campaign = world.campaign;
+  const performance = current.performance;
+  const changes: StateChange[] = [];
+  const messages: OutcomeMessage[] = [];
+
+  let tiered = judged.player;
+  let next: Employment = current;
+  for (const path of job.promotionPaths) {
+    if (path.contested) continue;
+    if (state.calendar.currentWeek - employment.startedWeek < path.minimumWeeksInRole) continue;
+    if (performance < path.minimumPerformance) continue;
+    if (!path.requirements.every((r) => evaluateSimulationCondition(r.condition, state))) continue;
+    const target = findJob(jobs, path.toJobId);
+    if (!target) continue;
+    // §7.16 — `baseChance` is a percentage; a missed roll means no promotion this week.
+    if (campaign?.checks === "roll" && path.baseChance < 100 && world.checkRng && world.checkRng(`player.promotion.${target.id}`).nextPercent() > path.baseChance) break;
+    const corrected = campaign?.corrections === "apply";
+    const reached = corrected ? reachTier(state.player, target, "player", true) : { actor: state.player, changes: [] };
+    tiered = reached.actor;
+    if (corrected) {
+      changes.push(
+        { path: "player.career.currentEmployment.jobId", op: "set", value: target.id, previous: employment.jobId, reason: "job_promoted", visible: true },
+        ...reached.changes,
+      );
+      messages.push({ key: "simulation.reason.job_promoted", visible: true });
+    }
+    next = {
+      ...next,
+      jobId: target.id,
+      employerId: target.employerId,
+      startedWeek: state.calendar.currentWeek,
+      weeklyPayCents: target.compensation.baseWeeklyPayCents,
+      weeksAtCurrentPay: 0,
+      // §7.15 — the new job starts clean.
+      ...(campaign?.employmentRules ? { warnings: 0, attendanceRatio: 100 } : {}),
+    };
+    break;
+  }
+
+  return {
+    state: { ...judged, player: { ...tiered, career: { ...tiered.career, currentEmployment: next, totalWeeksEmployed: judged.player.career.totalWeeksEmployed } } },
+    changes,
+    messages,
   };
 }
 
@@ -530,11 +675,36 @@ function employment(
   emit: ResolutionEmitter,
   attendanceConfig: AttendanceTrackingConfig | undefined,
   world: EndOfWeekWorld,
-): { state: SimulationKindState; changes: StateChange[] } {
-  const wasEmployed = state.player.career.currentEmployment !== undefined;
-  const resolved = resolveApplications(state, jobs, emit);
-  const hiredThisWeek = !wasEmployed && resolved.player.career.currentEmployment !== undefined;
-  return hiredThisWeek ? { state: resolved, changes: [] } : advanceEmployment(resolved, jobs, attendanceConfig, world.performanceDriftRate, world.performanceWorkBonus);
+): EmploymentResult {
+  // §7.15/§7.16 — the held job is judged first; job changes (an accepted offer, then
+  // applications) follow; a promotion is considered only if no change was chosen.
+  const held = state.player.career.currentEmployment;
+  const judged = advanceEmployment(state, jobs, attendanceConfig, world.performanceDriftRate, world.performanceWorkBonus, world);
+  const changes: StateChange[] = [];
+  const messages: OutcomeMessage[] = [];
+  const resolved = resolveApplications(judged.state, jobs, emit, world, changes, messages);
+  changes.push(...judged.changes);
+  messages.push(...judged.messages);
+
+  const before = judged.state.player.career.currentEmployment;
+  const after = resolved.player.career.currentEmployment;
+  const changed = after?.jobId !== before?.jobId;
+  let next = resolved;
+  if (!changed && after !== undefined) {
+    // A promotion is decided on the career the week was worked with: this week is not yet
+    // counted in `totalWeeksEmployed`, so a requirement on it is met a week after it is reached.
+    const { totalWeeksEmployed } = state.player.career;
+    const asEnded = { ...resolved, player: { ...resolved.player, career: { ...resolved.player.career, currentEmployment: held!, totalWeeksEmployed } } };
+    const promoted = promote(asEnded, resolved, jobs, world);
+    next = promoted.state;
+    changes.push(...promoted.changes);
+    messages.push(...promoted.messages);
+  }
+
+  const paidFor = world.campaign?.employmentRules && world.weekStartEmployment !== undefined
+    ? world.weekStartEmployment
+    : held !== undefined && (changed || before === undefined) ? held : undefined;
+  return { state: next, changes, messages, ...(paidFor !== undefined ? { paidFor } : {}) };
 }
 
 function findCourse(courses: readonly CourseDefinition[], courseId: string): CourseDefinition | undefined {
@@ -548,7 +718,11 @@ function attendanceFlagKey(courseId: string): string {
 /** Real logic (W54). See this file's own header for the pass/fail rule and what a
  *  completion awards. Returns state changes so clients receive audit records for skill
  *  awards, completions, and failures alongside action-resolver changes. */
-function education(state: SimulationKindState, courses: readonly CourseDefinition[]): { state: SimulationKindState; changes: StateChange[] } {
+function education(
+  state: SimulationKindState,
+  courses: readonly CourseDefinition[],
+  campaign?: SimulationCampaign,
+): { state: SimulationKindState; changes: StateChange[] } {
   let working = state;
   const changes: StateChange[] = [];
   const nextEnrollments: CourseEnrollment[] = [];
@@ -556,6 +730,7 @@ function education(state: SimulationKindState, courses: readonly CourseDefinitio
   let completedCourseIds = state.player.education.completedCourseIds;
   let failedCourseIds = state.player.education.failedCourseIds;
   let flags = state.player.flags;
+  const completed: CourseDefinition[] = [];
 
   for (const enrollment of state.player.education.enrollments) {
     if (enrollment.status !== "active") {
@@ -571,6 +746,17 @@ function education(state: SimulationKindState, courses: readonly CourseDefinitio
     const flagKey = attendanceFlagKey(enrollment.courseId);
     const attended = flags[flagKey] === true;
     if (flagKey in flags) flags = { ...flags, [flagKey]: false };
+
+    // §7.15 — a course week is one whose hours were committed at its start. The week of
+    // enrolling is none at all; one whose hours did not fit is a missed session, no progress.
+    if (enrolledThisWeek(state, enrollment, campaign)) {
+      nextEnrollments.push(enrollment);
+      continue;
+    }
+    if (flags[uncommittedFlag(`course:${enrollment.courseId}`)] === true) {
+      nextEnrollments.push({ ...enrollment, missedSessions: enrollment.missedSessions + 1 });
+      continue;
+    }
 
     const weeksCompleted = enrollment.weeksCompleted + 1;
     const attendedUnits = enrollment.attendedUnits + (attended ? 1 : 0);
@@ -598,6 +784,7 @@ function education(state: SimulationKindState, courses: readonly CourseDefinitio
     }
 
     nextEnrollments.push({ ...enrollment, weeksCompleted, attendedUnits, missedSessions, status: "completed" });
+    completed.push(course);
     if (!completedCourseIds.includes(course.id)) completedCourseIds = [...completedCourseIds, course.id];
     changes.push({ path: `player.education.enrollments.${course.id}.status`, op: "set", value: "completed", previous: "active", reason: "education_course_completed", visible: true });
 
@@ -624,17 +811,23 @@ function education(state: SimulationKindState, courses: readonly CourseDefinitio
     }
   }
 
-  return {
-    state: {
-      ...working,
-      player: {
-        ...working.player,
-        flags,
-        education: { enrollments: nextEnrollments, credentials, completedCourseIds, failedCourseIds },
-      },
+  let result: SimulationKindState = {
+    ...working,
+    player: {
+      ...working.player,
+      flags,
+      education: { enrollments: nextEnrollments, credentials, completedCourseIds, failedCourseIds },
     },
-    changes,
   };
+  // §7.16 — the reward types completion does not already grant above.
+  if (campaign?.rewards === "all") {
+    for (const course of completed) {
+      const granted = grantRewards(result, campaign, course.rewards.filter((r) => r.type !== "skill"), { sourceId: course.id, reason: "reward_granted" });
+      result = granted.state;
+      changes.push(...granted.changes);
+    }
+  }
+  return { state: result, changes };
 }
 
 /** Real logic (W53) — pays `Employment.weeklyPayCents` into `cashCents`, plus overtime pay
@@ -651,19 +844,83 @@ function education(state: SimulationKindState, courses: readonly CourseDefinitio
  *  `employment()`, and this system's own overtime read) have seen them for the week.
  *  Clearing earlier, inside `advanceEmployment`, meant this system always read
  *  `workedOvertimeThisWeek` as already-reset and never paid overtime. */
-export function financeIncome(state: SimulationKindState, jobs: readonly JobDefinition[]): { state: SimulationKindState; changes: StateChange[] } {
-  const employment = state.player.career.currentEmployment;
-  if (!employment) return { state, changes: [] };
+export function weekWageCents(
+  state: SimulationKindState,
+  employment: Employment,
+  jobs: readonly JobDefinition[],
+  payRequiresAttendance: boolean,
+): Cents {
+  if (payRequiresAttendance && state.player.flags["workedThisWeek"] !== true) return 0;
+  const job = findJob(jobs, employment.jobId);
+  let pay = employment.weeklyPayCents;
+  if (state.player.flags["workedOvertimeThisWeek"] === true && job?.compensation.overtimeRate) {
+    pay += Math.round(employment.weeklyPayCents * job.compensation.overtimeRate / 10_000);
+  }
+  return pay;
+}
+
+/** §7.15. The unit of each consumable group the week's end would use up: the oldest owned,
+ *  the earlier inventory entry on a tie. A group the player owns nothing of is listed with no
+ *  item. Groups are in sorted order (§2's sorted-iteration rule). */
+export function nextConsumption(
+  state: SimulationKindState,
+  items: readonly ItemDefinition[],
+): { group: string; item?: InventoryItem; definition?: ItemDefinition }[] {
+  const groups = [...new Set(items.flatMap((d) => (d.consumable ? [d.consumable.group] : [])))].sort();
+  return groups.map((group) => {
+    let oldest: InventoryItem | undefined;
+    let definition: ItemDefinition | undefined;
+    for (const item of state.player.inventory) {
+      const def = items.find((d) => d.id === item.definitionId);
+      if (def?.consumable?.group !== group) continue;
+      if (oldest === undefined || item.acquiredWeek < oldest.acquiredWeek) {
+        oldest = item;
+        definition = def;
+      }
+    }
+    return { group, ...(oldest ? { item: oldest, definition: definition! } : {}) };
+  });
+}
+
+/** What the `inventory` system charges for running the player's unbroken items. */
+export function itemRunningCostCents(inventory: readonly InventoryItem[], items: readonly ItemDefinition[]): Cents {
+  return inventory.reduce((total, item) => {
+    if (item.condition <= 0) return total;
+    return total + (items.find((d) => d.id === item.definitionId)?.weeklyCostCents ?? 0);
+  }, 0);
+}
+
+/** The week's rent, utilities and transport (W113). */
+export function housingChargeCents(state: SimulationKindState, items: readonly ItemDefinition[]): Cents {
+  const housingState = state.player.housing;
+  // W113 — transport is waived while the player holds an unbroken (`condition > 0`)
+  // inventory item whose definition is tagged `"vehicle"` (the kind's first
+  // engine-reserved tag literal, §7.4/90-decisions W105.3). Utilities are never waived.
+  const hasVehicle = state.player.inventory.some((item) => {
+    if (item.condition <= 0) return false;
+    const def = items.find((d) => d.id === item.definitionId);
+    return def !== undefined && def.tags.includes("vehicle");
+  });
+  return housingState.weeklyCostCents + housingState.utilitiesCents + (hasVehicle ? 0 : housingState.transportCents);
+}
+
+export function financeIncome(
+  state: SimulationKindState,
+  jobs: readonly JobDefinition[],
+  paidFor?: Employment | null,
+  payRequiresAttendance = false,
+): { state: SimulationKindState; changes: StateChange[] } {
+  const employment = paidFor !== undefined ? paidFor : state.player.career.currentEmployment;
+  if (!employment) {
+    // §7.15 — no flag outlives its week. Only a week that pays nothing from a held job gets here.
+    const { workedThisWeek, workedOvertimeThisWeek } = state.player.flags;
+    if (paidFor !== null || (!workedThisWeek && !workedOvertimeThisWeek)) return { state, changes: [] };
+    return { state: { ...state, player: { ...state.player, flags: { ...state.player.flags, workedThisWeek: false, workedOvertimeThisWeek: false } } }, changes: [] };
+  }
 
   const flags = { ...state.player.flags, workedThisWeek: false, workedOvertimeThisWeek: false };
   const clearedState: SimulationKindState = { ...state, player: { ...state.player, flags } };
-  const job = findJob(jobs, employment.jobId);
-
-  let pay = employment.weeklyPayCents;
-  const workedOvertime = state.player.flags["workedOvertimeThisWeek"] === true;
-  if (workedOvertime && job?.compensation.overtimeRate) {
-    pay += Math.round(employment.weeklyPayCents * job.compensation.overtimeRate / 10_000);
-  }
+  const pay = weekWageCents(state, employment, jobs, payRequiresAttendance);
   if (pay === 0) return { state: clearedState, changes: [] };
 
   const before = state.player.finances.cashCents;
@@ -770,8 +1027,29 @@ function itemEffectId(instanceId: string): string {
  * only ever moves through `repair_item`. Recorded as an open item rather than resolved by
  * making the roll deterministic, which would misrepresent a chance as a certainty.
  */
-function inventory(state: SimulationKindState, items: readonly ItemDefinition[]): { state: SimulationKindState; changes: StateChange[] } {
+/** §7.15 — uses up one unit of each consumable group, before decay, effects and running
+ *  costs see the inventory. */
+function consume(state: SimulationKindState, items: readonly ItemDefinition[]): { state: SimulationKindState; changes: StateChange[] } {
   const changes: StateChange[] = [];
+  let next = state;
+  for (const { item, definition } of nextConsumption(state, items)) {
+    if (!item || !definition) continue;
+    const fed = applyNeedDeltas(next.player.needs, definition.consumable!.needDeltas, "item_consumed");
+    const quantity = item.quantity - 1;
+    changes.push(
+      { path: `player.inventory.${item.instanceId}.quantity`, op: "set", value: quantity, previous: item.quantity, reason: "item_consumed", visible: true },
+      ...fed.changes,
+    );
+    const inventory = next.player.inventory.flatMap((i) => (i.instanceId !== item.instanceId ? [i] : quantity > 0 ? [{ ...i, quantity }] : []));
+    next = { ...next, player: { ...next.player, needs: fed.needs, inventory } };
+  }
+  return { state: next, changes };
+}
+
+function inventory(source: SimulationKindState, items: readonly ItemDefinition[], rentShortfall?: "overdraw" | "arrears"): { state: SimulationKindState; changes: StateChange[] } {
+  const used = consume(source, items);
+  const state = used.state;
+  const changes: StateChange[] = [...used.changes];
   const findItem = (definitionId: string): ItemDefinition | undefined => items.find((d) => d.id === definitionId);
 
   const nextInventory = state.player.inventory.map((item) => {
@@ -812,22 +1090,24 @@ function inventory(state: SimulationKindState, items: readonly ItemDefinition[])
   // effects loop above already applies to `ItemDefinition.effects`. Unconditional and may
   // take `cashCents` negative, same as `housing`: no arrears mechanism (§7.5, 90-decisions
   // W105.2).
-  const runningCostCents = nextInventory.reduce((total, item) => {
-    if (item.condition <= 0) return total;
-    return total + (findItem(item.definitionId)?.weeklyCostCents ?? 0);
-  }, 0);
+  // §7.15 — under `"arrears"` cash stops at zero and the rest of the running cost is owed.
+  const runningCostCents = itemRunningCostCents(nextInventory, items);
   if (runningCostCents !== 0) {
-    const before = state.player.finances.cashCents;
-    changes.push({
-      path: "player.finances.cashCents", op: "decrement", value: runningCostCents,
-      previous: before, reason: "item_cost_charged", visible: true,
-    });
+    const { cashCents: before, debtCents } = state.player.finances;
+    const paid = rentShortfall === "arrears" ? Math.min(runningCostCents, Math.max(0, before)) : runningCostCents;
+    const owed = runningCostCents - paid;
+    if (paid !== 0) {
+      changes.push({ path: "player.finances.cashCents", op: "decrement", value: paid, previous: before, reason: "item_cost_charged", visible: true });
+    }
+    if (owed !== 0) {
+      changes.push({ path: "player.finances.debtCents", op: "increment", value: owed, previous: debtCents, reason: "running_cost_owed", visible: true });
+    }
     return {
       state: {
         ...state,
         player: {
           ...state.player, inventory: nextInventory,
-          finances: { ...state.player.finances, cashCents: before - runningCostCents },
+          finances: { ...state.player.finances, cashCents: before - paid, ...(owed !== 0 ? { debtCents: debtCents + owed } : {}) },
         },
         activeEffects,
       },
@@ -856,27 +1136,24 @@ function inventory(state: SimulationKindState, items: readonly ItemDefinition[])
  *  this week's own charge alone could and couldn't cover against the cash on hand *before*
  *  this charge, so `finance_reconcile` (below) only ever levies a fee against balances
  *  `housing` charged this week, per its own contract. */
-export function housing(state: SimulationKindState, items: readonly ItemDefinition[]): { state: SimulationKindState; changes: StateChange[]; missedCents: Cents } {
-  const housingState = state.player.housing;
-  // W113 — transport is waived while the player holds an unbroken (`condition > 0`)
-  // inventory item whose definition is tagged `"vehicle"` (the kind's first
-  // engine-reserved tag literal, §7.4/90-decisions W105.3). Utilities are never waived.
-  const hasVehicle = state.player.inventory.some((item) => {
-    if (item.condition <= 0) return false;
-    const def = items.find((d) => d.id === item.definitionId);
-    return def !== undefined && def.tags.includes("vehicle");
-  });
-  const effectiveTransportCents = hasVehicle ? 0 : housingState.transportCents;
-  const total = housingState.weeklyCostCents + housingState.utilitiesCents + effectiveTransportCents;
+export function housing(
+  state: SimulationKindState,
+  items: readonly ItemDefinition[],
+  rentShortfall: "overdraw" | "arrears" = "overdraw",
+): { state: SimulationKindState; changes: StateChange[]; missedCents: Cents } {
+  const total = housingChargeCents(state, items);
   if (total === 0) return { state, changes: [], missedCents: 0 };
   const before = state.player.finances.cashCents;
   const missedCents = Math.max(0, total - Math.max(0, before));
+  // §7.15 — under `"arrears"` only what the cash covers is taken; the rest is owed, once.
+  const taken = rentShortfall === "arrears" ? total - missedCents : total;
+  if (taken === 0) return { state, changes: [], missedCents };
   return {
     state: {
       ...state,
-      player: { ...state.player, finances: { ...state.player.finances, cashCents: before - total } },
+      player: { ...state.player, finances: { ...state.player.finances, cashCents: before - taken } },
     },
-    changes: [{ path: "player.finances.cashCents", op: "decrement", value: total, previous: before, reason: "rent_charged", visible: true }],
+    changes: [{ path: "player.finances.cashCents", op: "decrement", value: taken, previous: before, reason: "rent_charged", visible: true }],
     missedCents,
   };
 }
@@ -900,6 +1177,21 @@ function advanceEvictionStage(stage: EvictionStage, ladder: readonly EvictionSta
  *  carries (`negotiateJobTermsResolver`'s `NEGOTIATE_RAISE_BPS`, `TODO.md`'s *Known Open
  *  Items*). */
 const LATE_FEE_BPS = 1000;
+
+/** §7.16 — a week's interest on the debt. */
+export function debtInterestCents(state: SimulationKindState, basisPoints: number | undefined): Cents {
+  return Math.round((state.player.finances.debtCents * (basisPoints ?? 0)) / 10_000);
+}
+
+function debtInterest(state: SimulationKindState, basisPoints: number | undefined): { state: SimulationKindState; changes: StateChange[] } {
+  const interest = debtInterestCents(state, basisPoints);
+  const before = state.player.finances.debtCents;
+  if (interest <= 0 || !Number.isSafeInteger(before + interest)) return { state, changes: [] };
+  return {
+    state: { ...state, player: { ...state.player, finances: { ...state.player.finances, debtCents: before + interest } } },
+    changes: [{ path: "player.finances.debtCents", op: "increment", value: interest, previous: before, reason: "debt_interest", visible: true }],
+  };
+}
 
 /** Real logic (W55) — `missedCents` (from `housing`, above, in the same pass) is the only
  *  input: this system levies a late fee on top of it, adds both to `HousingState.
@@ -1114,6 +1406,7 @@ function applyEventOutcome(
   firing: number,
   changes: StateChange[],
   eventChains: readonly EventChainDefinition[],
+  campaign?: SimulationCampaign,
 ): SimulationKindState {
   const week = state.calendar.currentWeek;
   let next = state;
@@ -1126,12 +1419,35 @@ function applyEventOutcome(
     changes.push(result.change);
   }
 
-  if (outcome.effects.length > 0) {
+  // §7.15 — under `"once"`, a need effect changes the base need a single time.
+  const once = campaign?.eventEffects === "once";
+  const immediate = once ? outcome.effects.filter((m) => m.target.startsWith("player.needs.")) : [];
+  const standing = once ? outcome.effects.filter((m) => !m.target.startsWith("player.needs.")) : outcome.effects;
+  for (const target of [...new Set(immediate.map((m) => m.target))].sort()) {
+    const key = target.slice("player.needs.".length) as NeedKey;
+    const before = next.player.needs[key];
+    const modifiers = immediate.filter((m) => m.target === target).map((modifier) => ({ modifier, appliedWeek: week }));
+    const after = clamp(Math.round(combineModifiers(before, modifiers)), 0, 100);
+    if (after === before) continue;
+    next = { ...next, player: { ...next.player, needs: { ...next.player.needs, [key]: after } } };
+    changes.push({ path: target, op: "set", value: after, previous: before, reason: "event_effect", visible: true });
+  }
+
+  if (campaign && (once || campaign.rewards === "all")) {
+    const applied = campaign.rewards === "all"
+      ? outcome.rewards ?? []
+      : (outcome.rewards ?? []).filter((r) => r.type === "money" || r.type === "relationship" || r.type === "skill");
+    const granted = grantRewards(next, campaign, applied, { sourceId: def.id, reason: "reward_granted" });
+    next = granted.state;
+    changes.push(...granted.changes);
+  }
+
+  if (standing.length > 0) {
     const effect: StatusEffect = {
       id: `event:${def.id}:${week}`,
       sourceId: def.id,
       sourceKind: "event",
-      modifiers: [...outcome.effects],
+      modifiers: [...standing],
       appliedWeek: week,
       stacking: "refresh",
       descriptionKey: def.descriptionKey,
@@ -1164,7 +1480,22 @@ function applyEventOutcome(
     }];
   });
 
-  return { ...next, scheduledEvents: scheduled };
+  if (campaign?.rewards !== "all") return { ...next, scheduledEvents: scheduled };
+
+  // §7.16 — generated events fire next week; generated opportunities are offered now.
+  (outcome.generatedEvents ?? []).forEach((eventId, index) => {
+    scheduled = [...scheduled, {
+      id: `generated-${def.id}-${week}-${firing}-${index}-${eventId}`,
+      eventId, scheduledWeek: week + 1, createdWeek: week,
+    }];
+  });
+  next = { ...next, scheduledEvents: scheduled };
+  for (const definitionId of outcome.generatedOpportunities ?? []) {
+    const offered = offerOpportunity(next, campaign, definitionId, "opportunity_offered");
+    next = offered.state;
+    changes.push(...offered.changes);
+  }
+  return next;
 }
 
 /** Picks the `ConditionalOutcome` (§7.6) a fired choice resolves to: those whose
@@ -1212,6 +1543,7 @@ function fireEvent(
   firing: number,
   eventChains: readonly EventChainDefinition[],
   strangenessPerEvent: number,
+  world: EndOfWeekWorld = {},
 ): SimulationKindState {
   const week = state.calendar.currentWeek;
 
@@ -1221,8 +1553,15 @@ function fireEvent(
   // event resolved immediately. Resolving the answer applies the outcome and nothing else.
   if (choiceId !== undefined) {
     const choice = def.choices?.find((c) => c.id === choiceId);
-    const selected = choice === undefined ? undefined : selectOutcome(choice.outcomes, state, rng);
-    return selected === undefined ? state : applyEventOutcome(state, def, selected, messages, firing, changes, eventChains);
+    if (choice === undefined) return state;
+    let degree: CheckDegree | undefined;
+    if (world.campaign?.checks === "roll" && choice.check && world.checkRng) {
+      degree = rollCheck(state, choice.check, world.checkRng(`player.event.${def.id}.${choice.id}`));
+      changes.push({ path: `checks.${def.id}.${choice.id}`, op: "set", value: degree, reason: passed(degree) ? "check_succeeded" : "check_failed", visible: true });
+    }
+    const candidates = degree === undefined ? choice.outcomes : choice.outcomes.filter((o) => o.onDegree === undefined || o.onDegree.includes(degree));
+    const selected = selectOutcome(candidates, state, rng);
+    return selected === undefined ? state : applyEventOutcome(state, def, selected, messages, firing, changes, eventChains, world.campaign);
   }
 
   const strangenessBefore = state.world.strangenessBase;
@@ -1262,7 +1601,7 @@ function fireEvent(
 
   return def.automaticOutcome === undefined
     ? next
-    : applyEventOutcome(next, def, def.automaticOutcome, messages, firing, changes, eventChains);
+    : applyEventOutcome(next, def, def.automaticOutcome, messages, firing, changes, eventChains, world.campaign);
 }
 
 /**
@@ -1291,6 +1630,7 @@ function events(
   rng: RngHandle | undefined,
   eventChains: readonly EventChainDefinition[],
   strangenessPerEvent: number = STRANGENESS_PER_EVENT,
+  world: EndOfWeekWorld = {},
 ): { state: SimulationKindState; changes: StateChange[]; messages: OutcomeMessage[] } {
   const week = state.calendar.currentWeek;
   const changes: StateChange[] = [];
@@ -1316,7 +1656,7 @@ function events(
     const def = find(entry.eventId);
     if (!def) continue;
     const answered = entry.payload?.["choiceId"];
-    next = fireEvent(next, def, typeof answered === "string" ? answered : undefined, rng, changes, messages, firing, eventChains, strangenessPerEvent);
+    next = fireEvent(next, def, typeof answered === "string" ? answered : undefined, rng, changes, messages, firing, eventChains, strangenessPerEvent, world);
     firing += 1;
   }
 
@@ -1333,7 +1673,7 @@ function events(
 
   if (rng !== undefined && eligible.length > 0) {
     const drawn = rng.weightedPick(eligible.map((item) => ({ item, weight: item.weight })));
-    next = fireEvent(next, drawn, undefined, rng, changes, messages, firing, eventChains, strangenessPerEvent);
+    next = fireEvent(next, drawn, undefined, rng, changes, messages, firing, eventChains, strangenessPerEvent, world);
     firing += 1;
   }
 
@@ -1635,6 +1975,15 @@ function achievements(
  * offered, no headline is chosen, no achievement unlocks, and no week limit applies.
  */
 export interface EndOfWeekWorld {
+  /** The campaign the §7.15–§7.16 rules are read from. Absent, none of them applies. */
+  campaign?: SimulationCampaign;
+  /** The player's job when the week started, `null` if unemployed. Under `employmentRules`
+   *  the week is paid from this, at the rate it had then (§7.15). */
+  weekStartEmployment?: Employment | null;
+  /** Job each actor accepted an offer of this week; it takes effect after pay (§7.16). */
+  acceptedOffers?: Readonly<Record<string, string>>;
+  /** A check's own stream, keyed by actor and subject (§7.16). */
+  checkRng?: (key: string) => RngHandle;
   events?: readonly EventDefinition[];
   opportunities?: readonly OpportunityDefinition[];
   headlines?: readonly HeadlineDefinition[];
@@ -1680,6 +2029,15 @@ export interface EndOfWeekWorld {
  * reads no field of it. Splitting them into a separate "context" parameter would mean a
  * second thing to thread, which the substrate has no way to carry.
  */
+/** What the week charged and used, as the systems computed it. Not all of it is a change: under
+ *  `"arrears"` a charge cash could not cover moves no cash. */
+export interface WeekFigures {
+  readonly housingChargeCents: Cents;
+  readonly shortfallCents: Cents;
+  readonly lateFeeCents: Cents;
+  readonly consumption: ReturnType<typeof nextConsumption>;
+}
+
 interface EndOfWeekFrame {
   readonly state: SimulationKindState;
   readonly changes: readonly StateChange[];
@@ -1691,6 +2049,9 @@ interface EndOfWeekFrame {
    * in an ordered list is — §3's ordering claim made visible instead of implicit.
    */
   readonly missedCents: Cents;
+  readonly figures: WeekFigures;
+  /** Set by `employment` when the week is not paid for the job now held. */
+  readonly paidFor?: Employment | null;
   readonly emit: ResolutionEmitter;
   readonly goalDefs: readonly GoalDefinition[];
   readonly goalFailurePrecedence: GoalFailurePrecedence;
@@ -1738,21 +2099,45 @@ function traced(id: string, run: (frame: EndOfWeekFrame) => EndOfWeekFrame): Sys
  * `system.ran` reader sees is identical to the one the statement sequence produced.
  */
 const END_OF_WEEK_SYSTEMS: readonly SystemEntry<EndOfWeekFrame>[] = [
-  traced("employment", (frame) => withChanges(frame, employment(frame.state, frame.jobs, frame.emit, frame.world.attendanceTracking, frame.world))),
-  traced("education", (frame) => withChanges(frame, education(frame.state, frame.courses))),
-  traced("finance_income", (frame) => withChanges(frame, financeIncome(frame.state, frame.jobs))),
-  traced("business", (frame) => withChanges(frame, business(frame.state, frame.world.businesses ?? []))),
-  traced("inventory", (frame) => withChanges(frame, inventory(frame.state, frame.items))),
-  traced("housing", (frame) => {
-    const result = housing(frame.state, frame.items);
-    return { ...withChanges(frame, result), missedCents: result.missedCents };
+  traced("employment", (frame) => {
+    const result = employment(frame.state, frame.jobs, frame.emit, frame.world.attendanceTracking, frame.world);
+    return {
+      ...withChanges(frame, result),
+      messages: [...frame.messages, ...result.messages],
+      ...(result.paidFor !== undefined ? { paidFor: result.paidFor } : {}),
+    };
   }),
-  traced("finance_reconcile", (frame) => withChanges(frame, financeReconcile(frame.state, frame.missedCents, frame.world.lateFeeBasisPoints, frame.world.evictionStages))),
-  traced("needs", (frame) => withChanges(frame, needs(frame.state, frame.world.needDriftPerWeek))),
+  traced("education", (frame) => withChanges(frame, education(frame.state, frame.courses, frame.world.campaign))),
+  traced("finance_income", (frame) => withChanges(frame, financeIncome(
+    frame.state, frame.jobs, frame.paidFor, frame.world.campaign?.employmentRules?.payRequiresAttendance === true,
+  ))),
+  traced("business", (frame) => withChanges(frame, business(frame.state, frame.world.businesses ?? []))),
+  traced("inventory", (frame) => ({
+    ...withChanges(frame, inventory(frame.state, frame.items, frame.world.campaign?.rentShortfall)),
+    figures: { ...frame.figures, consumption: nextConsumption(frame.state, frame.items) },
+  })),
+  traced("housing", (frame) => {
+    const result = housing(frame.state, frame.items, frame.world.campaign?.rentShortfall);
+    const figures = { ...frame.figures, housingChargeCents: housingChargeCents(frame.state, frame.items), shortfallCents: result.missedCents };
+    return { ...withChanges(frame, result), missedCents: result.missedCents, figures };
+  }),
+  traced("finance_reconcile", (frame) => {
+    const levied = withChanges(frame, financeReconcile(frame.state, frame.missedCents, frame.world.lateFeeBasisPoints, frame.world.evictionStages));
+    const owed = frame.world.campaign?.corrections === "apply" ? withChanges(levied, syncOverdueBalance(levied.state)) : levied;
+    const overdue = levied.state.player.housing.overdueRentCents - frame.state.player.housing.overdueRentCents;
+    return {
+      ...withChanges(owed, debtInterest(owed.state, frame.world.campaign?.debtInterestBasisPointsPerWeek)),
+      figures: { ...frame.figures, lateFeeCents: overdue - frame.missedCents },
+    };
+  }),
+  traced("needs", (frame) => {
+    const result = needs(frame.state, frame.world.needDriftPerWeek, frame.world.campaign);
+    return { ...withChanges(frame, result), messages: [...frame.messages, ...result.messages] };
+  }),
   traced("relationships", (frame) => withChanges(frame, relationships(frame.state, frame.world.relationshipDrift ?? []))),
   traced("opportunities", (frame) => withChanges(frame, opportunities(frame.state, frame.world.opportunities ?? [], frame.world.rng))),
   traced("events", (frame) => {
-    const result = events(frame.state, frame.world.events ?? [], frame.world.rng, frame.world.eventChains ?? [], frame.world.strangenessPerEvent);
+    const result = events(frame.state, frame.world.events ?? [], frame.world.rng, frame.world.eventChains ?? [], frame.world.strangenessPerEvent, frame.world);
     // `events` is the only system that produces player-facing text: an `EventOutcome`'s
     // `messages` (§7.6). `advance.ts` folds these into the same `AdvanceResult.messages`
     // channel a resolver's `ActionOutcome.messages` reach (04 §12), so an event's flavour
@@ -1760,7 +2145,21 @@ const END_OF_WEEK_SYSTEMS: readonly SystemEntry<EndOfWeekFrame>[] = [
     return { ...withChanges(frame, result), messages: [...frame.messages, ...result.messages] };
   }),
   traced("headline", (frame) => withChanges(frame, headline(frame.state, frame.world.headlines ?? []))),
-  traced("goals", (frame) => plain(frame, goals(frame.state, frame.goalDefs, frame.goalFailurePrecedence, frame.emit))),
+  traced("goals", (frame) => {
+    const next = goals(frame.state, frame.goalDefs, frame.goalFailurePrecedence, frame.emit);
+    const campaign = frame.world.campaign;
+    if (campaign?.rewards !== "all") return plain(frame, next);
+    // §7.16 — a goal completed this week grants its rewards.
+    let result = frame;
+    let state = next;
+    for (const goal of next.goals) {
+      if (goal.status !== "completed" || frame.state.goals.find((g) => g.definitionId === goal.definitionId)?.status === "completed") continue;
+      const granted = grantRewards(state, campaign, goalDef(frame.goalDefs, goal.definitionId)?.rewards ?? [], { sourceId: goal.definitionId, reason: "reward_granted" });
+      state = granted.state;
+      result = { ...result, changes: [...result.changes, ...granted.changes] };
+    }
+    return plain(result, state);
+  }),
   traced("failure", (frame) => plain(frame, failure(frame.state, frame.goalDefs, frame.emit))),
   traced("week_limit", (frame) => plain(frame, weekLimit(frame.state, frame.world.weekLimit))),
   traced("achievements", (frame) => withChanges(frame, achievements(frame.state, frame.world.achievements ?? []))),
@@ -1779,10 +2178,11 @@ export function runEndOfWeek(
   courses: readonly CourseDefinition[] = [],
   items: readonly ItemDefinition[] = [],
   world: EndOfWeekWorld = {},
-): { state: SimulationKindState; changes: StateChange[]; messages: OutcomeMessage[] } {
+): { state: SimulationKindState; changes: StateChange[]; messages: OutcomeMessage[]; figures: WeekFigures } {
+  const figures: WeekFigures = { housingChargeCents: 0, shortfallCents: 0, lateFeeCents: 0, consumption: [] };
   const final = runSystems<EndOfWeekFrame>(
-    { state, changes: [], messages: [], missedCents: 0, emit, goalDefs, goalFailurePrecedence, jobs, courses, items, world },
+    { state, changes: [], messages: [], missedCents: 0, figures, emit, goalDefs, goalFailurePrecedence, jobs, courses, items, world },
     END_OF_WEEK_SYSTEMS,
   );
-  return { state: final.state, changes: [...final.changes], messages: [...final.messages] };
+  return { state: final.state, changes: [...final.changes], messages: [...final.messages], figures: final.figures };
 }

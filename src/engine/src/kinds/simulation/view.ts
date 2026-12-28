@@ -17,7 +17,11 @@
  */
 
 import type { ProjectionContext } from "../../core/kernel/types.js";
+import { evaluateSimulationCondition, resolveField } from "./conditions.js";
+import { simulationContent, type SimulationCampaign } from "./campaign.js";
+import type { GoalState } from "./state.js";
 import { INVESTMENT_ACCOUNT_ID } from "./resolvers.js";
+import { planningFor, type SimulationPlanning } from "./planning.js";
 import type { ProjectionAudience } from "../../core/projection/types.js";
 import type { LocKey } from "../../core/localization/types.js";
 import type { ActorIdentity, AttributeState, EducationState, CareerState, HousingState, InventoryItem, FinancialState, NeedState } from "./actor.js";
@@ -135,6 +139,10 @@ export interface SimulationView {
     availableActionTypes: readonly ActionType[];
   };
 
+  /** §9.1 — what the plan costs, what can be added to it, and what the week's end charges
+   *  and pays. */
+  planning: SimulationPlanning;
+
   world: {
     locations: PublicLocationState[];
     jobMarket: { openings: PublicJobOpening[] };
@@ -196,14 +204,30 @@ function visibleOpportunities(opportunities: readonly Opportunity[]): VisibleOpp
   }));
 }
 
-function visibleGoals(goals: SimulationKindState["goals"]): VisibleGoal[] {
-  return goals.map((g) => ({
+/** §2.4 — one note per top-level clause of an active goal. Derived for the view and never
+ *  stored, so no save or replay changes. */
+function progressNotes(goal: GoalState, state: SimulationKindState, content: SimulationCampaign): GoalProgressNote[] {
+  const condition = content.corrections === "apply" && goal.status === "active"
+    ? content.goals.find((def) => def.id === goal.definitionId)?.conditions
+    : undefined;
+  if (condition === undefined) return goal.progressNotes;
+  const clauses = "all" in condition ? condition.all : "any" in condition ? condition.any : [condition];
+  return clauses.map((clause, conditionIndex) => ({
+    conditionIndex,
+    satisfied: evaluateSimulationCondition(clause, state),
+    currentValue: "field" in clause ? resolveField(state, clause.field, true) ?? null : null,
+    targetValue: "field" in clause ? clause.value ?? null : null,
+  }));
+}
+
+function visibleGoals(state: SimulationKindState, content: SimulationCampaign): VisibleGoal[] {
+  return state.goals.map((g) => ({
     definitionId: g.definitionId,
     status: g.status,
     satisfiedThisWeek: g.satisfiedThisWeek,
     consecutiveWeeksSatisfied: g.consecutiveWeeksSatisfied,
     ...(g.requiredDurationWeeks !== undefined ? { requiredDurationWeeks: g.requiredDurationWeeks } : {}),
-    progressNotes: g.progressNotes,
+    progressNotes: progressNotes(g, state, content),
   }));
 }
 
@@ -286,13 +310,15 @@ export function project(
     activeOpportunities: visibleOpportunities(state.activeOpportunities),
     pendingEventResponses: state.pendingEventResponses,
 
-    goals: visibleGoals(state.goals),
+    goals: visibleGoals(state, simulationContent(ctx.campaign.content)),
 
     plan: {
       week: state.plan?.week ?? state.calendar.currentWeek,
       actions: state.plan?.actions ?? [],
       availableActionTypes: unaddressedPendingResponses(state).length > 0 ? RESPOND_TO_EVENT_ONLY : PLAN_ACTION_TYPES,
     },
+
+    planning: planningFor(state, "player", ctx),
 
     world: {
       locations: publicLocations(state.world.locations),

@@ -16,7 +16,7 @@
  * connected: each resolver's `ActionOutcome.messages` (§5.3) now reaches
  * `AdvanceResult.messages` instead of being dropped, and §6.2's automatic
  * `counters[change.reason]` fold now runs over every emitted `StateChange`. See
- * `foldCounters` below for the timing boundary the contract leaves open.
+ * `weekEnd.ts` for the timing boundary the contract leaves open.
  *
  * Emits four of §11's eight events directly: `plan.changed` (debug) after any successful
  * `plan.*` action, `action.resolved` (debug) per planned action resolved during `end_week`,
@@ -33,8 +33,9 @@ import { SIMULATION_EVENTS } from "./events.js";
 import type { ActionType, GameAction } from "./plan.js";
 import { addAction, removeAction, clearPlan, isActionType } from "./plan.js";
 import { RESOLVER_TABLE, businessInstanceId, inventoryInstanceId, projectInstanceId } from "./resolvers.js";
-import { runStartOfWeek } from "./startOfWeek.js";
-import { runEndOfWeek } from "./endOfWeek.js";
+import { resolveAction } from "./resolve.js";
+import { planResult } from "./planning.js";
+import { resolveWeekEnd } from "./weekEnd.js";
 import { outcome as computeOutcome } from "./outcome.js";
 import { simulationContent, type SimulationCampaign } from "./campaign.js";
 import type { SimulationKindState } from "./state.js";
@@ -69,36 +70,6 @@ function requirePlan(state: SimulationKindState): NonNullable<SimulationKindStat
     throw new Error("simulation advance: state.plan is null — no unit in this kind ever produces that");
   }
   return state.plan;
-}
-
-/**
- * §6.2's **automatic** half of `counters`: one increment of `counters[change.reason]` per
- * emitted `StateChange`. The reason-code vocabulary is already a taxonomy of things that
- * happen, so "times evicted" and "checks failed" come free rather than needing a bespoke
- * counter each. The explicit half — a `"counter"`-type `Reward` (§7.1) — is separate and
- * unwired.
- *
- * Folding produces **no `StateChange` of its own**, deliberately: a counter that audited
- * itself would count its own audit record, and every emitted change would then emit
- * another. The count is bookkeeping *about* the audit trail, not part of it.
- *
- * Rebuilt in sorted key order per §2's sorted-iteration rule. `canonicalStringify` already
- * sorts keys, so this cannot change `serialize()` output — it is here because §2 states the
- * rule over `counters` (§6.2 calls it "the newest and the easiest to forget"), and a reader
- * should not have to know the serializer's behaviour to see the rule being kept.
- */
-function foldCounters(state: SimulationKindState, changes: readonly StateChange[]): SimulationKindState {
-  if (changes.length === 0) return state;
-
-  const tallied: Record<string, number> = { ...state.player.counters };
-  for (const change of changes) {
-    tallied[change.reason] = (tallied[change.reason] ?? 0) + 1;
-  }
-
-  const counters: Record<string, number> = {};
-  for (const key of Object.keys(tallied).sort()) counters[key] = tallied[key]!;
-
-  return { ...state, player: { ...state.player, counters } };
 }
 
 /** An id one pending plan entry will mint when it resolves, while that entry is in the plan. */
@@ -215,6 +186,14 @@ function buildAction(id: string, params: ActionParams | undefined): GameAction |
   };
 }
 
+/** What `end_week` would say about `action` added at the end of the plan (§7.16). Chance is
+ *  taken as lost, so no draw is spent and none is revealed. */
+function refusedAfterPlan(state: SimulationKindState, action: GameAction, ctx: KindContext): ValidationError | undefined {
+  if (action.type === "custom") return { code: "action_not_available", messageKey: "core.reason.action_not_available" };
+  const after = planResult(state, "player", ctx).state;
+  return RESOLVER_TABLE[action.type].canExecute(after, action, ctx).errors[0];
+}
+
 export function advance(
   state: SimulationKindState,
   actionId: string,
@@ -244,8 +223,17 @@ export function advance(
       if (action.type !== "respond_to_event" && unaddressedPendingResponses(state).length > 0) {
         return rejected(state, "event_response_pending", "simulation.reason.event_response_pending");
       }
-      if (!namesOnlyIssued(actionType, params, state, simulationContent(ctx.campaign.content))) {
+      const content = simulationContent(ctx.campaign.content);
+      // §7.16 — under `"strict"` a target an earlier entry will create may be named too: the
+      // preview is what says it will exist, so a made-up id is still refused.
+      if (!namesOnlyIssued(actionType, params, state, content)
+        && !(content.planValidation === "strict"
+          && namesOnlyIssued(actionType, params, planResult(state, "player", ctx).state, content))) {
         return rejected(state, "unknown_target", "simulation.reason.unknown_target");
+      }
+      if (content.planValidation === "strict") {
+        const refusal = refusedAfterPlan(state, action, ctx);
+        if (refusal) return rejected(state, refusal.code, refusal.messageKey);
       }
       const plan = addAction(requirePlan(state), action);
       ctx.emit.emit(SIMULATION_EVENTS.planChanged.name, SIMULATION_EVENTS.planChanged.severity, { data: { actionId: "plan.add" } });
@@ -278,6 +266,15 @@ export function advance(
       if (plan.actions.length === 0 && content.emptyPlanPolicy === "forbid") {
         return rejected(state, "plan_empty", "simulation.reason.plan_empty");
       }
+      // §7.16 — whether a week is refused never depends on a roll: the whole plan is checked
+      // on the preview, where every draw fails, before any draw is made.
+      const strict = content.planValidation === "strict";
+      if (strict) {
+        const bad = planResult(state, "player", ctx).entries.find((e) => !e.ok);
+        if (bad) return rejected(state, bad.reasonCode!, bad.messageKey!, { planIndex: bad.index, actionType: bad.actionType });
+      }
+      const weekStartEmployment = state.player.career.currentEmployment ?? null;
+      const acceptedOffers: Record<string, string> = {};
       let working = state;
       const changes: StateChange[] = [];
       const messages: OutcomeMessage[] = [];
@@ -289,21 +286,23 @@ export function advance(
         if (action.type === "custom") {
           return rejected(state, "action_not_available", "core.reason.action_not_available", culprit);
         }
-        const resolver = RESOLVER_TABLE[action.type];
-        const validation = resolver.canExecute(working, action, ctx);
+        const validation = RESOLVER_TABLE[action.type].canExecute(working, action, ctx);
         if (!validation.valid) {
           const err = validation.errors[0]!;
-          return rejected(state, err.code, err.messageKey, culprit);
+          if (!strict) return rejected(state, err.code, err.messageKey, culprit);
+          // Only a draw that differed from the preview gets here: the entry costs nothing.
+          changes.push({ path: `plan.actions.${planIndex}`, op: "set", value: err.code, reason: "action_skipped", visible: true });
+          messages.push({ key: "simulation.reason.action_skipped", visible: true }, { key: err.messageKey, visible: true });
+          continue;
         }
-        const outcome = resolver.calculate(working, action, ctx);
-        working = resolver.apply(working, outcome);
-        changes.push(...outcome.changes);
+        const resolved = resolveAction(working, action, ctx);
+        working = resolved.state;
+        if (resolved.acceptedJobId !== undefined) acceptedOffers[action.actorId] = resolved.acceptedJobId;
+        changes.push(...resolved.changes);
         // §5.3 declares `ActionOutcome.messages` and 04 §12 makes it the player-facing
-        // channel; every resolver returns `[]` today, so this collects nothing yet. It is
-        // wired anyway because the alternative is that the first resolver to produce a
-        // message loses it silently, with the drop three files away from the symptom.
-        messages.push(...outcome.messages);
-        resolvedEvents.push({ actionId: action.id, actionType: action.type, degree: outcome.degree });
+        // channel.
+        messages.push(...resolved.messages);
+        resolvedEvents.push({ actionId: action.id, actionType: action.type, degree: resolved.outcome.degree });
       }
 
       // Rivals resolve after the player's own plan, in `WorldState.agents` order — never
@@ -323,11 +322,11 @@ export function advance(
           const resolver = RESOLVER_TABLE[action.type];
           const validation = resolver.canExecute(working, action, ctx);
           if (!validation.valid) continue;
-          const outcome = resolver.calculate(working, action, ctx);
-          working = resolver.apply(working, outcome);
-          changes.push(...outcome.changes);
-          messages.push(...outcome.messages);
-          resolvedEvents.push({ actionId: action.id, actionType: action.type, degree: outcome.degree });
+          const resolved = resolveAction(working, action, ctx);
+          working = resolved.state;
+          changes.push(...resolved.changes);
+          messages.push(...resolved.messages);
+          resolvedEvents.push({ actionId: action.id, actionType: action.type, degree: resolved.outcome.degree });
         }
       }
 
@@ -335,58 +334,19 @@ export function advance(
         ctx.emit.emit(SIMULATION_EVENTS.actionResolved.name, SIMULATION_EVENTS.actionResolved.severity, { data });
       }
 
-      // Folded before the end-of-week pass, not after it, so a `goals`/`failure`/
-      // `achievements` condition reading `player.counters.<reason>` sees what the player
-      // actually did *this* week. §6.2 fixes the rule and not its timing; the boundary this
-      // draws is that an end-of-week system's own changes are counted after the pass
-      // (below) and so are not readable within it. Recorded in `90-decisions.md`.
-      working = foldCounters(working, changes);
-
-      // `content.items` joins `jobs`/`courses` as a plain parameter (W56) — `endOfWeek.ts`'s
-      // `inventory` system needs `ItemDefinition` for decay and effect sync, the same way
-      // `employment` needed `jobs` and `education` needed `courses`.
-      //
-      // W57's four systems need four more collections, the scenario's own `weekLimit`, and —
-      // uniquely among the end-of-week systems — randomness. They arrive in one `world`
-      // object rather than six more positional parameters. The stream is
-      // `{ kind: "system", system: "end_of_week", seq }` via `ctx.derive` (04 §3.1): the
-      // week's draws must not share `ctx.rng`, which is the *action* stream this same
-      // `end_week` already spent on resolvers, or adding a planned action would silently
-      // reroll the week's events. `seq` keeps successive weeks on different streams.
-      const scenario = content.scenarios.find((s) => s.id === content.scenarioId);
-      const endOfWeekResult = runEndOfWeek(
-        working, ctx.emit, content.goals, content.goalFailurePrecedence,
-        content.jobs, content.courses, content.items,
-        {
-          events: content.events,
-          opportunities: content.opportunities,
-          headlines: content.headlines,
-          achievements: content.achievements,
-          businesses: content.businesses,
-          ...(scenario?.weekLimit !== undefined ? { weekLimit: scenario.weekLimit } : {}),
-          ...(content.relationshipDrift !== undefined ? { relationshipDrift: content.relationshipDrift } : {}),
-          ...(content.attendanceTracking !== undefined ? { attendanceTracking: content.attendanceTracking } : {}),
-          ...(content.needDriftPerWeek !== undefined ? { needDriftPerWeek: content.needDriftPerWeek } : {}),
-          ...(content.lateFeeBasisPoints !== undefined ? { lateFeeBasisPoints: content.lateFeeBasisPoints } : {}),
-          ...(content.evictionStages !== undefined ? { evictionStages: content.evictionStages } : {}),
-          ...(content.performanceDriftRate !== undefined ? { performanceDriftRate: content.performanceDriftRate } : {}),
-          ...(content.performanceWorkBonus !== undefined ? { performanceWorkBonus: content.performanceWorkBonus } : {}),
-          ...(content.strangenessPerEvent !== undefined ? { strangenessPerEvent: content.strangenessPerEvent } : {}),
-          ...(content.eventChains !== undefined ? { eventChains: content.eventChains } : {}),
-          rng: ctx.derive({ kind: "system", system: "end_of_week", seq: ctx.seq }),
-        },
-      );
+      const ended = resolveWeekEnd(working, changes, content, ctx.emit, {
+        rng: ctx.derive({ kind: "system", system: "end_of_week", seq: ctx.seq }),
+        weekStartEmployment,
+        acceptedOffers,
+        checkRng: (key) => ctx.derive({ kind: "system", system: `simulation.check.${key}`, seq: ctx.seq }),
+      });
       // An `EventOutcome`'s authored `messages` (§7.6) join the resolvers' own on the one
       // player-facing channel (04 §12) — the end-of-week pass is the only place they can
       // enter, and dropping them meant authored event text reached nobody.
-      messages.push(...endOfWeekResult.messages);
-      ctx.emit.emit(SIMULATION_EVENTS.weekEnded.name, SIMULATION_EVENTS.weekEnded.severity, { data: { week: working.calendar.currentWeek } });
-
-      const counted = foldCounters(endOfWeekResult.state, endOfWeekResult.changes);
-      const nextWeek = runStartOfWeek(counted, ctx.emit, content.courses, content.weeklyTimeUnits);
+      messages.push(...ended.messages);
       const finalState: SimulationKindState = {
-        ...nextWeek,
-        plan: { week: nextWeek.calendar.currentWeek, actions: [] },
+        ...ended.state,
+        plan: { week: ended.state.calendar.currentWeek, actions: [] },
       };
 
       const result = computeOutcome(finalState);
@@ -394,7 +354,7 @@ export function advance(
       return {
         state: finalState,
         status: result.resolution === null ? "active" : "ended",
-        changes: [...changes, ...endOfWeekResult.changes],
+        changes: [...changes, ...ended.changes],
         messages,
       };
     }

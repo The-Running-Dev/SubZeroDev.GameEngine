@@ -5684,7 +5684,7 @@ Settled with the owner on 2026-12-11, after the red-team review and the handoff:
 | M1 | **In the engine package.** `game-engine mcp` is a `bin` of `@the-running-dev/game-engine`, released with it on GitHub Packages. No new repository, publishing step or Platform runtime. |
 | M2 | **Profiles are caller-selected, in one local namespace.** `start_game` and `list_campaigns` take an optional `profileId`; omitted, the stdio adapter supplies the default from `--profile`, else the built-in `local`. An explicit string is used as given, `""` included. `list_saves` and `delete_save` keep `profileId` required. `delete_session` takes it optionally and is defaulted the same way, since every session `start_game` makes here is profiled (04 §13.3). The default lives in the adapter only — the engine's and every hosted default are unchanged. |
 | M3 | **Profiles, saves and epochs persist in the directory; sessions do not.** Sessions are a fresh in-memory `SessionRecordStore` per process, so an unsaved session dies on exit while its explicit save survives. |
-| M4 | **Campaign files are validated against a pinned copy of ServiceContract's schema.** The exact bytes of SC `schemas/content-contract/v2/campaign.json` at `db63df4`, validated fully with Ajv before `fromPortable`, then the combined registry build. No dependency on SC. |
+| M4 | **Campaign files are validated against a pinned copy of ServiceContract's schema.** The exact bytes of SC `schemas/content-contract/v2/campaign.json` at the commit §7 names, validated fully with Ajv before `fromPortable`, then the combined registry build. No dependency on SC. |
 | M5 | **Two runtime dependencies, both CLI-only:** `@modelcontextprotocol/server` 2.5.0 (the v2 SDK line) and `ajv` 8 (`Ajv2020`). Neither is reachable from the root, `/authoring` or `/conformance` entry. |
 | M6 | **The engine owns its tool descriptors.** Thirteen inline, object-rooted input schemas, `start_game` closed to exactly `{campaignId, seed?, profileId?}`, shipped as a supported JSON export. SC keeps its root-`$ref` request schemas, which Platform's `createSession` binding depends on; parity is a test in SC, not a shared file. |
 | M7 | **Errors keep three channels apart.** Protocol faults are JSON-RPC errors; a schema-invalid call and a `SessionStoreError` are tool execution errors (`isError: true`) with a structured code; a gameplay refusal is a normal result carrying the full `SessionActionResult`. |
@@ -5905,10 +5905,10 @@ The schema is SC's, pinned:
 
 | | |
 |---|---|
-| Source | `The-Running-Dev/SubZeroDev.ServiceContract`, `schemas/content-contract/v2/campaign.json`, commit `db63df4ea4713ccedfd473df91dfd2ab27249760` |
+| Source | `The-Running-Dev/SubZeroDev.ServiceContract`, `schemas/content-contract/v2/campaign.json`, commit `335ef1bf78e12464ad780eeb35af0bf6e3fd8662` |
 | `$id` | `https://contracts.subzerodev.dev/content-contract/v2/campaign.json` |
-| Versions | portable format 2 · content contract 0.3.0 · engine 0.18.0 |
-| SHA-256 | `8dd4483d181a744c7b56505f823d4326c50a64d78613236ad96155b58be5f146` |
+| Versions | portable format 2 · content contract 0.4.0 · engine 0.22.0-dev.9218faa |
+| SHA-256 | `6b2ae26d0934a370e04137a8fbc9d7eb2c41591bcdf210469e1c090248924877` |
 
 The engine vendors those exact LF bytes, `$comment` included, and records the same five facts in
 `campaign.pin.json`. Engine CI recomputes the hash of the vendored file and of the copy inside
@@ -5917,6 +5917,11 @@ test cannot see this copy, so the hash in the pin record is the only thing that 
 updating it is a deliberate procedure — obtain the file at a named SC commit, compare it to the
 hash that commit's file has, replace the bytes and the record together — and nothing at build,
 test or run time touches the network.
+
+SC generates the schema from an engine archive, so a new campaign field takes two commits here: one
+that adds the field, whose archive SC generates from, and one that pins the result. SC reads the
+archive's type declarations and never this copy, so the two do not depend on each other. The engine
+version in the record is therefore always an earlier build than the one that carries it.
 
 The validator is `Ajv2020` from `ajv/dist/2020.js`, compiled once at startup with
 `allErrors: true`, no type coercion, no inserted defaults, no property removal, no remote schema

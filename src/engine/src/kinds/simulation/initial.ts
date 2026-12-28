@@ -68,6 +68,8 @@ import type {
 import type { ActorState, InventoryItem, PlayerState } from "./actor.js";
 import type { BackgroundDefinition, NPCDefinition, RivalConfig, ScenarioDefinition } from "./content.js";
 import { combineModifiers, type ResolvedModifier } from "./modifiers.js";
+import type { StateChange } from "../../core/kernel/reasons.js";
+import type { StatusEffect } from "./state.js";
 import { furthestStepsFor, resolveProfileData } from "./profile.js";
 
 /** Upstream's fixed weekly time budget (§2.1's own callout — not campaign-authored). */
@@ -99,6 +101,25 @@ const STARTING_ECONOMY: EconomyState = {
   publishedIndicators: [],
   flags: {},
 };
+
+/** §7.16 — under `traitEffects: "apply"`, each of the player's traits stands as an effect
+ *  from the first week. */
+function traitStatusEffects(campaign: SimulationCampaign, traits: readonly string[]): StatusEffect[] {
+  if (campaign.traitEffects !== "apply") return [];
+  return traits.flatMap((id) => {
+    const def = campaign.traits.find((t) => t.id === id);
+    if (!def || def.effects.length === 0) return [];
+    return [{
+      id: `trait:${id}`, sourceId: id, sourceKind: "trait" as const, modifiers: def.effects, appliedWeek: 1,
+      stacking: "refresh" as const, descriptionKey: def.nameKey, visible: true,
+    }];
+  });
+}
+
+function traitChanges(effects: readonly StatusEffect[]): StateChange[] {
+  return effects.filter((e) => e.sourceKind === "trait")
+    .map((e) => ({ path: `activeEffects.${e.id}`, op: "set", value: e.sourceId, reason: "trait_applied", visible: true }));
+}
 
 function findScenario(campaign: SimulationCampaign): ScenarioDefinition {
   return campaign.scenarios.find((s) => s.id === campaign.scenarioId)!;
@@ -407,13 +428,14 @@ export function initialState(campaign: Campaign, _ctx?: KindContext, profileData
   const scenario = findScenario(content);
   const calendar = buildCalendar(content);
 
+  const player = buildPlayer(content, scenario);
   const state: SimulationKindState = {
     calendar,
-    player: buildPlayer(content, scenario),
+    player,
     economy: STARTING_ECONOMY,
     world: buildWorld(content, scenario, campaign.id, profileData),
 
-    activeEffects: content.startingEffects ? [...content.startingEffects] : [],
+    activeEffects: [...(content.startingEffects ?? []), ...traitStatusEffects(content, player.traits)],
     activeOpportunities: [],
     scheduledEvents: [],
     pendingEventResponses: [],
@@ -425,5 +447,5 @@ export function initialState(campaign: Campaign, _ctx?: KindContext, profileData
     plan: { week: calendar.currentWeek, actions: [] },
   };
 
-  return { state, status: "active", changes: [], messages: [] };
+  return { state, status: "active", changes: traitChanges(state.activeEffects), messages: [] };
 }

@@ -1,0 +1,336 @@
+/**
+ * Simulation kind — rules shared by the action resolvers and the week systems (10 §7.15–§7.16).
+ *
+ * Each rule takes the state or actor it acts on and returns the next one with the
+ * `StateChange`s that explain it, so the same transition reads the same wherever it happens.
+ */
+
+import type { RngHandle } from "../../core/determinism/types.js";
+import type { StateChange } from "../../core/kernel/reasons.js";
+import { JOB_TIER_RANK, type ActorState, type Employment, type NeedKey, type NeedState, type RelationshipState } from "./actor.js";
+import type { SimulationCampaign, SimulationNeedDeltas } from "./campaign.js";
+import type { CheckDefinition, JobDefinition, Reward } from "./content.js";
+import { derivedValueResolver } from "./derived.js";
+import { insertStatusEffect } from "./modifiers.js";
+import type { Modifier, SimulationKindState } from "./state.js";
+
+export interface Ruled {
+  state: SimulationKindState;
+  changes: StateChange[];
+}
+
+const clamp100 = (value: number): number => Math.min(100, Math.max(0, value));
+
+/** Signed deltas to base needs, clamped once, one change per need that moved, in sorted order. */
+export function applyNeedDeltas(
+  needs: NeedState,
+  deltas: SimulationNeedDeltas,
+  reason: string,
+  pathPrefix = "player",
+): { needs: NeedState; changes: StateChange[] } {
+  const next = { ...needs };
+  const changes: StateChange[] = [];
+  for (const key of (Object.keys(deltas) as NeedKey[]).sort()) {
+    const before = next[key];
+    const after = clamp100(before + deltas[key]!);
+    if (after === before) continue;
+    next[key] = after;
+    changes.push({ path: `${pathPrefix}.needs.${key}`, op: "set", value: after, previous: before, reason, visible: true });
+  }
+  return { needs: next, changes };
+}
+
+/** `highestTierAchieved` is the higher of what it was and the job now held. */
+export function reachTier<A extends ActorState>(actor: A, job: JobDefinition, pathPrefix: string, visible: boolean): { actor: A; changes: StateChange[] } {
+  const before = actor.career.highestTierAchieved;
+  if (JOB_TIER_RANK[job.tier] <= JOB_TIER_RANK[before]) return { actor, changes: [] };
+  return {
+    actor: { ...actor, career: { ...actor.career, highestTierAchieved: job.tier } },
+    changes: [{ path: `${pathPrefix}.career.highestTierAchieved`, op: "set", value: job.tier, previous: before, reason: "career_tier_reached", visible }],
+  };
+}
+
+export function newEmployment(job: JobDefinition, week: number): Employment {
+  return {
+    jobId: job.id,
+    employerId: job.employerId,
+    startedWeek: week,
+    performance: 50,
+    attendanceRatio: 100,
+    warnings: 0,
+    weeklyPayCents: job.compensation.baseWeeklyPayCents,
+    weeksAtCurrentPay: 0,
+  };
+}
+
+/** Closes the held job into `career.history`. The caller decides what replaces it. */
+export function endEmployment<A extends ActorState>(actor: A, jobs: readonly JobDefinition[], week: number, endReason: string): A {
+  const held = actor.career.currentEmployment;
+  if (!held) return actor;
+  const career = { ...actor.career };
+  delete career.currentEmployment;
+  return {
+    ...actor,
+    career: {
+      ...career,
+      history: [...career.history, {
+        jobId: held.jobId,
+        employerId: held.employerId,
+        tier: jobs.find((j) => j.id === held.jobId)?.tier ?? "entry",
+        startedWeek: held.startedWeek,
+        endedWeek: week,
+        endReason,
+        finalPerformance: held.performance,
+      }],
+    },
+  };
+}
+
+/** Takes `job`, closing whatever was held. */
+export function takeJob<A extends ActorState>(
+  actor: A,
+  job: JobDefinition,
+  jobs: readonly JobDefinition[],
+  week: number,
+  pathPrefix: string,
+  visible: boolean,
+  recordTier: boolean,
+): { actor: A; changes: StateChange[] } {
+  const previous = actor.career.currentEmployment?.jobId;
+  const closed = endEmployment(actor, jobs, week, "job_ended");
+  const hired: A = { ...closed, career: { ...closed.career, currentEmployment: newEmployment(job, week) } };
+  const tier = recordTier ? reachTier(hired, job, pathPrefix, visible) : { actor: hired, changes: [] };
+  return {
+    actor: tier.actor,
+    changes: [
+      ...(previous !== undefined
+        ? [{ path: `${pathPrefix}.career.history.${previous}`, op: "set" as const, value: "job_ended", reason: "job_ended", visible }]
+        : []),
+      {
+        path: `${pathPrefix}.career.currentEmployment.jobId`, op: "set", value: job.id,
+        ...(previous !== undefined ? { previous } : {}), reason: "job_started", visible,
+      },
+      ...tier.changes,
+    ],
+  };
+}
+
+export type CheckDegree = "critical_failure" | "failure" | "success" | "critical";
+
+/** 50 + the named skill or attribute − difficulty + the weighted modifiers, held to the
+ *  definition's own bounds (default 5–95). */
+export function checkChance(state: SimulationKindState, check: CheckDefinition): number {
+  const effective = (path: `player.${string}`, base: number): number => derivedValueResolver.resolve(path as never, base, state.activeEffects);
+  const player = state.player;
+  const valueOf = (source: string, key: string): number => {
+    switch (source) {
+      case "skill": return effective(`player.skills.${key}`, player.skills[key] ?? 0);
+      case "attribute": return effective(`player.attributes.${key}`, (player.attributes as unknown as Record<string, number>)[key] ?? 0);
+      case "need": return effective(`player.needs.${key}`, (player.needs as unknown as Record<string, number>)[key] ?? 0);
+      case "reputation": return effective(`player.reputation.${key}`, player.reputation[key] ?? 0);
+      case "relationship": return player.relationships.find((r) => r.npcId === key)?.affinity ?? 0;
+      case "item": return player.inventory.some((i) => i.definitionId === key && i.condition > 0) ? 1 : 0;
+      default: return 0;
+    }
+  };
+  const value = check.skill !== undefined ? valueOf("skill", check.skill)
+    : check.attribute !== undefined ? valueOf("attribute", check.attribute) : 0;
+  const weighted = (check.modifiers ?? []).reduce((sum, m) => sum + m.weight * valueOf(m.source, m.key), 0);
+  const chance = Math.round(50 + value - check.difficulty + weighted);
+  return Math.min(check.maximumChance ?? 95, Math.max(check.minimumChance ?? 5, chance));
+}
+
+export function rollCheck(state: SimulationKindState, check: CheckDefinition, rng: RngHandle): CheckDegree {
+  const chance = checkChance(state, check);
+  const roll = rng.nextPercent();
+  if (roll <= chance) {
+    return check.criticalSuccessMargin !== undefined && chance - roll >= check.criticalSuccessMargin ? "critical" : "success";
+  }
+  return check.criticalFailureMargin !== undefined && roll - chance >= check.criticalFailureMargin ? "critical_failure" : "failure";
+}
+
+export const passed = (degree: CheckDegree): boolean => degree === "success" || degree === "critical";
+
+/** Cash moves by `delta`; a loss stops at zero and never deepens a debt already there. */
+export function adjustCash(cash: number, delta: number): number {
+  return delta >= 0 ? cash + delta : Math.max(Math.min(cash, 0), cash + delta);
+}
+
+/** Affinity with `npcId` moves by `delta`, opening the relationship if there is none. */
+export function addAffinity(state: SimulationKindState, campaign: SimulationCampaign, npcId: string, delta: number, reason: string): Ruled {
+  const npc = campaign.npcs.find((n) => n.id === npcId);
+  if (!npc || delta === 0) return { state, changes: [] };
+  const existing = state.player.relationships.find((r) => r.npcId === npcId);
+  const before: RelationshipState = existing ?? {
+    npcId, category: "personal", ...npc.initialRelationship, knownSinceWeek: state.calendar.currentWeek, interactionCount: 0,
+  };
+  const after = { ...before, affinity: before.affinity + delta };
+  const relationships = existing
+    ? state.player.relationships.map((r) => (r.npcId === npcId ? after : r))
+    : [...state.player.relationships, after];
+  return {
+    state: { ...state, player: { ...state.player, relationships } },
+    changes: [{ path: `player.relationships.${npcId}.affinity`, op: "set", value: after.affinity, previous: before.affinity, reason, visible: true }],
+  };
+}
+
+export interface RewardSource {
+  /** Names the thing granting the rewards; keys anything a reward creates. */
+  sourceId: string;
+  reason: string;
+}
+
+/** Grants one reward (§7.16). A reward whose target does not resolve grants nothing; Tier 1
+ *  rejects such content before play. */
+export function grantReward(state: SimulationKindState, campaign: SimulationCampaign, reward: Reward, source: RewardSource): Ruled {
+  const none: Ruled = { state, changes: [] };
+  const { sourceId } = source;
+  // `corrections` says a reward that takes something away is a loss.
+  const reasonFor = (loses: boolean): string => (loses && campaign.corrections === "apply" ? "reward_deducted" : source.reason);
+  const reason = source.reason;
+  const week = state.calendar.currentWeek;
+  const player = state.player;
+  const target = reward.target ?? "";
+  const amount = typeof reward.value === "number" ? reward.value : undefined;
+  const set = (next: SimulationKindState, path: string, value: unknown, previous?: unknown): Ruled => ({
+    state: next,
+    changes: [{ path, op: "set", value, ...(previous !== undefined ? { previous } : {}), reason: reasonFor(typeof value === "number" && typeof previous === "number" && value < previous), visible: true } as StateChange],
+  });
+  const withPlayer = (patch: Partial<SimulationKindState["player"]>): SimulationKindState => ({ ...state, player: { ...player, ...patch } });
+  const flag = (key: string, value: boolean): Ruled =>
+    set(withPlayer({ flags: { ...player.flags, [key]: value } }), `player.flags.${key}`, value, player.flags[key]);
+
+  switch (reward.type) {
+    case "money": {
+      if (amount === undefined) return none;
+      const before = player.finances.cashCents;
+      const after = adjustCash(before, amount);
+      return after === before ? none : set(withPlayer({ finances: { ...player.finances, cashCents: after } }), "player.finances.cashCents", after, before);
+    }
+    case "skill": {
+      if (amount === undefined || target === "") return none;
+      const before = player.skills[target] ?? 0;
+      // Raises to the reward's value and never lowers, as course completion always has.
+      const after = clamp100(Math.max(before, amount));
+      return after === before ? none : set(withPlayer({ skills: { ...player.skills, [target]: after } }), `player.skills.${target}`, after, before);
+    }
+    case "attribute": {
+      const attributes = player.attributes as unknown as Record<string, number>;
+      if (amount === undefined || attributes[target] === undefined) return none;
+      const before = attributes[target]!;
+      const after = clamp100(before + amount);
+      return after === before ? none
+        : set(withPlayer({ attributes: { ...player.attributes, [target]: after } }), `player.attributes.${target}`, after, before);
+    }
+    case "reputation": {
+      if (amount === undefined || target === "") return none;
+      const before = player.reputation[target] ?? 0;
+      const after = clamp100(before + amount);
+      return after === before ? none : set(withPlayer({ reputation: { ...player.reputation, [target]: after } }), `player.reputation.${target}`, after, before);
+    }
+    case "relationship":
+      return amount === undefined ? none : addAffinity(state, campaign, target, amount, reasonFor(amount < 0));
+    case "item": {
+      const def = campaign.items.find((i) => i.id === target);
+      if (!def) return none;
+      let n = 0;
+      let instanceId = `reward-${sourceId}-${week}-${n}`;
+      while (player.inventory.some((i) => i.instanceId === instanceId)) instanceId = `reward-${sourceId}-${week}-${++n}`;
+      const item = {
+        instanceId, definitionId: def.id, quantity: amount ?? 1, acquiredWeek: week,
+        purchasePriceCents: def.purchasePriceCents, condition: 100, weeksSinceMaintenance: 0, broken: false,
+      };
+      return set(withPlayer({ inventory: [...player.inventory, item] }), `player.inventory.${instanceId}.definitionId`, def.id);
+    }
+    case "credential": {
+      const course = campaign.courses.find((c) => c.id === target);
+      const level = typeof reward.value === "string" ? reward.value : course?.awardsCredential;
+      if (!course || level === undefined || level === "none") return none;
+      const id = `${course.id}-credential-${week}`;
+      if (player.education.credentials.some((c) => c.id === id)) return none;
+      const credential = { id, courseId: course.id, awardedWeek: week, level: level as never, labelKey: course.nameKey };
+      return set(
+        withPlayer({ education: { ...player.education, credentials: [...player.education.credentials, credential] } }),
+        "player.education.credentials", id,
+      );
+    }
+    case "unlock_location": {
+      if (!campaign.locations.some((l) => l.id === target)) return none;
+      const open = { definitionId: target, discovered: true, accessible: true };
+      const locations = state.world.locations.some((l) => l.definitionId === target)
+        ? state.world.locations.map((l) => (l.definitionId === target ? open : l))
+        : [...state.world.locations, open];
+      const unlocked = flag(`unlocked:${target}`, true);
+      return { state: { ...unlocked.state, world: { ...state.world, locations } }, changes: unlocked.changes };
+    }
+    case "unlock_course":
+      return campaign.courses.some((c) => c.id === target) ? flag(`unlocked:${target}`, true) : none;
+    case "opportunity":
+      return offerOpportunity(state, campaign, target, reason);
+    case "flag": {
+      const value = reward.value ?? true;
+      if (target === "" || typeof value !== "boolean") return none;
+      return flag(target, value);
+    }
+    case "counter": {
+      if (target === "") return none;
+      const before = player.counters[target] ?? 0;
+      const after = before + (amount ?? 1);
+      return set(withPlayer({ counters: { ...player.counters, [target]: after } }), `player.counters.${target}`, after, before);
+    }
+    case "modifier": {
+      const modifier = reward.value as Modifier | undefined;
+      if (typeof modifier?.target !== "string") return none;
+      // A source that rewards twice in a week gets two effects, numbered in the order applied.
+      let id = `reward:${sourceId}:${week}`;
+      for (let n = 1; state.activeEffects.some((e) => e.id === id); n += 1) id = `reward:${sourceId}:${week}:${n}`;
+      const activeEffects = insertStatusEffect(state.activeEffects, {
+        id, sourceId, sourceKind: "system", modifiers: [modifier], appliedWeek: week, stacking: "stack",
+        ...(modifier.durationWeeks !== undefined ? { expiresAtWeek: week + modifier.durationWeeks } : {}),
+        descriptionKey: `simulation.reason.${reason}`, visible: true,
+      });
+      return set({ ...state, activeEffects }, `activeEffects.${id}`, modifier.target);
+    }
+  }
+}
+
+export function grantRewards(
+  state: SimulationKindState,
+  campaign: SimulationCampaign,
+  rewards: readonly Reward[],
+  source: RewardSource,
+): Ruled {
+  return rewards.reduce<Ruled>((acc, reward) => {
+    const next = grantReward(acc.state, campaign, reward, source);
+    return { state: next.state, changes: [...acc.changes, ...next.changes] };
+  }, { state, changes: [] });
+}
+
+/** Puts the named opportunity on offer, unless it already stands. */
+export function offerOpportunity(state: SimulationKindState, campaign: SimulationCampaign, definitionId: string, reason: string): Ruled {
+  const def = campaign.opportunities.find((o) => o.id === definitionId);
+  if (!def || state.activeOpportunities.some((o) => o.definitionId === def.id)) return { state, changes: [] };
+  const week = state.calendar.currentWeek;
+  const offered = {
+    id: `${def.id}-${week}`, definitionId: def.id, kind: def.kind, targetId: def.targetId,
+    offeredWeek: week, expiresAtWeek: week + def.durationWeeks,
+    ...(def.terms !== undefined ? { terms: def.terms } : {}),
+  };
+  if (offered.expiresAtWeek <= week) return { state, changes: [] };
+  return {
+    state: { ...state, activeOpportunities: [...state.activeOpportunities, offered] },
+    changes: [{ path: `activeOpportunities.${offered.id}`, op: "set", value: def.id, reason, visible: true }],
+  };
+}
+
+/** §2 — `finances.overdueBalanceCents` is the total overdue amount. */
+export function syncOverdueBalance(state: SimulationKindState): Ruled {
+  const total = state.player.housing.overdueRentCents
+    + state.player.education.enrollments.reduce((sum, e) => sum + e.tuitionOutstandingCents, 0);
+  const before = state.player.finances.overdueBalanceCents;
+  if (total === before) return { state, changes: [] };
+  return {
+    state: { ...state, player: { ...state.player, finances: { ...state.player.finances, overdueBalanceCents: total } } },
+    changes: [{ path: "player.finances.overdueBalanceCents", op: "set", value: total, previous: before, reason: "overdue_balance_updated", visible: true }],
+  };
+}

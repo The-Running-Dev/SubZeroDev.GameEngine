@@ -35,7 +35,7 @@ import type {
   AgentState,
   ChainScope,
 } from "./state.js";
-import type { AttributeState, CredentialLevel, JobTier } from "./actor.js";
+import type { AttributeState, CredentialLevel, JobTier, NeedKey } from "./actor.js";
 import type { ActionType, GameAction } from "./plan.js";
 import type { ActionOutcome } from "./resolvers.js";
 import type { PublicWorldState } from "./view.js";
@@ -150,6 +150,9 @@ export interface JobDefinition {
 
   contested: boolean;
   positionsAvailable?: number;
+
+  /** §7.16. Rolled when an application resolves, under `checks: "roll"`. */
+  hiringCheck?: CheckDefinition;
 
   tags: string[];
 }
@@ -279,6 +282,16 @@ export interface ItemDefinition {
 
   requirements: Requirement[];
   tags: string[];
+
+  /** §7.15. An item that is used up: at each week's end the oldest owned unit of every
+   *  `group` is consumed and `needDeltas` apply once to base needs. Absent is an item that
+   *  lasts. */
+  consumable?: ConsumableRule;
+}
+
+export interface ConsumableRule {
+  group: string;
+  needDeltas: Partial<Record<NeedKey, number>>;
 }
 
 // ---------------------------------------------------------------------------

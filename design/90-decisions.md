@@ -1572,3 +1572,39 @@ Context: only story-graph declares `Kind.adoptContent`, so simulation and world-
 Chosen: each kind compares the state with what `from` and `to` authored. An unmoved copy takes the new value, a play-moved one is kept or clamped, play is never rewritten, and a held id the target no longer defines refuses unless it is an unaccepted offer or an untouched seeded record. The design is `16-content-epochs.md` §5.8 to §5.10. Design only; nothing is built.
 Rejected: **Additive only**, which never delivers a retune. **Removing the copies from state**, which changes both state shapes and migrates every save.
 Reversibility: design only. Once built, a rule change can make a recorded adoption replay differently.
+
+### 2026-12-28 — S212: simulation week rules are opt-in campaign fields
+Context: The first game built on the simulation kind found that declared content did nothing: wages without work, food and checks with no effect, rewards dropped, and no authoritative preview.
+Chosen: One optional field per rule (simulation contract §7.15, §7.16). Absent is the earlier behaviour, so no state shape or `kindVersion` moves. Three defects are fixed for every campaign. `locationGatedActions` covers `eat` and `rest`, which were possible anywhere. Skill event rewards apply under `eventEffects: "once"`.
+Rejected: **Fixing everything unconditionally**, which changes every existing campaign's replay. **Client-side rules**, which the game's owner ruled out. **A raised kind version**, with no state shape to migrate.
+Reversibility: cheap until released; after that the field names are public.
+
+### 2026-12-28 — S212: readings the field names leave open
+Context: Several rules had more than one defensible reading.
+Chosen: A wage is paid for the job actually worked, even in the week it ends or changes. A termination warning is added at most once a week. A `flag` reward is boolean. An unlock reward sets `unlocked:<id>`. A missing skill, reputation or held job reads as zero in conditions.
+Rejected: **Failing on a missing path**, which crashed the planning view on an ordinary requirement. **Enforcing `unlockedBy` here**, which no campaign asked for.
+Reversibility: cheap until released.
+
+### 2026-12-28 — S212: save compatibility gaps recorded, not built
+Context: Reviewing the game's save contract against the engine.
+Chosen: Record two gaps. `SimulationMigration` takes one `fromVersion`, so a save two campaign versions old fails; it is needed before a third version. `deserialize` does not check the kind version and `StoredSessionRecord` carries none.
+Rejected: **Building either now**: S212 adds no state shape, so nothing yet needs them.
+Reversibility: not applicable.
+
+### 2026-12-28 — S212: a course week starts committed, and effects claim time before the job
+Context: A second review found a class could be attended before its hours were committed, effects were added after the job and courses had claimed time, some forecast figures were still worked out beside the week, and a promotion counted the week it ended.
+Chosen: Hours are committed only as a week starts, for courses as for jobs, under `corrections`. A week whose hours did not fit is a missed session that does not advance the course. Thresholds and effects form one block ahead of the job. The week returns the figures its systems used, and the forecast shows those. Promotion keeps its order from before S212 in every campaign.
+Rejected: **Counting an unfitted week toward duration**, which completes a course on hours never spent. **A new promotion order behind `corrections`**, a second rule nobody asked for. **Recomputing charges in the view**, which had already drifted.
+Reversibility: cheap until released.
+
+### 2026-12-28 — S212: outcome-changing fixes are opt-in, and the forecast runs the week
+Context: Review found the unconditional fixes changed how unchanged campaigns and their logs resolve, and a hand-written forecast that disagreed with the week.
+Chosen: `corrections: "apply"` gates the fixes that change outcomes; the lenient condition read is used only where the strict one threw. `advance` and the forecast share one week-end function. Commitments are whole, with an optional free-time floor. No saved field is added.
+Rejected: **Updating the replay snapshots**, which hides that old logs resolve differently. **A `kindVersion` bump**, which would break saves for campaigns that changed nothing. **Sharing only the arithmetic** between forecast and week, which drifts again at the next rule.
+Reversibility: cheap until released.
+
+### 2026-12-28 — S212: a strict week is judged on the failed preview, and a job change waits for pay
+Context: A preview cannot both hide a roll and promise what the roll will allow, and a change of job mid-week paid one job's work at another's rate.
+Chosen: The game's corrected design. The preview fails every draw; `end_week` refuses only on the preview and skips what a real draw invalidates. An accepted offer takes effect after pay, held within the one `end_week` call, so no state and no `kindVersion` change. The new pay order is gated on `employmentRules`, leaving other campaigns' replays alone.
+Rejected: **Refusing the week after a draw**, which makes refusal depend on a roll. **A pending-change field on the actor**, saved state for something that never outlives one call.
+Reversibility: cheap until released.

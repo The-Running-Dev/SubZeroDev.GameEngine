@@ -95,6 +95,7 @@
  * spent-time change only when a campaign prices one positive.
  */
 
+import { enrolledThisWeek, uncommittedFlag } from "./startOfWeek.js";
 import type { KindContext } from "../../core/kernel/types.js";
 import type { StateChange, OutcomeMessage } from "../../core/kernel/reasons.js";
 import type { ValidationError, ValidationWarning } from "../../core/validation/types.js";
@@ -120,6 +121,7 @@ import type {
 } from "./content.js";
 import { simulationContent, type SimulationCampaign, type SimulationFixedTimeAction, type SimulationNeedDeltas } from "./campaign.js";
 import { evaluateSimulationCondition } from "./conditions.js";
+import { passed, rollCheck } from "./rules.js";
 import { INVESTMENT_ACCOUNT_LABEL_KEY } from "./reasons.js";
 import type {
   JobOpening,
@@ -220,7 +222,7 @@ const DEFAULT_ACTION_TIME_COSTS: Readonly<Record<SimulationFixedTimeAction, numb
   operate_business: 0,
 };
 
-function fixedTimeCost(ctx: KindContext, action: SimulationFixedTimeAction): number {
+export function fixedTimeCost(ctx: KindContext, action: SimulationFixedTimeAction): number {
   return simulationCampaign(ctx).actionTimeCosts?.[action] ?? DEFAULT_ACTION_TIME_COSTS[action];
 }
 
@@ -301,7 +303,8 @@ function withNeedChanges(state: SimulationKindState, outcome: ActionOutcome): Si
 /** Real logic — restores `satiety`, clamped to 100. The only resolver the "Stable Life"
  *  vertical slice needs to counter `needs.satiety`'s own weekly drift. */
 export const eatResolver: ActionResolver = pricedByCampaign("eat", {
-  canExecute: (): ActionValidation => ({ valid: true, errors: [], warnings: [] }),
+  canExecute: (state, _action, ctx): ActionValidation =>
+    gatedElsewhere(state, ctx, "eat") ? wrongLocationError() : { valid: true, errors: [], warnings: [] },
   calculate: (state, action, ctx): ActionOutcome => ({
     actionId: action.id,
     success: true,
@@ -318,7 +321,8 @@ export const eatResolver: ActionResolver = pricedByCampaign("eat", {
 /** Real logic — restores `energy` and relieves `stress`, both clamped. Counters two of the
  *  weekly drift's five rates; same placeholder-numbers caveat as `eatResolver`. */
 export const restResolver: ActionResolver = pricedByCampaign("rest", {
-  canExecute: (): ActionValidation => ({ valid: true, errors: [], warnings: [] }),
+  canExecute: (state, _action, ctx): ActionValidation =>
+    gatedElsewhere(state, ctx, "rest") ? wrongLocationError() : { valid: true, errors: [], warnings: [] },
   calculate: (state, action, ctx): ActionOutcome => ({
     actionId: action.id,
     success: true,
@@ -359,6 +363,12 @@ function locationAllows(state: SimulationKindState, campaign: SimulationCampaign
 
 function invalid(code: string, messageKey: string): ActionValidation {
   return { valid: false, errors: [{ code, messageKey }], warnings: [] };
+}
+
+/** §7.16 — an action the campaign gates is possible only where the location lists it. */
+function gatedElsewhere(state: SimulationKindState, ctx: KindContext, type: "eat" | "rest"): boolean {
+  const campaign = simulationCampaign(ctx);
+  return campaign.locationGatedActions?.includes(type) === true && !locationAllows(state, campaign, type);
 }
 
 function wrongLocationError(): ActionValidation {
@@ -483,6 +493,7 @@ export const applyForJobResolver: ActionResolver = {
     const opening = state.world.jobMarket.openings.find((o) => o.jobId === job.id);
     if (!opening) return requirementUnmetError();
     if (actor.career.pendingApplications.some((a) => a.jobId === job.id)) return requirementUnmetError();
+    if (campaign.employmentRules?.allowJobChange === true && actor.career.currentEmployment?.jobId === job.id) return requirementUnmetError();
     for (const requirement of job.requirements) {
       if (!evaluateSimulationCondition(requirement.condition, state)) {
         return invalid(requirement.failureCode, requirement.messageKey);
@@ -551,21 +562,31 @@ function requireEmployment(state: SimulationKindState): ActionValidation | undef
   return state.player.career.currentEmployment === undefined ? requirementUnmetError() : undefined;
 }
 
+/** Under `commitsTime` the week's hours are already committed, and `work` only records that
+ *  the player turned up. */
+export function workTimeCost(state: SimulationKindState, campaign: SimulationCampaign): number {
+  if (campaign.employmentRules?.commitsTime === true) return 0;
+  return campaign.jobs.find((j) => j.id === state.player.career.currentEmployment?.jobId)?.schedule.weeklyTimeCost ?? 0;
+}
+
+const notCommitted = (): ActionValidation => invalid("time_not_committed", "simulation.reason.time_not_committed");
+
 export const workResolver: ActionResolver = {
   canExecute: (state, _action, ctx): ActionValidation => {
     const employmentError = requireEmployment(state);
     if (employmentError) return employmentError;
     const campaign = simulationCampaign(ctx);
     if (!locationAllows(state, campaign, "work")) return wrongLocationError();
-    const job = campaign.jobs.find((j) => j.id === state.player.career.currentEmployment!.jobId);
-    const cost = job?.schedule.weeklyTimeCost ?? 0;
+    if (state.player.flags[uncommittedFlag("job")] === true) return notCommitted();
+    const commits = campaign.employmentRules?.commitsTime === true;
+    if (commits && state.player.flags["workedThisWeek"] === true) return invalid("already_worked", "simulation.reason.already_worked");
+    const cost = workTimeCost(state, campaign);
     if (availableTimeUnits(state) < cost) return insufficientTimeError();
     return { valid: true, errors: [], warnings: [], calculatedTimeCost: cost, calculatedMoneyCostCents: NO_MONEY_COST };
   },
   calculate: (state, action, ctx): ActionOutcome => {
     const campaign = simulationCampaign(ctx);
-    const job = campaign.jobs.find((j) => j.id === state.player.career.currentEmployment!.jobId);
-    const cost = job?.schedule.weeklyTimeCost ?? 0;
+    const cost = workTimeCost(state, campaign);
     const changes: StateChange[] = [
       { path: "calendar.spentTimeUnits", op: "increment", value: cost, reason: "action_work", visible: true },
       { path: "player.flags.workedThisWeek", op: "set", value: true, previous: state.player.flags["workedThisWeek"] ?? false, reason: "action_work", visible: true },
@@ -591,6 +612,7 @@ export const workOvertimeResolver: ActionResolver = {
     if (employmentError) return employmentError;
     const campaign = simulationCampaign(ctx);
     if (!locationAllows(state, campaign, "work_overtime")) return wrongLocationError();
+    if (state.player.flags[uncommittedFlag("job")] === true) return notCommitted();
     const cost = fixedTimeCost(ctx, "work_overtime");
     if (availableTimeUnits(state) < cost) return insufficientTimeError();
     return { valid: true, errors: [], warnings: [], calculatedTimeCost: cost, calculatedMoneyCostCents: NO_MONEY_COST };
@@ -768,6 +790,8 @@ export const attendClassResolver: ActionResolver = pricedByCampaign("attend_clas
     if (!activeEnrollment(state, action.targetId)) return requirementUnmetError();
     const campaign = simulationCampaign(ctx);
     if (!locationAllows(state, campaign, "attend_class")) return wrongLocationError();
+    if (enrolledThisWeek(state, activeEnrollment(state, action.targetId)!, campaign)
+      || state.player.flags[uncommittedFlag(`course:${action.targetId}`)] === true) return notCommitted();
     return { valid: true, errors: [], warnings: [], calculatedTimeCost: 0, calculatedMoneyCostCents: NO_MONEY_COST };
   },
   calculate: (state, action): ActionOutcome => {
@@ -794,6 +818,7 @@ export const studyResolver: ActionResolver = {
     if (!activeEnrollment(state, action.targetId)) return requirementUnmetError();
     const campaign = simulationCampaign(ctx);
     if (!locationAllows(state, campaign, "study")) return wrongLocationError();
+    if (enrolledThisWeek(state, activeEnrollment(state, action.targetId)!, campaign)) return notCommitted();
     const cost = fixedTimeCost(ctx, "study");
     if (availableTimeUnits(state) < cost) return insufficientTimeError();
     return { valid: true, errors: [], warnings: [], calculatedTimeCost: cost, calculatedMoneyCostCents: NO_MONEY_COST };
@@ -862,7 +887,7 @@ export const withdrawCourseResolver: ActionResolver = pricedByCampaign("withdraw
 // W55 — Housing, Debt, and Reconciliation
 // ---------------------------------------------------------------------------
 
-function totalMoveCost(def: { upfrontCostCents: Cents; depositCents?: Cents }): Cents {
+export function totalMoveCost(def: { upfrontCostCents: Cents; depositCents?: Cents }): Cents {
   return def.upfrontCostCents + (def.depositCents ?? 0);
 }
 
@@ -1338,25 +1363,28 @@ export const maintainItemResolver: ActionResolver = {
     const campaign = simulationCampaign(ctx);
     const item = findInventoryItem(state, action.targetId)!;
     const rule = governingMaintenanceRule(findItemDefinition(campaign, item.definitionId))!;
+    // §7.16 — a failed skill check spends the time and money and restores nothing.
+    const failed = campaign.checks === "roll" && rule.skillCheck !== undefined && !passed(rollCheck(
+      state, rule.skillCheck, ctx.derive({ kind: "system", system: `simulation.check.${action.actorId}.maintain.${action.id}`, seq: ctx.seq }),
+    ));
 
     const changes: StateChange[] = [
       { path: "calendar.spentTimeUnits", op: "increment", value: rule.timeCost, reason: "action_maintain_item", visible: true },
       { path: "player.finances.cashCents", op: "decrement", value: rule.costCents, previous: state.player.finances.cashCents, reason: "action_maintain_item", visible: true },
-      {
-        path: `player.inventory.${item.instanceId}.weeksSinceMaintenance`, op: "set", value: 0,
+      ...(failed ? [] : [{
+        path: `player.inventory.${item.instanceId}.weeksSinceMaintenance`, op: "set" as const, value: 0,
         previous: item.weeksSinceMaintenance, reason: "action_maintain_item", visible: true,
-      },
+      }]),
     ];
 
     return {
-      actionId: action.id, success: true, degree: "success", reason: "check_succeeded",
+      actionId: action.id, success: !failed, degree: failed ? "failure" : "success", reason: failed ? "check_failed" : "check_succeeded",
       changes, generatedEvents: [], generatedOpportunities: [], messages: [],
     };
   },
   apply: (state, outcome): SimulationKindState => {
     const change = outcome.changes.find((c) => c.path.startsWith("player.inventory.") && c.path.endsWith(".weeksSinceMaintenance"));
-    if (!change) return state;
-    const instanceId = instanceIdFromPath(change.path);
+    const instanceId = change ? instanceIdFromPath(change.path) : undefined;
     const spentDelta = outcome.changes.find((c) => c.path === "calendar.spentTimeUnits")?.value;
     const cost = outcome.changes.find((c) => c.path === "player.finances.cashCents")?.value;
 
@@ -1376,7 +1404,7 @@ export const maintainItemResolver: ActionResolver = {
  *  the instance's own `purchasePriceCents` matching its missing condition. A placeholder
  *  formula, the same status every other unbalanced numeric rule in this file carries — but
  *  one derived entirely from stored state, so `apply` recomputes it without a lookup. */
-function repairCostCents(item: InventoryItem): Cents {
+export function repairCostCents(item: InventoryItem): Cents {
   return Math.round((item.purchasePriceCents * (NEW_ITEM_CONDITION - item.condition)) / 100);
 }
 

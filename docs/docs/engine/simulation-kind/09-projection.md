@@ -8,6 +8,20 @@ hide_title: true
 
 ## 9. Projection
 
+**Forecast.** `planning.forecast` is the week's end and the next week's start run on the preview,
+after folding the plan's own changes into the counters, by the same code `end_week` runs, with the
+worst roll for every check, no random draw and no rival. Every figure is one that run produced, so
+each equals what the week does except for what `uncertain` names: `checks` only where a draw that
+could go either way is made, `events`, `opportunities` and `rivals` where the campaign has any.
+
+A condition that throws when read, such as one naming a field that does not exist, is unmet in the
+view (`requirement_unmet`), and `forecast` is absent where the week's end cannot read one.
+
+**Goal progress.** Under `corrections: "apply"` each active goal's `progressNotes` in the view has
+one note per top-level clause of its `conditions` (the children of `all` or `any`, else the whole
+condition), with `currentValue` and `targetValue` set for a comparison and `null` otherwise. The
+notes are derived, never stored.
+
 `SimulationView` is the `kindView` inside the core's `PlayerView` (04 §9) and carries **only
 what the generic surface does not** — the rule `StoryGraphView` follows (03 §9). Identity,
 `gameId` and `status` live on `Scene`/`PlayerView` already (04 §6, §9); repeating any of them
@@ -28,7 +42,28 @@ which `ActionType`s are currently offerable, and the plan itself, so a client ca
 valid `plan.remove` index — is projection, in `SimulationView.plan` below.
 
 ```typescript
+interface SimulationPlanning {          // `SimulationView.planning`: what the plan does, computed by the resolvers
+  entries: { index: number; actionType: ActionType; targetId?: string; ok: boolean;
+             reasonCode?: string; messageKey?: LocKey; timeCost: number; moneyCostCents: Cents; successChance?: number;
+             certainty?: "guaranteed" | "conditional" }[];   // set where `ok`
+  plannedTimeUnits: number;
+  remainingTimeUnits: number;
+  locationId: string;                   // where the player stands once the plan has run
+  cashCents: Cents;
+  options: { actionType: ActionType; targetId?: string; choiceId?: string; available: boolean;
+             reasonCode?: string; messageKey?: LocKey; unmet?: LocKey[];
+             successChance?: number;    // under `checks: "roll"`; the roll itself is never projected
+             timeCost: number; moneyCostCents: Cents }[];
+  forecast?: { wageCents: Cents; housingChargeCents: Cents; shortfallCents: Cents; interestCents: Cents;
+              consumption: { group: string; definitionId?: string }[];
+              severanceCents: Cents; runningCostCents: Cents; lateFeeCents: Cents;
+              cashCents: Cents; debtCents: Cents; overdueRentCents: Cents;   // at the next week's start
+              nextCommittedTimeUnits: number; dismissed: boolean;
+              uncertain: ("events" | "opportunities" | "checks" | "rivals")[] };
+}
+
 interface SimulationView {
+  planning: SimulationPlanning;    // S212
   calendar: {
     currentWeek: number;
     currentYear: number;

@@ -56,12 +56,33 @@ function counterOrZero(state: SimulationKindState, path: string): number | undef
   return state.player.counters[path.slice("player.counters.".length)] ?? 0;
 }
 
-export function resolveField(state: SimulationKindState, path: string): unknown {
+/** A skill or reputation never gained is zero, and so is a figure of a job not held. Read only
+ *  when the strict reading threw, so a condition that answered before answers the same. A typo
+ *  elsewhere stays an error. */
+function absentOrZero(state: SimulationKindState, path: string): number | string | undefined {
+  if (path.startsWith("player.skills.") || path.startsWith("player.reputation.")) return 0;
+  if (!path.startsWith("player.career.currentEmployment.") || state.player.career.currentEmployment !== undefined) return undefined;
+  switch (path) {
+    case "player.career.currentEmployment.jobId": return "";
+    case "player.career.currentEmployment.performance":
+    case "player.career.currentEmployment.attendanceRatio":
+    case "player.career.currentEmployment.warnings":
+    case "player.career.currentEmployment.weeklyPayCents":
+    case "player.career.currentEmployment.weeksAtCurrentPay":
+    case "player.career.currentEmployment.startedWeek": return 0;
+    default: return undefined;
+  }
+}
+
+export function resolveField(state: SimulationKindState, path: string, lenient = false): unknown {
   const effective = resolveEffectiveField(state, path);
   if (effective !== undefined) return effective;
 
   const counter = counterOrZero(state, path);
   if (counter !== undefined) return counter;
+
+  const absent = lenient ? absentOrZero(state, path) : undefined;
+  if (absent !== undefined) return absent;
 
   let current: unknown = state;
   for (const segment of path.split(".")) {
@@ -110,9 +131,13 @@ function resolveCollection(state: SimulationKindState, name: string): readonly C
 }
 
 export function evaluateSimulationCondition(condition: Condition, state: SimulationKindState): boolean {
-  const resolver: ConditionResolver = {
-    field: (path) => resolveField(state, path),
+  const evaluate = (lenient: boolean): boolean => evaluateCondition(condition, {
+    field: (path) => resolveField(state, path, lenient),
     collection: (name) => resolveCollection(state, name),
-  };
-  return evaluateCondition(condition, resolver);
+  });
+  try {
+    return evaluate(false);
+  } catch {
+    return evaluate(true);
+  }
 }

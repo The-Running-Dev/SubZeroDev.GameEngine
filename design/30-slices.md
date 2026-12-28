@@ -13,7 +13,7 @@ slug: todo
 # TODO
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->91<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->92<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -3265,6 +3265,35 @@ Acceptance:
     that is gone resets the guest to wait, and the next tick finds new paths.
 Out of scope: Moving buildings, guests or staff to make them fit; a published world-graph
               migration.
+
+## S212 — A Simulation Week Does What Its Content Says
+
+Status: done
+Delivers: A player sees what a week will cost before ending it, and jobs, food, rent, checks,
+          rewards and debt do what the campaign declares (contract §7.15, §7.16, §9).
+Touches: the simulation kind
+Depends on: none
+Acceptance:
+  - S212.1 The view's `planning` carries entry validity, planned and remaining time, options and a
+    forecast, computed by the functions `end_week` uses.
+  - S212.2 A hire records the tier reached, and the overdue total equals the arrears.
+  - S212.3 Each opt-in field changes the week, and a campaign without it behaves as before.
+  - S212.4 Tier 1 rejects a malformed value of each field.
+  - S212.5 A condition on a skill never gained evaluates instead of throwing.
+  - S212.6 No roll decides whether a strict week is refused.
+  - S212.7 Under `employmentRules` a week is paid by the job held at its start.
+  - S212.8 A campaign that opts into nothing replays and continues its saves as before.
+  - S212.9 A job or course whose time was not committed cannot be worked or attended.
+  - S212.10 The forecast's money figures equal what the week then does where nothing is uncertain.
+  - S212.11 Under `"strict"` a plan may name what an earlier entry creates, and no made-up id.
+  - S212.12 Under `rewards: "all"` a malformed reward from any source is refused at load.
+  - S212.13 A promotion on total time employed happens the week it did at `d8712e7`, and saves written
+    then continue identically.
+  - S212.14 A course gives no credit for a week that did not start with its hours committed.
+  - S212.15 Thresholds and time effects claim time before the job, and the job before courses.
+  - S212.16 A portable campaign with every new field passes the pinned schema and `game-engine
+    check`, and plays as the built one; a misspelled or misvalued field is refused.
+Out of scope: Rivals' trait effects; enforcing `unlockedBy`.
 
 ## Landed
 
