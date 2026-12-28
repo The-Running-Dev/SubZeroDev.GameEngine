@@ -159,7 +159,7 @@ describe("final review: a worn-out item is unusable, not broken", () => {
   it("lists an item a course grants and the same week wears out", () => {
     const [vehicle, , housing] = van as [Edit, Edit, Edit];
     const game = play([vehicle, housing, (s) => {
-      s.items[0]!.maintenanceRules![0] = { ...s.items[0]!.maintenanceRules![0]!, intervalWeeks: 1, conditionLossIfSkipped: 100 };
+      s.items[0]!.maintenanceRules = [{ ...s.items[0]!.maintenanceRules![0]!, intervalWeeks: 1, conditionLossIfSkipped: 100 }];
       Object.assign(s.courses[0]!, { durationWeeks: 1, rewards: [{ type: "item", target: "item-bike" }] });
       s.courses[0]!.failureRules = { ...s.courses[0]!.failureRules, minimumStudyUnitsPerWeek: 0, minimumAttendanceRatio: 0, maximumMissedSessions: 9 };
     }]);
