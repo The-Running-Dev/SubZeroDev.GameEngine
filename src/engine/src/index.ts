@@ -110,7 +110,7 @@ export type { SimulationCampaign, EmploymentRules, NeedThreshold } from "./kinds
 export type { ConsumableRule } from "./kinds/simulation/content.js";
 export type { EventChainDefinition } from "./kinds/simulation/content.js";
 export type { SimulationKindState, EventChainState, ChainScope } from "./kinds/simulation/state.js";
-export type { SimulationView, PublicWorldState } from "./kinds/simulation/view.js";
+export type { SimulationView, PublicWorldState, VisibleRival } from "./kinds/simulation/view.js";
 export type { SimulationPlanning, PlannedEntry, PlanningOption, WeekForecast } from "./kinds/simulation/planning.js";
 export type { SimulationOutcome } from "./kinds/simulation/outcome.js";
 export type { ActionType, GameAction, WeeklyActionPlan } from "./kinds/simulation/plan.js";

@@ -32,7 +32,7 @@ export interface SimulationOutcome {
   terminal: boolean;
   /** `04 §3.2` — the `resolution` token; the cross-kind floor. */
   terminalId: string | null;
-  resolution: "goals_met" | "failed" | "week_limit_reached" | null;
+  resolution: "goals_met" | "failed" | "week_limit_reached" | "rival_won" | null;
   goalsMet: readonly string[];
   goalsFailed: readonly string[];
 }

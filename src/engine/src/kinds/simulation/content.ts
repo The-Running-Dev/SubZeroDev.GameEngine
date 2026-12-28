@@ -21,6 +21,10 @@
  * everything else §7 names. `Reward` was the one §7.1 type `state.ts` didn't already need.
  */
 
+import type { ActorState } from "./actor.js";
+import type { SimulationCampaign } from "./campaign.js";
+import type { PlanningOption } from "./planning.js";
+import type { PendingEventResponse } from "./state.js";
 import type { LocKey } from "../../core/localization/types.js";
 import type { ReasonCode, OutcomeMessage } from "../../core/kernel/reasons.js";
 import type { Condition } from "../../core/condition/types.js";
@@ -457,6 +461,8 @@ export interface RivalConfig {
   startingBackgroundId: string;
   /** Applied once, at `initialState`, on top of the background. */
   initialConditions?: Modifier[];
+  /** §7.17 — the most actions the rival plans in one week. Absent is 14. */
+  planningDepth?: number;
 }
 
 /** Every rival advantage is declared here and nowhere else — what makes an "any advantage
@@ -635,6 +641,20 @@ export interface BusinessDefinition {
 // §7.10 Agents — only the strategy half; `AgentState` already lives in `state.ts`
 // ---------------------------------------------------------------------------
 
+/** §7.17 — what a rival decides from besides the public view and itself: what its own client
+ *  would show it. `options` is §9.1's list for this actor at this point in its week. */
+export interface RivalTurn {
+  options: readonly PlanningOption[];
+  /** Actions already taken this week, in order. */
+  taken: readonly GameAction[];
+  actor: ActorState;
+  currentWeek: number;
+  remainingTimeUnits: number;
+  goals: readonly GoalDefinition[];
+  content: Pick<SimulationCampaign, "jobs" | "courses" | "items" | "locations" | "events">;
+  pendingEventResponses: readonly PendingEventResponse[];
+}
+
 /**
  * Engine-owned, never campaign content (§7.10's own callout: `selectActions` is a function,
  * so it cannot be represented in campaign JSON/YAML at all) — a fixed, in-repository
@@ -648,5 +668,7 @@ export interface BusinessDefinition {
  */
 export interface AgentStrategy {
   id: string;
-  selectActions(view: PublicWorldState, agent: AgentState): GameAction[];
+  /** Under `rivalRules: "full"` this is asked for one action at a time, with `turn`, until it
+   *  returns none. */
+  selectActions(view: PublicWorldState, agent: AgentState, turn?: RivalTurn): GameAction[];
 }

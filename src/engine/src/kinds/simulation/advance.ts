@@ -36,6 +36,9 @@ import { RESOLVER_TABLE, businessInstanceId, inventoryInstanceId, projectInstanc
 import { jobCommitment, passedThresholds, runStartOfWeek } from "./startOfWeek.js";
 import { resolveAction } from "./resolve.js";
 import { planResult } from "./planning.js";
+import { endRivalWeek, playRivalTurns, startRivalWeek } from "./rivals.js";
+import { foldCounters } from "./rules.js";
+import { endOfWeekWorld } from "./world.js";
 import { runEndOfWeek } from "./endOfWeek.js";
 import { outcome as computeOutcome } from "./outcome.js";
 import { simulationContent, type SimulationCampaign } from "./campaign.js";
@@ -71,36 +74,6 @@ function requirePlan(state: SimulationKindState): NonNullable<SimulationKindStat
     throw new Error("simulation advance: state.plan is null — no unit in this kind ever produces that");
   }
   return state.plan;
-}
-
-/**
- * §6.2's **automatic** half of `counters`: one increment of `counters[change.reason]` per
- * emitted `StateChange`. The reason-code vocabulary is already a taxonomy of things that
- * happen, so "times evicted" and "checks failed" come free rather than needing a bespoke
- * counter each. The explicit half — a `"counter"`-type `Reward` (§7.1) — is separate and
- * unwired.
- *
- * Folding produces **no `StateChange` of its own**, deliberately: a counter that audited
- * itself would count its own audit record, and every emitted change would then emit
- * another. The count is bookkeeping *about* the audit trail, not part of it.
- *
- * Rebuilt in sorted key order per §2's sorted-iteration rule. `canonicalStringify` already
- * sorts keys, so this cannot change `serialize()` output — it is here because §2 states the
- * rule over `counters` (§6.2 calls it "the newest and the easiest to forget"), and a reader
- * should not have to know the serializer's behaviour to see the rule being kept.
- */
-function foldCounters(state: SimulationKindState, changes: readonly StateChange[]): SimulationKindState {
-  if (changes.length === 0) return state;
-
-  const tallied: Record<string, number> = { ...state.player.counters };
-  for (const change of changes) {
-    tallied[change.reason] = (tallied[change.reason] ?? 0) + 1;
-  }
-
-  const counters: Record<string, number> = {};
-  for (const key of Object.keys(tallied).sort()) counters[key] = tallied[key]!;
-
-  return { ...state, player: { ...state.player, counters } };
 }
 
 /** An id one pending plan entry will mint when it resolves, while that entry is in the plan. */
@@ -340,7 +313,9 @@ export function advance(
       // actor-addressed by `agent.id`, not `"player"`. Unlike the player, a rival action that
       // fails `canExecute` is simply skipped, not a whole-week rejection: nothing about a
       // scripted rival's own decision should block the player's `end_week`.
-      for (const agent of working.world.agents) {
+      const fullRivals = content.rivalRules === "full";
+      if (fullRivals) working = playRivalTurns(working, content, ctx);
+      for (const agent of fullRivals ? [] : working.world.agents) {
         const strategy = AGENT_STRATEGIES[agent.strategyId];
         if (!strategy) continue;
         const rivalActions = strategy.selectActions(projectPublicWorldState(working), agent);
@@ -368,52 +343,29 @@ export function advance(
       // (below) and so are not readable within it. Recorded in `90-decisions.md`.
       working = foldCounters(working, changes);
 
-      // `content.items` joins `jobs`/`courses` as a plain parameter (W56) — `endOfWeek.ts`'s
-      // `inventory` system needs `ItemDefinition` for decay and effect sync, the same way
-      // `employment` needed `jobs` and `education` needed `courses`.
-      //
-      // W57's four systems need four more collections, the scenario's own `weekLimit`, and —
-      // uniquely among the end-of-week systems — randomness. They arrive in one `world`
-      // object rather than six more positional parameters. The stream is
-      // `{ kind: "system", system: "end_of_week", seq }` via `ctx.derive` (04 §3.1): the
-      // week's draws must not share `ctx.rng`, which is the *action* stream this same
-      // `end_week` already spent on resolvers, or adding a planned action would silently
-      // reroll the week's events. `seq` keeps successive weeks on different streams.
-      const scenario = content.scenarios.find((s) => s.id === content.scenarioId);
-      const endOfWeekResult = runEndOfWeek(
-        working, ctx.emit, content.goals, content.goalFailurePrecedence,
-        content.jobs, content.courses, content.items,
-        {
-          events: content.events,
-          opportunities: content.opportunities,
-          headlines: content.headlines,
-          achievements: content.achievements,
-          businesses: content.businesses,
-          ...(scenario?.weekLimit !== undefined ? { weekLimit: scenario.weekLimit } : {}),
-          ...(content.relationshipDrift !== undefined ? { relationshipDrift: content.relationshipDrift } : {}),
-          ...(content.attendanceTracking !== undefined ? { attendanceTracking: content.attendanceTracking } : {}),
-          ...(content.needDriftPerWeek !== undefined ? { needDriftPerWeek: content.needDriftPerWeek } : {}),
-          ...(content.lateFeeBasisPoints !== undefined ? { lateFeeBasisPoints: content.lateFeeBasisPoints } : {}),
-          ...(content.evictionStages !== undefined ? { evictionStages: content.evictionStages } : {}),
-          ...(content.performanceDriftRate !== undefined ? { performanceDriftRate: content.performanceDriftRate } : {}),
-          ...(content.performanceWorkBonus !== undefined ? { performanceWorkBonus: content.performanceWorkBonus } : {}),
-          ...(content.strangenessPerEvent !== undefined ? { strangenessPerEvent: content.strangenessPerEvent } : {}),
-          ...(content.eventChains !== undefined ? { eventChains: content.eventChains } : {}),
-          rng: ctx.derive({ kind: "system", system: "end_of_week", seq: ctx.seq }),
-          campaign: content,
-          checkRng: (key) => ctx.derive({ kind: "system", system: `simulation.check.${key}`, seq: ctx.seq }),
-        },
-      );
+      // The week's end. Under `rivalRules: "full"` each actor's runs on its own seat
+      // (`rivals.ts`); otherwise there is one, over the whole state.
+      let ended: { state: SimulationKindState; changes: StateChange[]; rivalChanges: StateChange[]; messages: OutcomeMessage[] };
+      if (fullRivals) {
+        ended = endRivalWeek(working, content, ctx);
+      } else {
+        const result = runEndOfWeek(
+          working, ctx.emit, content.goals, content.goalFailurePrecedence,
+          content.jobs, content.courses, content.items, endOfWeekWorld(content, ctx),
+        );
+        ended = { ...result, rivalChanges: [] };
+      }
       // An `EventOutcome`'s authored `messages` (§7.6) join the resolvers' own on the one
       // player-facing channel (04 §12) — the end-of-week pass is the only place they can
       // enter, and dropping them meant authored event text reached nobody.
-      messages.push(...endOfWeekResult.messages);
+      messages.push(...ended.messages);
       ctx.emit.emit(SIMULATION_EVENTS.weekEnded.name, SIMULATION_EVENTS.weekEnded.severity, { data: { week: working.calendar.currentWeek } });
 
-      const counted = foldCounters(endOfWeekResult.state, endOfWeekResult.changes);
+      const counted = foldCounters(ended.state, ended.changes);
       const started = runStartOfWeek(counted, ctx.emit, content.courses, content.weeklyTimeUnits, content);
       const commitment = commitmentChanges(started, content);
-      const nextWeek = foldCounters(started, commitment.changes);
+      const committed = foldCounters(started, commitment.changes);
+      const nextWeek = fullRivals ? startRivalWeek(committed, content) : committed;
       messages.push(...commitment.messages);
       const finalState: SimulationKindState = {
         ...nextWeek,
@@ -425,7 +377,7 @@ export function advance(
       return {
         state: finalState,
         status: result.resolution === null ? "active" : "ended",
-        changes: [...changes, ...endOfWeekResult.changes, ...commitment.changes],
+        changes: [...changes, ...ended.changes, ...ended.rivalChanges, ...commitment.changes],
         messages,
       };
     }

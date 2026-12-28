@@ -36,7 +36,7 @@ import type {
   AgentState, AvailabilityRule, CalendarState, EconomyState, EventChainState, GoalProgressNote,
   GoalState, HeadlinePoolState, JobMarketState, JobOpening, LocationState, Modifier, NPCMemory,
   NPCState, Opportunity, PendingEventResponse, ScheduledEvent, SimulationKindState,
-  SimulationResolution, StatusEffect, WorldState,
+  RivalLife, SimulationResolution, StatusEffect, WorldState,
 } from "./state.js";
 import {
   absentInOlderSaves, array, boolean, count, integer, literal, nullable, number, object,
@@ -358,6 +358,21 @@ const npc = object<NPCState>({
   flags: record(boolean),
 });
 
+const rivalLife = object<RivalLife>({
+  committedTimeUnits: count,
+  spentTimeUnits: count,
+  activeEffects: array(unchecked) as Check<StatusEffect[]>,
+  activeOpportunities: array(unchecked) as Check<Opportunity[]>,
+  scheduledEvents: array(unchecked) as Check<ScheduledEvent[]>,
+  pendingEventResponses: array(unchecked) as Check<PendingEventResponse[]>,
+  openings: array(jobOpening) as Check<JobOpening[]>,
+  eventCooldowns: record(week),
+  firedUniqueEvents: array(string) as Check<string[]>,
+  chainStates: array(chainState) as Check<EventChainState[]>,
+  strangenessBase: number,
+  resolution: unchecked as Check<SimulationResolution | null>,
+});
+
 const agent = object<AgentState>({
   id: string,
   strategyId: string,
@@ -367,6 +382,7 @@ const agent = object<AgentState>({
   planningDepth: count,
   strategy: record(unchecked),
   rngSeq: count,
+  life: optional(rivalLife),
 });
 
 const world = object<WorldState>({
@@ -454,7 +470,8 @@ const pendingResponse = object<PendingEventResponse>({
 // ---------------------------------------------------------------------------
 
 const resolution = object<SimulationResolution>({
-  resolution: literal("goals_met", "failed", "week_limit_reached"),
+  resolution: literal("goals_met", "failed", "week_limit_reached", "rival_won"),
+  winnerId: optional(string),
   goalsMet: array(string),
   goalsFailed: array(string),
   resolvedAtWeek: week,

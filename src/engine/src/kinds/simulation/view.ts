@@ -21,7 +21,9 @@ import { INVESTMENT_ACCOUNT_ID } from "./resolvers.js";
 import { planningFor, type SimulationPlanning } from "./planning.js";
 import type { ProjectionAudience } from "../../core/projection/types.js";
 import type { LocKey } from "../../core/localization/types.js";
-import type { ActorIdentity, AttributeState, EducationState, CareerState, HousingState, InventoryItem, FinancialState, NeedState } from "./actor.js";
+import type { ActorIdentity, AttributeState, CredentialLevel, EducationState, CareerState, HousingState, InventoryItem, FinancialState, JobTier, NeedState } from "./actor.js";
+import { simulationContent, type SimulationCampaign } from "./campaign.js";
+import { evaluateSimulationCondition } from "./conditions.js";
 import type { ActionType, GameAction } from "./plan.js";
 import type {
   Cents,
@@ -72,6 +74,20 @@ export interface VisibleGoal {
   consecutiveWeeksSatisfied: number;
   requiredDurationWeeks?: number;
   progressNotes: GoalProgressNote[];
+}
+
+/** What anyone can know of a rival: its work, its learning and how far along it is. Never
+ *  its money, needs, plan or strategy. */
+export interface VisibleRival {
+  id: string;
+  displayNameKey: LocKey;
+  status: "playing" | "won" | "out";
+  jobId?: string;
+  highestTierAchieved: JobTier;
+  credentialLevels: CredentialLevel[];
+  /** The conditions of its goals that hold now, out of all of them. */
+  milestonesMet: number;
+  milestonesTotal: number;
 }
 
 export interface PublicLocationState {
@@ -139,6 +155,9 @@ export interface SimulationView {
   /** §9.1 — what the plan costs, what can be added to it, and what the week's end charges
    *  and pays. */
   planning: SimulationPlanning;
+
+  /** §7.17 — each rival's public progress, under `rivalRules: "full"`. */
+  rivals?: VisibleRival[];
 
   world: {
     locations: PublicLocationState[];
@@ -212,6 +231,29 @@ function visibleGoals(goals: SimulationKindState["goals"]): VisibleGoal[] {
   }));
 }
 
+function visibleRivals(state: SimulationKindState, content: SimulationCampaign): VisibleRival[] {
+  return state.world.agents.map((agent) => {
+    const seated = { ...state, player: agent.actor, goals: agent.goals, activeEffects: agent.life?.activeEffects ?? [] };
+    const conditions = agent.goals.flatMap((held) => {
+      const condition = content.goals.find((g) => g.id === held.definitionId)?.conditions;
+      if (!condition) return [];
+      return "all" in condition ? condition.all : [condition];
+    });
+    const resolution = agent.life?.resolution?.resolution;
+    const employment = agent.actor.career.currentEmployment;
+    return {
+      id: agent.id,
+      displayNameKey: agent.displayNameKey,
+      status: resolution === "goals_met" ? "won" : resolution === "failed" ? "out" : "playing",
+      ...(employment ? { jobId: employment.jobId } : {}),
+      highestTierAchieved: agent.actor.career.highestTierAchieved,
+      credentialLevels: agent.actor.education.credentials.map((c) => c.level),
+      milestonesMet: conditions.filter((c) => evaluateSimulationCondition(c, seated)).length,
+      milestonesTotal: conditions.length,
+    };
+  });
+}
+
 function publicLocations(locations: readonly LocationState[]): PublicLocationState[] {
   return locations.map((l) => ({ definitionId: l.definitionId, discovered: l.discovered, accessible: l.accessible }));
 }
@@ -263,6 +305,7 @@ export function project(
   ctx: ProjectionContext,
 ): SimulationView {
   void audience;
+  const content = simulationContent(ctx.campaign.content);
 
   return {
     calendar: calendarView(state.calendar),
@@ -300,6 +343,8 @@ export function project(
     },
 
     planning: planningFor(state, "player", ctx),
+
+    ...(content.rivalRules === "full" ? { rivals: visibleRivals(state, content) } : {}),
 
     world: {
       locations: publicLocations(state.world.locations),

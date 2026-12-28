@@ -99,7 +99,7 @@ import { SIMULATION_EVENTS } from "./events.js";
 import { collectModifiers, combineModifiers, insertStatusEffect } from "./modifiers.js";
 import { governingMaintenanceRule } from "./resolvers.js";
 import {
-  applyNeedDeltas, endEmployment, grantRewards, offerOpportunity, passed, reachTier, rollCheck, syncOverdueBalance, takeJob,
+  applyNeedDeltas, checkChance, endEmployment, grantRewards, offerOpportunity, passed, reachTier, rollCheck, syncOverdueBalance, takeJob,
   type CheckDegree,
 } from "./rules.js";
 import { passedThresholds } from "./startOfWeek.js";
@@ -415,6 +415,16 @@ function resolveApplications(
   const employmentByActor = new Map<string, JobDefinition>();
   const allowJobChange = campaign?.employmentRules?.allowJobChange === true;
   let openings = state.world.jobMarket.openings;
+  // §7.17 — a position another actor holds, or beat this one to, hires nobody.
+  for (const [jobId, applicants] of dueByJob) {
+    if (!world.denied?.has(jobId)) continue;
+    dueByJob.delete(jobId);
+    for (const applicant of applicants) {
+      if (applicant.actorId !== "player") continue;
+      changes.push({ path: `player.career.pendingApplications.${jobId}.outcome`, op: "set", value: "position_filled", reason: "position_filled", visible: true });
+      messages.push({ key: "simulation.reason.position_filled", visible: true });
+    }
+  }
 
   const jobIds = [...dueByJob.keys()].sort((a, b) => a.localeCompare(b, "en-US-POSIX"));
   for (const jobId of jobIds) {
@@ -434,7 +444,9 @@ function resolveApplications(
     if (check && world.checkRng) {
       eligible = eligible.filter((a) => {
         const seat = a.actorId === "player" ? state : { ...state, player: { ...state.player, ...actorFor(actorRefs, a.actorId) } };
-        if (passed(rollCheck(seat, check, world.checkRng!(`${a.actorId}.hiring.${jobId}`)))) return true;
+        const key = `${a.actorId}.hiring.${jobId}`;
+        world.margin?.(jobId, checkChance(seat, check) - world.checkRng!(key).nextPercent());
+        if (passed(rollCheck(seat, check, world.checkRng!(key)))) return true;
         const prefix = a.actorId === "player" ? "player" : `world.agents.${a.actorId}.actor`;
         const visible = a.actorId === "player";
         changes.push({ path: `${prefix}.career.pendingApplications.${jobId}.outcome`, op: "set", value: "rejected", reason: "hiring_check_failed", visible });
@@ -577,14 +589,19 @@ function advanceEmployment(
 
   let tiered = state.player;
   for (const path of job.promotionPaths) {
-    if (path.contested) continue;
+    if (path.contested && campaign?.rivalRules !== "full") continue;
+    if (world.denied?.has(path.toJobId)) continue;
     if (state.calendar.currentWeek - employment.startedWeek < path.minimumWeeksInRole) continue;
     if (performance < path.minimumPerformance) continue;
     if (!path.requirements.every((r) => evaluateSimulationCondition(r.condition, state))) continue;
     const target = findJob(jobs, path.toJobId);
     if (!target) continue;
     // §7.16 — `baseChance` is a percentage; a missed roll means no promotion this week.
-    if (campaign?.checks === "roll" && world.checkRng && world.checkRng(`player.promotion.${target.id}`).nextPercent() > path.baseChance) break;
+    if (campaign?.checks === "roll" && world.checkRng) {
+      const roll = world.checkRng(`player.promotion.${target.id}`).nextPercent();
+      if (roll > path.baseChance) break;
+      world.margin?.(target.id, path.baseChance - roll);
+    }
     const reached = reachTier(state.player, target, "player", true);
     tiered = reached.actor;
     changes.push(
@@ -1896,6 +1913,10 @@ export interface EndOfWeekWorld {
   campaign?: SimulationCampaign;
   /** A check's own stream, keyed by actor and subject (§7.16). */
   checkRng?: (key: string) => RngHandle;
+  /** §7.17 — jobs this actor cannot take up this week. */
+  denied?: ReadonlySet<string>;
+  /** §7.17 — how far this actor's roll for a job cleared its chance. */
+  margin?: (jobId: string, margin: number) => void;
   events?: readonly EventDefinition[];
   opportunities?: readonly OpportunityDefinition[];
   headlines?: readonly HeadlineDefinition[];

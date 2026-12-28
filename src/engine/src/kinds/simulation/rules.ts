@@ -328,3 +328,33 @@ export function syncOverdueBalance(state: SimulationKindState): Ruled {
     changes: [{ path: "player.finances.overdueBalanceCents", op: "set", value: total, previous: before, reason: "overdue_balance_updated", visible: true }],
   };
 }
+
+/**
+ * §6.2's **automatic** half of `counters`: one increment of `counters[change.reason]` per
+ * emitted `StateChange`. The reason-code vocabulary is already a taxonomy of things that
+ * happen, so "times evicted" and "checks failed" come free rather than needing a bespoke
+ * counter each. The explicit half — a `"counter"`-type `Reward` (§7.1) — is separate and
+ * unwired.
+ *
+ * Folding produces **no `StateChange` of its own**, deliberately: a counter that audited
+ * itself would count its own audit record, and every emitted change would then emit
+ * another. The count is bookkeeping *about* the audit trail, not part of it.
+ *
+ * Rebuilt in sorted key order per §2's sorted-iteration rule. `canonicalStringify` already
+ * sorts keys, so this cannot change `serialize()` output — it is here because §2 states the
+ * rule over `counters` (§6.2 calls it "the newest and the easiest to forget"), and a reader
+ * should not have to know the serializer's behaviour to see the rule being kept.
+ */
+export function foldCounters(state: SimulationKindState, changes: readonly StateChange[]): SimulationKindState {
+  if (changes.length === 0) return state;
+
+  const tallied: Record<string, number> = { ...state.player.counters };
+  for (const change of changes) {
+    tallied[change.reason] = (tallied[change.reason] ?? 0) + 1;
+  }
+
+  const counters: Record<string, number> = {};
+  for (const key of Object.keys(tallied).sort()) counters[key] = tallied[key]!;
+
+  return { ...state, player: { ...state.player, counters } };
+}

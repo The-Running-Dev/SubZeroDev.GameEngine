@@ -174,6 +174,9 @@ export interface SimulationCampaignSource {
   checks?: SimulationCampaign["checks"];
   rewards?: SimulationCampaign["rewards"];
   planValidation?: SimulationCampaign["planValidation"];
+  rivalRules?: SimulationCampaign["rivalRules"];
+  difficultyId?: string;
+  locationUnlocks?: SimulationCampaign["locationUnlocks"];
   housingEffects?: SimulationCampaign["housingEffects"];
   debtInterestBasisPointsPerWeek?: SimulationCampaign["debtInterestBasisPointsPerWeek"];
   traitEffects?: SimulationCampaign["traitEffects"];
@@ -367,6 +370,9 @@ export function buildSimulationCampaign(source: SimulationCampaignSource): {
     ...(source.checks !== undefined ? { checks: source.checks } : {}),
     ...(source.rewards !== undefined ? { rewards: source.rewards } : {}),
     ...(source.planValidation !== undefined ? { planValidation: source.planValidation } : {}),
+    ...(source.rivalRules !== undefined ? { rivalRules: source.rivalRules } : {}),
+    ...(source.difficultyId !== undefined ? { difficultyId: source.difficultyId } : {}),
+    ...(source.locationUnlocks !== undefined ? { locationUnlocks: source.locationUnlocks } : {}),
     ...(source.housingEffects !== undefined ? { housingEffects: source.housingEffects } : {}),
     ...(source.debtInterestBasisPointsPerWeek !== undefined ? { debtInterestBasisPointsPerWeek: source.debtInterestBasisPointsPerWeek } : {}),
     ...(source.traitEffects !== undefined ? { traitEffects: source.traitEffects } : {}),
