@@ -82,7 +82,21 @@ describe("W104.3 — representative saves load through a real SessionStore", () 
     const loadClient = new TextClient(loadStore);
     const loaded = await loadClient.loadGame("w104");
 
-    expect(loaded.value.scene).toEqual(expectedScene);
+    // The committed simulation-active blob predates the overdue-total fix (S212): it stores 0
+    // beside unpaid arrears, and a load shows what was stored until the next week ends. The
+    // blob stays as captured, being the pre-change save S136.7 loads.
+    const expected = structuredClone(expectedScene);
+    if (entry.name === "simulation-active") {
+      // Every `finances` object in the scene, wherever the projection nests it.
+      const clear = (node: unknown): void => {
+        if (node === null || typeof node !== "object") return;
+        const record = node as Record<string, unknown>;
+        if ("overdueBalanceCents" in record) record.overdueBalanceCents = 0;
+        Object.values(record).forEach(clear);
+      };
+      clear(expected);
+    }
+    expect(loaded.value.scene).toEqual(expected);
     // No shipped campaign has moved version (20-contract.md), so every one of these loads
     // on the no-migration branch: the blob's own `replayCompatible` (always `true` — these
     // fixtures were captured fresh, never migrated) must survive unchanged.

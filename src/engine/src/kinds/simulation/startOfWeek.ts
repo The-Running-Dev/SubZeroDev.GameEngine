@@ -33,6 +33,7 @@
  */
 
 import type { ResolutionEmitter } from "../../core/observability/types.js";
+import type { NeedThreshold, SimulationCampaign } from "./campaign.js";
 import type { CourseDefinition } from "./content.js";
 import { SIMULATION_EVENTS } from "./events.js";
 import type { SimulationKindState } from "./state.js";
@@ -91,10 +92,26 @@ const COMMITTED_TIME_PATH = "calendar.committedTimeUnits";
  * spentTimeUnits ≤ totalTimeUnits`) — `spentTimeUnits` is already 0 here, reset by
  * `timeAdvance` above.
  */
-function timeCommit(state: SimulationKindState, courses: readonly CourseDefinition[]): SimulationKindState {
+/** §7.15 — the held job's share of the week, under `commitsTime`. */
+export function jobCommitment(state: SimulationKindState, campaign: SimulationCampaign | undefined): number {
+  if (campaign?.employmentRules?.commitsTime !== true) return 0;
+  return campaign.jobs.find((j) => j.id === state.player.career.currentEmployment?.jobId)?.schedule.weeklyTimeCost ?? 0;
+}
+
+/** §7.15 — the thresholds whose bound the base need is past. */
+export function passedThresholds(state: SimulationKindState, campaign: SimulationCampaign | undefined): NeedThreshold[] {
+  return (campaign?.needThresholds ?? []).filter((t) => {
+    const value = state.player.needs[t.need];
+    return t.atOrBelow !== undefined ? value <= t.atOrBelow : value >= t.atOrAbove!;
+  });
+}
+
+function timeCommit(state: SimulationKindState, courses: readonly CourseDefinition[], campaign?: SimulationCampaign): SimulationKindState {
   const baseCommitment = state.player.education.enrollments
     .filter((e) => e.status === "active")
-    .reduce((sum, e) => sum + (courses.find((c) => c.id === e.courseId)?.weeklyTimeCost ?? 0), 0);
+    .reduce((sum, e) => sum + (courses.find((c) => c.id === e.courseId)?.weeklyTimeCost ?? 0), 0)
+    + jobCommitment(state, campaign)
+    + passedThresholds(state, campaign).reduce((sum, t) => sum + (t.committedTimeUnits ?? 0), 0);
   const modifiers = collectModifiers(state.activeEffects, COMMITTED_TIME_PATH);
   const combined = combineModifiers(baseCommitment, modifiers);
   const committedTimeUnits = Math.min(
@@ -118,6 +135,7 @@ export function runStartOfWeek(
   emit: ResolutionEmitter,
   courses: readonly CourseDefinition[] = [],
   weeklyTimeUnits?: number,
+  campaign?: SimulationCampaign,
 ): SimulationKindState {
   let next = timeAdvance(state, weeklyTimeUnits);
   ranSystem(emit, "time_advance");
@@ -125,7 +143,7 @@ export function runStartOfWeek(
   next = effects(next, emit);
   ranSystem(emit, "effects");
 
-  next = timeCommit(next, courses);
+  next = timeCommit(next, courses, campaign);
   ranSystem(emit, "time_commit");
 
   next = events(next);

@@ -211,8 +211,11 @@ describe("W118.2 — a fixture pair differing in one field diverges only on that
     expect(housingOf(b.state).overdueRentCents).toBe(12500);
     expect(change(a.changes, "player.housing.overdueRentCents")).toMatchObject({ op: "increment", value: 11000, reason: "rent_overdue" });
     expect(change(b.changes, "player.housing.overdueRentCents")).toMatchObject({ op: "increment", value: 12500, reason: "rent_overdue" });
-    expect(without(b.changes, "player.housing.overdueRentCents")).toEqual(without(a.changes, "player.housing.overdueRentCents"));
-    const strip = (state: SimulationKindState) => canonicalStringify({ ...state, player: { ...state.player, housing: { ...state.player.housing, overdueRentCents: 0 } } });
+    // The overdue total (10 §2) follows the arrears, so it differs with them.
+    expect(change(b.changes, "player.finances.overdueBalanceCents")).toMatchObject({ value: 12500 });
+    const others = (changes: typeof a.changes) => without(without(changes, "player.housing.overdueRentCents"), "player.finances.overdueBalanceCents");
+    expect(others(b.changes)).toEqual(others(a.changes));
+    const strip = (state: SimulationKindState) => canonicalStringify({ ...state, player: { ...state.player, finances: { ...state.player.finances, overdueBalanceCents: 0 }, housing: { ...state.player.housing, overdueRentCents: 0 } } });
     expect(strip(b.state)).toBe(strip(a.state));
   });
 

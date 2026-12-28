@@ -33,7 +33,9 @@ import { SIMULATION_EVENTS } from "./events.js";
 import type { ActionType, GameAction } from "./plan.js";
 import { addAction, removeAction, clearPlan, isActionType } from "./plan.js";
 import { RESOLVER_TABLE, businessInstanceId, inventoryInstanceId, projectInstanceId } from "./resolvers.js";
-import { runStartOfWeek } from "./startOfWeek.js";
+import { jobCommitment, passedThresholds, runStartOfWeek } from "./startOfWeek.js";
+import { resolveAction } from "./resolve.js";
+import { planResult } from "./planning.js";
 import { runEndOfWeek } from "./endOfWeek.js";
 import { outcome as computeOutcome } from "./outcome.js";
 import { simulationContent, type SimulationCampaign } from "./campaign.js";
@@ -215,6 +217,28 @@ function buildAction(id: string, params: ActionParams | undefined): GameAction |
   };
 }
 
+/** What `end_week` would say about `action` added at the end of the plan (§7.16). Chance is
+ *  taken as lost, so no draw is spent and none is revealed. */
+function refusedAfterPlan(state: SimulationKindState, action: GameAction, ctx: KindContext): ValidationError | undefined {
+  if (action.type === "custom") return { code: "action_not_available", messageKey: "core.reason.action_not_available" };
+  const after = planResult(state, "player", ctx).state;
+  return RESOLVER_TABLE[action.type].canExecute(after, action, ctx).errors[0];
+}
+
+/** §7.15 — the week's commitments the player did not choose, as changes. `time_commit` has
+ *  already applied them. */
+function commitmentChanges(state: SimulationKindState, content: SimulationCampaign): { changes: StateChange[]; messages: OutcomeMessage[] } {
+  const job = jobCommitment(state, content);
+  const need = passedThresholds(state, content).reduce((sum, t) => sum + (t.committedTimeUnits ?? 0), 0);
+  const change = (reason: string): StateChange => ({
+    path: "calendar.committedTimeUnits", op: "set", value: state.calendar.committedTimeUnits, reason, visible: true,
+  });
+  return {
+    changes: [...(job > 0 ? [change("job_time_committed")] : []), ...(need > 0 ? [change("need_time_committed")] : [])],
+    messages: need > 0 ? [{ key: "simulation.reason.need_time_committed", visible: true }] : [],
+  };
+}
+
 export function advance(
   state: SimulationKindState,
   actionId: string,
@@ -246,6 +270,11 @@ export function advance(
       }
       if (!namesOnlyIssued(actionType, params, state, simulationContent(ctx.campaign.content))) {
         return rejected(state, "unknown_target", "simulation.reason.unknown_target");
+      }
+      const content = simulationContent(ctx.campaign.content);
+      if (content.planValidation === "strict") {
+        const refusal = refusedAfterPlan(state, action, ctx);
+        if (refusal) return rejected(state, refusal.code, refusal.messageKey);
       }
       const plan = addAction(requirePlan(state), action);
       ctx.emit.emit(SIMULATION_EVENTS.planChanged.name, SIMULATION_EVENTS.planChanged.severity, { data: { actionId: "plan.add" } });
@@ -289,21 +318,18 @@ export function advance(
         if (action.type === "custom") {
           return rejected(state, "action_not_available", "core.reason.action_not_available", culprit);
         }
-        const resolver = RESOLVER_TABLE[action.type];
-        const validation = resolver.canExecute(working, action, ctx);
+        const validation = RESOLVER_TABLE[action.type].canExecute(working, action, ctx);
         if (!validation.valid) {
           const err = validation.errors[0]!;
           return rejected(state, err.code, err.messageKey, culprit);
         }
-        const outcome = resolver.calculate(working, action, ctx);
-        working = resolver.apply(working, outcome);
-        changes.push(...outcome.changes);
+        const resolved = resolveAction(working, action, ctx);
+        working = resolved.state;
+        changes.push(...resolved.changes);
         // §5.3 declares `ActionOutcome.messages` and 04 §12 makes it the player-facing
-        // channel; every resolver returns `[]` today, so this collects nothing yet. It is
-        // wired anyway because the alternative is that the first resolver to produce a
-        // message loses it silently, with the drop three files away from the symptom.
-        messages.push(...outcome.messages);
-        resolvedEvents.push({ actionId: action.id, actionType: action.type, degree: outcome.degree });
+        // channel.
+        messages.push(...resolved.messages);
+        resolvedEvents.push({ actionId: action.id, actionType: action.type, degree: resolved.outcome.degree });
       }
 
       // Rivals resolve after the player's own plan, in `WorldState.agents` order — never
@@ -323,11 +349,11 @@ export function advance(
           const resolver = RESOLVER_TABLE[action.type];
           const validation = resolver.canExecute(working, action, ctx);
           if (!validation.valid) continue;
-          const outcome = resolver.calculate(working, action, ctx);
-          working = resolver.apply(working, outcome);
-          changes.push(...outcome.changes);
-          messages.push(...outcome.messages);
-          resolvedEvents.push({ actionId: action.id, actionType: action.type, degree: outcome.degree });
+          const resolved = resolveAction(working, action, ctx);
+          working = resolved.state;
+          changes.push(...resolved.changes);
+          messages.push(...resolved.messages);
+          resolvedEvents.push({ actionId: action.id, actionType: action.type, degree: resolved.outcome.degree });
         }
       }
 
@@ -374,6 +400,8 @@ export function advance(
           ...(content.strangenessPerEvent !== undefined ? { strangenessPerEvent: content.strangenessPerEvent } : {}),
           ...(content.eventChains !== undefined ? { eventChains: content.eventChains } : {}),
           rng: ctx.derive({ kind: "system", system: "end_of_week", seq: ctx.seq }),
+          campaign: content,
+          checkRng: (key) => ctx.derive({ kind: "system", system: `simulation.check.${key}`, seq: ctx.seq }),
         },
       );
       // An `EventOutcome`'s authored `messages` (§7.6) join the resolvers' own on the one
@@ -383,7 +411,10 @@ export function advance(
       ctx.emit.emit(SIMULATION_EVENTS.weekEnded.name, SIMULATION_EVENTS.weekEnded.severity, { data: { week: working.calendar.currentWeek } });
 
       const counted = foldCounters(endOfWeekResult.state, endOfWeekResult.changes);
-      const nextWeek = runStartOfWeek(counted, ctx.emit, content.courses, content.weeklyTimeUnits);
+      const started = runStartOfWeek(counted, ctx.emit, content.courses, content.weeklyTimeUnits, content);
+      const commitment = commitmentChanges(started, content);
+      const nextWeek = foldCounters(started, commitment.changes);
+      messages.push(...commitment.messages);
       const finalState: SimulationKindState = {
         ...nextWeek,
         plan: { week: nextWeek.calendar.currentWeek, actions: [] },
@@ -394,7 +425,7 @@ export function advance(
       return {
         state: finalState,
         status: result.resolution === null ? "active" : "ended",
-        changes: [...changes, ...endOfWeekResult.changes],
+        changes: [...changes, ...endOfWeekResult.changes, ...commitment.changes],
         messages,
       };
     }

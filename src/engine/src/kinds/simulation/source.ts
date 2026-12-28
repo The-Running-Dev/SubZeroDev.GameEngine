@@ -171,6 +171,13 @@ export interface SimulationCampaignSource {
   needThresholds?: SimulationCampaign["needThresholds"];
   eventEffects?: SimulationCampaign["eventEffects"];
   rentShortfall?: SimulationCampaign["rentShortfall"];
+  checks?: SimulationCampaign["checks"];
+  rewards?: SimulationCampaign["rewards"];
+  planValidation?: SimulationCampaign["planValidation"];
+  housingEffects?: SimulationCampaign["housingEffects"];
+  debtInterestBasisPointsPerWeek?: SimulationCampaign["debtInterestBasisPointsPerWeek"];
+  traitEffects?: SimulationCampaign["traitEffects"];
+  locationGatedActions?: SimulationCampaign["locationGatedActions"];
 
   sceneTemplate: AuthoredText;
   actionLabels: SimulationActionLabelKeysSource;
@@ -357,6 +364,13 @@ export function buildSimulationCampaign(source: SimulationCampaignSource): {
     ...(source.needThresholds !== undefined ? { needThresholds: source.needThresholds } : {}),
     ...(source.eventEffects !== undefined ? { eventEffects: source.eventEffects } : {}),
     ...(source.rentShortfall !== undefined ? { rentShortfall: source.rentShortfall } : {}),
+    ...(source.checks !== undefined ? { checks: source.checks } : {}),
+    ...(source.rewards !== undefined ? { rewards: source.rewards } : {}),
+    ...(source.planValidation !== undefined ? { planValidation: source.planValidation } : {}),
+    ...(source.housingEffects !== undefined ? { housingEffects: source.housingEffects } : {}),
+    ...(source.debtInterestBasisPointsPerWeek !== undefined ? { debtInterestBasisPointsPerWeek: source.debtInterestBasisPointsPerWeek } : {}),
+    ...(source.traitEffects !== undefined ? { traitEffects: source.traitEffects } : {}),
+    ...(source.locationGatedActions !== undefined ? { locationGatedActions: source.locationGatedActions } : {}),
 
     sceneTemplateKey: take(source.sceneTemplate),
     actionLabelKeys: buildActionLabels(source.actionLabels, take),

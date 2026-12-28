@@ -151,6 +151,9 @@ export interface JobDefinition {
   contested: boolean;
   positionsAvailable?: number;
 
+  /** §7.16. Rolled when an application resolves, under `checks: "roll"`. */
+  hiringCheck?: CheckDefinition;
+
   tags: string[];
 }
 

@@ -56,12 +56,33 @@ function counterOrZero(state: SimulationKindState, path: string): number | undef
   return state.player.counters[path.slice("player.counters.".length)] ?? 0;
 }
 
+/** A skill or reputation never gained is zero, and so is a figure of a job not held: both are
+ *  answerable states of the game, the same reading `counterOrZero` gives a counter. A typo
+ *  elsewhere stays an error. */
+function absentOrZero(state: SimulationKindState, path: string): number | string | undefined {
+  if (path.startsWith("player.skills.") || path.startsWith("player.reputation.")) return 0;
+  if (!path.startsWith("player.career.currentEmployment.") || state.player.career.currentEmployment !== undefined) return undefined;
+  switch (path) {
+    case "player.career.currentEmployment.jobId": return "";
+    case "player.career.currentEmployment.performance":
+    case "player.career.currentEmployment.attendanceRatio":
+    case "player.career.currentEmployment.warnings":
+    case "player.career.currentEmployment.weeklyPayCents":
+    case "player.career.currentEmployment.weeksAtCurrentPay":
+    case "player.career.currentEmployment.startedWeek": return 0;
+    default: return undefined;
+  }
+}
+
 export function resolveField(state: SimulationKindState, path: string): unknown {
   const effective = resolveEffectiveField(state, path);
   if (effective !== undefined) return effective;
 
   const counter = counterOrZero(state, path);
   if (counter !== undefined) return counter;
+
+  const absent = absentOrZero(state, path);
+  if (absent !== undefined) return absent;
 
   let current: unknown = state;
   for (const segment of path.split(".")) {

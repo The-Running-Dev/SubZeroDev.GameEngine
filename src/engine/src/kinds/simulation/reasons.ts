@@ -195,6 +195,26 @@ export const SIMULATION_REASON_CODES = [
   // S142 — the Tier 1 shape check (§14), run before every other validator
   "invalid_simulation_content",
   "invalid_kind",
+  // §7.15–§7.16 — employment, consumption, need, reward, check and home rules.
+  "career_tier_reached",
+  "job_started",
+  "job_ended",
+  "job_promoted",
+  "termination_warning",
+  "job_terminated",
+  "severance_paid",
+  "job_time_committed",
+  "already_worked",
+  "item_consumed",
+  "need_threshold",
+  "need_time_committed",
+  "event_effect",
+  "reward_granted",
+  "hiring_check_failed",
+  "housing_effect",
+  "debt_interest",
+  "trait_applied",
+  "overdue_balance_updated",
 ] as const;
 
 export type SimulationReasonCode = (typeof SIMULATION_REASON_CODES)[number];
@@ -280,6 +300,25 @@ const SIMULATION_REASON_TEXT: Readonly<Record<SimulationReasonCode, string>> = {
   unknown_target: "That isn't one of the options on offer.",
   invalid_simulation_content: "This campaign's content isn't shaped like simulation content.",
   invalid_kind: "This campaign's kind doesn't match simulation.",
+  career_tier_reached: "You reached a new career level.",
+  job_started: "You started a new job.",
+  job_ended: "You left your old job.",
+  job_promoted: "You were promoted.",
+  termination_warning: "Your employer gave you a warning.",
+  job_terminated: "You were let go.",
+  severance_paid: "You received severance pay.",
+  job_time_committed: "Your job takes up part of your week.",
+  already_worked: "You have already worked this week.",
+  item_consumed: "You used something up.",
+  need_threshold: "Neglecting yourself is catching up with you.",
+  need_time_committed: "You lose time this week to the state you're in.",
+  event_effect: "What happened took its effect on you.",
+  reward_granted: "You gained something.",
+  hiring_check_failed: "Your application was turned down.",
+  housing_effect: "Your home made a difference to your week.",
+  debt_interest: "Interest was added to your debt.",
+  trait_applied: "Your character shaped where you start.",
+  overdue_balance_updated: "Your overdue total changed.",
 };
 
 /** `simulation.reason.<code>` → its shipped default-English message, for every code. */

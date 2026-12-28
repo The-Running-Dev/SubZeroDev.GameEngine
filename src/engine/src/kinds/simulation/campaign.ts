@@ -200,6 +200,24 @@ export interface SimulationCampaign {
   eventEffects?: "once";
   /** §7.15. What a week's rent does when cash runs short. Absent is `"overdraw"`. */
   rentShortfall?: "overdraw" | "arrears";
+  /** §7.16. `"roll"` evaluates every declared `CheckDefinition`, `JobDefinition.hiringCheck`
+   *  and `PromotionPath.baseChance`. */
+  checks?: "roll";
+  /** §7.16. `"all"` applies every `Reward` type wherever one is declared, honours an event's
+   *  `generatedEvents` and `generatedOpportunities`, and makes accepting a job offer or
+   *  promotion change the job. */
+  rewards?: "all";
+  /** §7.16. `"strict"` has `plan.add` refuse what the post-plan state would refuse. */
+  planValidation?: "strict";
+  /** §7.16. `"weekly"` applies the home's need modifiers each week. */
+  housingEffects?: "weekly";
+  /** §7.16. Weekly interest on `debtCents`, in basis points. */
+  debtInterestBasisPointsPerWeek?: number;
+  /** §7.16. `"apply"` makes the player's declared trait effects standing effects. */
+  traitEffects?: "apply";
+  /** §7.16. Actions that are otherwise possible anywhere and must instead be listed by the
+   *  current location. */
+  locationGatedActions?: readonly ("eat" | "rest")[];
 }
 
 export interface EmploymentRules {

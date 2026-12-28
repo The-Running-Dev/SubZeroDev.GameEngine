@@ -12,10 +12,12 @@ import type { KindContext, ProjectionContext } from "../../core/kernel/types.js"
 import type { LocKey } from "../../core/localization/types.js";
 import { simulationContent, type SimulationCampaign } from "./campaign.js";
 import { evaluateSimulationCondition } from "./conditions.js";
-import type { Requirement } from "./content.js";
-import { housingChargeCents, itemRunningCostCents, nextConsumption, weekWageCents } from "./endOfWeek.js";
+import type { CheckDefinition, Requirement } from "./content.js";
+import { debtInterestCents, housingChargeCents, itemRunningCostCents, nextConsumption, weekWageCents } from "./endOfWeek.js";
 import type { ActionType, GameAction } from "./plan.js";
-import { RESOLVER_TABLE, fixedTimeCost, governingMaintenanceRule, repairCostCents, totalMoveCost } from "./resolvers.js";
+import { RESOLVER_TABLE, fixedTimeCost, governingMaintenanceRule, repairCostCents, totalMoveCost, workTimeCost } from "./resolvers.js";
+import { resolveAction } from "./resolve.js";
+import { checkChance } from "./rules.js";
 import type { SimulationFixedTimeAction } from "./campaign.js";
 import { unaddressedPendingResponses, type Cents, type SimulationKindState } from "./state.js";
 
@@ -50,6 +52,8 @@ export interface WeekForecast {
   housingChargeCents: Cents;
   /** The part of the housing charge the cash on hand will not cover. */
   shortfallCents: Cents;
+  /** Interest the week's end adds to the debt (§7.16). */
+  interestCents: Cents;
   /** One per consumable group; no `definitionId` means the player owns none of that group. */
   consumption: { group: string; definitionId?: string }[];
 }
@@ -80,8 +84,8 @@ const UNTARGETED: readonly ActionType[] = [
 ];
 
 /** A draw that never succeeds: the view must show no outcome that has not happened. */
-function withoutChance(ctx: ProjectionContext): KindContext {
-  return { ...ctx, derive: (streamId) => ({ ...ctx.derive(streamId), nextPercent: () => 100 }) };
+function withoutChance(ctx: KindContext): KindContext {
+  return { ...ctx, derive: (streamId) => ({ ...ctx.derive(streamId), nextPercent: () => 101 }) };
 }
 
 interface Price { timeCost: number; moneyCostCents: Cents }
@@ -94,8 +98,7 @@ function listPrice(action: GameAction, state: SimulationKindState, content: Simu
   const definition = content.items.find((i) => i.id === owned?.definitionId);
   switch (action.type) {
     case "work": {
-      const job = content.jobs.find((j) => j.id === state.player.career.currentEmployment?.jobId);
-      return { timeCost: content.employmentRules?.commitsTime ? 0 : job?.schedule.weeklyTimeCost ?? 0, moneyCostCents: 0 };
+      return { timeCost: workTimeCost(state, content), moneyCostCents: 0 };
     }
     case "travel":
       return { timeCost: content.locations.find((l) => l.id === id)?.travelTimeUnits ?? 0, moneyCostCents: 0 };
@@ -136,8 +139,8 @@ function listPrice(action: GameAction, state: SimulationKindState, content: Simu
 }
 
 /** An engine-owned message key travels as `engineRef` says; a campaign's own passes through. */
-function refKey(ctx: ProjectionContext, code: string, messageKey: LocKey): LocKey {
-  return messageKey === `simulation.reason.${code}` || messageKey === `core.reason.${code}` ? ctx.engineRef(messageKey) : messageKey;
+function refKey(engineRef: (key: LocKey) => LocKey, code: string, messageKey: LocKey): LocKey {
+  return messageKey === `simulation.reason.${code}` || messageKey === `core.reason.${code}` ? engineRef(messageKey) : messageKey;
 }
 
 function targetRequirements(action: GameAction, state: SimulationKindState, content: SimulationCampaign): readonly Requirement[] {
@@ -156,6 +159,22 @@ function targetRequirements(action: GameAction, state: SimulationKindState, cont
     }
     default: return [];
   }
+}
+
+/** The odds of the check an option would face (§7.16), never its roll. */
+function chanceOf(action: GameAction, state: SimulationKindState, content: SimulationCampaign): { successChance?: number } {
+  if (content.checks !== "roll") return {};
+  let check: CheckDefinition | undefined;
+  if (action.type === "apply_for_job") check = content.jobs.find((j) => j.id === action.targetId)?.hiringCheck;
+  if (action.type === "maintain_item") {
+    const owned = state.player.inventory.find((i) => i.instanceId === action.targetId);
+    check = governingMaintenanceRule(content.items.find((i) => i.id === owned?.definitionId))?.skillCheck;
+  }
+  if (action.type === "respond_to_event") {
+    const pending = state.pendingEventResponses.find((p) => p.id === action.targetId);
+    check = content.events.find((e) => e.id === pending?.eventId)?.choices?.find((c) => c.id === action.parameters["choiceId"])?.check;
+  }
+  return check ? { successChance: checkChance(state, check) } : {};
 }
 
 interface Candidate { type: ActionType; targetId?: string; choiceId?: string }
@@ -191,7 +210,7 @@ function candidates(state: SimulationKindState, content: SimulationCampaign): Ca
     ...targeted("operate_business", state.player.businesses.map((b) => b.instanceId)),
     ...state.pendingEventResponses.flatMap((p) =>
       p.availableChoiceIds.map((choiceId): Candidate => ({ type: "respond_to_event", targetId: p.id, choiceId }))),
-  ].filter((c) => ANYWHERE.has(c.type) || listed.has(c.type));
+  ].filter((c) => listed.has(c.type) || (ANYWHERE.has(c.type) && !content.locationGatedActions?.includes(c.type as "eat" | "rest")));
 }
 
 function asAction(candidate: Candidate): GameAction {
@@ -216,7 +235,14 @@ function seated(state: SimulationKindState, actorId: string): SimulationKindStat
   return { ...state, player: { ...state.player, ...agent.actor }, plan: null };
 }
 
-export function planningFor(source: SimulationKindState, actorId: string, ctx: ProjectionContext): SimulationPlanning {
+/** The plan run onto a copy: what each entry would do, and where it would leave the actor.
+ *  Both the view and `plan.add` under `planValidation: "strict"` read this. */
+export function planResult(
+  source: SimulationKindState,
+  actorId: string,
+  ctx: KindContext,
+  engineRef: (key: LocKey) => LocKey = (key) => key,
+): { state: SimulationKindState; entries: PlannedEntry[] } {
   const state = seated(source, actorId);
   const content = simulationContent(ctx.campaign.content);
   const planCtx = withoutChance(ctx);
@@ -226,16 +252,15 @@ export function planningFor(source: SimulationKindState, actorId: string, ctx: P
     const base = { index, actionType: action.type, ...(action.targetId !== undefined ? { targetId: action.targetId } : {}) };
     if (action.type === "custom") {
       const code = "action_not_available";
-      return { ...base, ok: false, reasonCode: code, messageKey: ctx.engineRef(`core.reason.${code}`), timeCost: 0, moneyCostCents: 0 };
+      return { ...base, ok: false, reasonCode: code, messageKey: engineRef(`core.reason.${code}`), timeCost: 0, moneyCostCents: 0 };
     }
-    const resolver = RESOLVER_TABLE[action.type];
-    const validation = resolver.canExecute(working, action, planCtx);
+    const validation = RESOLVER_TABLE[action.type].canExecute(working, action, planCtx);
     const price = listPrice(action, working, content, planCtx);
     if (!validation.valid) {
       const error = validation.errors[0]!;
-      return { ...base, ok: false, reasonCode: error.code, messageKey: refKey(ctx, error.code, error.messageKey), ...price };
+      return { ...base, ok: false, reasonCode: error.code, messageKey: refKey(engineRef, error.code, error.messageKey), ...price };
     }
-    working = resolver.apply(working, resolver.calculate(working, action, planCtx));
+    working = resolveAction(working, action, planCtx).state;
     return {
       ...base,
       ok: true,
@@ -243,6 +268,15 @@ export function planningFor(source: SimulationKindState, actorId: string, ctx: P
       moneyCostCents: validation.calculatedMoneyCostCents ?? price.moneyCostCents,
     };
   });
+
+  return { state: working, entries };
+}
+
+export function planningFor(source: SimulationKindState, actorId: string, ctx: ProjectionContext): SimulationPlanning {
+  const state = seated(source, actorId);
+  const content = simulationContent(ctx.campaign.content);
+  const planCtx = withoutChance(ctx);
+  const { state: working, entries } = planResult(source, actorId, ctx, ctx.engineRef);
 
   const answersDue = unaddressedPendingResponses(state).length > 0;
   const options: PlanningOption[] = candidates(working, content).map((candidate) => {
@@ -256,6 +290,7 @@ export function planningFor(source: SimulationKindState, actorId: string, ctx: P
       ...(candidate.targetId !== undefined ? { targetId: candidate.targetId } : {}),
       ...(candidate.choiceId !== undefined ? { choiceId: candidate.choiceId } : {}),
       ...(unmet.length > 0 ? { unmet } : {}),
+      ...chanceOf(action, working, content),
     };
     // `plan.add`'s own gate (W94.1): nothing but an answer can be added while one is due.
     if (answersDue && candidate.type !== "respond_to_event") {
@@ -265,7 +300,7 @@ export function planningFor(source: SimulationKindState, actorId: string, ctx: P
     const validation = RESOLVER_TABLE[candidate.type as Exclude<ActionType, "custom">].canExecute(working, action, planCtx);
     if (!validation.valid) {
       const error = validation.errors[0]!;
-      return { ...base, available: false, reasonCode: error.code, messageKey: refKey(ctx, error.code, error.messageKey), ...price };
+      return { ...base, available: false, reasonCode: error.code, messageKey: refKey(ctx.engineRef, error.code, error.messageKey), ...price };
     }
     return {
       ...base,
@@ -306,6 +341,7 @@ function forecast(state: SimulationKindState, content: SimulationCampaign): Week
     wageCents,
     housingChargeCents: charge,
     shortfallCents: Math.max(0, charge - Math.max(0, cashBeforeRent)),
+    interestCents: debtInterestCents(state, content.debtInterestBasisPointsPerWeek),
     consumption: consumption.map((c) => ({ group: c.group, ...(c.definition ? { definitionId: c.definition.id } : {}) })),
   };
 }

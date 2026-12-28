@@ -105,7 +105,7 @@ describe("runEndOfWeek — needs drift", () => {
     const { emit } = recordingEmitter();
     const state = baseState({ health: 50, energy: 50, happiness: 50, stress: 50, satiety: 50 });
     const result = runEndOfWeek(state, emit, NO_GOALS, "goals_win");
-    expect(result.changes.map((c) => c.path)).toEqual([
+    expect(result.changes.map((c) => c.path).filter((path) => path.startsWith("player.needs."))).toEqual([
       "player.needs.energy",
       "player.needs.happiness",
       "player.needs.health",
