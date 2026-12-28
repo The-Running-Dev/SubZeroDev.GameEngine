@@ -724,6 +724,44 @@ function attendanceFlagKey(courseId: string): string {
   return `attendedClass:${courseId}`;
 }
 
+export type CourseFailureRule = "attendance" | "missed_sessions" | "study" | "stress";
+
+/** The rules a course finishing on these figures would fail (§7.2). */
+export function failedCourseRules(
+  course: CourseDefinition,
+  at: Pick<CourseEnrollment, "weeksCompleted" | "attendedUnits" | "missedSessions" | "studyUnits">,
+  requiredStudyUnits: number,
+  stress: number,
+): CourseFailureRule[] {
+  const rules = course.failureRules;
+  return [
+    ...(attendancePercent(at) < rules.minimumAttendanceRatio ? ["attendance" as const] : []),
+    ...(at.missedSessions > rules.maximumMissedSessions ? ["missed_sessions" as const] : []),
+    ...(at.studyUnits < requiredStudyUnits ? ["study" as const] : []),
+    ...(rules.maximumStress !== undefined && stress > rules.maximumStress ? ["stress" as const] : []),
+  ];
+}
+
+/** Classes attended, of the course weeks so far. No week yet is nothing missed. */
+export function attendancePercent(at: Pick<CourseEnrollment, "weeksCompleted" | "attendedUnits">): number {
+  return at.weeksCompleted === 0 ? 100 : Math.round((at.attendedUnits / at.weeksCompleted) * 100);
+}
+
+/** §7.15 — a course week is one whose hours were committed at its start. The week of enrolling
+ *  is none at all; one whose hours did not fit is a missed session, no progress. */
+export function courseWeek(state: SimulationKindState, enrollment: CourseEnrollment, campaign: SimulationCampaign | undefined): CourseEnrollment {
+  const { flags } = state.player;
+  if (enrolledThisWeek(state, enrollment, campaign)) return enrollment;
+  if (flags[uncommittedFlag(`course:${enrollment.courseId}`)] === true) return { ...enrollment, missedSessions: enrollment.missedSessions + 1 };
+  const attended = flags[attendanceFlagKey(enrollment.courseId)] === true;
+  return {
+    ...enrollment,
+    weeksCompleted: enrollment.weeksCompleted + 1,
+    attendedUnits: enrollment.attendedUnits + (attended ? 1 : 0),
+    missedSessions: enrollment.missedSessions + (attended ? 0 : 1),
+  };
+}
+
 /** Real logic (W54). See this file's own header for the pass/fail rule and what a
  *  completion awards. Returns state changes so clients receive audit records for skill
  *  awards, completions, and failures alongside action-resolver changes. */
@@ -753,38 +791,18 @@ function education(
     }
 
     const flagKey = attendanceFlagKey(enrollment.courseId);
-    const attended = flags[flagKey] === true;
     if (flagKey in flags) flags = { ...flags, [flagKey]: false };
 
-    // §7.15 — a course week is one whose hours were committed at its start. The week of
-    // enrolling is none at all; one whose hours did not fit is a missed session, no progress.
-    if (enrolledThisWeek(state, enrollment, campaign)) {
-      nextEnrollments.push(enrollment);
-      continue;
-    }
-    if (flags[uncommittedFlag(`course:${enrollment.courseId}`)] === true) {
-      nextEnrollments.push({ ...enrollment, missedSessions: enrollment.missedSessions + 1 });
+    const after = courseWeek(state, enrollment, campaign);
+    if (after.weeksCompleted === enrollment.weeksCompleted || after.weeksCompleted < course.durationWeeks) {
+      nextEnrollments.push(after);
       continue;
     }
 
-    const weeksCompleted = enrollment.weeksCompleted + 1;
-    const attendedUnits = enrollment.attendedUnits + (attended ? 1 : 0);
-    const missedSessions = enrollment.missedSessions + (attended ? 0 : 1);
-
-    if (weeksCompleted < course.durationWeeks) {
-      nextEnrollments.push({ ...enrollment, weeksCompleted, attendedUnits, missedSessions });
-      continue;
-    }
-
-    const attendanceRatio = Math.round((attendedUnits / weeksCompleted) * 100);
-    const failed = attendanceRatio < course.failureRules.minimumAttendanceRatio
-      || missedSessions > course.failureRules.maximumMissedSessions
-      || enrollment.studyUnits < course.failureRules.minimumStudyUnitsPerWeek * course.durationWeeks
-      || (course.failureRules.maximumStress !== undefined && state.player.needs.stress > course.failureRules.maximumStress);
-
-    if (failed) {
+    const required = course.failureRules.minimumStudyUnitsPerWeek * course.durationWeeks;
+    if (failedCourseRules(course, after, required, state.player.needs.stress).length > 0) {
       nextEnrollments.push({
-        ...enrollment, weeksCompleted, attendedUnits, missedSessions,
+        ...after,
         status: "failed", retainedProgress: course.failureRules.progressRetainedOnFailure,
       });
       if (!failedCourseIds.includes(course.id)) failedCourseIds = [...failedCourseIds, course.id];
@@ -792,7 +810,7 @@ function education(
       continue;
     }
 
-    nextEnrollments.push({ ...enrollment, weeksCompleted, attendedUnits, missedSessions, status: "completed" });
+    nextEnrollments.push({ ...after, status: "completed" });
     completed.push(course);
     if (!completedCourseIds.includes(course.id)) completedCourseIds = [...completedCourseIds, course.id];
     changes.push({ path: `player.education.enrollments.${course.id}.status`, op: "set", value: "completed", previous: "active", reason: "education_course_completed", visible: true });

@@ -7,7 +7,7 @@ slug: todo
 <!-- Generated from design/30-slices.md by build/ConvertTo-HumanDocumentation.ps1. Do not edit directly. -->
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->92<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->93<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -3298,6 +3298,26 @@ Acceptance:
     the week then does.
   - S212.22 A home or item is reachable only where every location left on the way permits `travel`.
 Out of scope: Rivals' trait effects; enforcing `unlockedBy`; random item breakage.
+
+## S213 — The Plan View Shows the Map, the Next Job and the Course
+
+Status: done
+Delivers: A player sees what reaching any place costs and what can be done there, what a job still
+          asks for, and whether a course is going to fail, with no rule worked out in a client.
+Touches: the simulation kind's view
+Depends on: S212
+Acceptance:
+  - S213.1 Every other location is listed with its cheapest route, and planning that route costs what
+    was shown.
+  - S213.2 A destination's options equal the options shown once the route is planned.
+  - S213.3 A destination out of reach gives a reason, and the time short where it is time. Nothing
+    there is available.
+  - S213.4 An option this place does not list names the reachable places that do.
+  - S213.5 Every job lists its requirements with the current and needed values, posted or not.
+  - S213.6 No requirement reveals a value the view withholds.
+  - S213.7 An active course shows the weeks left and the rules it is at risk of failing.
+  - S213.8 A course is called certain to fail exactly when no way of attending the rest passes it.
+Out of scope: A multi-stop travel action; how many of an item a requirement still needs.
 
 ## Landed
 
