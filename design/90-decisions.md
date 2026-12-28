@@ -1443,6 +1443,13 @@ what is left is this transport question on its own.
   missing content, but it changes the engine's load path for every host. **Revisit** when a client
   needs to branch on the difference.
 
+### Found by S213
+
+- **A change does not say what caused it.** `reward_deducted` after an event names no event, so a
+  weekly report can show only the event's own text beside it. Naming it needs a source on the core
+  `StateChange`, which ServiceContract also describes. **Revisit** at the next contract change the
+  two share, or when an acceptance case needs it.
+
 ## 3. Judgement Calls to Revisit (Settled for the MVP)
 
 Decided deliberately, each with a documented "revisit when." Listed here only as a pointer
