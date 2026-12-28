@@ -171,7 +171,7 @@ checkKind(
   simulationKind,
   SIMULATION_EVENTS,
   "SIMULATION_EVENTS",
-  ["../kinds/simulation/advance.ts", "../kinds/simulation/startOfWeek.ts", "../kinds/simulation/endOfWeek.ts"],
+  ["../kinds/simulation/advance.ts", "../kinds/simulation/startOfWeek.ts", "../kinds/simulation/endOfWeek.ts", "../kinds/simulation/weekEnd.ts"],
   SIMULATION_CANONICAL,
 );
 

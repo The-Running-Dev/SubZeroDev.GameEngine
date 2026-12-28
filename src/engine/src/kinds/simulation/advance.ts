@@ -16,7 +16,7 @@
  * connected: each resolver's `ActionOutcome.messages` (§5.3) now reaches
  * `AdvanceResult.messages` instead of being dropped, and §6.2's automatic
  * `counters[change.reason]` fold now runs over every emitted `StateChange`. See
- * `foldCounters` below for the timing boundary the contract leaves open.
+ * `weekEnd.ts` for the timing boundary the contract leaves open.
  *
  * Emits four of §11's eight events directly: `plan.changed` (debug) after any successful
  * `plan.*` action, `action.resolved` (debug) per planned action resolved during `end_week`,
@@ -33,13 +33,10 @@ import { SIMULATION_EVENTS } from "./events.js";
 import type { ActionType, GameAction } from "./plan.js";
 import { addAction, removeAction, clearPlan, isActionType } from "./plan.js";
 import { RESOLVER_TABLE, businessInstanceId, inventoryInstanceId, projectInstanceId } from "./resolvers.js";
-import { jobCommitment, passedThresholds, runStartOfWeek } from "./startOfWeek.js";
 import { resolveAction } from "./resolve.js";
 import { planResult } from "./planning.js";
-import { endRivalWeek, playRivalTurns, startRivalWeek } from "./rivals.js";
-import { foldCounters } from "./rules.js";
-import { endOfWeekWorld } from "./world.js";
-import { runEndOfWeek } from "./endOfWeek.js";
+import { endRivalWeek, playRivalTurns, type RivalWeeks } from "./rivals.js";
+import { resolveWeekEnd } from "./weekEnd.js";
 import { outcome as computeOutcome } from "./outcome.js";
 import { simulationContent, type SimulationCampaign } from "./campaign.js";
 import type { SimulationKindState } from "./state.js";
@@ -198,20 +195,6 @@ function refusedAfterPlan(state: SimulationKindState, action: GameAction, ctx: K
   return RESOLVER_TABLE[action.type].canExecute(after, action, ctx).errors[0];
 }
 
-/** §7.15 — the week's commitments the player did not choose, as changes. `time_commit` has
- *  already applied them. */
-function commitmentChanges(state: SimulationKindState, content: SimulationCampaign): { changes: StateChange[]; messages: OutcomeMessage[] } {
-  const job = jobCommitment(state, content);
-  const need = passedThresholds(state, content).reduce((sum, t) => sum + (t.committedTimeUnits ?? 0), 0);
-  const change = (reason: string): StateChange => ({
-    path: "calendar.committedTimeUnits", op: "set", value: state.calendar.committedTimeUnits, reason, visible: true,
-  });
-  return {
-    changes: [...(job > 0 ? [change("job_time_committed")] : []), ...(need > 0 ? [change("need_time_committed")] : [])],
-    messages: need > 0 ? [{ key: "simulation.reason.need_time_committed", visible: true }] : [],
-  };
-}
-
 export function advance(
   state: SimulationKindState,
   actionId: string,
@@ -241,10 +224,14 @@ export function advance(
       if (action.type !== "respond_to_event" && unaddressedPendingResponses(state).length > 0) {
         return rejected(state, "event_response_pending", "simulation.reason.event_response_pending");
       }
-      if (!namesOnlyIssued(actionType, params, state, simulationContent(ctx.campaign.content))) {
+      const content = simulationContent(ctx.campaign.content);
+      // §7.16 — under `"strict"` a target an earlier entry will create may be named too: the
+      // preview is what says it will exist, so a made-up id is still refused.
+      if (!namesOnlyIssued(actionType, params, state, content)
+        && !(content.planValidation === "strict"
+          && namesOnlyIssued(actionType, params, planResult(state, "player", ctx).state, content))) {
         return rejected(state, "unknown_target", "simulation.reason.unknown_target");
       }
-      const content = simulationContent(ctx.campaign.content);
       if (content.planValidation === "strict") {
         const refusal = refusedAfterPlan(state, action, ctx);
         if (refusal) return rejected(state, refusal.code, refusal.messageKey);
@@ -280,6 +267,15 @@ export function advance(
       if (plan.actions.length === 0 && content.emptyPlanPolicy === "forbid") {
         return rejected(state, "plan_empty", "simulation.reason.plan_empty");
       }
+      // §7.16 — whether a week is refused never depends on a roll: the whole plan is checked
+      // on the preview, where every draw fails, before any draw is made.
+      const strict = content.planValidation === "strict";
+      if (strict) {
+        const bad = planResult(state, "player", ctx).entries.find((e) => !e.ok);
+        if (bad) return rejected(state, bad.reasonCode!, bad.messageKey!, { planIndex: bad.index, actionType: bad.actionType });
+      }
+      const weekStartEmployment = state.player.career.currentEmployment ?? null;
+      const acceptedOffers: Record<string, string> = {};
       let working = state;
       const changes: StateChange[] = [];
       const messages: OutcomeMessage[] = [];
@@ -294,10 +290,15 @@ export function advance(
         const validation = RESOLVER_TABLE[action.type].canExecute(working, action, ctx);
         if (!validation.valid) {
           const err = validation.errors[0]!;
-          return rejected(state, err.code, err.messageKey, culprit);
+          if (!strict) return rejected(state, err.code, err.messageKey, culprit);
+          // Only a draw that differed from the preview gets here: the entry costs nothing.
+          changes.push({ path: `plan.actions.${planIndex}`, op: "set", value: err.code, reason: "action_skipped", visible: true });
+          messages.push({ key: "simulation.reason.action_skipped", visible: true }, { key: err.messageKey, visible: true });
+          continue;
         }
         const resolved = resolveAction(working, action, ctx);
         working = resolved.state;
+        if (resolved.acceptedJobId !== undefined) acceptedOffers[action.actorId] = resolved.acceptedJobId;
         changes.push(...resolved.changes);
         // §5.3 declares `ActionOutcome.messages` and 04 §12 makes it the player-facing
         // channel.
@@ -314,7 +315,8 @@ export function advance(
       // fails `canExecute` is simply skipped, not a whole-week rejection: nothing about a
       // scripted rival's own decision should block the player's `end_week`.
       const fullRivals = content.rivalRules === "full";
-      if (fullRivals) working = playRivalTurns(working, content, ctx);
+      let rivalWeeks: RivalWeeks = new Map();
+      if (fullRivals) ({ state: working, weeks: rivalWeeks } = playRivalTurns(working, content, ctx));
       for (const agent of fullRivals ? [] : working.world.agents) {
         const strategy = AGENT_STRATEGIES[agent.strategyId];
         if (!strategy) continue;
@@ -336,40 +338,24 @@ export function advance(
         ctx.emit.emit(SIMULATION_EVENTS.actionResolved.name, SIMULATION_EVENTS.actionResolved.severity, { data });
       }
 
-      // Folded before the end-of-week pass, not after it, so a `goals`/`failure`/
-      // `achievements` condition reading `player.counters.<reason>` sees what the player
-      // actually did *this* week. §6.2 fixes the rule and not its timing; the boundary this
-      // draws is that an end-of-week system's own changes are counted after the pass
-      // (below) and so are not readable within it. Recorded in `90-decisions.md`.
-      working = foldCounters(working, changes);
-
       // The week's end. Under `rivalRules: "full"` each actor's runs on its own seat
       // (`rivals.ts`); otherwise there is one, over the whole state.
-      let ended: { state: SimulationKindState; changes: StateChange[]; rivalChanges: StateChange[]; messages: OutcomeMessage[] };
-      if (fullRivals) {
-        ended = endRivalWeek(working, content, ctx);
-      } else {
-        const result = runEndOfWeek(
-          working, ctx.emit, content.goals, content.goalFailurePrecedence,
-          content.jobs, content.courses, content.items, endOfWeekWorld(content, ctx),
-        );
-        ended = { ...result, rivalChanges: [] };
-      }
+      const draws = {
+        rng: ctx.derive({ kind: "system", system: "end_of_week", seq: ctx.seq }),
+        weekStartEmployment,
+        acceptedOffers,
+        checkRng: (key: string) => ctx.derive({ kind: "system", system: `simulation.check.${key}`, seq: ctx.seq }),
+      };
+      const ended = fullRivals
+        ? endRivalWeek(working, changes, content, ctx, draws, rivalWeeks)
+        : { ...resolveWeekEnd(working, changes, content, ctx.emit, draws), rivalChanges: [] };
       // An `EventOutcome`'s authored `messages` (§7.6) join the resolvers' own on the one
       // player-facing channel (04 §12) — the end-of-week pass is the only place they can
       // enter, and dropping them meant authored event text reached nobody.
       messages.push(...ended.messages);
-      ctx.emit.emit(SIMULATION_EVENTS.weekEnded.name, SIMULATION_EVENTS.weekEnded.severity, { data: { week: working.calendar.currentWeek } });
-
-      const counted = foldCounters(ended.state, ended.changes);
-      const started = runStartOfWeek(counted, ctx.emit, content.courses, content.weeklyTimeUnits, content);
-      const commitment = commitmentChanges(started, content);
-      const committed = foldCounters(started, commitment.changes);
-      const nextWeek = fullRivals ? startRivalWeek(committed, content) : committed;
-      messages.push(...commitment.messages);
       const finalState: SimulationKindState = {
-        ...nextWeek,
-        plan: { week: nextWeek.calendar.currentWeek, actions: [] },
+        ...ended.state,
+        plan: { week: ended.state.calendar.currentWeek, actions: [] },
       };
 
       const result = computeOutcome(finalState);
@@ -377,7 +363,7 @@ export function advance(
       return {
         state: finalState,
         status: result.resolution === null ? "active" : "ended",
-        changes: [...changes, ...ended.changes, ...ended.rivalChanges, ...commitment.changes],
+        changes: [...changes, ...ended.changes, ...ended.rivalChanges],
         messages,
       };
     }

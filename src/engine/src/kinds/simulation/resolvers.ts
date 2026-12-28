@@ -95,6 +95,7 @@
  * spent-time change only when a campaign prices one positive.
  */
 
+import { uncommittedFlag } from "./startOfWeek.js";
 import type { KindContext } from "../../core/kernel/types.js";
 import type { StateChange, OutcomeMessage } from "../../core/kernel/reasons.js";
 import type { ValidationError, ValidationWarning } from "../../core/validation/types.js";
@@ -584,12 +585,15 @@ export function workTimeCost(state: SimulationKindState, campaign: SimulationCam
   return campaign.jobs.find((j) => j.id === state.player.career.currentEmployment?.jobId)?.schedule.weeklyTimeCost ?? 0;
 }
 
+const notCommitted = (): ActionValidation => invalid("time_not_committed", "simulation.reason.time_not_committed");
+
 export const workResolver: ActionResolver = {
   canExecute: (state, _action, ctx): ActionValidation => {
     const employmentError = requireEmployment(state);
     if (employmentError) return employmentError;
     const campaign = simulationCampaign(ctx);
     if (!locationAllows(state, campaign, "work")) return wrongLocationError();
+    if (state.player.flags[uncommittedFlag("job")] === true) return notCommitted();
     const commits = campaign.employmentRules?.commitsTime === true;
     if (commits && state.player.flags["workedThisWeek"] === true) return invalid("already_worked", "simulation.reason.already_worked");
     const cost = workTimeCost(state, campaign);
@@ -624,6 +628,7 @@ export const workOvertimeResolver: ActionResolver = {
     if (employmentError) return employmentError;
     const campaign = simulationCampaign(ctx);
     if (!locationAllows(state, campaign, "work_overtime")) return wrongLocationError();
+    if (state.player.flags[uncommittedFlag("job")] === true) return notCommitted();
     const cost = fixedTimeCost(ctx, "work_overtime");
     if (availableTimeUnits(state) < cost) return insufficientTimeError();
     return { valid: true, errors: [], warnings: [], calculatedTimeCost: cost, calculatedMoneyCostCents: NO_MONEY_COST };
@@ -803,6 +808,7 @@ export const attendClassResolver: ActionResolver = pricedByCampaign("attend_clas
     if (!activeEnrollment(state, action.targetId)) return requirementUnmetError();
     const campaign = simulationCampaign(ctx);
     if (!locationAllows(state, campaign, "attend_class")) return wrongLocationError();
+    if (state.player.flags[uncommittedFlag(`course:${action.targetId}`)] === true) return notCommitted();
     return { valid: true, errors: [], warnings: [], calculatedTimeCost: 0, calculatedMoneyCostCents: NO_MONEY_COST };
   },
   calculate: (state, action): ActionOutcome => {

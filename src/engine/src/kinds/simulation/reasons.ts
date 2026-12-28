@@ -219,6 +219,10 @@ export const SIMULATION_REASON_CODES = [
   "housing_effect",
   "debt_interest",
   "trait_applied",
+  "action_skipped",
+  "time_not_committed",
+  "running_cost_owed",
+  "application_lapsed",
   "overdue_balance_updated",
 ] as const;
 
@@ -328,6 +332,10 @@ const SIMULATION_REASON_TEXT: Readonly<Record<SimulationReasonCode, string>> = {
   housing_effect: "Your home made a difference to your week.",
   debt_interest: "Interest was added to your debt.",
   trait_applied: "Your character shaped where you start.",
+  action_skipped: "A planned action was skipped.",
+  time_not_committed: "There was no time to commit to that this week.",
+  running_cost_owed: "A running cost you could not pay was added to your debt.",
+  application_lapsed: "Your job application lapsed: you took another offer.",
   overdue_balance_updated: "Your overdue total changed.",
 };
 

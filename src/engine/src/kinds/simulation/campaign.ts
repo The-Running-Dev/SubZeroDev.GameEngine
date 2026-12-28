@@ -203,6 +203,12 @@ export interface SimulationCampaign {
   /** §7.16. `"roll"` evaluates every declared `CheckDefinition`, `JobDefinition.hiringCheck`
    *  and `PromotionPath.baseChance`. */
   checks?: "roll";
+  /** §7.15. `"apply"` fixes recorded defects that change outcomes: a hire or promotion records the
+   *  tier reached, a promotion is visible, and the overdue total tracks the arrears. Absent keeps
+   *  a campaign's outcomes, and its saves' replay, as they were. */
+  corrections?: "apply";
+  /** §7.15. Under a passed need threshold, the time units commitments always leave free. */
+  minimumFreeTimeUnits?: number;
   /** §7.16. `"all"` applies every `Reward` type wherever one is declared, honours an event's
    *  `generatedEvents` and `generatedOpportunities`, and makes accepting a job offer or
    *  promotion change the job. */

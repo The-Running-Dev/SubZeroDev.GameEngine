@@ -77,15 +77,17 @@ const skilledCashier: Edit = (s) => { s.jobs[0]!.tier = "skilled"; };
 const openAccountant: Edit = (s) => { s.jobs[1]!.requirements = []; };
 const cash = (cents: number): Edit => (s) => { s.scenarios[0]!.startingCashCents = cents; };
 
-describe("S212 — defects fixed for every campaign", () => {
+const corrected: Edit = (s) => { s.corrections = "apply"; };
+
+describe("S212 — corrections a campaign opts into, and reads that no longer throw", () => {
   it("E1: a hire records the tier reached, with a visible change", () => {
-    const game = play(skilledCashier).hire();
+    const game = play(corrected, skilledCashier).hire();
     expect(game.kind.player.career.highestTierAchieved).toBe("skilled");
     expect(game.changes).toContainEqual(expect.objectContaining({ reason: "career_tier_reached", visible: true }));
   });
 
   it("E6: the overdue total matches the arrears", () => {
-    const game = play((s) => { s.rentShortfall = "arrears"; }, cash(0));
+    const game = play(corrected, (s) => { s.rentShortfall = "arrears"; }, cash(0));
     game.endWeek();
     expect(game.kind.player.housing.overdueRentCents).toBeGreaterThan(0);
     expect(game.kind.player.finances.overdueBalanceCents).toBe(game.kind.player.housing.overdueRentCents);
@@ -160,7 +162,7 @@ describe("S212 — employment rules", () => {
   });
 
   it("E1 also: a promotion is visible", () => {
-    const game = play((s) => {
+    const game = play(corrected, (s) => {
       s.jobs[0]!.promotionPaths = [{ toJobId: "job-accountant", minimumWeeksInRole: 0, minimumPerformance: 0, requirements: [], contested: false, baseChance: 100 }];
     }).hire();
     game.endWeek();

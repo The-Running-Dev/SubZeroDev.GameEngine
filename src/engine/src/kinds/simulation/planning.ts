@@ -8,12 +8,15 @@
  * player has not seen yet.
  */
 
+import type { ResolutionEmitter } from "../../core/observability/types.js";
+import type { RngHandle } from "../../core/determinism/types.js";
+import { resolveWeekEnd, type WeekEndDraws } from "./weekEnd.js";
 import type { KindContext, ProjectionContext } from "../../core/kernel/types.js";
 import type { LocKey } from "../../core/localization/types.js";
 import { simulationContent, type SimulationCampaign } from "./campaign.js";
 import { evaluateSimulationCondition } from "./conditions.js";
 import type { CheckDefinition, Requirement } from "./content.js";
-import { debtInterestCents, housingChargeCents, itemRunningCostCents, nextConsumption, weekWageCents } from "./endOfWeek.js";
+import { housingChargeCents, nextConsumption } from "./endOfWeek.js";
 import type { ActionType, GameAction } from "./plan.js";
 import { RESOLVER_TABLE, fixedTimeCost, governingMaintenanceRule, repairCostCents, totalMoveCost, workTimeCost } from "./resolvers.js";
 import { resolveAction } from "./resolve.js";
@@ -30,6 +33,10 @@ export interface PlannedEntry {
   messageKey?: LocKey;
   timeCost: number;
   moneyCostCents: Cents;
+  /** Set where the entry draws (§7.16). The preview shows it as failed. */
+  successChance?: number;
+  /** Set where `ok`. `"conditional"` follows an entry that draws, so the draw may change it. */
+  certainty?: "guaranteed" | "conditional";
 }
 
 export interface PlanningOption {
@@ -56,7 +63,20 @@ export interface WeekForecast {
   interestCents: Cents;
   /** One per consumable group; no `definitionId` means the player owns none of that group. */
   consumption: { group: string; definitionId?: string }[];
+  severanceCents: Cents;
+  runningCostCents: Cents;
+  lateFeeCents: Cents;
+  /** Where the money stands when the next week starts, if nothing uncertain happens. */
+  cashCents: Cents;
+  debtCents: Cents;
+  overdueRentCents: Cents;
+  nextCommittedTimeUnits: number;
+  dismissed: boolean;
+  /** What the figures above cannot anticipate. */
+  uncertain: ForecastUncertainty[];
 }
+
+export type ForecastUncertainty = "events" | "opportunities" | "checks" | "rivals";
 
 export interface SimulationPlanning {
   entries: PlannedEntry[];
@@ -163,6 +183,8 @@ function targetRequirements(action: GameAction, state: SimulationKindState, cont
 
 /** The odds of the check an option would face (§7.16), never its roll. */
 function chanceOf(action: GameAction, state: SimulationKindState, content: SimulationCampaign): { successChance?: number } {
+  // `negotiate_job_terms` draws whether or not checks are on: it succeeds on a roll below charisma.
+  if (action.type === "negotiate_job_terms") return { successChance: Math.max(0, Math.min(100, state.player.attributes.charisma - 1)) };
   if (content.checks !== "roll") return {};
   let check: CheckDefinition | undefined;
   if (action.type === "apply_for_job") check = content.jobs.find((j) => j.id === action.targetId)?.hiringCheck;
@@ -242,11 +264,13 @@ export function planResult(
   actorId: string,
   ctx: KindContext,
   engineRef: (key: LocKey) => LocKey = (key) => key,
-): { state: SimulationKindState; entries: PlannedEntry[] } {
+): { state: SimulationKindState; entries: PlannedEntry[]; acceptedOffers: Record<string, string> } {
   const state = seated(source, actorId);
   const content = simulationContent(ctx.campaign.content);
   const planCtx = withoutChance(ctx);
   let working = state;
+  let drawn_ = false;
+  const acceptedOffers: Record<string, string> = {};
 
   const entries: PlannedEntry[] = (state.plan?.actions ?? []).map((action, index) => {
     const base = { index, actionType: action.type, ...(action.targetId !== undefined ? { targetId: action.targetId } : {}) };
@@ -256,27 +280,35 @@ export function planResult(
     }
     const validation = RESOLVER_TABLE[action.type].canExecute(working, action, planCtx);
     const price = listPrice(action, working, content, planCtx);
+    const drawn = action.type === "maintain_item" || action.type === "negotiate_job_terms" ? chanceOf(action, working, content) : {};
     if (!validation.valid) {
       const error = validation.errors[0]!;
-      return { ...base, ok: false, reasonCode: error.code, messageKey: refKey(engineRef, error.code, error.messageKey), ...price };
+      return { ...base, ok: false, reasonCode: error.code, messageKey: refKey(engineRef, error.code, error.messageKey), ...price, ...drawn };
     }
-    working = resolveAction(working, action, planCtx).state;
+    const resolved = resolveAction(working, action, planCtx);
+    working = resolved.state;
+    if (resolved.acceptedJobId !== undefined) acceptedOffers[action.actorId] = resolved.acceptedJobId;
+    // §7.16 — what follows a draw rests on how it came out.
+    const certainty = drawn_ ? "conditional" as const : "guaranteed" as const;
+    drawn_ ||= drawn.successChance !== undefined;
     return {
       ...base,
+      ...drawn,
+      certainty,
       ok: true,
       timeCost: validation.calculatedTimeCost ?? price.timeCost,
       moneyCostCents: validation.calculatedMoneyCostCents ?? price.moneyCostCents,
     };
   });
 
-  return { state: working, entries };
+  return { state: working, entries, acceptedOffers };
 }
 
 export function planningFor(source: SimulationKindState, actorId: string, ctx: ProjectionContext): SimulationPlanning {
   const state = seated(source, actorId);
   const content = simulationContent(ctx.campaign.content);
   const planCtx = withoutChance(ctx);
-  const { state: working, entries } = planResult(source, actorId, ctx, ctx.engineRef);
+  const { state: working, entries, acceptedOffers } = planResult(source, actorId, ctx, ctx.engineRef);
 
   const answersDue = unaddressedPendingResponses(state).length > 0;
   const options: PlanningOption[] = candidates(working, content).map((candidate) => {
@@ -317,31 +349,60 @@ export function planningFor(source: SimulationKindState, actorId: string, ctx: P
     locationId: working.player.currentLocationId,
     cashCents: working.player.finances.cashCents,
     options,
-    forecast: forecast(working, content),
+    forecast: forecast(working, content, { weekStartEmployment: state.player.career.currentEmployment ?? null, acceptedOffers }, entries),
   };
 }
 
-/** The week's end as far as it follows from the plan alone: no events, promotion, hiring or
- *  business result is anticipated. */
-function forecast(state: SimulationKindState, content: SimulationCampaign): WeekForecast {
-  const employment = state.player.career.currentEmployment;
-  const wageCents = employment
-    ? weekWageCents(state, employment, content.jobs, content.employmentRules?.payRequiresAttendance === true)
-    : 0;
+const SILENT: ResolutionEmitter = { emit: () => {} };
+/** A stream that only ever loses: nothing uncertain is anticipated, and no draw is spent. */
+const LOSES = { nextPercent: () => 101 } as unknown as RngHandle;
+
+/** The week's end as far as it follows from the plan: the week itself, run on the preview with
+ *  every check failing and no random event, opportunity or rival. */
+function forecast(
+  state: SimulationKindState,
+  content: SimulationCampaign,
+  week: Pick<WeekEndDraws, "weekStartEmployment" | "acceptedOffers">,
+  entries: readonly PlannedEntry[],
+): WeekForecast {
+  const ended = resolveWeekEnd(state, [], content, SILENT, { ...week, checkRng: () => LOSES });
+  const total = (reason: string): Cents => ended.changes
+    .filter((c) => c.reason === reason && c.path.startsWith("player."))
+    .reduce((sum, c) => sum + (c.value as number), 0);
   const consumption = nextConsumption(state, content.items);
   const used = new Set(consumption.flatMap((c) => (c.item ? [c.item.instanceId] : [])));
   const inventory = state.player.inventory.flatMap((item) => {
     if (!used.has(item.instanceId)) return [item];
     return item.quantity > 1 ? [{ ...item, quantity: item.quantity - 1 }] : [];
   });
-  const afterUse = { ...state, player: { ...state.player, inventory } };
-  const charge = housingChargeCents(afterUse, content.items);
-  const cashBeforeRent = state.player.finances.cashCents + wageCents - itemRunningCostCents(inventory, content.items);
+  const wageCents = total("wage_payment");
+  const charge = housingChargeCents({ ...state, player: { ...state.player, inventory } }, content.items);
+  const rent = ended.changes.find((c) => c.reason === "rent_charged");
+  const onHand = Math.max(0, (rent?.previous as number | undefined) ?? state.player.finances.cashCents);
+  const { finances, housing, career } = ended.state.player;
+  const arrearsBefore = state.player.housing.overdueRentCents;
+  const shortfallCents = Math.max(0, charge - onHand);
+  const uncertain: ForecastUncertainty[] = [
+    ...(content.events.length > 0 ? ["events" as const] : []),
+    ...(content.opportunities.length > 0 ? ["opportunities" as const] : []),
+    ...(entries.some((e) => e.successChance !== undefined) || content.checks === "roll" ? ["checks" as const] : []),
+    ...(state.world.agents.length > 0 ? ["rivals" as const] : []),
+  ];
   return {
     wageCents,
     housingChargeCents: charge,
-    shortfallCents: Math.max(0, charge - Math.max(0, cashBeforeRent)),
-    interestCents: debtInterestCents(state, content.debtInterestBasisPointsPerWeek),
+    shortfallCents,
+    interestCents: total("debt_interest"),
     consumption: consumption.map((c) => ({ group: c.group, ...(c.definition ? { definitionId: c.definition.id } : {}) })),
+    severanceCents: total("severance_paid"),
+    runningCostCents: total("item_cost_charged") + total("running_cost_owed"),
+    lateFeeCents: shortfallCents > 0 ? Math.max(0, housing.overdueRentCents - arrearsBefore - shortfallCents) : 0,
+    cashCents: finances.cashCents,
+    debtCents: finances.debtCents ?? 0,
+    overdueRentCents: housing.overdueRentCents,
+    nextCommittedTimeUnits: ended.state.calendar.committedTimeUnits,
+    dismissed: state.player.career.currentEmployment !== undefined && !career.currentEmployment
+      && ended.changes.some((c) => c.reason === "job_terminated"),
+    uncertain,
   };
 }

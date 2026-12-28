@@ -13,18 +13,19 @@ import type { KindContext, ProjectionContext } from "../../core/kernel/types.js"
 import type { ResolutionEmitter } from "../../core/observability/types.js";
 import { AGENT_STRATEGIES } from "./agentStrategies.js";
 import type { SimulationCampaign } from "./campaign.js";
-import { runEndOfWeek, type EndOfWeekWorld } from "./endOfWeek.js";
 import type { GameAction } from "./plan.js";
 import { planningFor } from "./planning.js";
 import { resolveAction } from "./resolve.js";
 import { RESOLVER_TABLE } from "./resolvers.js";
 import { foldCounters } from "./rules.js";
-import { runStartOfWeek } from "./startOfWeek.js";
 import type { AgentState, RivalLife, SimulationKindState, SimulationResolution } from "./state.js";
 import { projectPublicWorldState } from "./view.js";
-import { endOfWeekWorld } from "./world.js";
+import { resolveWeekEnd, type WeekEndDraws } from "./weekEnd.js";
 
 const SILENT: ResolutionEmitter = { emit: () => {} };
+
+/** What each rival's plan left for its week's end to judge (§7.15, §7.16). */
+export type RivalWeeks = ReadonlyMap<string, Pick<WeekEndDraws, "weekStartEmployment" | "acceptedOffers">>;
 
 /** The player as the others see it: somebody who may be holding what they want. */
 function asAgent(state: SimulationKindState): AgentState {
@@ -96,7 +97,13 @@ function withAgent(state: SimulationKindState, agent: AgentState): SimulationKin
 
 /** One rival's plan: it is asked for an action, the action resolves, and it is asked again
  *  with what its own client would now show. */
-function playTurn(state: SimulationKindState, agent: AgentState, content: SimulationCampaign, ctx: KindContext): AgentState {
+function playTurn(
+  state: SimulationKindState,
+  agent: AgentState,
+  content: SimulationCampaign,
+  ctx: KindContext,
+  accepted: Record<string, string>,
+): AgentState {
   const strategy = AGENT_STRATEGIES[agent.strategyId];
   if (!strategy || !agent.life || agent.life.resolution !== null) return agent;
   const own = rivalContext(ctx, agent.id);
@@ -121,14 +128,25 @@ function playTurn(state: SimulationKindState, agent: AgentState, content: Simula
     if (!RESOLVER_TABLE[chosen.type].canExecute(seated, action, own).valid) break;
     const resolved = resolveAction(seated, action, own);
     seated = foldCounters(resolved.state, resolved.changes);
+    if (resolved.acceptedJobId !== undefined) accepted["player"] = resolved.acceptedJobId;
     taken.push(action);
   }
 
   return unseat(agent, seated);
 }
 
-export function playRivalTurns(state: SimulationKindState, content: SimulationCampaign, ctx: KindContext): SimulationKindState {
-  return state.world.agents.reduce((next, agent) => withAgent(next, playTurn(next, agent, content, ctx)), state);
+export function playRivalTurns(
+  state: SimulationKindState,
+  content: SimulationCampaign,
+  ctx: KindContext,
+): { state: SimulationKindState; weeks: RivalWeeks } {
+  const weeks = new Map<string, Pick<WeekEndDraws, "weekStartEmployment" | "acceptedOffers">>();
+  const next = state.world.agents.reduce((current, agent) => {
+    const accepted: Record<string, string> = {};
+    weeks.set(agent.id, { weekStartEmployment: agent.actor.career.currentEmployment ?? null, acceptedOffers: accepted });
+    return withAgent(current, playTurn(current, agent, content, ctx, accepted));
+  }, state);
+  return { state: next, weeks };
 }
 
 interface ActorWeek {
@@ -141,17 +159,19 @@ interface ActorWeek {
 
 function runWeek(
   source: SimulationKindState,
+  resolvedChanges: readonly StateChange[],
   content: SimulationCampaign,
-  world: EndOfWeekWorld,
+  draws: WeekEndDraws,
   denied: ReadonlySet<string>,
 ): ActorWeek {
   const events: ActorWeek["events"] = [];
   const margins = new Map<string, number>();
   const emit: ResolutionEmitter = { emit: (...args) => { events.push(args); } };
-  const result = runEndOfWeek(
-    source, emit, content.goals, content.goalFailurePrecedence, content.jobs, content.courses, content.items,
-    { ...world, denied, margin: (jobId, margin) => margins.set(jobId, margin) },
-  );
+  const result = resolveWeekEnd(source, resolvedChanges, content, emit, {
+    ...draws,
+    denied,
+    margin: (jobId, margin) => margins.set(jobId, margin),
+  });
   return { ...result, margins, events };
 }
 
@@ -162,20 +182,31 @@ const jobOf = (state: SimulationKindState): string | undefined => state.player.c
  *  (§7.17). */
 export function endRivalWeek(
   state: SimulationKindState,
+  resolvedChanges: readonly StateChange[],
   content: SimulationCampaign,
   ctx: KindContext,
+  draws: WeekEndDraws,
+  turns: RivalWeeks,
 ): { state: SimulationKindState; changes: StateChange[]; rivalChanges: StateChange[]; messages: OutcomeMessage[] } {
   const scenario = content.scenarios.find((s) => s.id === content.scenarioId);
   const playing = state.world.agents.filter((a) => a.life !== undefined && a.life.resolution === null);
   const actors = [
-    { id: "player", source: { ...state, world: { ...state.world, agents: [] } }, world: endOfWeekWorld(content, ctx) },
+    { id: "player", source: { ...state, world: { ...state.world, agents: [] } }, changes: resolvedChanges, draws },
     ...playing.map((agent) => {
       const own = rivalContext(ctx, agent.id);
-      const world = endOfWeekWorld(content, own);
-      // A rival has no profile to unlock into, no newspaper, and no week limit of its own.
-      delete world.weekLimit;
       const seated = seat(state, agent, agent.life!);
-      return { id: agent.id, source: { ...seated, world: { ...seated.world, agents: [] } }, world: { ...world, headlines: [], achievements: [] } };
+      return {
+        id: agent.id,
+        source: { ...seated, world: { ...seated.world, agents: [] } },
+        // Its plan's counters were folded as each action resolved.
+        changes: [] as readonly StateChange[],
+        draws: {
+          ...turns.get(agent.id),
+          rng: own.derive({ kind: "system", system: "end_of_week", seq: ctx.seq }),
+          checkRng: (key: string) => own.derive({ kind: "system", system: `simulation.check.${key}`, seq: ctx.seq }),
+          rival: true,
+        } satisfies WeekEndDraws,
+      };
     }),
   ];
 
@@ -183,7 +214,7 @@ export function endRivalWeek(
   const full = content.jobs.filter((job) => job.positionsAvailable !== undefined
     && everyone.filter((a) => a.career.currentEmployment?.jobId === job.id).length >= job.positionsAvailable);
   const denied = actors.map(({ source }) => new Set(full.filter((j) => jobOf(source) !== j.id).map((j) => j.id)));
-  const weeks = actors.map((a, i) => runWeek(a.source, content, a.world, denied[i]!));
+  const weeks = actors.map((a, i) => runWeek(a.source, a.changes, content, a.draws, denied[i]!));
   const lost: string[] = [];
 
   for (const job of [...content.jobs].sort((a, b) => a.id.localeCompare(b.id, "en-US-POSIX"))) {
@@ -200,7 +231,8 @@ export function endRivalWeek(
       .sort((a, b) => b.margin - a.margin || b.roll - a.roll || a.i - b.i);
     for (const loser of ranked.slice(Math.max(0, free))) {
       denied[loser.i]!.add(job.id);
-      weeks[loser.i] = runWeek(actors[loser.i]!.source, content, actors[loser.i]!.world, denied[loser.i]!);
+      const again = actors[loser.i]!;
+      weeks[loser.i] = runWeek(again.source, again.changes, content, again.draws, denied[loser.i]!);
       if (loser.i === 0) lost.push(job.id);
     }
   }
@@ -220,7 +252,7 @@ export function endRivalWeek(
   let winnerId: string | undefined;
   for (let i = 1; i < actors.length; i++) {
     const agent = playing[i - 1]!;
-    const seated = foldCounters(weeks[i]!.state, weeks[i]!.changes);
+    const seated = weeks[i]!.state;
     next = withAgent(next, unseat(agent, seated));
     rivalChanges.push(...publicNews(agent, seated));
     if (seated.resolution?.resolution === "goals_met") winnerId ??= agent.id;
@@ -261,15 +293,4 @@ function publicNews(before: AgentState, after: SimulationKindState): StateChange
     news.push({ path: `world.agents.${before.id}.resolution`, op: "set", value: "failed", reason: "rival_out", visible: true });
   }
   return news;
-}
-
-export function startRivalWeek(state: SimulationKindState, content: SimulationCampaign): SimulationKindState {
-  return state.world.agents.reduce((next, agent) => {
-    if (!agent.life || agent.life.resolution !== null) return next;
-    // The week has already turned for the player, so the seat turns from the one before.
-    const seated = seat(next, agent, agent.life);
-    const turning = { ...seated, calendar: { ...seated.calendar, currentWeek: seated.calendar.currentWeek - 1 } };
-    const started = runStartOfWeek(turning, SILENT, content.courses, content.weeklyTimeUnits, content);
-    return withAgent(next, unseat(agent, started));
-  }, state);
 }

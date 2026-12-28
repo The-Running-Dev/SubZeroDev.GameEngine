@@ -181,6 +181,8 @@ export interface SimulationCampaignSource {
   debtInterestBasisPointsPerWeek?: SimulationCampaign["debtInterestBasisPointsPerWeek"];
   traitEffects?: SimulationCampaign["traitEffects"];
   locationGatedActions?: SimulationCampaign["locationGatedActions"];
+  corrections?: SimulationCampaign["corrections"];
+  minimumFreeTimeUnits?: SimulationCampaign["minimumFreeTimeUnits"];
 
   sceneTemplate: AuthoredText;
   actionLabels: SimulationActionLabelKeysSource;
@@ -377,6 +379,8 @@ export function buildSimulationCampaign(source: SimulationCampaignSource): {
     ...(source.debtInterestBasisPointsPerWeek !== undefined ? { debtInterestBasisPointsPerWeek: source.debtInterestBasisPointsPerWeek } : {}),
     ...(source.traitEffects !== undefined ? { traitEffects: source.traitEffects } : {}),
     ...(source.locationGatedActions !== undefined ? { locationGatedActions: source.locationGatedActions } : {}),
+    ...(source.corrections !== undefined ? { corrections: source.corrections } : {}),
+    ...(source.minimumFreeTimeUnits !== undefined ? { minimumFreeTimeUnits: source.minimumFreeTimeUnits } : {}),
 
     sceneTemplateKey: take(source.sceneTemplate),
     actionLabelKeys: buildActionLabels(source.actionLabels, take),

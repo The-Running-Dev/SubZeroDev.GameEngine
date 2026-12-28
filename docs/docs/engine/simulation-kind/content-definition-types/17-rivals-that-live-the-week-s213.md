@@ -1,0 +1,41 @@
+---
+title: '7.17 Rivals That Live the Week (S213)'
+sidebar_label: '7.17 Rivals That Live the Week (S213)'
+hide_title: true
+---
+
+<!-- Generated from design/20-contract.md by build/ConvertTo-HumanDocumentation.ps1. Do not edit directly. -->
+
+### 7.17 Rivals That Live the Week (S213)
+
+`SimulationCampaign.rivalRules?: "full"`. Absent is the earlier behaviour (§7.10, §7.11), with no
+change to state or view.
+
+Under `"full"`:
+
+- **Own week.** `AgentState.life?: RivalLife` holds the rival's time used, effects, offers,
+  events, openings, cooldowns, chains, strangeness and resolution. A rival starts from the
+  scenario's cash, inventory, traits and goals, plus the difficulty's `rivalStartingAdvantages`.
+- **Same rules.** A rival's actions pass the player's `canExecute` and resolve through the
+  player's resolvers and week systems. It reads only what its own client would be offered
+  (`RivalTurn`) and draws from streams named for it, so it moves none of the player's draws.
+- **Turn.** At `end_week` each rival is asked for one action at a time, at most
+  `RivalConfig.planningDepth` (a positive integer, absent is 14). `AgentStrategy.selectActions`
+  takes the turn as an optional third argument.
+- **Scarcity.** A job, course seat or home a rival holds is refused to the player with
+  `position_filled`. Where one week's hires or contested promotions exceed a job's positions,
+  the larger success margin keeps the post, ties go to a roll seeded per job, and each loser's
+  week is run again without it. The player resolves first for seats and homes.
+- **Contested promotions** are evaluated. Without `rivalRules` a contested path is skipped.
+- **Winning.** In a classic scenario a rival that meets its goals ends the game with
+  `rival_won` and `winnerId`, unless the player met or failed theirs that week.
+- **Projection.** `SimulationView.rivals` carries `id`, `displayNameKey`, `status`, `jobId`,
+  `highestTierAchieved`, `credentialLevels`, `milestonesMet` and `milestonesTotal`, and nothing
+  else of the rival.
+
+`difficultyId?: string` selects the difficulty that applies (`dangling_reference` when it does
+not resolve). `locationUnlocks?: "enforced"` makes `travel` enforce `unlockedBy`.
+
+The `steady` and `climber` strategies name no campaign id. They read targets from goal
+conditions and what a thing does from its definition. `rivalInformationAccess` is not consumed.
+No `kindVersion` moves: `life` is optional and a game without rivals keeps its shape.

@@ -3280,6 +3280,13 @@ Acceptance:
   - S212.3 Each opt-in field changes the week, and a campaign without it behaves as before.
   - S212.4 Tier 1 rejects a malformed value of each field.
   - S212.5 A condition on a skill never gained evaluates instead of throwing.
+  - S212.6 No roll decides whether a strict week is refused.
+  - S212.7 Under `employmentRules` a week is paid by the job held at its start.
+  - S212.8 A campaign that opts into nothing replays and continues its saves as before.
+  - S212.9 A job or course whose time was not committed cannot be worked or attended.
+  - S212.10 The forecast's money figures equal what the week then does where nothing is uncertain.
+  - S212.11 Under `"strict"` a plan may name what an earlier entry creates, and no made-up id.
+  - S212.12 Under `rewards: "all"` a malformed reward from any source is refused at load.
 Out of scope: Rivals' trait effects; enforcing `unlockedBy`; regenerating the portable schema,
               which ServiceContract owns.
 

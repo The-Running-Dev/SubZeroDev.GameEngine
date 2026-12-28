@@ -43,7 +43,34 @@
     "engine/simulation-kind/actions-one-model-richer-verbs",
     "engine/simulation-kind/resolution-and-statechange",
     "engine/simulation-kind/player-state",
-    "engine/simulation-kind/content-definition-types",
+    {
+      "type": "category",
+      "label": "7. Content Definition Types",
+      "link": {
+        "type": "doc",
+        "id": "engine/simulation-kind/content-definition-types"
+      },
+      "collapsed": true,
+      "items": [
+        "engine/simulation-kind/content-definition-types/modifiers-and-rewards",
+        "engine/simulation-kind/content-definition-types/jobs",
+        "engine/simulation-kind/content-definition-types/courses",
+        "engine/simulation-kind/content-definition-types/housing",
+        "engine/simulation-kind/content-definition-types/items",
+        "engine/simulation-kind/content-definition-types/events",
+        "engine/simulation-kind/content-definition-types/npcs-definition-and-runtime-state",
+        "engine/simulation-kind/content-definition-types/goals-scenarios-and-difficulty",
+        "engine/simulation-kind/content-definition-types/supporting-definitions",
+        "engine/simulation-kind/content-definition-types/agents-engine-owned-strategy-definition-and-runtime-state",
+        "engine/simulation-kind/content-definition-types/the-campaign-envelope-and-weekly-tuning",
+        "engine/simulation-kind/content-definition-types/projects-and-businesses-w101",
+        "engine/simulation-kind/content-definition-types/event-chains-w102",
+        "engine/simulation-kind/content-definition-types/remaining-campaign-physics-524",
+        "engine/simulation-kind/content-definition-types/week-rules-employment-needs-possessions-and-rent-s212",
+        "engine/simulation-kind/content-definition-types/week-rules-checks-rewards-planning-and-money-s212",
+        "engine/simulation-kind/content-definition-types/rivals-that-live-the-week-s213"
+      ]
+    },
     "engine/simulation-kind/conditions-and-requirements",
     "engine/simulation-kind/projection",
     "engine/simulation-kind/reason-codes",

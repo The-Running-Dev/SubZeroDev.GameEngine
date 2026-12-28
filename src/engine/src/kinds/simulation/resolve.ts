@@ -11,7 +11,7 @@ import type { OutcomeMessage, StateChange } from "../../core/kernel/reasons.js";
 import { simulationContent } from "./campaign.js";
 import type { GameAction } from "./plan.js";
 import { RESOLVER_TABLE, type ActionOutcome } from "./resolvers.js";
-import { grantRewards, syncOverdueBalance, takeJob, type Ruled } from "./rules.js";
+import { grantRewards, syncOverdueBalance, type Ruled } from "./rules.js";
 import type { SimulationKindState } from "./state.js";
 
 export interface Resolved {
@@ -19,6 +19,8 @@ export interface Resolved {
   outcome: ActionOutcome;
   changes: StateChange[];
   messages: OutcomeMessage[];
+  /** The job an accepted offer names. It takes effect at the week's end, after pay. */
+  acceptedJobId?: string;
 }
 
 /** `action` must have passed `canExecute` against `state`. */
@@ -32,16 +34,14 @@ export function resolveAction(state: SimulationKindState, action: GameAction, ct
     changes.push(...ruled.changes);
   };
   const content = simulationContent(ctx.campaign.content);
+  let acceptedJobId: string | undefined;
 
   if (action.actorId === "player") {
     if (action.type === "accept_opportunity" && content.rewards === "all") {
       const offer = state.activeOpportunities.find((o) => o.id === action.targetId)!;
       const def = content.opportunities.find((o) => o.id === offer.definitionId);
       const job = offer.kind === "job_offer" || offer.kind === "promotion" ? content.jobs.find((j) => j.id === offer.targetId) : undefined;
-      if (job && next.player.career.currentEmployment?.jobId !== job.id) {
-        const taken = takeJob(next.player, job, content.jobs, next.calendar.currentWeek, "player", true);
-        settle({ state: { ...next, player: taken.actor }, changes: taken.changes });
-      }
+      if (job && next.player.career.currentEmployment?.jobId !== job.id) acceptedJobId = job.id;
       settle(grantRewards(next, content, def?.acceptRewards ?? [], { sourceId: offer.definitionId, reason: "reward_granted" }));
     }
     if (action.type === "work_on_project" && content.rewards === "all") {
@@ -53,8 +53,8 @@ export function resolveAction(state: SimulationKindState, action: GameAction, ct
         settle(grantRewards(next, content, (def?.rewards ?? []).filter((r) => r.type !== "skill"), { sourceId: after.definitionId, reason: "reward_granted" }));
       }
     }
-    if (action.type === "pay_bills") settle(syncOverdueBalance(next));
+    if (action.type === "pay_bills" && content.corrections === "apply") settle(syncOverdueBalance(next));
   }
 
-  return { state: next, outcome, changes, messages: [...outcome.messages] };
+  return { state: next, outcome, changes, messages: [...outcome.messages], ...(acceptedJobId !== undefined ? { acceptedJobId } : {}) };
 }
