@@ -30,7 +30,7 @@ valid `plan.remove` index — is projection, in `SimulationView.plan` below.
 ```typescript
 interface SimulationPlanning {          // `SimulationView.planning`: what the plan does, computed by the resolvers
   entries: { index: number; actionType: ActionType; targetId?: string; ok: boolean;
-             reasonCode?: string; messageKey?: LocKey; timeCost: number; moneyCostCents: Cents }[];
+             reasonCode?: string; messageKey?: LocKey; timeCost: number; moneyCostCents: Cents; successChance?: number }[];
   plannedTimeUnits: number;
   remainingTimeUnits: number;
   locationId: string;                   // where the player stands once the plan has run

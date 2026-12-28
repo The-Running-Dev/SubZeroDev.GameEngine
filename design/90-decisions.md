@@ -1590,3 +1590,9 @@ Context: Reviewing the game's save contract against the engine.
 Chosen: Record two gaps. `SimulationMigration` takes one `fromVersion`, so a save two campaign versions old fails; it is needed before a third version. `deserialize` does not check the kind version and `StoredSessionRecord` carries none.
 Rejected: **Building either now**: S212 adds no state shape, so nothing yet needs them.
 Reversibility: not applicable.
+
+### 2026-12-28 — S212: a strict week is judged on the failed preview, and a job change waits for pay
+Context: A preview cannot both hide a roll and promise what the roll will allow, and a change of job mid-week paid one job's work at another's rate.
+Chosen: The game's corrected design. The preview fails every draw; `end_week` refuses only on the preview and skips what a real draw invalidates. An accepted offer takes effect after pay, held within the one `end_week` call, so no state and no `kindVersion` change. The new pay order is gated on `employmentRules`, leaving other campaigns' replays alone.
+Rejected: **Refusing the week after a draw**, which makes refusal depend on a roll. **A pending-change field on the actor**, saved state for something that never outlives one call.
+Reversibility: cheap until released.

@@ -91,6 +91,7 @@ namespace exempt from §12's completeness rule.
 | `job_time_committed`, `already_worked` | `employmentRules.commitsTime`: the weekly commitment, and the refusal of a second `work` (§7.15) |
 | `item_consumed`, `need_threshold`, `need_time_committed`, `event_effect`, `overdue_balance_updated` | consumables, need thresholds, one-time event effects and the overdue total (§7.15) |
 | `reward_granted`, `hiring_check_failed`, `housing_effect`, `debt_interest`, `trait_applied` | the §7.16 rules |
+| `action_skipped`, `application_lapsed` | the strict week's skip, and an application an accepted offer outranks (§7.15, §7.16) |
 | `attendance_updated` | the `employment` end-of-week system, only when `SimulationCampaign.attendanceTracking` (§7.11) is declared |
 | `action_start_project`, `action_work_on_project`, `action_start_business`, `action_operate_business` | the project/business resolvers (§5.1, W101) |
 | `project_completed` | the `work_on_project` resolver, when `progressUnits` reaches `requiredUnits` (§6.12, W101) |

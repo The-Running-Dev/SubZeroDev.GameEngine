@@ -307,6 +307,15 @@ export function advance(
       if (plan.actions.length === 0 && content.emptyPlanPolicy === "forbid") {
         return rejected(state, "plan_empty", "simulation.reason.plan_empty");
       }
+      // §7.16 — whether a week is refused never depends on a roll: the whole plan is checked
+      // on the preview, where every draw fails, before any draw is made.
+      const strict = content.planValidation === "strict";
+      if (strict) {
+        const bad = planResult(state, "player", ctx).entries.find((e) => !e.ok);
+        if (bad) return rejected(state, bad.reasonCode!, bad.messageKey!, { planIndex: bad.index, actionType: bad.actionType });
+      }
+      const weekStartEmployment = state.player.career.currentEmployment ?? null;
+      const acceptedOffers: Record<string, string> = {};
       let working = state;
       const changes: StateChange[] = [];
       const messages: OutcomeMessage[] = [];
@@ -321,10 +330,15 @@ export function advance(
         const validation = RESOLVER_TABLE[action.type].canExecute(working, action, ctx);
         if (!validation.valid) {
           const err = validation.errors[0]!;
-          return rejected(state, err.code, err.messageKey, culprit);
+          if (!strict) return rejected(state, err.code, err.messageKey, culprit);
+          // Only a draw that differed from the preview gets here: the entry costs nothing.
+          changes.push({ path: `plan.actions.${planIndex}`, op: "set", value: err.code, reason: "action_skipped", visible: true });
+          messages.push({ key: "simulation.reason.action_skipped", visible: true }, { key: err.messageKey, visible: true });
+          continue;
         }
         const resolved = resolveAction(working, action, ctx);
         working = resolved.state;
+        if (resolved.acceptedJobId !== undefined) acceptedOffers[action.actorId] = resolved.acceptedJobId;
         changes.push(...resolved.changes);
         // §5.3 declares `ActionOutcome.messages` and 04 §12 makes it the player-facing
         // channel.
@@ -401,6 +415,8 @@ export function advance(
           ...(content.eventChains !== undefined ? { eventChains: content.eventChains } : {}),
           rng: ctx.derive({ kind: "system", system: "end_of_week", seq: ctx.seq }),
           campaign: content,
+          weekStartEmployment,
+          acceptedOffers,
           checkRng: (key) => ctx.derive({ kind: "system", system: `simulation.check.${key}`, seq: ctx.seq }),
         },
       );

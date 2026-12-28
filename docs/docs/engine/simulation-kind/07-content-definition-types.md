@@ -1238,6 +1238,13 @@ outstanding tuition; a save made before this shows its stored figure until a wee
 reputation never gained, and any figure of a job not held, reads as `0` (`jobId` as `""`) in a
 condition.
 
+**The week under `employmentRules`.** A week is paid by the job held when it started, at that
+job's rate then; unemployed at the start means no wage. At the week's end the held job is judged
+(attendance, performance, warnings, termination; severance at that rate), then job changes take
+effect: an accepted offer (§7.16), then applications, and only if neither changed the job, a
+promotion. A dismissal and a change in one week both happen. The new job starts with no warnings
+and full attendance and is not judged that week.
+
 ### 7.16 Week Rules: Checks, Rewards, Planning and Money (S212)
 
 ```typescript
@@ -1261,11 +1268,17 @@ interface JobDefinition { hiringCheck?: CheckDefinition }
   draw comes from a stream keyed by actor and subject, so one actor never shifts another's.
 - **`rewards: "all"`** applies every `Reward` type wherever one is declared, honours an outcome's
   `generatedEvents` and `generatedOpportunities`, and makes accepting a `job_offer` or `promotion`
-  change the job. A `flag` reward's value is boolean. `unlock_location` and `unlock_course` set
+  change the job. The change takes effect at the week's end, after pay, so `work` and the week's
+  committed hours stay the held job's. An accepted offer outranks an application resolving the same
+  week, which lapses. A `flag` reward's value is boolean. `unlock_location` and `unlock_course` set
   `player.flags["unlocked:<id>"]`; nothing yet reads `unlockedBy`.
-- **`planValidation: "strict"`**: `plan.add` refuses, with the resolver's own code, what the state
-  after the plan so far would refuse. `plan.remove` always works; an entry it invalidates shows
-  `ok: false` and `end_week` still refuses it.
+- **`planValidation: "strict"`** judges a plan on its preview, in which every draw made while the
+  plan runs fails (`maintain_item` with a `skillCheck` under `checks: "roll"`, and
+  `negotiate_job_terms`); such an entry carries `successChance`. `plan.add` refuses, with the
+  resolver's own code, what that preview would refuse. `end_week` first refuses, naming the entry
+  and drawing nothing, a plan with an entry that is `ok: false`. It then runs with real draws, and
+  an entry that no longer validates is skipped: no time, no money, an `action_skipped` change and a
+  message. So whether a week is refused never depends on a roll.
 - **`housingEffects: "weekly"`** applies the home's energy, happiness and health modifiers to base
   needs each week.
 - **`debtInterestBasisPointsPerWeek`** adds weekly interest to `debtCents`.

@@ -30,6 +30,8 @@ export interface PlannedEntry {
   messageKey?: LocKey;
   timeCost: number;
   moneyCostCents: Cents;
+  /** Set where the entry draws (§7.16). The preview shows it as failed. */
+  successChance?: number;
 }
 
 export interface PlanningOption {
@@ -163,6 +165,8 @@ function targetRequirements(action: GameAction, state: SimulationKindState, cont
 
 /** The odds of the check an option would face (§7.16), never its roll. */
 function chanceOf(action: GameAction, state: SimulationKindState, content: SimulationCampaign): { successChance?: number } {
+  // `negotiate_job_terms` draws whether or not checks are on: it succeeds on a roll below charisma.
+  if (action.type === "negotiate_job_terms") return { successChance: Math.max(0, Math.min(100, state.player.attributes.charisma - 1)) };
   if (content.checks !== "roll") return {};
   let check: CheckDefinition | undefined;
   if (action.type === "apply_for_job") check = content.jobs.find((j) => j.id === action.targetId)?.hiringCheck;
@@ -256,13 +260,15 @@ export function planResult(
     }
     const validation = RESOLVER_TABLE[action.type].canExecute(working, action, planCtx);
     const price = listPrice(action, working, content, planCtx);
+    const drawn = action.type === "maintain_item" || action.type === "negotiate_job_terms" ? chanceOf(action, working, content) : {};
     if (!validation.valid) {
       const error = validation.errors[0]!;
-      return { ...base, ok: false, reasonCode: error.code, messageKey: refKey(engineRef, error.code, error.messageKey), ...price };
+      return { ...base, ok: false, reasonCode: error.code, messageKey: refKey(engineRef, error.code, error.messageKey), ...price, ...drawn };
     }
     working = resolveAction(working, action, planCtx).state;
     return {
       ...base,
+      ...drawn,
       ok: true,
       timeCost: validation.calculatedTimeCost ?? price.timeCost,
       moneyCostCents: validation.calculatedMoneyCostCents ?? price.moneyCostCents,
