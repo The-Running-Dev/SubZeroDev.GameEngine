@@ -721,13 +721,15 @@ describe("after the second review: rewards", () => {
 describe("after the second review: hours, pay and the forecast", () => {
   const COURSE = "course-bookkeeping";
 
-  it("refuses study for a course whose hours did not fit", () => {
+  it("refuses study and class for a course whose hours did not fit, spending nothing", () => {
     const game = play([(s) => { s.needThresholds = [{ need: "energy", atOrBelow: 100, committedTimeUnits: 11 }]; s.minimumFreeTimeUnits = 2; s.courses[0]!.weeklyTimeCost = 3; }]);
     game.plan("enroll_course", { targetId: COURSE });
     const { forecast } = planningFor(game.kind, "player", projection(game));
     expect(forecast!.nextUncommitted).toEqual([`course:${COURSE}`]);
     game.endWeek();
-    expect(game.plan("study", { targetId: COURSE }).errors[0]?.code).toBe("time_not_committed");
+    const before = game.engine.serialize(game.state);
+    for (const action of ["study", "attend_class"]) expect(game.plan(action, { targetId: COURSE }).errors[0]?.code).toBe("time_not_committed");
+    expect(game.engine.serialize(game.state)).toBe(before);
   });
 
   it("pays nothing for a job that did not fit, whether or not pay asks for attendance", () => {
@@ -773,5 +775,27 @@ describe("after the second review: hours, pay and the forecast", () => {
       expect(wear).toEqual(condition === before.condition ? [] : [{ instanceId, condition, broken: condition <= 0 }]);
       if (week === 1) expect(condition).toBe(0);
     }
+  });
+});
+
+describe("after the second review: homes the player can move to", () => {
+  const unreachable = (...actionTypes: string[]): string[] => {
+    const isolated: Edit = (s) => {
+      s.housing = [...s.housing, { ...structuredClone(s.housing[0]!), id: "housing-other" }];
+      for (const location of s.locations) location.actionTypes = location.actionTypes.filter((a) => a !== "move_housing");
+      s.locations[0]!.actionTypes.push(...(actionTypes as never[]));
+      s.locations = [...s.locations, { ...structuredClone(s.locations[0]!), id: "island", connections: [], actionTypes: ["move_housing"] }];
+    };
+    const result = buildValidatedContentRegistry([build("1.0.0", [base, isolated])], KINDS);
+    expect(result.ok).toBe(true);
+    return result.warnings.filter((w) => w.code === "unreachable_content").map((w) => w.path!);
+  };
+
+  it("are not called unreachable where a location the player can reach permits moving", () => {
+    expect(unreachable("move_housing")).not.toContain("housing-other");
+  });
+
+  it("are still called unreachable where only an unconnected location does", () => {
+    expect(unreachable()).toContain("housing-other");
   });
 });

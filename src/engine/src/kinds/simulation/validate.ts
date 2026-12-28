@@ -30,6 +30,7 @@ import type { Campaign } from "../../core/registry/types.js";
 import type { LocKey } from "../../core/localization/types.js";
 import type { ValidationError, ValidationResult, ValidationWarning } from "../../core/validation/types.js";
 import type { Condition } from "../../core/condition/types.js";
+import type { ActionType } from "./plan.js";
 import { simulationContent, type EmploymentRules, type SimulationCampaign, type SimulationFixedTimeAction } from "./campaign.js";
 import type { EvictionStage, NeedKey } from "./actor.js";
 import type { Modifier } from "./state.js";
@@ -769,14 +770,16 @@ function validateUnreachableJobs(content: SimulationCampaign): ValidationWarning
     .map((j) => warning("unreachable_content", j.id));
 }
 
-/** A `HousingDefinition` no scenario's starting state and no housing-kind `Opportunity`
- *  ever references. */
+/** A `HousingDefinition` no scenario's starting state and no housing-kind `Opportunity` ever
+ *  references, where no reachable location permits `move_housing`: like `shop`, that action takes
+ *  any definition by id, so one such location makes every home reachable. */
 function validateUnreachableHousing(content: SimulationCampaign): ValidationWarning[] {
   const referenced = new Set<string>();
   for (const scenario of content.scenarios) referenced.add(scenario.startingHousingId);
   for (const opportunity of content.opportunities) {
     if (opportunity.kind === "housing") referenced.add(opportunity.targetId);
   }
+  if (permittedSomewhereReachable(content, "move_housing")) return [];
   return content.housing
     .filter((h) => !referenced.has(h.id))
     .map((h) => warning("unreachable_content", h.id));
@@ -801,6 +804,11 @@ function reachableLocationIds(content: SimulationCampaign): Set<string> {
   return visited;
 }
 
+function permittedSomewhereReachable(content: SimulationCampaign, actionType: ActionType): boolean {
+  const reachable = reachableLocationIds(content);
+  return content.locations.some((l) => reachable.has(l.id) && l.actionTypes.includes(actionType));
+}
+
 /** An `ItemDefinition` no scenario's starting inventory ever references, and no reachable
  *  location's `actionTypes` permits `shop` (W94.3) — `shop` (`resolvers.ts`) buys any
  *  `ItemDefinition` by id from a location that allows it, unconstrained by a per-location
@@ -808,9 +816,7 @@ function reachableLocationIds(content: SimulationCampaign): Set<string> {
  *  the one a test happens to name. */
 function validateUnreachableItems(content: SimulationCampaign): ValidationWarning[] {
   const referenced = new Set(content.scenarios.flatMap((s) => s.startingInventory.map((i) => i.definitionId)));
-  const reachable = reachableLocationIds(content);
-  const shopReachable = content.locations.some((l) => reachable.has(l.id) && l.actionTypes.includes("shop"));
-  if (shopReachable) return [];
+  if (permittedSomewhereReachable(content, "shop")) return [];
   return content.items
     .filter((i) => !referenced.has(i.id))
     .map((i) => warning("unreachable_content", i.id));

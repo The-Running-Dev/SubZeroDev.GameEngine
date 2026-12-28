@@ -9044,7 +9044,8 @@ total, run once at registry construction, before the registry is frozen. Tiered 
 
 - Unreachable content: a `GoalDefinition` no `ScenarioDefinition.goalIds` ever names; a
   `JobDefinition`/`HousingDefinition`/`ItemDefinition` no scenario's starting state, no
-  `EmployerDefinition`, and no `Reward`/opportunity ever references.
+  `EmployerDefinition`, and no `Reward`/opportunity ever references. Items and homes are all
+  reachable where a location the player can travel to permits `shop` or `move_housing`.
 - An `AchievementDefinition.condition` (§7.9) referencing a counter or flag key nothing in the
   campaign's content ever writes — satisfiable only by chance, not by design.
 
