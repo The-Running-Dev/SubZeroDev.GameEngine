@@ -485,6 +485,7 @@ const SWITCHES: readonly (readonly [keyof SimulationCampaign, string])[] = [
   ["planValidation", "strict"],
   ["housingEffects", "weekly"],
   ["traitEffects", "apply"],
+  ["corrections", "apply"],
 ];
 
 const EMPLOYMENT_RULES: Readonly<Record<keyof EmploymentRules, true>> = {
@@ -522,6 +523,9 @@ function validateWeekRules(content: SimulationCampaign): ValidationError[] {
       }
     }
   }
+
+  const free: unknown = content.minimumFreeTimeUnits;
+  if (free !== undefined && !satisfies(free, "nonnegative_integer")) bad("minimumFreeTimeUnits");
 
   const interest: unknown = content.debtInterestBasisPointsPerWeek;
   if (interest !== undefined && !satisfies(interest, "nonnegative_integer")) bad("debtInterestBasisPointsPerWeek");
@@ -562,20 +566,47 @@ function validateWeekRules(content: SimulationCampaign): ValidationError[] {
   return errors;
 }
 
-/** Under `rewards: "all"` a reward that names content must name content that exists: applying
- *  it would otherwise do nothing, silently. */
-function validateRewardTargets(content: SimulationCampaign): ValidationError[] {
+const ATTRIBUTES: ReadonlySet<string> = new Set(["intelligence", "discipline", "charisma", "creativity", "resilience", "wisdom", "luck"]);
+const CREDENTIAL_LEVELS: ReadonlySet<unknown> = new Set(["school", "certificate", "diploma", "degree", "postgraduate"]);
+
+/** Under `rewards: "all"` every reward is applied, so each must be one that can be: a payload of
+ *  its type's shape, naming content that exists. A malformed one would do nothing, silently. */
+function validateRewards(content: SimulationCampaign): ValidationError[] {
   if (content.rewards !== "all") return [];
+  const ids = (list: readonly { id: string }[]): ReadonlySet<string> => new Set(list.map((entry) => entry.id));
   const known: Partial<Record<Reward["type"], ReadonlySet<string>>> = {
-    item: new Set(content.items.map((i) => i.id)),
-    credential: new Set(content.courses.map((c) => c.id)),
-    unlock_course: new Set(content.courses.map((c) => c.id)),
-    unlock_location: new Set(content.locations.map((l) => l.id)),
-    opportunity: new Set(content.opportunities.map((o) => o.id)),
+    item: ids(content.items), credential: ids(content.courses), unlock_course: ids(content.courses),
+    unlock_location: ids(content.locations), opportunity: ids(content.opportunities),
+    relationship: ids(content.npcs), attribute: ATTRIBUTES,
   };
+  const integer = (value: unknown): boolean => Number.isInteger(value);
   return allRewards(content).flatMap((reward) => {
-    const ids = known[reward.type];
-    return ids && !ids.has(reward.target ?? "") ? [error("dangling_reference", reward.target ?? reward.type)] : [];
+    const target = typeof reward.target === "string" ? reward.target : "";
+    const value: unknown = reward.value;
+    const named = known[reward.type];
+    if (named && !named.has(target)) return [error("dangling_reference", target || reward.type)];
+    if (reward.type === "modifier") {
+      const modifier = value as Partial<Modifier> | undefined;
+      const shaped = isPlainObject(value) && typeof modifier!.target === "string" && typeof modifier!.value === "number"
+        && Number.isInteger(modifier!.value) && ["add", "subtract", "multiply", "set"].includes(modifier!.operation as string);
+      return shaped ? validateModifiers([modifier as Modifier]) : [error("invalid_tuning_value", "rewards.modifier")];
+    }
+    const valid = ({
+      money: () => integer(value),
+      skill: () => target !== "" && integer(value) && (value as number) >= 0 && (value as number) <= 100,
+      attribute: () => integer(value),
+      reputation: () => target !== "" && integer(value),
+      relationship: () => integer(value),
+      item: () => value === undefined || (integer(value) && (value as number) > 0),
+      // Absent takes the course's own level, which must then be one.
+      credential: () => CREDENTIAL_LEVELS.has(value ?? content.courses.find((c) => c.id === target)?.awardsCredential),
+      flag: () => target !== "" && (value === undefined || typeof value === "boolean"),
+      counter: () => target !== "" && (value === undefined || integer(value)),
+      unlock_location: () => true,
+      unlock_course: () => true,
+      opportunity: () => true,
+    })[reward.type];
+    return valid() ? [] : [error("invalid_tuning_value", `rewards.${reward.type}${target ? `.${target}` : ""}`)];
   });
 }
 
@@ -804,6 +835,7 @@ function collectFieldPaths(condition: Condition): string[] {
 function allRewards(content: SimulationCampaign): Reward[] {
   const rewards: Reward[] = [];
   for (const course of content.courses) rewards.push(...course.rewards);
+  for (const project of content.projects) rewards.push(...(project.rewards ?? []));
   for (const goal of content.goals) rewards.push(...(goal.rewards ?? []));
   for (const opportunity of content.opportunities) rewards.push(...(opportunity.acceptRewards ?? []));
   for (const event of content.events) {
@@ -893,7 +925,7 @@ function validateContent(content: SimulationCampaign, strings: ReadonlyMap<LocKe
     ...validateWeekScalars(content),
     ...validateEvictionStages(content),
     ...validateWeekRules(content),
-    ...validateRewardTargets(content),
+    ...validateRewards(content),
     ...validateCollectionNames(content),
     ...validateWhereFields(content),
   ];

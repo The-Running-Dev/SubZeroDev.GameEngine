@@ -237,6 +237,7 @@ describe("S212 — the employment week", () => {
 
   it("W5: a promotion pays the old rate that week and records the tier at once", () => {
     const game = play([(s) => {
+      s.corrections = "apply";
       s.jobs[1]!.tier = "skilled";
       s.jobs[0]!.promotionPaths = [{ toJobId: "job-accountant", minimumWeeksInRole: 1, minimumPerformance: 0, requirements: [], contested: false, baseChance: 100 }];
     }]).hire();

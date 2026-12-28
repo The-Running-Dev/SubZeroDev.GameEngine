@@ -94,11 +94,12 @@ export function takeJob<A extends ActorState>(
   week: number,
   pathPrefix: string,
   visible: boolean,
+  recordTier: boolean,
 ): { actor: A; changes: StateChange[] } {
   const previous = actor.career.currentEmployment?.jobId;
   const closed = endEmployment(actor, jobs, week, "job_ended");
   const hired: A = { ...closed, career: { ...closed.career, currentEmployment: newEmployment(job, week) } };
-  const tier = reachTier(hired, job, pathPrefix, visible);
+  const tier = recordTier ? reachTier(hired, job, pathPrefix, visible) : { actor: hired, changes: [] };
   return {
     actor: tier.actor,
     changes: [
@@ -277,7 +278,9 @@ export function grantReward(state: SimulationKindState, campaign: SimulationCamp
     case "modifier": {
       const modifier = reward.value as Modifier | undefined;
       if (typeof modifier?.target !== "string") return none;
-      const id = `reward:${sourceId}:${week}`;
+      // A source that rewards twice in a week gets two effects, numbered in the order applied.
+      let id = `reward:${sourceId}:${week}`;
+      for (let n = 1; state.activeEffects.some((e) => e.id === id); n += 1) id = `reward:${sourceId}:${week}:${n}`;
       const activeEffects = insertStatusEffect(state.activeEffects, {
         id, sourceId, sourceKind: "system", modifiers: [modifier], appliedWeek: week, stacking: "stack",
         ...(modifier.durationWeeks !== undefined ? { expiresAtWeek: week + modifier.durationWeeks } : {}),

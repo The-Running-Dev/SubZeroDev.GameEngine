@@ -53,7 +53,7 @@ export function resolveAction(state: SimulationKindState, action: GameAction, ct
         settle(grantRewards(next, content, (def?.rewards ?? []).filter((r) => r.type !== "skill"), { sourceId: after.definitionId, reason: "reward_granted" }));
       }
     }
-    if (action.type === "pay_bills") settle(syncOverdueBalance(next));
+    if (action.type === "pay_bills" && content.corrections === "apply") settle(syncOverdueBalance(next));
   }
 
   return { state: next, outcome, changes, messages: [...outcome.messages], ...(acceptedJobId !== undefined ? { acceptedJobId } : {}) };

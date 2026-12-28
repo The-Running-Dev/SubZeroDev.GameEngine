@@ -1591,6 +1591,12 @@ Chosen: Record two gaps. `SimulationMigration` takes one `fromVersion`, so a sav
 Rejected: **Building either now**: S212 adds no state shape, so nothing yet needs them.
 Reversibility: not applicable.
 
+### 2026-12-28 — S212: outcome-changing fixes are opt-in, and the forecast runs the week
+Context: Review found the unconditional fixes changed how unchanged campaigns and their logs resolve, and a hand-written forecast that disagreed with the week.
+Chosen: `corrections: "apply"` gates the fixes that change outcomes; the lenient condition read is used only where the strict one threw. `advance` and the forecast share one week-end function. Commitments are whole, with an optional free-time floor. No saved field is added.
+Rejected: **Updating the replay snapshots**, which hides that old logs resolve differently. **A `kindVersion` bump**, which would break saves for campaigns that changed nothing. **Sharing only the arithmetic** between forecast and week, which drifts again at the next rule.
+Reversibility: cheap until released.
+
 ### 2026-12-28 — S212: a strict week is judged on the failed preview, and a job change waits for pay
 Context: A preview cannot both hide a roll and promise what the roll will allow, and a change of job mid-week paid one job's work at another's rate.
 Chosen: The game's corrected design. The preview fails every draw; `end_week` refuses only on the preview and skips what a real draw invalidates. An accepted offer takes effect after pay, held within the one `end_week` call, so no state and no `kindVersion` change. The new pay order is gated on `employmentRules`, leaving other campaigns' replays alone.

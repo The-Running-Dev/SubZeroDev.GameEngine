@@ -494,7 +494,7 @@ function resolveApplications(
     let updatedActor: ActorState = { ...ref.actor, career: { ...ref.actor.career, pendingApplications: remaining } };
     if (hired) {
       const prefix = ref.id === "player" ? "player" : `world.agents.${ref.id}.actor`;
-      const taken = takeJob(updatedActor, hired, jobs, week, prefix, ref.id === "player");
+      const taken = takeJob(updatedActor, hired, jobs, week, prefix, ref.id === "player", campaign?.corrections === "apply");
       updatedActor = taken.actor;
       // Without `employmentRules`, a hire is recorded as it always was: the tier alone.
       const offered = offers.some((o) => o.actorId === ref.id);
@@ -634,13 +634,16 @@ function promote(
     if (!target) continue;
     // §7.16 — `baseChance` is a percentage; a missed roll means no promotion this week.
     if (campaign?.checks === "roll" && world.checkRng && world.checkRng(`player.promotion.${target.id}`).nextPercent() > path.baseChance) break;
-    const reached = reachTier(state.player, target, "player", true);
+    const corrected = campaign?.corrections === "apply";
+    const reached = corrected ? reachTier(state.player, target, "player", true) : { actor: state.player, changes: [] };
     tiered = reached.actor;
-    changes.push(
-      { path: "player.career.currentEmployment.jobId", op: "set", value: target.id, previous: employment.jobId, reason: "job_promoted", visible: true },
-      ...reached.changes,
-    );
-    messages.push({ key: "simulation.reason.job_promoted", visible: true });
+    if (corrected) {
+      changes.push(
+        { path: "player.career.currentEmployment.jobId", op: "set", value: target.id, previous: employment.jobId, reason: "job_promoted", visible: true },
+        ...reached.changes,
+      );
+      messages.push({ key: "simulation.reason.job_promoted", visible: true });
+    }
     next = {
       ...next,
       jobId: target.id,
@@ -894,7 +897,12 @@ export function financeIncome(
   payRequiresAttendance = false,
 ): { state: SimulationKindState; changes: StateChange[] } {
   const employment = paidFor !== undefined ? paidFor : state.player.career.currentEmployment;
-  if (!employment) return { state, changes: [] };
+  if (!employment) {
+    // §7.15 — no flag outlives its week. Only a week that pays nothing from a held job gets here.
+    const { workedThisWeek, workedOvertimeThisWeek } = state.player.flags;
+    if (paidFor !== null || (!workedThisWeek && !workedOvertimeThisWeek)) return { state, changes: [] };
+    return { state: { ...state, player: { ...state.player, flags: { ...state.player.flags, workedThisWeek: false, workedOvertimeThisWeek: false } } }, changes: [] };
+  }
 
   const flags = { ...state.player.flags, workedThisWeek: false, workedOvertimeThisWeek: false };
   const clearedState: SimulationKindState = { ...state, player: { ...state.player, flags } };
@@ -1024,7 +1032,7 @@ function consume(state: SimulationKindState, items: readonly ItemDefinition[]): 
   return { state: next, changes };
 }
 
-function inventory(source: SimulationKindState, items: readonly ItemDefinition[]): { state: SimulationKindState; changes: StateChange[] } {
+function inventory(source: SimulationKindState, items: readonly ItemDefinition[], rentShortfall?: "overdraw" | "arrears"): { state: SimulationKindState; changes: StateChange[] } {
   const used = consume(source, items);
   const state = used.state;
   const changes: StateChange[] = [...used.changes];
@@ -1068,19 +1076,24 @@ function inventory(source: SimulationKindState, items: readonly ItemDefinition[]
   // effects loop above already applies to `ItemDefinition.effects`. Unconditional and may
   // take `cashCents` negative, same as `housing`: no arrears mechanism (§7.5, 90-decisions
   // W105.2).
+  // §7.15 — under `"arrears"` cash stops at zero and the rest of the running cost is owed.
   const runningCostCents = itemRunningCostCents(nextInventory, items);
   if (runningCostCents !== 0) {
-    const before = state.player.finances.cashCents;
-    changes.push({
-      path: "player.finances.cashCents", op: "decrement", value: runningCostCents,
-      previous: before, reason: "item_cost_charged", visible: true,
-    });
+    const { cashCents: before, debtCents } = state.player.finances;
+    const paid = rentShortfall === "arrears" ? Math.min(runningCostCents, Math.max(0, before)) : runningCostCents;
+    const owed = runningCostCents - paid;
+    if (paid !== 0) {
+      changes.push({ path: "player.finances.cashCents", op: "decrement", value: paid, previous: before, reason: "item_cost_charged", visible: true });
+    }
+    if (owed !== 0) {
+      changes.push({ path: "player.finances.debtCents", op: "increment", value: owed, previous: debtCents, reason: "running_cost_owed", visible: true });
+    }
     return {
       state: {
         ...state,
         player: {
           ...state.player, inventory: nextInventory,
-          finances: { ...state.player.finances, cashCents: before - runningCostCents },
+          finances: { ...state.player.finances, cashCents: before - paid, ...(owed !== 0 ? { debtCents: debtCents + owed } : {}) },
         },
         activeEffects,
       },
@@ -2075,14 +2088,14 @@ const END_OF_WEEK_SYSTEMS: readonly SystemEntry<EndOfWeekFrame>[] = [
     frame.state, frame.jobs, frame.paidFor, frame.world.campaign?.employmentRules?.payRequiresAttendance === true,
   ))),
   traced("business", (frame) => withChanges(frame, business(frame.state, frame.world.businesses ?? []))),
-  traced("inventory", (frame) => withChanges(frame, inventory(frame.state, frame.items))),
+  traced("inventory", (frame) => withChanges(frame, inventory(frame.state, frame.items, frame.world.campaign?.rentShortfall))),
   traced("housing", (frame) => {
     const result = housing(frame.state, frame.items, frame.world.campaign?.rentShortfall);
     return { ...withChanges(frame, result), missedCents: result.missedCents };
   }),
   traced("finance_reconcile", (frame) => {
     const levied = withChanges(frame, financeReconcile(frame.state, frame.missedCents, frame.world.lateFeeBasisPoints, frame.world.evictionStages));
-    const owed = withChanges(levied, syncOverdueBalance(levied.state));
+    const owed = frame.world.campaign?.corrections === "apply" ? withChanges(levied, syncOverdueBalance(levied.state)) : levied;
     return withChanges(owed, debtInterest(owed.state, frame.world.campaign?.debtInterestBasisPointsPerWeek));
   }),
   traced("needs", (frame) => {

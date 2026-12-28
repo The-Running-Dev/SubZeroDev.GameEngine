@@ -8,6 +8,15 @@ hide_title: true
 
 ## 9. Projection
 
+**Forecast.** `planning.forecast` is the week's end and the next week's start run on the preview
+by the same code `end_week` runs, with every check failing, no random draw and no rival. So it
+equals what the week does except for what `uncertain` names.
+
+**Goal progress.** Under `corrections: "apply"` each active goal's `progressNotes` in the view has
+one note per top-level clause of its `conditions` (the children of `all` or `any`, else the whole
+condition), with `currentValue` and `targetValue` set for a comparison and `null` otherwise. The
+notes are derived, never stored.
+
 `SimulationView` is the `kindView` inside the core's `PlayerView` (04 §9) and carries **only
 what the generic surface does not** — the rule `StoryGraphView` follows (03 §9). Identity,
 `gameId` and `status` live on `Scene`/`PlayerView` already (04 §6, §9); repeating any of them
@@ -30,7 +39,8 @@ valid `plan.remove` index — is projection, in `SimulationView.plan` below.
 ```typescript
 interface SimulationPlanning {          // `SimulationView.planning`: what the plan does, computed by the resolvers
   entries: { index: number; actionType: ActionType; targetId?: string; ok: boolean;
-             reasonCode?: string; messageKey?: LocKey; timeCost: number; moneyCostCents: Cents; successChance?: number }[];
+             reasonCode?: string; messageKey?: LocKey; timeCost: number; moneyCostCents: Cents; successChance?: number;
+             certainty?: "guaranteed" | "conditional" }[];   // set where `ok`
   plannedTimeUnits: number;
   remainingTimeUnits: number;
   locationId: string;                   // where the player stands once the plan has run
@@ -40,7 +50,11 @@ interface SimulationPlanning {          // `SimulationView.planning`: what the p
              successChance?: number;    // under `checks: "roll"`; the roll itself is never projected
              timeCost: number; moneyCostCents: Cents }[];
   forecast: { wageCents: Cents; housingChargeCents: Cents; shortfallCents: Cents; interestCents: Cents;
-              consumption: { group: string; definitionId?: string }[] };
+              consumption: { group: string; definitionId?: string }[];
+              severanceCents: Cents; runningCostCents: Cents; lateFeeCents: Cents;
+              cashCents: Cents; debtCents: Cents; overdueRentCents: Cents;   // at the next week's start
+              nextCommittedTimeUnits: number; dismissed: boolean;
+              uncertain: ("events" | "opportunities" | "checks" | "rivals")[] };
 }
 
 interface SimulationView {
