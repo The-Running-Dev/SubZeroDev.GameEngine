@@ -108,6 +108,8 @@
 
 ### 7.16 Week Rules: Checks, Rewards, Planning and Money (S212)
 
+### 7.17 Rivals That Live the Week (S213)
+
 ## 8. Conditions and Requirements
 
 ### 8.1 Requirements

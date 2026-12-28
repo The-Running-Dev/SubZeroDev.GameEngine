@@ -190,4 +190,6 @@
 
 ## S212 — A Simulation Week Does What Its Content Says
 
+## S213 — A Rival Races the Player
+
 ## Landed

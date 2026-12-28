@@ -1590,3 +1590,9 @@ Context: Reviewing the game's save contract against the engine.
 Chosen: Record two gaps. `SimulationMigration` takes one `fromVersion`, so a save two campaign versions old fails; it is needed before a third version. `deserialize` does not check the kind version and `StoredSessionRecord` carries none.
 Rejected: **Building either now**: S212 adds no state shape, so nothing yet needs them.
 Reversibility: not applicable.
+
+### 2026-12-28 — S213: a rival is seated as the player
+Context: The first release of the game requires a rival that plays by the player's rules (contract §7.17).
+Chosen: A copy of the state puts the rival at `state.player` with its own week, and the player's resolvers and week systems run on it unchanged. Behaviour is opt-in under `rivalRules`. No `kindVersion` moves.
+Rejected: **A second set of rival resolvers**, which would drift from the player's. **An actor parameter through every system**, a change to most of the kind for the same result. **Raising the kind version**, with no shape change to a game without rivals.
+Reversibility: cheap until released; after that `rivalRules`, `AgentState.life` and the view field are public.

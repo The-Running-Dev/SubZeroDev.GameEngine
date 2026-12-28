@@ -104,6 +104,7 @@ upstream as a gap in this contract's shape.
   - <a id="714-remaining-campaign-physics-524"></a>[7.14 Remaining Campaign Physics (#524)](simulation-kind/07-content-definition-types.md#714-remaining-campaign-physics-524)
   - <a id="715-week-rules-employment-needs-possessions-and-rent-s212"></a>[7.15 Week Rules: Employment, Needs, Possessions and Rent (S212)](simulation-kind/07-content-definition-types.md#715-week-rules-employment-needs-possessions-and-rent-s212)
   - <a id="716-week-rules-checks-rewards-planning-and-money-s212"></a>[7.16 Week Rules: Checks, Rewards, Planning and Money (S212)](simulation-kind/07-content-definition-types.md#716-week-rules-checks-rewards-planning-and-money-s212)
+  - <a id="717-rivals-that-live-the-week-s213"></a>[7.17 Rivals That Live the Week (S213)](simulation-kind/07-content-definition-types.md#717-rivals-that-live-the-week-s213)
 - <a id="8-conditions-and-requirements"></a>[8. Conditions and Requirements](simulation-kind/08-conditions-and-requirements.md#8-conditions-and-requirements)
   - <a id="81-requirements"></a>[8.1 Requirements](simulation-kind/08-conditions-and-requirements.md#81-requirements)
   - <a id="82-collections-for-existscount-w1055"></a>[8.2 Collections for `exists`/`count` (W105.5)](simulation-kind/08-conditions-and-requirements.md#82-collections-for-existscount-w1055)
