@@ -25,9 +25,9 @@ import type { SimulationCampaign } from "./campaign.js";
  * beside the reference-site table that gives each member its list of state paths, so the two
  * cannot disagree (§16's own callout on why this union isn't restated in the contract).
  */
-export type SimulationIdDomain = "job" | "course" | "housing" | "item" | "event";
+export type SimulationIdDomain = "job" | "course" | "housing" | "item" | "event" | "goal";
 
-export const SIMULATION_ID_DOMAINS: readonly SimulationIdDomain[] = ["job", "course", "housing", "item", "event"];
+export const SIMULATION_ID_DOMAINS: readonly SimulationIdDomain[] = ["job", "course", "housing", "item", "event", "goal"];
 
 export type SimulationMigrationStep =
   /** Every reference to a key of `map`, in the named domain, becomes that key's value. */
@@ -196,6 +196,17 @@ function transformWorldEvent(state: Record<string, unknown>, ids: readonly strin
   };
 }
 
+/** `goals` is held by the game itself and by each rival, not by an actor. */
+function transformGoals(state: Record<string, unknown>, ids: readonly string[] | undefined, map: Readonly<Record<string, string>> | undefined): Record<string, unknown> {
+  const goals = (holder: Record<string, unknown>): Record<string, unknown> =>
+    Array.isArray(holder["goals"]) ? { ...holder, goals: mapArrayIdField(holder["goals"], "definitionId", ids, map) } : holder;
+  const world = isPlainObject(state["world"]) ? state["world"] : {};
+  const agents = Array.isArray(world["agents"])
+    ? world["agents"].map((agent) => (isPlainObject(agent) ? goals(agent) : agent))
+    : world["agents"];
+  return { ...goals(state), world: { ...world, agents } };
+}
+
 // ---------------------------------------------------------------------------
 // The four ops, dispatched per domain
 // ---------------------------------------------------------------------------
@@ -217,6 +228,8 @@ function applyRemapOrRemove(
       return applyToEveryActor(state, (a) => transformActorItem(a, ids, map));
     case "event":
       return transformWorldEvent(state, ids, map);
+    case "goal":
+      return transformGoals(state, ids, map);
   }
 }
 
@@ -286,6 +299,12 @@ function collectReferences(state: Record<string, unknown>, domain: SimulationIdD
       for (const entry of Array.isArray(state["scheduledEvents"]) ? state["scheduledEvents"] : []) pushIdField(entry, "eventId");
       for (const entry of Array.isArray(state["pendingEventResponses"]) ? state["pendingEventResponses"] : []) pushIdField(entry, "eventId");
       break;
+    case "goal":
+      for (const holder of [state, ...agents]) {
+        const goals = isPlainObject(holder) ? holder["goals"] : undefined;
+        for (const entry of Array.isArray(goals) ? goals : []) pushIdField(entry, "definitionId");
+      }
+      break;
   }
   return refs;
 }
@@ -296,6 +315,7 @@ const DOMAIN_COLLECTIONS: Record<SimulationIdDomain, keyof SimulationCampaign> =
   housing: "housing",
   item: "items",
   event: "events",
+  goal: "goals",
 };
 
 function domainResolves(campaign: SimulationCampaign, domain: SimulationIdDomain, id: string): boolean {

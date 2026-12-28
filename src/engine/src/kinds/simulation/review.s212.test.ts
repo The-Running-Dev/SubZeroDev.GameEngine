@@ -14,6 +14,8 @@ import { simulationKind } from "./kind.js";
 import { buildSimulationCampaign, type SimulationCampaignSource } from "./source.js";
 import type { SimulationPlanning } from "./planning.js";
 import type { SimulationKindState } from "./state.js";
+import type { SimulationCampaign } from "./campaign.js";
+import { applySimulationMigration } from "./migration.js";
 
 const KINDS = { simulation: simulationKind } as unknown as KindRegistry;
 
@@ -156,6 +158,41 @@ describe("review: goal progress", () => {
 
   it("is unchanged for a campaign without corrections", async () => {
     expect((await notesOf([goal, (s) => { delete s.corrections; }])).notes).toEqual([]);
+  });
+});
+
+describe("review: a withdrawn goal", () => {
+  const winnable: Edit = (s) => {
+    s.goals[0]!.conditions = { field: "player.finances.cashCents", operator: "greater_or_equal", value: 0 };
+    delete s.goals[0]!.requiredDurationWeeks;
+    delete s.goals[0]!.failureConditions;
+  };
+  const withdrawn: Edit = (s) => {
+    s.goals = [...s.goals, { ...structuredClone(s.goals[0]!), id: "goal-withdrawn" }];
+    s.scenarios[0]!.goalIds = [...s.scenarios[0]!.goalIds, "goal-withdrawn"];
+  };
+
+  it("leaves a migrated save, which can then be won on the goals that remain", () => {
+    const old = play([winnable, withdrawn]);
+    const next = setup(winnable);
+    const content = next.registry.campaigns.get("s212")!.content as SimulationCampaign;
+    const migrated = applySimulationMigration(old.state.kindState, "0.1.0", content, {
+      fromVersion: "0.1.0",
+      steps: [{ op: "remove", domain: "goal", ids: ["goal-withdrawn"] }, { op: "require", domain: "goal" }],
+    });
+    expect(migrated.ok).toBe(true);
+    const state = { ...old.state, kindState: migrated.value } as GameState;
+    const ended = next.engine.submitAction(state, "end_week").value!;
+    expect((ended.kindState as SimulationKindState).resolution?.resolution).toBe("goals_met");
+  });
+
+  it("is refused by require when left in place", () => {
+    const old = play([winnable, withdrawn]);
+    const content = setup(winnable).registry.campaigns.get("s212")!.content as SimulationCampaign;
+    const result = applySimulationMigration(old.state.kindState, "0.1.0", content, {
+      fromVersion: "0.1.0", steps: [{ op: "require", domain: "goal" }],
+    });
+    expect(result.ok).toBe(false);
   });
 });
 

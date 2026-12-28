@@ -4,9 +4,11 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 4635b29db21d344da61b7ffa1f318aae4459e63d4535791c81d023981810993f -->
+<!-- design-digest: a5dcbb6e987d11ff236d9a7e88873ea1e096523cdfb1fa250dbf02d53ce319eb -->
 
-<!-- design-digest: 4635b29db21d344da61b7ffa1f318aae4459e63d4535791c81d023981810993f -->
+<!-- design-digest: a5dcbb6e987d11ff236d9a7e88873ea1e096523cdfb1fa250dbf02d53ce319eb -->
+
+<!-- design-digest: a5dcbb6e987d11ff236d9a7e88873ea1e096523cdfb1fa250dbf02d53ce319eb -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -1029,7 +1031,7 @@ Important constraints:
   `EventChainDefinitionSource`. An optional inline label is lifted into the string table by
   `buildSimulationCampaign`; omission of the collection leaves existing output unchanged. No
   post-build addition of runtime declarations is needed. See
-  [Simulation Kind](/docs/engine/simulation-kind/content-definition-types#713-event-chains-w102) for the contract.
+  [Simulation Kind](/docs/engine/simulation-kind/content-definition-types/13-event-chains-w102#713-event-chains-w102) for the contract.
 - **The remaining weekly physics are optional flat fields on `SimulationCampaign`.** Weekly time
   budget, need drift, late fees, the eviction ladder, performance drift, per-action time costs,
   eat/rest/exercise need deltas and the socialize, negotiate, study and project gains each default
