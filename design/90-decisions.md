@@ -1636,9 +1636,3 @@ Context: A preview cannot both hide a roll and promise what the roll will allow,
 Chosen: The game's corrected design. The preview fails every draw; `end_week` refuses only on the preview and skips what a real draw invalidates. An accepted offer takes effect after pay, held within the one `end_week` call, so no state and no `kindVersion` change. The new pay order is gated on `employmentRules`, leaving other campaigns' replays alone.
 Rejected: **Refusing the week after a draw**, which makes refusal depend on a roll. **A pending-change field on the actor**, saved state for something that never outlives one call.
 Reversibility: cheap until released.
-
-### 2026-12-28 — S213: the view answers where, what a job needs, and whether a course will fail
-Context: The game's acceptance cases ask for travel totals, a preview of each place, current and needed job values, and course failure risk. The view had none, and a client would have had to repeat the rules.
-Chosen: Three lists on `planning`, and `offeredAt` on an option. Additive, for every campaign, with no state or save change. Course risk is a verdict with its rules named, since a course never rolls.
-Rejected: **A multi-stop travel action**, since the game's design settled on one `travel` per stop. **A failure percentage**, which would be invented. **Values for every requirement**, which would reveal luck and counters.
-Reversibility: cheap until released; after that the field names are public.
