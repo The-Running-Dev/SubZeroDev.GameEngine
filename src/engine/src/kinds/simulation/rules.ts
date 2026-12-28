@@ -102,6 +102,9 @@ export function takeJob<A extends ActorState>(
   return {
     actor: tier.actor,
     changes: [
+      ...(previous !== undefined
+        ? [{ path: `${pathPrefix}.career.history.${previous}`, op: "set" as const, value: "job_ended", reason: "job_ended", visible }]
+        : []),
       {
         path: `${pathPrefix}.career.currentEmployment.jobId`, op: "set", value: job.id,
         ...(previous !== undefined ? { previous } : {}), reason: "job_started", visible,
