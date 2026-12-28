@@ -102,7 +102,7 @@ import {
   applyNeedDeltas, checkChance, endEmployment, grantRewards, offerOpportunity, passed, reachTier, rollCheck, syncOverdueBalance, takeJob,
   type CheckDegree,
 } from "./rules.js";
-import { passedThresholds } from "./startOfWeek.js";
+import { enrolledThisWeek, passedThresholds, uncommittedFlag } from "./startOfWeek.js";
 import type {
   Cents,
   ContestClaim,
@@ -649,7 +649,8 @@ function promote(
     if (!target) continue;
     // §7.16 — `baseChance` is a percentage; a missed roll means no promotion this week.
     if (campaign?.checks === "roll" && world.checkRng) {
-      const roll = world.checkRng(`player.promotion.${target.id}`).nextPercent();
+      // A certain promotion draws nothing, and clears its chance by the whole of it.
+      const roll = path.baseChance < 100 ? world.checkRng(`player.promotion.${target.id}`).nextPercent() : 0;
       if (roll > path.baseChance) break;
       world.margin?.(target.id, path.baseChance - roll);
     }
@@ -710,7 +711,10 @@ function employment(
   const changed = after?.jobId !== before?.jobId;
   let next = resolved;
   if (!changed && after !== undefined) {
-    const asEnded = { ...resolved, player: { ...resolved.player, career: { ...resolved.player.career, currentEmployment: held! } } };
+    // A promotion is decided on the career the week was worked with: this week is not yet
+    // counted in `totalWeeksEmployed`, so a requirement on it is met a week after it is reached.
+    const { totalWeeksEmployed } = state.player.career;
+    const asEnded = { ...resolved, player: { ...resolved.player, career: { ...resolved.player.career, currentEmployment: held!, totalWeeksEmployed } } };
     const promoted = promote(asEnded, resolved, jobs, world);
     next = promoted.state;
     changes.push(...promoted.changes);
@@ -762,6 +766,17 @@ function education(
     const flagKey = attendanceFlagKey(enrollment.courseId);
     const attended = flags[flagKey] === true;
     if (flagKey in flags) flags = { ...flags, [flagKey]: false };
+
+    // §7.15 — a course week is one whose hours were committed at its start. The week of
+    // enrolling is none at all; one whose hours did not fit is a missed session, no progress.
+    if (enrolledThisWeek(state, enrollment, campaign)) {
+      nextEnrollments.push(enrollment);
+      continue;
+    }
+    if (flags[uncommittedFlag(`course:${enrollment.courseId}`)] === true) {
+      nextEnrollments.push({ ...enrollment, missedSessions: enrollment.missedSessions + 1 });
+      continue;
+    }
 
     const weeksCompleted = enrollment.weeksCompleted + 1;
     const attendedUnits = enrollment.attendedUnits + (attended ? 1 : 0);
@@ -2038,6 +2053,15 @@ export interface EndOfWeekWorld {
  * reads no field of it. Splitting them into a separate "context" parameter would mean a
  * second thing to thread, which the substrate has no way to carry.
  */
+/** What the week charged and used, as the systems computed it. Not all of it is a change: under
+ *  `"arrears"` a charge cash could not cover moves no cash. */
+export interface WeekFigures {
+  readonly housingChargeCents: Cents;
+  readonly shortfallCents: Cents;
+  readonly lateFeeCents: Cents;
+  readonly consumption: ReturnType<typeof nextConsumption>;
+}
+
 interface EndOfWeekFrame {
   readonly state: SimulationKindState;
   readonly changes: readonly StateChange[];
@@ -2049,6 +2073,7 @@ interface EndOfWeekFrame {
    * in an ordered list is — §3's ordering claim made visible instead of implicit.
    */
   readonly missedCents: Cents;
+  readonly figures: WeekFigures;
   /** Set by `employment` when the week is not paid for the job now held. */
   readonly paidFor?: Employment | null;
   readonly emit: ResolutionEmitter;
@@ -2111,15 +2136,23 @@ const END_OF_WEEK_SYSTEMS: readonly SystemEntry<EndOfWeekFrame>[] = [
     frame.state, frame.jobs, frame.paidFor, frame.world.campaign?.employmentRules?.payRequiresAttendance === true,
   ))),
   traced("business", (frame) => withChanges(frame, business(frame.state, frame.world.businesses ?? []))),
-  traced("inventory", (frame) => withChanges(frame, inventory(frame.state, frame.items, frame.world.campaign?.rentShortfall))),
+  traced("inventory", (frame) => ({
+    ...withChanges(frame, inventory(frame.state, frame.items, frame.world.campaign?.rentShortfall)),
+    figures: { ...frame.figures, consumption: nextConsumption(frame.state, frame.items) },
+  })),
   traced("housing", (frame) => {
     const result = housing(frame.state, frame.items, frame.world.campaign?.rentShortfall);
-    return { ...withChanges(frame, result), missedCents: result.missedCents };
+    const figures = { ...frame.figures, housingChargeCents: housingChargeCents(frame.state, frame.items), shortfallCents: result.missedCents };
+    return { ...withChanges(frame, result), missedCents: result.missedCents, figures };
   }),
   traced("finance_reconcile", (frame) => {
     const levied = withChanges(frame, financeReconcile(frame.state, frame.missedCents, frame.world.lateFeeBasisPoints, frame.world.evictionStages));
     const owed = frame.world.campaign?.corrections === "apply" ? withChanges(levied, syncOverdueBalance(levied.state)) : levied;
-    return withChanges(owed, debtInterest(owed.state, frame.world.campaign?.debtInterestBasisPointsPerWeek));
+    const overdue = levied.state.player.housing.overdueRentCents - frame.state.player.housing.overdueRentCents;
+    return {
+      ...withChanges(owed, debtInterest(owed.state, frame.world.campaign?.debtInterestBasisPointsPerWeek)),
+      figures: { ...frame.figures, lateFeeCents: overdue - frame.missedCents },
+    };
   }),
   traced("needs", (frame) => {
     const result = needs(frame.state, frame.world.needDriftPerWeek, frame.world.campaign);
@@ -2169,10 +2202,11 @@ export function runEndOfWeek(
   courses: readonly CourseDefinition[] = [],
   items: readonly ItemDefinition[] = [],
   world: EndOfWeekWorld = {},
-): { state: SimulationKindState; changes: StateChange[]; messages: OutcomeMessage[] } {
+): { state: SimulationKindState; changes: StateChange[]; messages: OutcomeMessage[]; figures: WeekFigures } {
+  const figures: WeekFigures = { housingChargeCents: 0, shortfallCents: 0, lateFeeCents: 0, consumption: [] };
   const final = runSystems<EndOfWeekFrame>(
-    { state, changes: [], messages: [], missedCents: 0, emit, goalDefs, goalFailurePrecedence, jobs, courses, items, world },
+    { state, changes: [], messages: [], missedCents: 0, figures, emit, goalDefs, goalFailurePrecedence, jobs, courses, items, world },
     END_OF_WEEK_SYSTEMS,
   );
-  return { state: final.state, changes: [...final.changes], messages: [...final.messages] };
+  return { state: final.state, changes: [...final.changes], messages: [...final.messages], figures: final.figures };
 }

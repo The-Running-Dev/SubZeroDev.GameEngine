@@ -33,6 +33,7 @@
  */
 
 import type { ResolutionEmitter } from "../../core/observability/types.js";
+import type { CourseEnrollment } from "./actor.js";
 import type { NeedThreshold, SimulationCampaign } from "./campaign.js";
 import type { CourseDefinition } from "./content.js";
 import { SIMULATION_EVENTS } from "./events.js";
@@ -106,38 +107,50 @@ export function passedThresholds(state: SimulationKindState, campaign: Simulatio
   });
 }
 
+/** §7.15 — under `corrections`, hours are committed only as a week starts, so the week of
+ *  enrolling has none for that course. */
+export function enrolledThisWeek(state: SimulationKindState, enrollment: CourseEnrollment, campaign: SimulationCampaign | undefined): boolean {
+  return campaign?.corrections === "apply" && enrollment.startedWeek === state.calendar.currentWeek;
+}
+
 /** §7.15 — the flag saying a commitment did not fit this week. */
 export const uncommittedFlag = (key: string): string => `uncommitted:${key}`;
 
-/** The week's commitments in the order they claim time: thresholds, the job, then courses. Where
- *  `commitsTime` or a floor applies, each is committed whole or not at all. */
+/**
+ * The week's commitments. Where `commitsTime` or a floor applies they claim time in order:
+ * thresholds and time-committing effects as one block, then the job, then courses in enrollment
+ * order, each of those whole or not at all. A block that nets negative frees time for the rest.
+ * Otherwise everything is summed and the effects applied to the sum, as before S212.
+ */
 function commitments(state: SimulationKindState, courses: readonly CourseDefinition[], campaign: SimulationCampaign | undefined) {
   const passed = passedThresholds(state, campaign);
-  const floor = passed.length > 0 ? campaign?.minimumFreeTimeUnits : undefined;
-  const cap = Math.max(0, state.calendar.totalTimeUnits - state.calendar.spentTimeUnits - (floor ?? 0));
-  const whole = campaign?.employmentRules?.commitsTime === true || campaign?.minimumFreeTimeUnits !== undefined;
-  const job = jobCommitment(state, campaign);
+  const thresholds = passed.reduce((sum, t) => sum + (t.committedTimeUnits ?? 0), 0);
+  const effects = collectModifiers(state.activeEffects, COMMITTED_TIME_PATH);
+  const free = state.calendar.totalTimeUnits - state.calendar.spentTimeUnits;
+  const active = state.player.education.enrollments.filter((e) => e.status === "active");
   const claims = [
-    ...passed.map((t) => ({ key: undefined as string | undefined, units: t.committedTimeUnits ?? 0 })),
-    { key: job > 0 ? "job" : undefined, units: job },
-    ...state.player.education.enrollments.filter((e) => e.status === "active").map((e) => ({
-      key: `course:${e.courseId}` as string | undefined, units: courses.find((c) => c.id === e.courseId)?.weeklyTimeCost ?? 0,
-    })),
+    { key: "job", units: jobCommitment(state, campaign) },
+    ...active.map((e) => ({ key: `course:${e.courseId}`, units: courses.find((c) => c.id === e.courseId)?.weeklyTimeCost ?? 0 })),
   ];
-  let sum = 0;
-  const uncommitted: string[] = [];
-  for (const claim of claims) {
-    if (!whole || sum + claim.units <= cap) sum += claim.units;
-    else if (claim.key !== undefined) uncommitted.push(claim.key);
+
+  if (campaign?.employmentRules?.commitsTime !== true && campaign?.minimumFreeTimeUnits === undefined) {
+    const sum = claims.reduce((total, claim) => total + claim.units, thresholds);
+    return { committedTimeUnits: Math.min(Math.max(0, combineModifiers(sum, effects)), free), uncommitted: [] };
   }
-  return { sum, cap: floor === undefined ? state.calendar.totalTimeUnits - state.calendar.spentTimeUnits : cap, uncommitted };
+
+  const cap = Math.max(0, free - (passed.length > 0 ? campaign.minimumFreeTimeUnits ?? 0 : 0));
+  let committed = Math.min(combineModifiers(thresholds, effects), cap);
+  const uncommitted: string[] = [];
+  for (const { key, units } of claims) {
+    if (units === 0) continue;
+    if (committed + units <= cap) committed += units;
+    else uncommitted.push(key);
+  }
+  return { committedTimeUnits: Math.max(0, committed), uncommitted };
 }
 
 function timeCommit(state: SimulationKindState, courses: readonly CourseDefinition[], campaign?: SimulationCampaign): SimulationKindState {
-  const { sum, cap, uncommitted } = commitments(state, courses, campaign);
-  const modifiers = collectModifiers(state.activeEffects, COMMITTED_TIME_PATH);
-  const combined = combineModifiers(sum, modifiers);
-  const committedTimeUnits = Math.min(Math.max(0, combined), cap);
+  const { committedTimeUnits, uncommitted } = commitments(state, courses, campaign);
   // Last week's marks are cleared, and only marks that exist or are needed are written.
   const flags = { ...state.player.flags };
   for (const key of Object.keys(flags)) if (key.startsWith("uncommitted:")) flags[key] = false;

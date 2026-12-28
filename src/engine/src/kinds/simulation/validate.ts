@@ -593,11 +593,16 @@ function validateRewards(content: SimulationCampaign): ValidationError[] {
     relationship: ids(content.npcs), attribute: ATTRIBUTES,
   };
   const integer = (value: unknown): boolean => Number.isInteger(value);
+  // A bare key, not the path a condition reads it by: `player.skills.x` would open a new skill.
+  const key = (target: string): boolean => target !== "" && !target.includes(".");
+  const skills = ids(content.skills);
   return allRewards(content).flatMap((reward) => {
     const target = typeof reward.target === "string" ? reward.target : "";
     const value: unknown = reward.value;
     const named = known[reward.type];
     if (named && !named.has(target)) return [error("dangling_reference", target || reward.type)];
+    // Declaring skills is optional; a campaign that declares any is held to its list.
+    if (reward.type === "skill" && key(target) && skills.size > 0 && !skills.has(target)) return [error("dangling_reference", target)];
     if (reward.type === "modifier") {
       const modifier = value as Partial<Modifier> | undefined;
       const shaped = isPlainObject(value) && typeof modifier!.target === "string" && typeof modifier!.value === "number"
@@ -606,9 +611,9 @@ function validateRewards(content: SimulationCampaign): ValidationError[] {
     }
     const valid = ({
       money: () => integer(value),
-      skill: () => target !== "" && integer(value) && (value as number) >= 0 && (value as number) <= 100,
+      skill: () => key(target) && integer(value) && (value as number) >= 0 && (value as number) <= 100,
       attribute: () => integer(value),
-      reputation: () => target !== "" && integer(value),
+      reputation: () => key(target) && integer(value),
       relationship: () => integer(value),
       item: () => value === undefined || (integer(value) && (value as number) > 0),
       // Absent takes the course's own level, which must then be one.

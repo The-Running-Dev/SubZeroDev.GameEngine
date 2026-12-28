@@ -3287,8 +3287,13 @@ Acceptance:
   - S212.10 The forecast's money figures equal what the week then does where nothing is uncertain.
   - S212.11 Under `"strict"` a plan may name what an earlier entry creates, and no made-up id.
   - S212.12 Under `rewards: "all"` a malformed reward from any source is refused at load.
-Out of scope: Rivals' trait effects; enforcing `unlockedBy`; regenerating the portable schema,
-              which ServiceContract owns.
+  - S212.13 A promotion on total time employed happens the week it did at `d8712e7`, and saves written
+    then continue identically.
+  - S212.14 A course gives no credit for a week that did not start with its hours committed.
+  - S212.15 Thresholds and time effects claim time before the job, and the job before courses.
+  - S212.16 A portable campaign with every new field passes the pinned schema and `game-engine
+    check`, and plays as the built one; a misspelled or misvalued field is refused.
+Out of scope: Rivals' trait effects; enforcing `unlockedBy`.
 
 ## S213 — A Rival Races the Player
 

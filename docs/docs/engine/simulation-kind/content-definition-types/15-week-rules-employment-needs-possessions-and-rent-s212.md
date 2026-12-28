@@ -56,13 +56,32 @@ In every campaign, a skill or reputation never gained, and any figure of a job n
 `0` (`jobId` as `""`) in a condition. The condition is read strictly first and this reading is
 used only where the strict one threw, so no condition that answered before answers differently.
 
-**Commitments.** At each week's start time is claimed in this order: passed thresholds, the job,
-then active courses. Where `commitsTime` or `minimumFreeTimeUnits` is set, each claim is taken
-whole or not at all. `minimumFreeTimeUnits` applies only while a threshold is passed and is what
-commitments must then leave free. A job or course that did not fit sets
-`player.flags["uncommitted:job"]` or `["uncommitted:course:<courseId>"]` for that week, with a
-`time_not_committed` change; `work`, `work_overtime` and that course's `attend_class` are refused
-with `time_not_committed`, so the week pays no attendance wage for that job.
+**Commitments** are set only as a week starts. Where `commitsTime` or `minimumFreeTimeUnits` is
+set, time is claimed in this order:
+
+1. One block: the passed thresholds' units with every time-committing effect applied to them.
+   While a threshold is passed, it stops at the week's total less `minimumFreeTimeUnits`.
+2. The job.
+3. Active courses, in enrollment order.
+
+The job and each course are committed whole or not at all, against the same limit. A block that
+nets negative frees time for the rest; committed time is never below `0`. Where neither field is
+set, everything is summed and the effects apply to the sum, as before S212.
+
+A job or course that did not fit sets `player.flags["uncommitted:job"]` or
+`["uncommitted:course:<courseId>"]` for that week, with a `time_not_committed` change. `work`,
+`work_overtime` and that course's `attend_class` are then refused with `time_not_committed`, so the
+job pays no attendance wage. The course's week is a missed session and does not count toward its
+duration.
+
+**Course weeks.** Under `corrections: "apply"` a course has no committed hours in the week of
+enrolling, so `attend_class` and `study` for it are refused with `time_not_committed` and the week
+is neither progress nor a miss. Duration counts from the first week that starts with the course
+enrolled. Withdrawing keeps the week's hours committed; enrolling again is a new enrollment, with
+the same first week. Without `corrections`, a class may be attended in the week of enrolling.
+
+**Promotion** requirements read the career as the week was worked: `totalWeeksEmployed` does not yet
+count the week that is ending. This holds in every campaign and predates S212.
 
 **`rentShortfall: "arrears"`** also covers items: a week's running cost takes cash down to `0` and
 the rest is added to `debtCents`, as a `running_cost_owed` change.

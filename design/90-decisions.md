@@ -1591,6 +1591,12 @@ Chosen: Record two gaps. `SimulationMigration` takes one `fromVersion`, so a sav
 Rejected: **Building either now**: S212 adds no state shape, so nothing yet needs them.
 Reversibility: not applicable.
 
+### 2026-12-28 — S212: a course week starts committed, and effects claim time before the job
+Context: A second review found a class could be attended before its hours were committed, effects were added after the job and courses had claimed time, some forecast figures were still worked out beside the week, and a promotion counted the week it ended.
+Chosen: Hours are committed only as a week starts, for courses as for jobs, under `corrections`. A week whose hours did not fit is a missed session that does not advance the course. Thresholds and effects form one block ahead of the job. The week returns the figures its systems used, and the forecast shows those. Promotion keeps its order from before S212 in every campaign.
+Rejected: **Counting an unfitted week toward duration**, which completes a course on hours never spent. **A new promotion order behind `corrections`**, a second rule nobody asked for. **Recomputing charges in the view**, which had already drifted.
+Reversibility: cheap until released.
+
 ### 2026-12-28 — S212: outcome-changing fixes are opt-in, and the forecast runs the week
 Context: Review found the unconditional fixes changed how unchanged campaigns and their logs resolve, and a hand-written forecast that disagreed with the week.
 Chosen: `corrections: "apply"` gates the fixes that change outcomes; the lenient condition read is used only where the strict one threw. `advance` and the forecast share one week-end function. Commitments are whole, with an optional free-time floor. No saved field is added.

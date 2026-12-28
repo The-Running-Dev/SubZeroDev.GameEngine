@@ -3,22 +3,21 @@
  *
  * The planned actions are resolved, in plan order, through the same `RESOLVER_TABLE`
  * `end_week` uses, onto a copy that is thrown away. A refused entry is reported and skipped.
- * Nothing here runs a week system or a rival, and the one random draw a resolver can take
- * (`negotiate_job_terms`) is replaced by a losing roll, so the view reveals no outcome the
- * player has not seen yet.
+ * The forecast then runs the week's end on that copy. No rival runs, and every draw is replaced
+ * by the worst roll, so the view reveals no outcome the player has not seen yet.
  */
 
 import type { ResolutionEmitter } from "../../core/observability/types.js";
 import type { RngHandle } from "../../core/determinism/types.js";
 import { resolveWeekEnd, type WeekEndDraws } from "./weekEnd.js";
+import type { StateChange } from "../../core/kernel/reasons.js";
 import type { KindContext, ProjectionContext } from "../../core/kernel/types.js";
 import type { LocKey } from "../../core/localization/types.js";
 import { simulationContent, type SimulationCampaign } from "./campaign.js";
 import { evaluateSimulationCondition } from "./conditions.js";
 import type { CheckDefinition, Requirement } from "./content.js";
-import { housingChargeCents, nextConsumption } from "./endOfWeek.js";
 import type { ActionType, GameAction } from "./plan.js";
-import { RESOLVER_TABLE, fixedTimeCost, governingMaintenanceRule, repairCostCents, totalMoveCost, workTimeCost } from "./resolvers.js";
+import { type ActionValidation, RESOLVER_TABLE, fixedTimeCost, governingMaintenanceRule, repairCostCents, totalMoveCost, workTimeCost } from "./resolvers.js";
 import { resolveAction } from "./resolve.js";
 import { checkChance } from "./rules.js";
 import type { SimulationFixedTimeAction } from "./campaign.js";
@@ -33,7 +32,8 @@ export interface PlannedEntry {
   messageKey?: LocKey;
   timeCost: number;
   moneyCostCents: Cents;
-  /** Set where the entry draws (§7.16). The preview shows it as failed. */
+  /** Set where the entry has a check, drawn as it runs or as a week ends (§7.16). The preview
+   *  shows a failure. */
   successChance?: number;
   /** Set where `ok`. `"conditional"` follows an entry that draws, so the draw may change it. */
   certainty?: "guaranteed" | "conditional";
@@ -86,7 +86,8 @@ export interface SimulationPlanning {
   locationId: string;
   cashCents: Cents;
   options: PlanningOption[];
-  forecast: WeekForecast;
+  /** Absent only where content holds a condition the week's end cannot read. */
+  forecast?: WeekForecast;
 }
 
 /** The action types whose resolver requires the location to list them. */
@@ -103,10 +104,27 @@ const UNTARGETED: readonly ActionType[] = [
   "pay_bills", "borrow_money", "repay_debt", "deposit_savings", "invest",
 ];
 
-/** A draw that never succeeds: the view must show no outcome that has not happened. */
+/** The worst roll there is, so only what cannot fail succeeds: the view must show no outcome
+ *  that has not happened. */
+const WORST_ROLL = 100;
+
 function withoutChance(ctx: KindContext): KindContext {
-  return { ...ctx, derive: (streamId) => ({ ...ctx.derive(streamId), nextPercent: () => 101 }) };
+  return { ...ctx, derive: (streamId) => ({ ...ctx.derive(streamId), nextPercent: () => WORST_ROLL }) };
 }
+
+/** Content can hold a condition that throws when read, such as a mistyped field. Playing never
+ *  reads it until an action does, so looking at a plan must not fail on it either. */
+function readable<T>(read: () => T, otherwise: T): T {
+  try {
+    return read();
+  } catch {
+    return otherwise;
+  }
+}
+
+const UNREADABLE: ActionValidation = {
+  valid: false, errors: [{ code: "requirement_unmet", messageKey: "simulation.reason.requirement_unmet" }], warnings: [],
+};
 
 interface Price { timeCost: number; moneyCostCents: Cents }
 
@@ -264,12 +282,13 @@ export function planResult(
   actorId: string,
   ctx: KindContext,
   engineRef: (key: LocKey) => LocKey = (key) => key,
-): { state: SimulationKindState; entries: PlannedEntry[]; acceptedOffers: Record<string, string> } {
+): { state: SimulationKindState; entries: PlannedEntry[]; acceptedOffers: Record<string, string>; changes: StateChange[]; drew: boolean } {
   const state = seated(source, actorId);
   const content = simulationContent(ctx.campaign.content);
   const planCtx = withoutChance(ctx);
   let working = state;
-  let drawn_ = false;
+  let afterDraw = false;
+  const changes: StateChange[] = [];
   const acceptedOffers: Record<string, string> = {};
 
   const entries: PlannedEntry[] = (state.plan?.actions ?? []).map((action, index) => {
@@ -278,19 +297,23 @@ export function planResult(
       const code = "action_not_available";
       return { ...base, ok: false, reasonCode: code, messageKey: engineRef(`core.reason.${code}`), timeCost: 0, moneyCostCents: 0 };
     }
-    const validation = RESOLVER_TABLE[action.type].canExecute(working, action, planCtx);
+    const type = action.type;
+    const validation = readable(() => RESOLVER_TABLE[type].canExecute(working, action, planCtx), UNREADABLE);
     const price = listPrice(action, working, content, planCtx);
-    const drawn = action.type === "maintain_item" || action.type === "negotiate_job_terms" ? chanceOf(action, working, content) : {};
+    const drawn = chanceOf(action, working, content);
+    // An application or an answer is drawn as a week ends, after every entry, so none rests on it.
+    const drawsNow = (type === "maintain_item" || type === "negotiate_job_terms") && isDraw(drawn.successChance);
     if (!validation.valid) {
       const error = validation.errors[0]!;
       return { ...base, ok: false, reasonCode: error.code, messageKey: refKey(engineRef, error.code, error.messageKey), ...price, ...drawn };
     }
     const resolved = resolveAction(working, action, planCtx);
     working = resolved.state;
+    changes.push(...resolved.changes);
     if (resolved.acceptedJobId !== undefined) acceptedOffers[action.actorId] = resolved.acceptedJobId;
     // §7.16 — what follows a draw rests on how it came out.
-    const certainty = drawn_ ? "conditional" as const : "guaranteed" as const;
-    drawn_ ||= drawn.successChance !== undefined;
+    const certainty = afterDraw ? "conditional" as const : "guaranteed" as const;
+    afterDraw ||= drawsNow;
     return {
       ...base,
       ...drawn,
@@ -301,21 +324,21 @@ export function planResult(
     };
   });
 
-  return { state: working, entries, acceptedOffers };
+  return { state: working, entries, acceptedOffers, changes, drew: afterDraw };
 }
 
 export function planningFor(source: SimulationKindState, actorId: string, ctx: ProjectionContext): SimulationPlanning {
   const state = seated(source, actorId);
   const content = simulationContent(ctx.campaign.content);
   const planCtx = withoutChance(ctx);
-  const { state: working, entries, acceptedOffers } = planResult(source, actorId, ctx, ctx.engineRef);
+  const { state: working, entries, acceptedOffers, changes, drew } = planResult(source, actorId, ctx, ctx.engineRef);
 
   const answersDue = unaddressedPendingResponses(state).length > 0;
   const options: PlanningOption[] = candidates(working, content).map((candidate) => {
     const action = asAction(candidate);
     const price = listPrice(action, working, content, planCtx);
     const unmet = targetRequirements(action, working, content)
-      .filter((r) => !evaluateSimulationCondition(r.condition, working))
+      .filter((r) => !readable(() => evaluateSimulationCondition(r.condition, working), false))
       .map((r) => r.messageKey);
     const base = {
       actionType: candidate.type,
@@ -329,7 +352,8 @@ export function planningFor(source: SimulationKindState, actorId: string, ctx: P
       const code = "event_response_pending";
       return { ...base, available: false, reasonCode: code, messageKey: ctx.engineRef(`simulation.reason.${code}`), ...price };
     }
-    const validation = RESOLVER_TABLE[candidate.type as Exclude<ActionType, "custom">].canExecute(working, action, planCtx);
+    const type = candidate.type as Exclude<ActionType, "custom">;
+    const validation = readable(() => RESOLVER_TABLE[type].canExecute(working, action, planCtx), UNREADABLE);
     if (!validation.valid) {
       const error = validation.errors[0]!;
       return { ...base, available: false, reasonCode: error.code, messageKey: refKey(ctx.engineRef, error.code, error.messageKey), ...price };
@@ -342,6 +366,8 @@ export function planningFor(source: SimulationKindState, actorId: string, ctx: P
     };
   });
 
+  const week = { weekStartEmployment: state.player.career.currentEmployment ?? null, acceptedOffers };
+  const ahead = readable(() => forecast(working, changes, content, week, drew), undefined);
   return {
     entries,
     plannedTimeUnits: working.calendar.spentTimeUnits - state.calendar.spentTimeUnits,
@@ -349,60 +375,51 @@ export function planningFor(source: SimulationKindState, actorId: string, ctx: P
     locationId: working.player.currentLocationId,
     cashCents: working.player.finances.cashCents,
     options,
-    forecast: forecast(working, content, { weekStartEmployment: state.player.career.currentEmployment ?? null, acceptedOffers }, entries),
+    ...(ahead !== undefined ? { forecast: ahead } : {}),
   };
 }
 
 const SILENT: ResolutionEmitter = { emit: () => {} };
-/** A stream that only ever loses: nothing uncertain is anticipated, and no draw is spent. */
-const LOSES = { nextPercent: () => 101 } as unknown as RngHandle;
+
+/** Whether a chance leaves anything to chance. */
+const isDraw = (chance: number | undefined): boolean => chance !== undefined && chance > 0 && chance < 100;
 
 /** The week's end as far as it follows from the plan: the week itself, run on the preview with
- *  every check failing and no random event, opportunity or rival. */
+ *  every check failing and no random event, opportunity or rival. Every figure is one the week
+ *  produced; none is worked out again here. */
 function forecast(
   state: SimulationKindState,
+  planned: readonly StateChange[],
   content: SimulationCampaign,
   week: Pick<WeekEndDraws, "weekStartEmployment" | "acceptedOffers">,
-  entries: readonly PlannedEntry[],
+  drewInPlan: boolean,
 ): WeekForecast {
-  const ended = resolveWeekEnd(state, [], content, SILENT, { ...week, checkRng: () => LOSES });
-  const total = (reason: string): Cents => ended.changes
-    .filter((c) => c.reason === reason && c.path.startsWith("player."))
+  let drew = drewInPlan;
+  const checkRng = (): RngHandle => ({ nextPercent: () => { drew = true; return WORST_ROLL; } }) as unknown as RngHandle;
+  const { state: next, changes, figures } = resolveWeekEnd(state, planned, content, SILENT, { ...week, checkRng });
+  const total = (...reasons: string[]): Cents => changes
+    .filter((c) => reasons.includes(c.reason) && c.path.startsWith("player."))
     .reduce((sum, c) => sum + (c.value as number), 0);
-  const consumption = nextConsumption(state, content.items);
-  const used = new Set(consumption.flatMap((c) => (c.item ? [c.item.instanceId] : [])));
-  const inventory = state.player.inventory.flatMap((item) => {
-    if (!used.has(item.instanceId)) return [item];
-    return item.quantity > 1 ? [{ ...item, quantity: item.quantity - 1 }] : [];
-  });
-  const wageCents = total("wage_payment");
-  const charge = housingChargeCents({ ...state, player: { ...state.player, inventory } }, content.items);
-  const rent = ended.changes.find((c) => c.reason === "rent_charged");
-  const onHand = Math.max(0, (rent?.previous as number | undefined) ?? state.player.finances.cashCents);
-  const { finances, housing, career } = ended.state.player;
-  const arrearsBefore = state.player.housing.overdueRentCents;
-  const shortfallCents = Math.max(0, charge - onHand);
-  const uncertain: ForecastUncertainty[] = [
-    ...(content.events.length > 0 ? ["events" as const] : []),
-    ...(content.opportunities.length > 0 ? ["opportunities" as const] : []),
-    ...(entries.some((e) => e.successChance !== undefined) || content.checks === "roll" ? ["checks" as const] : []),
-    ...(state.world.agents.length > 0 ? ["rivals" as const] : []),
-  ];
+  const { finances, housing } = next.player;
   return {
-    wageCents,
-    housingChargeCents: charge,
-    shortfallCents,
+    wageCents: total("wage_payment"),
+    housingChargeCents: figures.housingChargeCents,
+    shortfallCents: figures.shortfallCents,
     interestCents: total("debt_interest"),
-    consumption: consumption.map((c) => ({ group: c.group, ...(c.definition ? { definitionId: c.definition.id } : {}) })),
+    consumption: figures.consumption.map((c) => ({ group: c.group, ...(c.definition ? { definitionId: c.definition.id } : {}) })),
     severanceCents: total("severance_paid"),
-    runningCostCents: total("item_cost_charged") + total("running_cost_owed"),
-    lateFeeCents: shortfallCents > 0 ? Math.max(0, housing.overdueRentCents - arrearsBefore - shortfallCents) : 0,
+    runningCostCents: total("item_cost_charged", "running_cost_owed"),
+    lateFeeCents: figures.lateFeeCents,
     cashCents: finances.cashCents,
-    debtCents: finances.debtCents ?? 0,
+    debtCents: finances.debtCents,
     overdueRentCents: housing.overdueRentCents,
-    nextCommittedTimeUnits: ended.state.calendar.committedTimeUnits,
-    dismissed: state.player.career.currentEmployment !== undefined && !career.currentEmployment
-      && ended.changes.some((c) => c.reason === "job_terminated"),
-    uncertain,
+    nextCommittedTimeUnits: next.calendar.committedTimeUnits,
+    dismissed: changes.some((c) => c.reason === "job_terminated"),
+    uncertain: [
+      ...(content.events.length > 0 ? ["events" as const] : []),
+      ...(content.opportunities.length > 0 ? ["opportunities" as const] : []),
+      ...(drew ? ["checks" as const] : []),
+      ...(state.world.agents.length > 0 ? ["rivals" as const] : []),
+    ],
   };
 }
