@@ -1,0 +1,311 @@
+/**
+ * Simulation kind — the planning projection (10-simulation-kind.md §9.1).
+ *
+ * The planned actions are resolved, in plan order, through the same `RESOLVER_TABLE`
+ * `end_week` uses, onto a copy that is thrown away. A refused entry is reported and skipped.
+ * Nothing here runs a week system or a rival, and the one random draw a resolver can take
+ * (`negotiate_job_terms`) is replaced by a losing roll, so the view reveals no outcome the
+ * player has not seen yet.
+ */
+
+import type { KindContext, ProjectionContext } from "../../core/kernel/types.js";
+import type { LocKey } from "../../core/localization/types.js";
+import { simulationContent, type SimulationCampaign } from "./campaign.js";
+import { evaluateSimulationCondition } from "./conditions.js";
+import type { Requirement } from "./content.js";
+import { housingChargeCents, itemRunningCostCents, nextConsumption, weekWageCents } from "./endOfWeek.js";
+import type { ActionType, GameAction } from "./plan.js";
+import { RESOLVER_TABLE, fixedTimeCost, governingMaintenanceRule, repairCostCents, totalMoveCost } from "./resolvers.js";
+import type { SimulationFixedTimeAction } from "./campaign.js";
+import { unaddressedPendingResponses, type Cents, type SimulationKindState } from "./state.js";
+
+export interface PlannedEntry {
+  index: number;
+  actionType: ActionType;
+  targetId?: string;
+  ok: boolean;
+  reasonCode?: string;
+  messageKey?: LocKey;
+  timeCost: number;
+  moneyCostCents: Cents;
+}
+
+export interface PlanningOption {
+  actionType: ActionType;
+  targetId?: string;
+  choiceId?: string;
+  available: boolean;
+  reasonCode?: string;
+  messageKey?: LocKey;
+  /** Every failed requirement, where the target has requirements. */
+  unmet?: LocKey[];
+  /** The percentage chance of a checked option under `checks: "roll"` (§7.16). Never the roll. */
+  successChance?: number;
+  timeCost: number;
+  moneyCostCents: Cents;
+}
+
+export interface WeekForecast {
+  wageCents: Cents;
+  housingChargeCents: Cents;
+  /** The part of the housing charge the cash on hand will not cover. */
+  shortfallCents: Cents;
+  /** One per consumable group; no `definitionId` means the player owns none of that group. */
+  consumption: { group: string; definitionId?: string }[];
+}
+
+export interface SimulationPlanning {
+  entries: PlannedEntry[];
+  plannedTimeUnits: number;
+  remainingTimeUnits: number;
+  /** Where the player stands once the plan has run. */
+  locationId: string;
+  cashCents: Cents;
+  options: PlanningOption[];
+  forecast: WeekForecast;
+}
+
+/** The action types whose resolver requires the location to list them. */
+const ANYWHERE: ReadonlySet<ActionType> = new Set<ActionType>([
+  "eat", "rest", "accept_opportunity", "decline_opportunity", "respond_to_event", "operate_business", "custom",
+]);
+
+/** Actions that move an amount the player chooses. The option asks about the smallest one. */
+const AMOUNT_ACTIONS: ReadonlySet<ActionType> = new Set<ActionType>(["borrow_money", "repay_debt", "deposit_savings", "invest"]);
+
+/** Actions with no target, offered once each. */
+const UNTARGETED: readonly ActionType[] = [
+  "work", "work_overtime", "search_for_work", "negotiate_job_terms", "eat", "rest", "exercise",
+  "pay_bills", "borrow_money", "repay_debt", "deposit_savings", "invest",
+];
+
+/** A draw that never succeeds: the view must show no outcome that has not happened. */
+function withoutChance(ctx: ProjectionContext): KindContext {
+  return { ...ctx, derive: (streamId) => ({ ...ctx.derive(streamId), nextPercent: () => 100 }) };
+}
+
+interface Price { timeCost: number; moneyCostCents: Cents }
+
+/** What an action would cost, for an entry or option its resolver refused. */
+function listPrice(action: GameAction, state: SimulationKindState, content: SimulationCampaign, ctx: KindContext): Price {
+  const id = action.targetId;
+  const fixed = (type: SimulationFixedTimeAction, moneyCostCents = 0): Price => ({ timeCost: fixedTimeCost(ctx, type), moneyCostCents });
+  const owned = state.player.inventory.find((i) => i.instanceId === id);
+  const definition = content.items.find((i) => i.id === owned?.definitionId);
+  switch (action.type) {
+    case "work": {
+      const job = content.jobs.find((j) => j.id === state.player.career.currentEmployment?.jobId);
+      return { timeCost: content.employmentRules?.commitsTime ? 0 : job?.schedule.weeklyTimeCost ?? 0, moneyCostCents: 0 };
+    }
+    case "travel":
+      return { timeCost: content.locations.find((l) => l.id === id)?.travelTimeUnits ?? 0, moneyCostCents: 0 };
+    case "maintain_item": {
+      const rule = governingMaintenanceRule(definition);
+      return { timeCost: rule?.timeCost ?? 0, moneyCostCents: rule?.costCents ?? 0 };
+    }
+    case "repair_item":
+      return fixed("repair_item", owned ? repairCostCents(owned) : 0);
+    case "shop":
+      return fixed("shop", content.items.find((i) => i.id === id)?.purchasePriceCents ?? 0);
+    case "enroll_course":
+      return fixed("enroll_course", content.courses.find((c) => c.id === id)?.tuitionCents ?? 0);
+    case "move_housing": {
+      const home = content.housing.find((h) => h.id === id);
+      return fixed("move_housing", home ? totalMoveCost(home) : 0);
+    }
+    case "pay_bills":
+      return fixed("pay_bills", state.player.housing.overdueRentCents);
+    case "work_on_project": {
+      const project = state.player.projects.find((p) => p.instanceId === id);
+      return { timeCost: content.projects.find((p) => p.id === project?.definitionId)?.weeklyTimeCost ?? 0, moneyCostCents: 0 };
+    }
+    case "start_project":
+      return fixed("start_project", content.projects.find((p) => p.id === id)?.startCostCents ?? 0);
+    case "start_business":
+      return fixed("start_business", content.businesses.find((b) => b.id === id)?.startupCostCents ?? 0);
+    case "respond_to_event": {
+      const pending = state.pendingEventResponses.find((p) => p.id === id);
+      const choice = content.events.find((e) => e.id === pending?.eventId)?.choices?.find((c) => c.id === action.parameters["choiceId"]);
+      return { timeCost: choice?.timeCost ?? 0, moneyCostCents: choice?.moneyCostCents ?? 0 };
+    }
+    case "custom":
+      return { timeCost: 0, moneyCostCents: 0 };
+    default:
+      return fixed(action.type);
+  }
+}
+
+/** An engine-owned message key travels as `engineRef` says; a campaign's own passes through. */
+function refKey(ctx: ProjectionContext, code: string, messageKey: LocKey): LocKey {
+  return messageKey === `simulation.reason.${code}` || messageKey === `core.reason.${code}` ? ctx.engineRef(messageKey) : messageKey;
+}
+
+function targetRequirements(action: GameAction, state: SimulationKindState, content: SimulationCampaign): readonly Requirement[] {
+  const id = action.targetId;
+  switch (action.type) {
+    case "apply_for_job": return content.jobs.find((j) => j.id === id)?.requirements ?? [];
+    case "enroll_course": return content.courses.find((c) => c.id === id)?.requirements ?? [];
+    case "move_housing": return content.housing.find((h) => h.id === id)?.requirements ?? [];
+    case "shop": return content.items.find((i) => i.id === id)?.requirements ?? [];
+    case "start_project": return content.projects.find((p) => p.id === id)?.requirements ?? [];
+    case "start_business": return content.businesses.find((b) => b.id === id)?.requirements ?? [];
+    case "respond_to_event": {
+      const pending = state.pendingEventResponses.find((p) => p.id === id);
+      const choice = content.events.find((e) => e.id === pending?.eventId)?.choices?.find((c) => c.id === action.parameters["choiceId"]);
+      return choice?.requirements ?? [];
+    }
+    default: return [];
+  }
+}
+
+interface Candidate { type: ActionType; targetId?: string; choiceId?: string }
+
+/** Every action the player could ask to add, before asking any resolver about it. */
+function candidates(state: SimulationKindState, content: SimulationCampaign): Candidate[] {
+  const listed = new Set(content.locations.flatMap((l) => l.actionTypes));
+  const here = content.locations.find((l) => l.id === state.player.currentLocationId);
+  const enrolled = state.player.education.enrollments.filter((e) => e.status === "active").map((e) => e.courseId);
+  const owned = state.player.inventory.map((i) => i.instanceId);
+  const offers = state.activeOpportunities.map((o) => o.id);
+  const targeted = (type: ActionType, ids: readonly string[]): Candidate[] => ids.map((targetId) => ({ type, targetId }));
+
+  return [
+    ...UNTARGETED.map((type): Candidate => ({ type })),
+    ...targeted("travel", here?.connections ?? []),
+    ...targeted("shop", content.items.map((i) => i.id)),
+    ...targeted("apply_for_job", state.world.jobMarket.openings.map((o) => o.jobId)),
+    ...targeted("enroll_course", content.courses.map((c) => c.id)),
+    ...targeted("attend_class", enrolled),
+    ...targeted("study", enrolled),
+    ...targeted("withdraw_course", enrolled),
+    ...targeted("move_housing", content.housing.map((h) => h.id)),
+    ...targeted("sell_item", owned),
+    ...targeted("maintain_item", owned),
+    ...targeted("repair_item", owned),
+    ...targeted("socialize", content.npcs.map((n) => n.id)),
+    ...targeted("accept_opportunity", offers),
+    ...targeted("decline_opportunity", offers),
+    ...targeted("start_project", content.projects.map((p) => p.id)),
+    ...targeted("work_on_project", state.player.projects.map((p) => p.instanceId)),
+    ...targeted("start_business", content.businesses.map((b) => b.id)),
+    ...targeted("operate_business", state.player.businesses.map((b) => b.instanceId)),
+    ...state.pendingEventResponses.flatMap((p) =>
+      p.availableChoiceIds.map((choiceId): Candidate => ({ type: "respond_to_event", targetId: p.id, choiceId }))),
+  ].filter((c) => ANYWHERE.has(c.type) || listed.has(c.type));
+}
+
+function asAction(candidate: Candidate): GameAction {
+  return {
+    id: "planning-option",
+    type: candidate.type,
+    actorId: "player",
+    ...(candidate.targetId !== undefined ? { targetId: candidate.targetId } : {}),
+    parameters: {
+      ...(candidate.choiceId !== undefined ? { choiceId: candidate.choiceId } : {}),
+      ...(AMOUNT_ACTIONS.has(candidate.type) ? { amountCents: 1 } : {}),
+    },
+  };
+}
+
+/** The resolvers act on `state.player`, so another actor's plan is computed on a copy that
+ *  seats them there. A rival strategy consumes the same function the view does. */
+function seated(state: SimulationKindState, actorId: string): SimulationKindState {
+  if (actorId === "player") return state;
+  const agent = state.world.agents.find((a) => a.id === actorId);
+  if (!agent) throw new Error(`simulation planning: unknown actorId "${actorId}"`);
+  return { ...state, player: { ...state.player, ...agent.actor }, plan: null };
+}
+
+export function planningFor(source: SimulationKindState, actorId: string, ctx: ProjectionContext): SimulationPlanning {
+  const state = seated(source, actorId);
+  const content = simulationContent(ctx.campaign.content);
+  const planCtx = withoutChance(ctx);
+  let working = state;
+
+  const entries: PlannedEntry[] = (state.plan?.actions ?? []).map((action, index) => {
+    const base = { index, actionType: action.type, ...(action.targetId !== undefined ? { targetId: action.targetId } : {}) };
+    if (action.type === "custom") {
+      const code = "action_not_available";
+      return { ...base, ok: false, reasonCode: code, messageKey: ctx.engineRef(`core.reason.${code}`), timeCost: 0, moneyCostCents: 0 };
+    }
+    const resolver = RESOLVER_TABLE[action.type];
+    const validation = resolver.canExecute(working, action, planCtx);
+    const price = listPrice(action, working, content, planCtx);
+    if (!validation.valid) {
+      const error = validation.errors[0]!;
+      return { ...base, ok: false, reasonCode: error.code, messageKey: refKey(ctx, error.code, error.messageKey), ...price };
+    }
+    working = resolver.apply(working, resolver.calculate(working, action, planCtx));
+    return {
+      ...base,
+      ok: true,
+      timeCost: validation.calculatedTimeCost ?? price.timeCost,
+      moneyCostCents: validation.calculatedMoneyCostCents ?? price.moneyCostCents,
+    };
+  });
+
+  const answersDue = unaddressedPendingResponses(state).length > 0;
+  const options: PlanningOption[] = candidates(working, content).map((candidate) => {
+    const action = asAction(candidate);
+    const price = listPrice(action, working, content, planCtx);
+    const unmet = targetRequirements(action, working, content)
+      .filter((r) => !evaluateSimulationCondition(r.condition, working))
+      .map((r) => r.messageKey);
+    const base = {
+      actionType: candidate.type,
+      ...(candidate.targetId !== undefined ? { targetId: candidate.targetId } : {}),
+      ...(candidate.choiceId !== undefined ? { choiceId: candidate.choiceId } : {}),
+      ...(unmet.length > 0 ? { unmet } : {}),
+    };
+    // `plan.add`'s own gate (W94.1): nothing but an answer can be added while one is due.
+    if (answersDue && candidate.type !== "respond_to_event") {
+      const code = "event_response_pending";
+      return { ...base, available: false, reasonCode: code, messageKey: ctx.engineRef(`simulation.reason.${code}`), ...price };
+    }
+    const validation = RESOLVER_TABLE[candidate.type as Exclude<ActionType, "custom">].canExecute(working, action, planCtx);
+    if (!validation.valid) {
+      const error = validation.errors[0]!;
+      return { ...base, available: false, reasonCode: error.code, messageKey: refKey(ctx, error.code, error.messageKey), ...price };
+    }
+    return {
+      ...base,
+      available: true,
+      timeCost: validation.calculatedTimeCost ?? price.timeCost,
+      moneyCostCents: AMOUNT_ACTIONS.has(candidate.type) ? 0 : validation.calculatedMoneyCostCents ?? price.moneyCostCents,
+    };
+  });
+
+  return {
+    entries,
+    plannedTimeUnits: working.calendar.spentTimeUnits - state.calendar.spentTimeUnits,
+    remainingTimeUnits: working.calendar.totalTimeUnits - working.calendar.committedTimeUnits - working.calendar.spentTimeUnits,
+    locationId: working.player.currentLocationId,
+    cashCents: working.player.finances.cashCents,
+    options,
+    forecast: forecast(working, content),
+  };
+}
+
+/** The week's end as far as it follows from the plan alone: no events, promotion, hiring or
+ *  business result is anticipated. */
+function forecast(state: SimulationKindState, content: SimulationCampaign): WeekForecast {
+  const employment = state.player.career.currentEmployment;
+  const wageCents = employment
+    ? weekWageCents(state, employment, content.jobs, content.employmentRules?.payRequiresAttendance === true)
+    : 0;
+  const consumption = nextConsumption(state, content.items);
+  const used = new Set(consumption.flatMap((c) => (c.item ? [c.item.instanceId] : [])));
+  const inventory = state.player.inventory.flatMap((item) => {
+    if (!used.has(item.instanceId)) return [item];
+    return item.quantity > 1 ? [{ ...item, quantity: item.quantity - 1 }] : [];
+  });
+  const afterUse = { ...state, player: { ...state.player, inventory } };
+  const charge = housingChargeCents(afterUse, content.items);
+  const cashBeforeRent = state.player.finances.cashCents + wageCents - itemRunningCostCents(inventory, content.items);
+  return {
+    wageCents,
+    housingChargeCents: charge,
+    shortfallCents: Math.max(0, charge - Math.max(0, cashBeforeRent)),
+    consumption: consumption.map((c) => ({ group: c.group, ...(c.definition ? { definitionId: c.definition.id } : {}) })),
+  };
+}

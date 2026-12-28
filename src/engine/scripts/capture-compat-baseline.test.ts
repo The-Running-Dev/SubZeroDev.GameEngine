@@ -26,6 +26,8 @@ describe("W104.2 compatibility baseline — v0.10.0 vs HEAD", () => {
     // set aside here; `text` and everything else must still match.
     const scene = (captured as { initialScene: { body: { bindings?: unknown } } }).initialScene;
     delete scene.body.bindings;
+    // `SimulationView.planning` (10 §9.1) is likewise additive, and only the simulation kind's.
+    delete (captured as { initialScene: { view?: { kindView?: { planning?: unknown } } } }).initialScene.view?.kindView?.planning;
     expect(captured).toEqual(baseline);
   });
 });

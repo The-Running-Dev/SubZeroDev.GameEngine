@@ -167,6 +167,10 @@ export interface SimulationCampaignSource {
   negotiateRaiseBasisPoints?: SimulationCampaign["negotiateRaiseBasisPoints"];
   studyUnitsPerSession?: SimulationCampaign["studyUnitsPerSession"];
   projectProgressPerSession?: SimulationCampaign["projectProgressPerSession"];
+  employmentRules?: SimulationCampaign["employmentRules"];
+  needThresholds?: SimulationCampaign["needThresholds"];
+  eventEffects?: SimulationCampaign["eventEffects"];
+  rentShortfall?: SimulationCampaign["rentShortfall"];
 
   sceneTemplate: AuthoredText;
   actionLabels: SimulationActionLabelKeysSource;
@@ -349,6 +353,10 @@ export function buildSimulationCampaign(source: SimulationCampaignSource): {
     ...(source.negotiateRaiseBasisPoints !== undefined ? { negotiateRaiseBasisPoints: source.negotiateRaiseBasisPoints } : {}),
     ...(source.studyUnitsPerSession !== undefined ? { studyUnitsPerSession: source.studyUnitsPerSession } : {}),
     ...(source.projectProgressPerSession !== undefined ? { projectProgressPerSession: source.projectProgressPerSession } : {}),
+    ...(source.employmentRules !== undefined ? { employmentRules: source.employmentRules } : {}),
+    ...(source.needThresholds !== undefined ? { needThresholds: source.needThresholds } : {}),
+    ...(source.eventEffects !== undefined ? { eventEffects: source.eventEffects } : {}),
+    ...(source.rentShortfall !== undefined ? { rentShortfall: source.rentShortfall } : {}),
 
     sceneTemplateKey: take(source.sceneTemplate),
     actionLabelKeys: buildActionLabels(source.actionLabels, take),

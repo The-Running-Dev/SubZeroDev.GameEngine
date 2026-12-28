@@ -76,7 +76,7 @@
 import type { ResolutionEmitter } from "../../core/observability/types.js";
 import type { RngHandle } from "../../core/determinism/types.js";
 import type { OutcomeMessage, StateChange } from "../../core/kernel/reasons.js";
-import type { ActorState, Credential, CourseEnrollment, Employment, EvictionStage, JobApplication, NeedKey, RelationshipState } from "./actor.js";
+import type { ActorState, Credential, CourseEnrollment, Employment, EvictionStage, InventoryItem, JobApplication, NeedKey, RelationshipState } from "./actor.js";
 import type { AttendanceTrackingConfig, RelationshipDriftRule, SimulationNeedDeltas } from "./campaign.js";
 import type {
   AchievementDefinition,
@@ -651,19 +651,73 @@ function education(state: SimulationKindState, courses: readonly CourseDefinitio
  *  `employment()`, and this system's own overtime read) have seen them for the week.
  *  Clearing earlier, inside `advanceEmployment`, meant this system always read
  *  `workedOvertimeThisWeek` as already-reset and never paid overtime. */
+export function weekWageCents(
+  state: SimulationKindState,
+  employment: Employment,
+  jobs: readonly JobDefinition[],
+  payRequiresAttendance: boolean,
+): Cents {
+  if (payRequiresAttendance && state.player.flags["workedThisWeek"] !== true) return 0;
+  const job = findJob(jobs, employment.jobId);
+  let pay = employment.weeklyPayCents;
+  if (state.player.flags["workedOvertimeThisWeek"] === true && job?.compensation.overtimeRate) {
+    pay += Math.round(employment.weeklyPayCents * job.compensation.overtimeRate / 10_000);
+  }
+  return pay;
+}
+
+/** §7.15. The unit of each consumable group the week's end would use up: the oldest owned,
+ *  the earlier inventory entry on a tie. A group the player owns nothing of is listed with no
+ *  item. Groups are in sorted order (§2's sorted-iteration rule). */
+export function nextConsumption(
+  state: SimulationKindState,
+  items: readonly ItemDefinition[],
+): { group: string; item?: InventoryItem; definition?: ItemDefinition }[] {
+  const groups = [...new Set(items.flatMap((d) => (d.consumable ? [d.consumable.group] : [])))].sort();
+  return groups.map((group) => {
+    let oldest: InventoryItem | undefined;
+    let definition: ItemDefinition | undefined;
+    for (const item of state.player.inventory) {
+      const def = items.find((d) => d.id === item.definitionId);
+      if (def?.consumable?.group !== group) continue;
+      if (oldest === undefined || item.acquiredWeek < oldest.acquiredWeek) {
+        oldest = item;
+        definition = def;
+      }
+    }
+    return { group, ...(oldest ? { item: oldest, definition: definition! } : {}) };
+  });
+}
+
+/** What the `inventory` system charges for running the player's unbroken items. */
+export function itemRunningCostCents(inventory: readonly InventoryItem[], items: readonly ItemDefinition[]): Cents {
+  return inventory.reduce((total, item) => {
+    if (item.condition <= 0) return total;
+    return total + (items.find((d) => d.id === item.definitionId)?.weeklyCostCents ?? 0);
+  }, 0);
+}
+
+/** The week's rent, utilities and transport (W113). */
+export function housingChargeCents(state: SimulationKindState, items: readonly ItemDefinition[]): Cents {
+  const housingState = state.player.housing;
+  // W113 — transport is waived while the player holds an unbroken (`condition > 0`)
+  // inventory item whose definition is tagged `"vehicle"` (the kind's first
+  // engine-reserved tag literal, §7.4/90-decisions W105.3). Utilities are never waived.
+  const hasVehicle = state.player.inventory.some((item) => {
+    if (item.condition <= 0) return false;
+    const def = items.find((d) => d.id === item.definitionId);
+    return def !== undefined && def.tags.includes("vehicle");
+  });
+  return housingState.weeklyCostCents + housingState.utilitiesCents + (hasVehicle ? 0 : housingState.transportCents);
+}
+
 export function financeIncome(state: SimulationKindState, jobs: readonly JobDefinition[]): { state: SimulationKindState; changes: StateChange[] } {
   const employment = state.player.career.currentEmployment;
   if (!employment) return { state, changes: [] };
 
   const flags = { ...state.player.flags, workedThisWeek: false, workedOvertimeThisWeek: false };
   const clearedState: SimulationKindState = { ...state, player: { ...state.player, flags } };
-  const job = findJob(jobs, employment.jobId);
-
-  let pay = employment.weeklyPayCents;
-  const workedOvertime = state.player.flags["workedOvertimeThisWeek"] === true;
-  if (workedOvertime && job?.compensation.overtimeRate) {
-    pay += Math.round(employment.weeklyPayCents * job.compensation.overtimeRate / 10_000);
-  }
+  const pay = weekWageCents(state, employment, jobs, false);
   if (pay === 0) return { state: clearedState, changes: [] };
 
   const before = state.player.finances.cashCents;
@@ -812,10 +866,7 @@ function inventory(state: SimulationKindState, items: readonly ItemDefinition[])
   // effects loop above already applies to `ItemDefinition.effects`. Unconditional and may
   // take `cashCents` negative, same as `housing`: no arrears mechanism (§7.5, 90-decisions
   // W105.2).
-  const runningCostCents = nextInventory.reduce((total, item) => {
-    if (item.condition <= 0) return total;
-    return total + (findItem(item.definitionId)?.weeklyCostCents ?? 0);
-  }, 0);
+  const runningCostCents = itemRunningCostCents(nextInventory, items);
   if (runningCostCents !== 0) {
     const before = state.player.finances.cashCents;
     changes.push({
@@ -857,17 +908,7 @@ function inventory(state: SimulationKindState, items: readonly ItemDefinition[])
  *  this charge, so `finance_reconcile` (below) only ever levies a fee against balances
  *  `housing` charged this week, per its own contract. */
 export function housing(state: SimulationKindState, items: readonly ItemDefinition[]): { state: SimulationKindState; changes: StateChange[]; missedCents: Cents } {
-  const housingState = state.player.housing;
-  // W113 — transport is waived while the player holds an unbroken (`condition > 0`)
-  // inventory item whose definition is tagged `"vehicle"` (the kind's first
-  // engine-reserved tag literal, §7.4/90-decisions W105.3). Utilities are never waived.
-  const hasVehicle = state.player.inventory.some((item) => {
-    if (item.condition <= 0) return false;
-    const def = items.find((d) => d.id === item.definitionId);
-    return def !== undefined && def.tags.includes("vehicle");
-  });
-  const effectiveTransportCents = hasVehicle ? 0 : housingState.transportCents;
-  const total = housingState.weeklyCostCents + housingState.utilitiesCents + effectiveTransportCents;
+  const total = housingChargeCents(state, items);
   if (total === 0) return { state, changes: [], missedCents: 0 };
   const before = state.player.finances.cashCents;
   const missedCents = Math.max(0, total - Math.max(0, before));

@@ -18,6 +18,7 @@
 
 import type { ProjectionContext } from "../../core/kernel/types.js";
 import { INVESTMENT_ACCOUNT_ID } from "./resolvers.js";
+import { planningFor, type SimulationPlanning } from "./planning.js";
 import type { ProjectionAudience } from "../../core/projection/types.js";
 import type { LocKey } from "../../core/localization/types.js";
 import type { ActorIdentity, AttributeState, EducationState, CareerState, HousingState, InventoryItem, FinancialState, NeedState } from "./actor.js";
@@ -134,6 +135,10 @@ export interface SimulationView {
     actions: readonly GameAction[];
     availableActionTypes: readonly ActionType[];
   };
+
+  /** §9.1 — what the plan costs, what can be added to it, and what the week's end charges
+   *  and pays. */
+  planning: SimulationPlanning;
 
   world: {
     locations: PublicLocationState[];
@@ -293,6 +298,8 @@ export function project(
       actions: state.plan?.actions ?? [],
       availableActionTypes: unaddressedPendingResponses(state).length > 0 ? RESPOND_TO_EVENT_ONLY : PLAN_ACTION_TYPES,
     },
+
+    planning: planningFor(state, "player", ctx),
 
     world: {
       locations: publicLocations(state.world.locations),

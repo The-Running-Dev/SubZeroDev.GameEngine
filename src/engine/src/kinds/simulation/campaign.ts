@@ -189,6 +189,33 @@ export interface SimulationCampaign {
   studyUnitsPerSession?: number;
   /** §7.14, W119. `progressUnits` one `work_on_project` session adds. Absent is 1. */
   projectProgressPerSession?: number;
+
+  /** §7.15. How holding a job behaves. Absent, or an absent member, is the behaviour of a
+   *  campaign without the field. */
+  employmentRules?: EmploymentRules;
+  /** §7.15. Consequences of a base need passing a bound. Absent means none. */
+  needThresholds?: readonly NeedThreshold[];
+  /** §7.15. `"once"` applies an event's need effects and its money, relationship and skill
+   *  rewards a single time. Absent leaves every effect a standing `StatusEffect`. */
+  eventEffects?: "once";
+  /** §7.15. What a week's rent does when cash runs short. Absent is `"overdraw"`. */
+  rentShortfall?: "overdraw" | "arrears";
+}
+
+export interface EmploymentRules {
+  commitsTime?: boolean;
+  payRequiresAttendance?: boolean;
+  allowJobChange?: boolean;
+  enforceTermination?: boolean;
+}
+
+/** Exactly one of `atOrBelow` and `atOrAbove` is set. */
+export interface NeedThreshold {
+  need: NeedKey;
+  atOrBelow?: number;
+  atOrAbove?: number;
+  needDeltas?: SimulationNeedDeltas;
+  committedTimeUnits?: number;
 }
 
 export interface RelationshipDriftRule {

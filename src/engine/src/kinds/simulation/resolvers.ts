@@ -220,7 +220,7 @@ const DEFAULT_ACTION_TIME_COSTS: Readonly<Record<SimulationFixedTimeAction, numb
   operate_business: 0,
 };
 
-function fixedTimeCost(ctx: KindContext, action: SimulationFixedTimeAction): number {
+export function fixedTimeCost(ctx: KindContext, action: SimulationFixedTimeAction): number {
   return simulationCampaign(ctx).actionTimeCosts?.[action] ?? DEFAULT_ACTION_TIME_COSTS[action];
 }
 
@@ -862,7 +862,7 @@ export const withdrawCourseResolver: ActionResolver = pricedByCampaign("withdraw
 // W55 — Housing, Debt, and Reconciliation
 // ---------------------------------------------------------------------------
 
-function totalMoveCost(def: { upfrontCostCents: Cents; depositCents?: Cents }): Cents {
+export function totalMoveCost(def: { upfrontCostCents: Cents; depositCents?: Cents }): Cents {
   return def.upfrontCostCents + (def.depositCents ?? 0);
 }
 
@@ -1376,7 +1376,7 @@ export const maintainItemResolver: ActionResolver = {
  *  the instance's own `purchasePriceCents` matching its missing condition. A placeholder
  *  formula, the same status every other unbalanced numeric rule in this file carries — but
  *  one derived entirely from stored state, so `apply` recomputes it without a lookup. */
-function repairCostCents(item: InventoryItem): Cents {
+export function repairCostCents(item: InventoryItem): Cents {
   return Math.round((item.purchasePriceCents * (NEW_ITEM_CONDITION - item.condition)) / 100);
 }
 
