@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: b99de14b644dc2e217b816a40a3ff72161433ceee54ca5e356702a6029ca761f -->
+<!-- design-digest: 1d441bf68aef07e9b63af2f3cc01d8306fd0bd5507fd535a352b31b8d940beba -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.

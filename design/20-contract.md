@@ -9226,7 +9226,9 @@ type SimulationMigrationStep =
 **`SimulationIdDomain` is derived, not enumerated here.** It is a closed union with exactly one
 member per `SimulationCampaign` collection whose ids `SimulationKindState` (§2, §6) actually
 holds a reference to — jobs a player is employed in, courses enrolled, the housing occupied, the
-items owned, the events on cooldown, and so on. The union and the **reference-site table** that
+items owned, the events on cooldown, the goals the game and each rival carry, and so on. Removing
+a `goal` takes it out of `goals`, so it no longer holds off the all-goals ending; a goal the new
+version adds is not given to an existing save. The union and the **reference-site table** that
 gives each member its list of state paths are declared together in one engine-owned module, so
 the two cannot disagree; a Tier 1 check (§14) rejects a `SimulationMigration` naming a domain
 the table does not cover. Enumerating the members in this document instead would be the third
