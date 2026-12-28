@@ -36,8 +36,11 @@ interface JobDefinition { hiringCheck?: CheckDefinition }
   a modifier's `durationWeeks`, if given, is a positive integer;
   a `skill` or `reputation` target is the bare key, and a skill must be one the campaign declares
   where it declares any. Two rewards from
-  one source in one week make two effects, the second's id suffixed `:1`. The change takes effect at the week's end, after pay, so `work` and the week's
-  committed hours stay the held job's. An offer accepted
+  one source in one week make two effects, the second's id suffixed `:1`. A completed course and a
+  `credential` reward award by one rule: a course's level is awarded once a week, whichever source
+  comes first, and a second level that week has its id suffixed `-1`. The
+  change of job takes effect at the week's end, after pay, so `work` and the week's committed hours
+  stay the held job's. An offer accepted
   while unemployed pays nothing that week, with or without `employmentRules`. An accepted offer
   outranks an application resolving the same week, which lapses. A `flag` reward's value is boolean. `unlock_location` and `unlock_course` set
   `player.flags["unlocked:<id>"]`; nothing yet reads `unlockedBy`.

@@ -1603,6 +1603,12 @@ Chosen: `corrections: "apply"` gates the fixes that change outcomes; the lenient
 Rejected: **Updating the replay snapshots**, which hides that old logs resolve differently. **A `kindVersion` bump**, which would break saves for campaigns that changed nothing. **Sharing only the arithmetic** between forecast and week, which drifts again at the next rule.
 Reversibility: cheap until released.
 
+### 2026-12-28 — S212: unusable is not broken, and random breakage stays deferred
+Context: The forecast called an item `broken` at zero condition while the saved item's `broken` stayed `false`, because nothing rolls `breakageChanceAtZeroCondition`.
+Chosen: The forecast reports `unusable` (zero condition, what every rule already reads) and `broken` (the stored flag) separately. The roll stays unbuilt.
+Rejected: **Setting `broken` when wear reaches zero**, which turns a declared chance into a certainty and changes existing saves. **Dropping `broken` from the forecast**, which leaves nowhere to show a breakage once the roll exists. **Rolling now**, which the game's approved design defers.
+Reversibility: cheap until released.
+
 ### 2026-12-28 — S212: a strict week is judged on the failed preview, and a job change waits for pay
 Context: A preview cannot both hide a roll and promise what the roll will allow, and a change of job mid-week paid one job's work at another's rate.
 Chosen: The game's corrected design. The preview fails every draw; `end_week` refuses only on the preview and skips what a real draw invalidates. An accepted offer takes effect after pay, held within the one `end_week` call, so no state and no `kindVersion` change. The new pay order is gated on `employmentRules`, leaving other campaigns' replays alone.

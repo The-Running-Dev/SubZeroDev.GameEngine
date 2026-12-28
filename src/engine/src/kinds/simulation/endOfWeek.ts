@@ -76,7 +76,7 @@
 import type { ResolutionEmitter } from "../../core/observability/types.js";
 import type { RngHandle } from "../../core/determinism/types.js";
 import type { OutcomeMessage, StateChange } from "../../core/kernel/reasons.js";
-import type { ActorState, Credential, CourseEnrollment, Employment, EvictionStage, InventoryItem, JobApplication, NeedKey, RelationshipState } from "./actor.js";
+import type { ActorState, CourseEnrollment, Employment, EvictionStage, InventoryItem, JobApplication, NeedKey, RelationshipState } from "./actor.js";
 import type { AttendanceTrackingConfig, RelationshipDriftRule, SimulationCampaign, SimulationNeedDeltas } from "./campaign.js";
 import type {
   AchievementDefinition,
@@ -99,7 +99,7 @@ import { SIMULATION_EVENTS } from "./events.js";
 import { collectModifiers, combineModifiers, insertStatusEffect } from "./modifiers.js";
 import { governingMaintenanceRule } from "./resolvers.js";
 import {
-  applyNeedDeltas, endEmployment, grantRewards, offerOpportunity, passed, reachTier, rollCheck, syncOverdueBalance, takeJob,
+  applyNeedDeltas, awardCredential, endEmployment, grantRewards, isUsable, offerOpportunity, passed, reachTier, rollCheck, syncOverdueBalance, takeJob,
   type CheckDegree,
 } from "./rules.js";
 import { enrolledThisWeek, passedThresholds, uncommittedFlag } from "./startOfWeek.js";
@@ -808,15 +808,13 @@ function education(
     }
 
     if (course.awardsCredential !== undefined && course.awardsCredential !== "none") {
-      const credential: Credential = {
-        id: `${course.id}-credential-${state.calendar.currentWeek}`,
-        courseId: course.id,
-        awardedWeek: state.calendar.currentWeek,
-        level: course.awardsCredential,
-        labelKey: course.nameKey,
-      };
-      credentials = [...credentials, credential];
-      changes.push({ path: "player.education.credentials", op: "set", value: credential.id, reason: "education_credential_awarded", visible: true });
+      // Without `rewards: "all"` nothing else awards one, so there is nothing held to compare with.
+      const held = campaign?.rewards === "all" ? credentials : [];
+      const credential = awardCredential(held, course, course.awardsCredential, state.calendar.currentWeek);
+      if (credential) {
+        credentials = [...credentials, credential];
+        changes.push({ path: "player.education.credentials", op: "set", value: credential.id, reason: "education_credential_awarded", visible: true });
+      }
     }
   }
 
@@ -893,10 +891,10 @@ export function nextConsumption(
   });
 }
 
-/** What the `inventory` system charges for running the player's unbroken items. */
+/** What the `inventory` system charges for running the player's usable items. */
 export function itemRunningCostCents(inventory: readonly InventoryItem[], items: readonly ItemDefinition[]): Cents {
   return inventory.reduce((total, item) => {
-    if (item.condition <= 0) return total;
+    if (!isUsable(item)) return total;
     return total + (items.find((d) => d.id === item.definitionId)?.weeklyCostCents ?? 0);
   }, 0);
 }
@@ -904,11 +902,11 @@ export function itemRunningCostCents(inventory: readonly InventoryItem[], items:
 /** The week's rent, utilities and transport (W113). */
 export function housingChargeCents(state: SimulationKindState, items: readonly ItemDefinition[]): Cents {
   const housingState = state.player.housing;
-  // W113 — transport is waived while the player holds an unbroken (`condition > 0`)
+  // W113 — transport is waived while the player holds a usable (`condition > 0`)
   // inventory item whose definition is tagged `"vehicle"` (the kind's first
   // engine-reserved tag literal, §7.4/90-decisions W105.3). Utilities are never waived.
   const hasVehicle = state.player.inventory.some((item) => {
-    if (item.condition <= 0) return false;
+    if (!isUsable(item)) return false;
     const def = items.find((d) => d.id === item.definitionId);
     return def !== undefined && def.tags.includes("vehicle");
   });
@@ -1079,7 +1077,7 @@ function inventory(source: SimulationKindState, items: readonly ItemDefinition[]
 
   let activeEffects = state.activeEffects.filter((effect) => effect.sourceKind !== "item");
   for (const item of nextInventory) {
-    if (item.condition <= 0) continue;
+    if (!isUsable(item)) continue;
     const def = findItem(item.definitionId);
     if (!def || def.effects.length === 0) continue;
     const id = itemEffectId(item.instanceId);
@@ -1097,7 +1095,7 @@ function inventory(source: SimulationKindState, items: readonly ItemDefinition[]
     });
   }
 
-  // W112 — a broken item stops contributing its `weeklyCostCents`, the same rule the
+  // W112 — an unusable item stops contributing its `weeklyCostCents`, the same rule the
   // effects loop above already applies to `ItemDefinition.effects`. Unconditional and may
   // take `cashCents` negative, same as `housing`: no arrears mechanism (§7.5, 90-decisions
   // W105.2).
@@ -1138,7 +1136,7 @@ function inventory(source: SimulationKindState, items: readonly ItemDefinition[]
 
 /** Real logic (W53; revised W55, W113) — levies rent plus utilities plus effective transport
  *  (W113 — `HousingState.weeklyCostCents + utilitiesCents + effectiveTransportCents`, the
- *  latter zeroed while an unbroken `"vehicle"`-tagged item is owned) as one combined charge
+ *  latter zeroed while a usable `"vehicle"`-tagged item is owned) as one combined charge
  *  against `cashCents` unconditionally, same as W53: `cashCents` may go negative (§3's own ordering
  *  claim is proved by exactly this — rent charged before wages arrive genuinely overdraws,
  *  not merely "goes unpaid"). `missedCents` is *not* read back off the resulting negative

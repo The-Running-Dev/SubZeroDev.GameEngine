@@ -6977,6 +6977,15 @@ interface InventoryItem {
 }
 ```
 
+**Unusable and broken are two facts.** An item is *unusable* at `condition` 0: it stays owned, and
+contributes no `effects`, no running cost, no waived transport and no `item` modifier on a check
+until `repair_item` restores it. Nothing else is read to decide that. `broken` is stored and only
+`repair_item` writes it, to `false`; wear reaching 0 does not set it, and a `broken` item above
+zero condition still works.
+
+**Random breakage is deferred.** `MaintenanceRule.breakageChanceAtZeroCondition` (§7.5) is accepted
+and does nothing, whatever its value: no roll is made and no item becomes `broken`.
+
 ### 6.11 Relationships
 
 **A relationship is held by the actor, not by the NPC.** Each actor carries their own record of
@@ -7409,7 +7418,7 @@ interface MaintenanceRule {
   timeCost: number;
   skillCheck?: CheckDefinition;     // §7.6
   conditionLossIfSkipped: number;
-  breakageChanceAtZeroCondition: number;
+  breakageChanceAtZeroCondition: number;   // deferred, not read (§6.10)
 }
 ```
 
@@ -7419,8 +7428,8 @@ per definition** — a definition is a template, `InventoryItem` (§6.10) the th
 owned, and a player may hold zero, one, or several instances of the same `ItemDefinition`.
 The `inventory` end-of-week system (§3) — the same pass that already decays `condition` and
 resyncs `activeEffects` from every owned instance — additionally sums `weeklyCostCents` (absent
-= 0) across every `InventoryItem` whose `condition > 0` (mirroring the existing rule that a
-broken item's `effects` stop contributing, §3) and charges the total against `cashCents`,
+= 0) across every `InventoryItem` whose `condition > 0` (mirroring the existing rule that an
+unusable item's `effects` stop contributing, §6.10) and charges the total against `cashCents`,
 **unconditionally**, running after `finance_income` and before `housing` — the same position
 and the same "wages before costs" ordering claim §3's own W53/W55 entry already states for
 rent, extended to a second cost that can also make `cashCents` go negative.
@@ -8361,8 +8370,11 @@ interface JobDefinition { hiringCheck?: CheckDefinition }
   a modifier's `durationWeeks`, if given, is a positive integer;
   a `skill` or `reputation` target is the bare key, and a skill must be one the campaign declares
   where it declares any. Two rewards from
-  one source in one week make two effects, the second's id suffixed `:1`. The change takes effect at the week's end, after pay, so `work` and the week's
-  committed hours stay the held job's. An offer accepted
+  one source in one week make two effects, the second's id suffixed `:1`. A completed course and a
+  `credential` reward award by one rule: a course's level is awarded once a week, whichever source
+  comes first, and a second level that week has its id suffixed `-1`. The
+  change of job takes effect at the week's end, after pay, so `work` and the week's committed hours
+  stay the held job's. An offer accepted
   while unemployed pays nothing that week, with or without `employmentRules`. An accepted offer
   outranks an application resolving the same week, which lapses. A `flag` reward's value is boolean. `unlock_location` and `unlock_course` set
   `player.flags["unlocked:<id>"]`; nothing yet reads `unlockedBy`.
@@ -8556,7 +8568,9 @@ interface SimulationPlanning {          // `SimulationView.planning`: what the p
               cashCents: Cents; debtCents: Cents; overdueRentCents: Cents;   // at the next week's start
               nextCommittedTimeUnits: number; dismissed: boolean;
               nextUncommitted: string[];   // what will not fit next week: "job", "course:<courseId>"
-              wear: { instanceId: string; condition: number; broken: boolean }[];   // items the week wears
+              wear: { instanceId: string; condition: number;   // items whose condition the week changes
+                      unusable: boolean;   // zero condition (§6.10)
+                      broken: boolean }[];   // the stored flag, which wear never sets
               uncertain: ("events" | "opportunities" | "checks" | "rivals")[] };
 }
 
@@ -9045,7 +9059,9 @@ total, run once at registry construction, before the registry is frozen. Tiered 
 - Unreachable content: a `GoalDefinition` no `ScenarioDefinition.goalIds` ever names; a
   `JobDefinition`/`HousingDefinition`/`ItemDefinition` no scenario's starting state, no
   `EmployerDefinition`, and no `Reward`/opportunity ever references. Items and homes are all
-  reachable where a location the player can travel to permits `shop` or `move_housing`.
+  reachable where a location the player can travel to permits `shop` or `move_housing`: each
+  location left on the way is connected onward and permits `travel`. Under `rewards: "all"` an
+  item a reward grants is reachable too.
 - An `AchievementDefinition.condition` (§7.9) referencing a counter or flag key nothing in the
   campaign's content ever writes — satisfiable only by chance, not by design.
 

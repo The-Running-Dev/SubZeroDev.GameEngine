@@ -7,9 +7,9 @@
 
 import type { RngHandle } from "../../core/determinism/types.js";
 import type { StateChange } from "../../core/kernel/reasons.js";
-import { JOB_TIER_RANK, type ActorState, type Employment, type NeedKey, type NeedState, type RelationshipState } from "./actor.js";
+import { JOB_TIER_RANK, type ActorState, type Credential, type Employment, type InventoryItem, type NeedKey, type NeedState, type RelationshipState } from "./actor.js";
 import type { SimulationCampaign, SimulationNeedDeltas } from "./campaign.js";
-import type { CheckDefinition, JobDefinition, Reward } from "./content.js";
+import type { CheckDefinition, CourseDefinition, JobDefinition, Reward } from "./content.js";
 import { derivedValueResolver } from "./derived.js";
 import { insertStatusEffect } from "./modifiers.js";
 import type { Modifier, SimulationKindState } from "./state.js";
@@ -117,6 +117,10 @@ export function takeJob<A extends ActorState>(
 
 export type CheckDegree = "critical_failure" | "failure" | "success" | "critical";
 
+/** §6.10 — an item at zero condition is owned but does nothing: no effects, no running cost, no
+ *  transport, no help on a check. `broken` is a separate stored fact and does not decide this. */
+export const isUsable = (item: Pick<InventoryItem, "condition">): boolean => item.condition > 0;
+
 /** 50 + the named skill or attribute − difficulty + the weighted modifiers, held to the
  *  definition's own bounds (default 5–95). */
 export function checkChance(state: SimulationKindState, check: CheckDefinition): number {
@@ -129,7 +133,7 @@ export function checkChance(state: SimulationKindState, check: CheckDefinition):
       case "need": return effective(`player.needs.${key}`, (player.needs as unknown as Record<string, number>)[key] ?? 0);
       case "reputation": return effective(`player.reputation.${key}`, player.reputation[key] ?? 0);
       case "relationship": return player.relationships.find((r) => r.npcId === key)?.affinity ?? 0;
-      case "item": return player.inventory.some((i) => i.definitionId === key && i.condition > 0) ? 1 : 0;
+      case "item": return player.inventory.some((i) => i.definitionId === key && isUsable(i)) ? 1 : 0;
       default: return 0;
     }
   };
@@ -175,6 +179,22 @@ export function addAffinity(state: SimulationKindState, campaign: SimulationCamp
     state: { ...state, player: { ...state.player, relationships } },
     changes: [{ path: `player.relationships.${npcId}.affinity`, op: "set", value: after.affinity, previous: before.affinity, reason, visible: true }],
   };
+}
+
+/** The one way a reward or a completed course awards a credential under `rewards: "all"`
+ *  (§7.16): a course's level is awarded once a week, whichever source comes first, and every
+ *  award has its own id. `undefined` where this week already awarded it. */
+export function awardCredential(
+  held: readonly Credential[],
+  course: CourseDefinition,
+  level: Credential["level"],
+  week: number,
+): Credential | undefined {
+  if (held.some((c) => c.courseId === course.id && c.awardedWeek === week && c.level === level)) return undefined;
+  const base = `${course.id}-credential-${week}`;
+  let id = base;
+  for (let n = 1; held.some((c) => c.id === id); n += 1) id = `${base}-${n}`;
+  return { id, courseId: course.id, awardedWeek: week, level, labelKey: course.nameKey };
 }
 
 export interface RewardSource {
@@ -249,14 +269,11 @@ export function grantReward(state: SimulationKindState, campaign: SimulationCamp
       const course = campaign.courses.find((c) => c.id === target);
       const level = typeof reward.value === "string" ? reward.value : course?.awardsCredential;
       if (!course || level === undefined || level === "none") return none;
-      const awarded = player.education.credentials;
-      if (awarded.some((c) => c.courseId === course.id && c.awardedWeek === week && c.level === level)) return none;
-      let id = `${course.id}-credential-${week}`;
-      for (let n = 1; awarded.some((c) => c.id === id); n += 1) id = `${course.id}-credential-${week}-${n}`;
-      const credential = { id, courseId: course.id, awardedWeek: week, level: level as never, labelKey: course.nameKey };
+      const credential = awardCredential(player.education.credentials, course, level as Credential["level"], week);
+      if (!credential) return none;
       return set(
         withPlayer({ education: { ...player.education, credentials: [...player.education.credentials, credential] } }),
-        "player.education.credentials", id,
+        "player.education.credentials", credential.id,
       );
     }
     case "unlock_location": {

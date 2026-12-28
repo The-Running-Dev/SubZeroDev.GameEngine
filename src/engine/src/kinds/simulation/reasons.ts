@@ -70,7 +70,7 @@
  * that emits it (this file's own header discipline).
  *
  * W112 adds `item_cost_charged` — `endOfWeek.ts`'s `inventory` system levying the summed
- * `ItemDefinition.weeklyCostCents` of every owned, unbroken instance against `cashCents`
+ * `ItemDefinition.weeklyCostCents` of every owned, usable instance against `cashCents`
  * (§7.5, 90-decisions W105.2), the same single-total-charge shape as `rent_charged`.
  *
  * S136 adds `unexpected_params` — `advance.ts`'s refusal of a `params` key §4 does not

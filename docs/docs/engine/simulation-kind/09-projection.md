@@ -60,7 +60,9 @@ interface SimulationPlanning {          // `SimulationView.planning`: what the p
               cashCents: Cents; debtCents: Cents; overdueRentCents: Cents;   // at the next week's start
               nextCommittedTimeUnits: number; dismissed: boolean;
               nextUncommitted: string[];   // what will not fit next week: "job", "course:<courseId>"
-              wear: { instanceId: string; condition: number; broken: boolean }[];   // items the week wears
+              wear: { instanceId: string; condition: number;   // items whose condition the week changes
+                      unusable: boolean;   // zero condition (§6.10)
+                      broken: boolean }[];   // the stored flag, which wear never sets
               uncertain: ("events" | "opportunities" | "checks" | "rivals")[] };
 }
 

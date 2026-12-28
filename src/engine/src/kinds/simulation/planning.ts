@@ -19,7 +19,7 @@ import type { CheckDefinition, Requirement } from "./content.js";
 import type { ActionType, GameAction } from "./plan.js";
 import { type ActionValidation, RESOLVER_TABLE, fixedTimeCost, governingMaintenanceRule, repairCostCents, totalMoveCost, workTimeCost } from "./resolvers.js";
 import { resolveAction } from "./resolve.js";
-import { checkChance } from "./rules.js";
+import { checkChance, isUsable } from "./rules.js";
 import { uncommittedFlag } from "./startOfWeek.js";
 import type { SimulationFixedTimeAction } from "./campaign.js";
 import { unaddressedPendingResponses, type Cents, type SimulationKindState } from "./state.js";
@@ -74,11 +74,20 @@ export interface WeekForecast {
   nextCommittedTimeUnits: number;
   /** The job and courses whose hours will not fit next week (§7.15): `"job"`, `"course:<courseId>"`. */
   nextUncommitted: string[];
-  /** Each owned item the week wears or breaks, as it will then stand. */
-  wear: { instanceId: string; condition: number; broken: boolean }[];
+  /** Each owned item whose condition the week changes, as it will then stand. */
+  wear: ForecastWear[];
   dismissed: boolean;
   /** What the figures above cannot anticipate. */
   uncertain: ForecastUncertainty[];
+}
+
+export interface ForecastWear {
+  instanceId: string;
+  condition: number;
+  /** Zero condition: still owned, but with no effects, running cost, transport or help on a check. */
+  unusable: boolean;
+  /** The item's own stored `broken`. Wear never sets it: random breakage is not implemented (§7.5). */
+  broken: boolean;
 }
 
 export type ForecastUncertainty = "events" | "opportunities" | "checks" | "rivals";
@@ -424,7 +433,7 @@ function forecast(
     wear: next.player.inventory.flatMap((item) => {
       const now = state.player.inventory.find((i) => i.instanceId === item.instanceId);
       return now === undefined || now.condition === item.condition ? []
-        : [{ instanceId: item.instanceId, condition: item.condition, broken: item.condition <= 0 }];
+        : [{ instanceId: item.instanceId, condition: item.condition, unusable: !isUsable(item), broken: item.broken }];
     }),
     dismissed: changes.some((c) => c.reason === "job_terminated"),
     uncertain: [

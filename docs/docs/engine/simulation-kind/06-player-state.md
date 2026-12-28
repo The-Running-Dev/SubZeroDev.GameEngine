@@ -436,6 +436,15 @@ interface InventoryItem {
 }
 ```
 
+**Unusable and broken are two facts.** An item is *unusable* at `condition` 0: it stays owned, and
+contributes no `effects`, no running cost, no waived transport and no `item` modifier on a check
+until `repair_item` restores it. Nothing else is read to decide that. `broken` is stored and only
+`repair_item` writes it, to `false`; wear reaching 0 does not set it, and a `broken` item above
+zero condition still works.
+
+**Random breakage is deferred.** `MaintenanceRule.breakageChanceAtZeroCondition` (§7.5) is accepted
+and does nothing, whatever its value: no roll is made and no item becomes `broken`.
+
 ### 6.11 Relationships
 
 **A relationship is held by the actor, not by the NPC.** Each actor carries their own record of
