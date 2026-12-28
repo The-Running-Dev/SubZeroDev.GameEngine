@@ -156,6 +156,22 @@ describe("final review: a worn-out item is unusable, not broken", () => {
     }
   });
 
+  it("lists an item a course grants and the same week wears out", () => {
+    const [vehicle, , housing] = van as [Edit, Edit, Edit];
+    const game = play([vehicle, housing, (s) => {
+      s.items[0]!.maintenanceRules![0] = { ...s.items[0]!.maintenanceRules![0]!, intervalWeeks: 1, conditionLossIfSkipped: 100 };
+      Object.assign(s.courses[0]!, { durationWeeks: 1, rewards: [{ type: "item", target: "item-bike" }] });
+      s.courses[0]!.failureRules = { ...s.courses[0]!.failureRules, minimumStudyUnitsPerWeek: 0, minimumAttendanceRatio: 0, maximumMissedSessions: 9 };
+    }]);
+    game.plan("enroll_course", { targetId: COURSE });
+    game.endWeek();
+    const { wear } = planningFor(game.kind, "player", projection(game)).forecast!;
+    game.endWeek();
+    const [item] = game.kind.player.inventory;
+    expect(item!.condition).toBe(0);
+    expect(wear).toEqual([{ instanceId: item!.instanceId, condition: 0, unusable: true, broken: false }]);
+  });
+
   it("reports a stored breakage as stored, while the item still works", () => {
     const game = play(van);
     game.endWeek();

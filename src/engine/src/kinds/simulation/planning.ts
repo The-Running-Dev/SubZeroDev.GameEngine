@@ -430,11 +430,9 @@ function forecast(
     nextCommittedTimeUnits: next.calendar.committedTimeUnits,
     nextUncommitted: Object.keys(next.player.flags).filter((key) => next.player.flags[key] && key.startsWith(uncommittedFlag("")))
       .map((key) => key.slice(uncommittedFlag("").length)).sort(),
-    wear: next.player.inventory.flatMap((item) => {
-      const now = state.player.inventory.find((i) => i.instanceId === item.instanceId);
-      return now === undefined || now.condition === item.condition ? []
-        : [{ instanceId: item.instanceId, condition: item.condition, unusable: !isUsable(item), broken: item.broken }];
-    }),
+    wear: next.player.inventory
+      .filter((item) => changes.some((c) => c.reason === "item_condition_decayed" && c.path === `player.inventory.${item.instanceId}.condition`))
+      .map((item) => ({ instanceId: item.instanceId, condition: item.condition, unusable: !isUsable(item), broken: item.broken })),
     dismissed: changes.some((c) => c.reason === "job_terminated"),
     uncertain: [
       ...(content.events.length > 0 ? ["events" as const] : []),
