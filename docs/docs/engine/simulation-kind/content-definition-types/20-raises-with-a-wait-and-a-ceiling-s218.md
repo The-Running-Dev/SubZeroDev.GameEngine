@@ -30,13 +30,14 @@ raise lifts pay above the held job's `baseWeeklyPayCents` plus `ceilingBasisPoin
   dismissal and being hired back. Each of those sets pay to the new job's base, so the ceiling is
   always that job's own, and no route to a job starts above it.
 - A success adds `negotiateRaiseBasisPoints` of the current pay, rounded down, or what is left under
-  the ceiling. Where that is 0 the request is `raise_ceiling_reached` and costs nothing. Pay already
-  above the ceiling is left alone. The arithmetic is exact.
+  the ceiling. At the ceiling the request is `raise_ceiling_reached`; below it, where the raise
+  rounds down to 0, it is `raise_too_small`. Neither costs anything. Pay already above the ceiling is
+  left alone. The arithmetic is exact.
 - The chance in a hundred is `charisma × charismaPercent + performance × performancePercent`, over
   100, rounded and held to 5–95. `successChance` is that number.
 - The roll is named for the week, not the plan entry, so adding, removing or reordering entries does
   not change it. A rival's is its own (§7.18).
 - Without the rule the action is as it was: any number of times, on charisma alone.
 
-A campaign with the rule and a job whose `baseWeeklyPayCents` is not a non-negative safe integer is
-refused.
+A campaign with the rule is refused where a job's `baseWeeklyPayCents`, or that wage at the ceiling,
+is not a non-negative safe integer.

@@ -159,4 +159,88 @@ describe("S219 — performance", () => {
       expect(loads(factor)).toBe("loads");
     }
   });
+
+  it("S219.11 refuses factor weights too large to add up, and saves and loads at the most it takes", () => {
+    const most = Math.floor(Number.MAX_SAFE_INTEGER / 100);
+    const energy = (weight: number): Factors[number] => ({ source: "need", key: "energy", weight });
+    for (const list of [[energy(1e308), energy(1e308)], [energy(1e307)], [energy(-1e307)], [energy(most), energy(-1)]]) {
+      expect(() => setup(factors(list))).toThrow("invalid_tuning_value");
+    }
+    const game = play([factors([energy(most - 1), energy(-1)])]).hire();
+    for (let i = 0; i < 3; i++) week(game, true);
+    expect(Number.isInteger(held(game)!.performance)).toBe(true);
+    expect(game.engine.deserialize(game.engine.serialize(game.state)).ok).toBe(true);
+  });
+
+  const move = (game: Game, jobId: string) => {
+    game.apply(jobId);
+    for (let i = 0; i < 6 && game.job !== jobId; i++) expect(game.endWeek().ok).toBe(true);
+    expect(game.job).toBe(jobId);
+  };
+
+  it("S219.12 leaving a job and being hired back clears neither its warnings nor its score", () => {
+    const game = play([factors([ATTENDANCE], 45, (s) => {
+      s.attendanceTracking = { windowWeeks: 4 };
+      s.jobs[0]!.performance.warningsBeforeTermination = 9;
+    })]).hire();
+    for (let i = 0; i < 12 && held(game)!.warnings === 0; i++) week(game, false);
+    const before = { ...held(game)! };
+    expect(before.warnings).toBe(1);
+    move(game, "job-accountant");
+    expect(held(game)).toMatchObject({ performance: 50, attendanceRatio: 100, warnings: 0 });
+    const left = game.kind.player.career.formerStandings![0]!;
+    expect(left.warnings).toBeGreaterThanOrEqual(1);
+    move(game, "job-cashier");
+    expect(held(game)).toMatchObject({ ...left, warningCauses: ["performance_too_low"] });
+    expect(standing(game)).toMatchObject({ performance: left.performance, warnings: left.warnings });
+    const saved = game.engine.deserialize(game.engine.serialize(game.state));
+    expect(saved.ok && saved.value).toEqual(game.state);
+  });
+
+  it("S219.13 someone let go and hired back starts from the score they left with, and can work it off", () => {
+    const game = play([factors([ATTENDANCE], 45, (s) => { s.attendanceTracking = { windowWeeks: 4 }; })]).hire();
+    for (let i = 0; i < 20 && held(game); i++) week(game, false);
+    const score = game.kind.player.career.history.at(-1)!.finalPerformance;
+    expect(score).toBeLessThan(45);
+    move(game, "job-cashier");
+    expect(held(game)).toMatchObject({ performance: score, warnings: 0 });
+    for (let i = 0; i < 12; i++) week(game, true);
+    expect(held(game)).toMatchObject({ warnings: 0 });
+    expect(held(game)!.performance).toBeGreaterThan(45);
+  });
+
+  it("S219.14 a promotion leaves the old job's standing behind, and a campaign without the rule keeps none", () => {
+    const promote: Edit = (s) => {
+      s.jobs[0]!.promotionPaths = [{ toJobId: "job-accountant", minimumWeeksInRole: 1, minimumPerformance: 0, requirements: [], contested: false, baseChance: 100 }];
+    };
+    const ruled = play([factors([ATTENDANCE], 0, promote)]).hire();
+    const plain = play([factors([ATTENDANCE], 0, promote), (s) => { delete s.performanceRules; }]).hire();
+    for (const game of [ruled, plain]) for (let i = 0; i < 4; i++) game.endWeek();
+    expect([ruled.job, plain.job]).toEqual(["job-accountant", "job-accountant"]);
+    expect(ruled.kind.player.career.formerStandings).toMatchObject([{ jobId: "job-cashier" }]);
+    expect(plain.kind.player.career).not.toHaveProperty("formerStandings");
+  });
+
+  it("S219.15 shows how near each dismissal is before the week that brings it, whatever the warnings were for", () => {
+    const game = play([factors([ATTENDANCE], 45, (s) => {
+      s.attendanceTracking = { windowWeeks: 4 };
+      s.jobs[0]!.terminationRules = [{
+        code: "attendance_too_low", warningsBeforeTermination: 5, messageKey: "s212.title",
+        condition: { field: "player.career.currentEmployment.attendanceRatio", operator: "less_than", value: 80 },
+      }];
+    })]).hire();
+    const near = (shown: SimulationPlanning["performance"]) => Object.fromEntries(shown!.limits.map((l) => [l.code, l.warningsLeft]));
+    expect(near(standing(game))).toEqual({ attendance_too_low: 4, performance_too_low: 1 });
+    const weeks: ReturnType<typeof week>[] = [];
+    while (held(game)) weeks.push(week(game, false));
+    // Missed work alone gave the first warnings; the first low score is then already one too many.
+    const last = weeks.at(-1)!.shown;
+    const before = weeks.at(-2)!.shown;
+    expect(weeks.slice(0, -1).flatMap((w) => w.shown.causes.map((c) => c.code))).not.toContain("performance_too_low");
+    expect(before).toMatchObject({ dismissed: false, nextWarnings: weeks.length - 1 });
+    expect(near(before)["performance_too_low"]).toBe(0);
+    expect(last).toMatchObject({ dismissed: true, warnings: weeks.length - 1 });
+    expect(last.causes.map((c) => c.code)).toContain("performance_too_low");
+    expect(game.kind.player.career.history.at(-1)!.endReason).toBe("performance_too_low");
+  });
 });

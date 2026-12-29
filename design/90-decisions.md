@@ -1472,6 +1472,13 @@ what is left is this transport question on its own.
   `StateChange`, which ServiceContract also describes. **Revisit** at the next contract change the
   two share, or when an acceptance case needs it.
 
+### Found by S218
+
+- **A wage in the hundreds of trillions of cents makes a save that will not load.** Nothing bounds
+  the sum of cash and pay, so twenty weeks at 10^15 cents pass the largest safe integer, which
+  `deserialize` refuses. It needs no raise and predates them. **Revisit when** balances get a common
+  bound, or a campaign pays on that scale.
+
 ## 3. Judgement Calls to Revisit (Settled for the MVP)
 
 Decided deliberately, each with a documented "revisit when." Listed here only as a pointer
@@ -1715,3 +1722,9 @@ Context: Performance followed attendance alone, and the contract's `factors` and
 Chosen: The factors' weighted mean is where the score is heading, so a player sees what to change and any improvement counts. Warnings reuse the job's existing count. A score still too low but rising adds none.
 Rejected: **Adding and subtracting points each week**, which ends at 0 or 100 whatever the player does. **A second warning count for performance**, two ladders for one job. **Clearing warnings on any improvement**, which one good week in three would exploit. **Scoring every declared source**, since `housing` has no formula and `luck` is hidden.
 Reversibility: cheap until released; after that the rule and `warningCauses` are in campaigns and saves.
+
+### 2026-12-29 — S219: a job remembers how someone left it
+Context: Review found that leaving a job and being hired back cleared its warnings and set its score to 50, a way round dismissal.
+Chosen: The career keeps one standing per job left, and being hired back takes it up. After a dismissal only the score stays.
+Rejected: **Reading `career.history`**, which holds no warnings and no entry for a promotion, so it could bring back an older stay. **Keeping the warnings after a dismissal**, when an attendance rule would dismiss again in the first week however well it was worked. **Refusing to hire someone back**, a new rule for everyone to stop one route.
+Reversibility: cheap until released; after that `formerStandings` is in saves.

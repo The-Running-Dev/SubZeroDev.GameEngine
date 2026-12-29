@@ -15,12 +15,21 @@ moves `Employment.performance` towards what they come to. A job with none keeps 
   with a negative weight counts as 100 less its value, so stress is written with one. `"attendance"`
   (key `attendanceRatio`) is the ratio §7.11 keeps, or 100 for a week worked and 0 for one not where
   the campaign keeps none. An `"item"` is 100 or 0. `"housing"` and `luck` are refused, as is a
-  weight that is 0 or not whole.
+  weight that is 0 or not whole, and a job whose weights' sizes times 100 add up past the largest
+  safe integer.
 - **Movement.** `performanceDriftRate` of the gap a week, rounded, and at least one point while any
   gap is left. `performanceWorkBonus` and `weeklyDriftToward` do not apply.
 - **Warnings.** Under `employmentRules.enforceTermination`, a score below `minimumAcceptable` is a
   broken rule like those in `terminationRules`, with code `performance_too_low` and
   `warningsBeforeTermination`. All causes share `Employment.warnings`, one a week at most.
+  A reason dismisses in a week it is broken and the count, that week's included, is past its own
+  limit, whatever the earlier warnings were for. So two warnings for missed work leave none for a
+  low score whose limit is 2. `limits` gives the warnings left for each reason once the week is over;
+  at 0 the next one for it dismisses.
+- **Coming back.** Leaving a job, or being promoted out of it, keeps its score, attendance, warnings
+  and causes in `career.formerStandings`, and being hired back into it takes them up again. After a
+  dismissal only the score is kept: the warnings are spent, and an attendance ratio already past its
+  limit would dismiss again whatever the player did. A job never held starts at 50 and clean.
 - **Recovery.** A week that ends below the minimum but higher than it began adds no warning and
   clears none. A week with nothing broken clears them all.
 - **Causes.** `Employment.warningCauses` holds the codes of the last warning. Each warning also puts
@@ -37,6 +46,7 @@ interface PerformanceStanding {   // `planning.performance`: this week as it wil
   warnings: number; warningCauses: ReasonCode[];
   nextWarnings: number; causes: { code: ReasonCode; messageKey: LocKey }[];
   recovering: boolean; dismissed: boolean;
+  limits: { code: ReasonCode; messageKey: LocKey; warningsLeft: number }[];   // after this week
 }
 ```
 

@@ -7,7 +7,7 @@
 
 import type { RngHandle } from "../../core/determinism/types.js";
 import type { StateChange } from "../../core/kernel/reasons.js";
-import { JOB_TIER_RANK, type ActorState, type Credential, type Employment, type FinancialState, type InventoryItem, type NeedKey, type NeedState, type RelationshipState } from "./actor.js";
+import { JOB_TIER_RANK, type ActorState, type CareerState, type Credential, type Employment, type FinancialState, type InventoryItem, type JobStanding, type NeedKey, type NeedState, type RelationshipState } from "./actor.js";
 import type { BorrowingRules, SimulationCampaign, SimulationNeedDeltas } from "./campaign.js";
 import type { CheckDefinition, CourseDefinition, EventDefinition, EventOutcome, JobDefinition, Reward } from "./content.js";
 import { derivedValueResolver } from "./derived.js";
@@ -50,7 +50,8 @@ export function reachTier<A extends ActorState>(actor: A, job: JobDefinition, pa
   };
 }
 
-export function newEmployment(job: JobDefinition, week: number): Employment {
+/** `standing` is what `leaveStanding` kept, for someone hired back. */
+export function newEmployment(job: JobDefinition, week: number, standing?: JobStanding): Employment {
   return {
     jobId: job.id,
     employerId: job.employerId,
@@ -60,7 +61,19 @@ export function newEmployment(job: JobDefinition, week: number): Employment {
     warnings: 0,
     weeklyPayCents: job.compensation.baseWeeklyPayCents,
     weeksAtCurrentPay: 0,
+    ...standing,
   };
+}
+
+/** §7.21 — keeps how the held job stood, so that leaving it and coming back clears nothing.
+ *  A dismissal has spent the warnings, and leaves only the score. */
+export function leaveStanding(career: CareerState, dismissed = false): CareerState {
+  const held = career.currentEmployment;
+  if (!held) return career;
+  const { jobId, performance, attendanceRatio, warnings, warningCauses } = held;
+  const standing: JobStanding = dismissed ? { jobId, performance }
+    : { jobId, performance, attendanceRatio, warnings, ...(warningCauses ? { warningCauses } : {}) };
+  return { ...career, formerStandings: [...(career.formerStandings ?? []).filter((s) => s.jobId !== jobId), standing] };
 }
 
 /** Closes the held job into `career.history`. The caller decides what replaces it. */
@@ -95,10 +108,13 @@ export function takeJob<A extends ActorState>(
   pathPrefix: string,
   visible: boolean,
   recordTier: boolean,
+  keepStanding = false,
 ): { actor: A; changes: StateChange[] } {
   const previous = actor.career.currentEmployment?.jobId;
-  const closed = endEmployment(actor, jobs, week, "job_ended");
-  const hired: A = { ...closed, career: { ...closed.career, currentEmployment: newEmployment(job, week) } };
+  const left: A = keepStanding ? { ...actor, career: leaveStanding(actor.career) } : actor;
+  const closed = endEmployment(left, jobs, week, "job_ended");
+  const standing = closed.career.formerStandings?.find((s) => s.jobId === job.id);
+  const hired: A = { ...closed, career: { ...closed.career, currentEmployment: newEmployment(job, week, standing) } };
   const tier = recordTier ? reachTier(hired, job, pathPrefix, visible) : { actor: hired, changes: [] };
   return {
     actor: tier.actor,

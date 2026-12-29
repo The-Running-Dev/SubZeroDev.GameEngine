@@ -3400,6 +3400,7 @@ Acceptance:
   - S216.3 The same seed and inputs replay identically, and a saved game continues exactly.
   - S216.4 A position a rival holds is refused to the player.
   - S216.5 The view carries a rival's public progress and nothing private.
+  - S216.6 A planning depth no save can hold, and an advantage out of range, are refused.
 Out of scope: `rivalInformationAccess`; rival businesses and projects beyond S101.
 
 ## S217 — Savings Come Back Out
@@ -3439,6 +3440,8 @@ Acceptance:
   - S218.8 Replanning the request does not change how it comes out.
   - S218.9 The ceiling is exact for any wage a job can name.
   - S218.10 Without the rule nothing is recorded, shown or refused.
+  - S218.11 A raise that rounds to nothing is refused as that, and the ceiling is named only at it.
+  - S218.12 A ceiling no wage record could hold is refused.
 Out of scope: Negotiating a first wage; other terms than pay.
 
 ## S219 — Work Is Scored by the Job
@@ -3459,6 +3462,11 @@ Acceptance:
   - S219.8 A poor score holds back a promotion a good one earns.
   - S219.9 A job without factors, and a campaign without the rule, move as they did.
   - S219.10 A factor that cannot be scored is refused.
+  - S219.11 Weights too large to add up exactly are refused, and the largest accepted save and load.
+  - S219.12 Leaving a job and being hired back clears neither its warnings nor its score.
+  - S219.13 Someone dismissed and hired back starts from the score they left with and can recover.
+  - S219.14 A promotion keeps the old job's standing, and without the rule none is kept.
+  - S219.15 The view shows how near each dismissal is before the week that brings it.
 Out of scope: Scoring housing; coworkers' opinions as a rule of their own.
 
 ## S220 — One Game, Whichever Way It Is Played

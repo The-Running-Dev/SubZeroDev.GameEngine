@@ -25,6 +25,7 @@ author, and a client rendering a history.
 | `insufficient_savings` | `withdraw_savings` asks for more than is saved (§7.19) | registered (S217) |
 | `raise_too_soon` | `negotiate_job_terms` before the wait is over (§7.20) | registered (S218) |
 | `raise_ceiling_reached` | `negotiate_job_terms` where the job can pay no more (§7.20) | registered (S218) |
+| `raise_too_small` | `negotiate_job_terms` below the ceiling where a raise rounds down to 0 (§7.20) | registered (S218) |
 | `wrong_location` | An action's type is not in the current location's `actionTypes` (§7.9), or a `travel` target is not in `connections` | registered (W53) |
 | `plan_empty` | `end_week` with nothing planned, where the campaign forbids it (`SimulationCampaign.emptyPlanPolicy: "forbid"`, §7.11) | registered (W100) |
 | `week_limit_reached` | The scenario's week cap is exhausted | specified, not yet dispatched |

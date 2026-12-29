@@ -188,6 +188,12 @@ export interface EmploymentRecord {
   finalPerformance: number;
 }
 
+/** §7.21. Where the actor stood in a job it is no longer in. */
+export interface JobStanding extends Partial<Pick<Employment, "attendanceRatio" | "warnings" | "warningCauses">> {
+  jobId: string;
+  performance: number;
+}
+
 export interface JobApplication {
   jobId: string;
   submittedWeek: number;
@@ -207,6 +213,9 @@ export interface CareerState {
 
   /** §7.20. The last week a raise was asked for, in any job. Kept only under `raises`. */
   raiseRequestedWeek?: number;
+
+  /** §7.21. One entry per job left, for being hired back. Kept only under `performanceRules`. */
+  formerStandings?: JobStanding[];
 }
 
 // ---------------------------------------------------------------------------

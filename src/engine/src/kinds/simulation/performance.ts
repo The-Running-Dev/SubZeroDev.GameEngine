@@ -32,6 +32,15 @@ export interface WarningCause {
   messageKey: LocKey;
 }
 
+/** §7.21 — every reason counts the same warnings, so any of them can bring this one nearer. */
+export interface DismissalLimit {
+  code: ReasonCode;
+  /** The line a dismissal for it would give. */
+  messageKey: LocKey;
+  /** Warnings that can still be given first. At 0 the next one for this reason dismisses. */
+  warningsLeft: number;
+}
+
 export interface WeekJudgement {
   /** The job as the week leaves it, warnings included. */
   employment: Employment;
@@ -42,6 +51,8 @@ export interface WeekJudgement {
   causes: WarningCause[];
   /** Below the job's minimum but better than last week, which adds no warning. */
   recovering: boolean;
+  /** Each reason the job can dismiss for, and how near it is once this week is over. */
+  limits: DismissalLimit[];
   dismissal?: { code: ReasonCode; messageKey: LocKey; severanceWeeks: number };
 }
 
@@ -91,24 +102,26 @@ export function judgeWeek(
       : clamp100(Math.round(held.performance + driftRate * (job.performance.weeklyDriftToward - held.performance)));
 
   const employment: Employment = { ...held, performance, attendanceRatio };
-  const judged: WeekJudgement = { employment, ...(target !== undefined ? { target } : {}), factors, causes: [], recovering: false };
+  const judged: WeekJudgement = { employment, ...(target !== undefined ? { target } : {}), factors, causes: [], recovering: false, limits: [] };
   if (campaign?.employmentRules?.enforceTermination !== true) return judged;
 
   // §7.15 — judged after the attendance update, one warning a week at most.
   const current = { ...state, player: { ...state.player, career: { ...state.player.career, currentEmployment: employment } } };
-  const broken = job.terminationRules.filter((rule) => evaluateSimulationCondition(rule.condition, current));
   const low = target !== undefined && performance < job.performance.minimumAcceptable;
   const recovering = low && performance > held.performance;
-  const limits = [
-    ...broken.map((rule) => ({
+  const reasons = [
+    ...job.terminationRules.map((rule) => ({
+      broken: evaluateSimulationCondition(rule.condition, current),
       code: rule.code, messageKey: rule.messageKey, severanceWeeks: rule.severanceWeeks ?? 0, limit: rule.warningsBeforeTermination,
       warningKey: rule.warningMessageKey ?? "simulation.reason.termination_warning",
     })),
-    ...(low && !recovering ? [{
+    ...(target !== undefined ? [{
+      broken: low && !recovering,
       code: PERFORMANCE_TOO_LOW, messageKey: `simulation.reason.${PERFORMANCE_TOO_LOW}`, severanceWeeks: 0,
       limit: job.performance.warningsBeforeTermination ?? PERFORMANCE_WARNINGS, warningKey: "simulation.reason.performance_warning",
     }] : []),
   ];
+  const limits = reasons.filter((reason) => reason.broken);
 
   // §7.21 — a week that improves on a low score adds no warning, and clears none.
   const warnings = limits.length > 0 ? held.warnings + 1 : recovering ? held.warnings : 0;
@@ -120,6 +133,7 @@ export function judgeWeek(
     employment: { ...rest, warnings, ...(campaign.performanceRules === "factors" && warnings > 0 && codes ? { warningCauses: codes } : {}) },
     causes: limits.map(({ code, warningKey }) => ({ code, messageKey: warningKey })),
     recovering,
+    limits: reasons.map(({ code, messageKey, limit }) => ({ code, messageKey, warningsLeft: Math.max(0, limit - warnings) })),
     ...(fired ? { dismissal: { code: fired.code, messageKey: fired.messageKey, severanceWeeks: fired.severanceWeeks } } : {}),
   };
 }
@@ -138,9 +152,15 @@ export interface RaiseStanding {
 
 const DEFAULT_RAISE_BPS = 500;
 
+const exactShare = (amount: Cents, basisPoints: number): bigint => (BigInt(amount) * BigInt(basisPoints)) / 10_000n;
+
+/** Whether a balance can hold the most a raise could bring this wage to. */
+export const ceilingFits = (basePayCents: Cents, ceilingBasisPoints: number): boolean =>
+  BigInt(basePayCents) + exactShare(basePayCents, ceilingBasisPoints) <= BigInt(Number.MAX_SAFE_INTEGER);
+
 /** `amount` × `basisPoints`, exact, down, and no more than a balance can hold. */
 function share(amount: Cents, basisPoints: number): Cents {
-  const exact = (BigInt(amount) * BigInt(basisPoints)) / 10_000n;
+  const exact = exactShare(amount, basisPoints);
   return Number(exact > BigInt(Number.MAX_SAFE_INTEGER) ? BigInt(Number.MAX_SAFE_INTEGER) : exact);
 }
 

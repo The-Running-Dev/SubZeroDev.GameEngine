@@ -39,6 +39,7 @@ import { derivedValueResolver } from "./derived.js";
 import { SIMULATION_REASON_CODES } from "./reasons.js";
 import { AGENT_STRATEGIES } from "./agentStrategies.js";
 import { COLLECTION_FIELDS } from "./collectionFields.js";
+import { ceilingFits } from "./performance.js";
 import { count } from "../shape.js";
 
 function error(code: string, path: string): ValidationError {
@@ -534,6 +535,9 @@ function needDeltaErrors(record: unknown, path: string): ValidationError[] {
   });
 }
 
+/** An advantage works on scores of 0–100. Past this several of them can multiply out of all range. */
+const MOST_ADVANTAGE = 1_000_000;
+
 /** One error per offending field, under the codes the other tuning fields use. */
 function validateWeekRules(content: SimulationCampaign): ValidationError[] {
   const errors: ValidationError[] = [];
@@ -548,10 +552,17 @@ function validateWeekRules(content: SimulationCampaign): ValidationError[] {
   if (difficulty !== undefined && !content.difficulties.some((d) => d.id === difficulty)) {
     errors.push(error("dangling_reference", String(difficulty)));
   }
+  if (content.rivalRules === "full") {
+    for (const { id, rivalStartingAdvantages } of content.difficulties) {
+      rivalStartingAdvantages.forEach(({ value }: { value: unknown }, index) => {
+        if (typeof value !== "number" || !(Math.abs(value) <= MOST_ADVANTAGE)) bad(`difficulties.${id}.rivalStartingAdvantages.${index}.value`);
+      });
+    }
+  }
   for (const scenario of content.scenarios) {
     for (const rival of scenario.rivals ?? []) {
       const depth: unknown = rival.planningDepth;
-      if (depth !== undefined && !satisfies(depth, "positive_integer")) bad(`scenarios.${scenario.id}.rivals.${rival.agentId}.planningDepth`);
+      if (depth !== undefined && (!count(depth) || depth === 0)) bad(`scenarios.${scenario.id}.rivals.${rival.agentId}.planningDepth`);
     }
   }
 
@@ -587,7 +598,9 @@ function validateWeekRules(content: SimulationCampaign): ValidationError[] {
       const step: unknown = content.negotiateRaiseBasisPoints;
       if (step !== undefined && !count(step)) bad("negotiateRaiseBasisPoints");
       for (const job of content.jobs) {
-        if (!count(job.compensation?.baseWeeklyPayCents)) bad(`jobs.${job.id}.compensation.baseWeeklyPayCents`);
+        const wage: unknown = job.compensation?.baseWeeklyPayCents;
+        if (!count(wage)) bad(`jobs.${job.id}.compensation.baseWeeklyPayCents`);
+        else if (count(raises.ceilingBasisPoints) && !ceilingFits(wage, raises.ceilingBasisPoints)) bad("raises.ceilingBasisPoints");
       }
     }
   }
@@ -599,6 +612,9 @@ function validateWeekRules(content: SimulationCampaign): ValidationError[] {
       if (typeof minimumAcceptable !== "number" || !Number.isFinite(minimumAcceptable)) bad(`${path}.minimumAcceptable`);
       if (warningsBeforeTermination !== undefined && !count(warningsBeforeTermination)) bad(`${path}.warningsBeforeTermination`);
       if (!Array.isArray(factors)) { bad(`${path}.factors`); continue; }
+      // The mean adds up `weight` × 100 for each, and has to stay exact.
+      const sizes = factors.reduce((sum: number, f: unknown) => sum + (isPlainObject(f) && typeof f.weight === "number" ? Math.abs(f.weight) : 0), 0);
+      if (!Number.isSafeInteger(Math.ceil(sizes) * 100)) bad(`${path}.factors`);
       factors.forEach((factor: unknown, index) => {
         if (!factorCounts(factor)) bad(`${path}.factors.${index}`);
         else if (!factorExists(factor as PerformanceFactor, content)) errors.push(error("dangling_reference", (factor as PerformanceFactor).key));

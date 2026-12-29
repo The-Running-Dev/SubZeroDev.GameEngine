@@ -6890,6 +6890,15 @@ interface CareerState {
 
   highestTierAchieved: JobTier;
   raiseRequestedWeek?: number;      // S218 — in any job; kept only under `raises` (§7.20)
+  formerStandings?: JobStanding[];  // S219 — one per job left; kept only under `performanceRules` (§7.21)
+}
+
+interface JobStanding {
+  jobId: string;
+  performance: number;
+  attendanceRatio?: number;         // these three are absent after a dismissal
+  warnings?: number;
+  warningCauses?: ReasonCode[];
 }
 
 interface Employment {
@@ -8506,7 +8515,8 @@ Under `"full"`:
   player's own outcome.
 
 `difficultyId?: string` selects the difficulty that applies (`dangling_reference` when it does
-not resolve). `locationUnlocks?: "enforced"` makes `travel` enforce `unlockedBy`.
+not resolve). Under `"full"` an advantage's `value` is from −1,000,000 to 1,000,000. `planningDepth`
+is a positive safe integer. `locationUnlocks?: "enforced"` makes `travel` enforce `unlockedBy`.
 
 The `steady` and `climber` strategies name no campaign id. They read targets from goal
 conditions and what a thing does from its definition. `climber` also moves to a home with a higher
@@ -8556,16 +8566,17 @@ raise lifts pay above the held job's `baseWeeklyPayCents` plus `ceilingBasisPoin
   dismissal and being hired back. Each of those sets pay to the new job's base, so the ceiling is
   always that job's own, and no route to a job starts above it.
 - A success adds `negotiateRaiseBasisPoints` of the current pay, rounded down, or what is left under
-  the ceiling. Where that is 0 the request is `raise_ceiling_reached` and costs nothing. Pay already
-  above the ceiling is left alone. The arithmetic is exact.
+  the ceiling. At the ceiling the request is `raise_ceiling_reached`; below it, where the raise
+  rounds down to 0, it is `raise_too_small`. Neither costs anything. Pay already above the ceiling is
+  left alone. The arithmetic is exact.
 - The chance in a hundred is `charisma × charismaPercent + performance × performancePercent`, over
   100, rounded and held to 5–95. `successChance` is that number.
 - The roll is named for the week, not the plan entry, so adding, removing or reordering entries does
   not change it. A rival's is its own (§7.18).
 - Without the rule the action is as it was: any number of times, on charisma alone.
 
-A campaign with the rule and a job whose `baseWeeklyPayCents` is not a non-negative safe integer is
-refused.
+A campaign with the rule is refused where a job's `baseWeeklyPayCents`, or that wage at the ceiling,
+is not a non-negative safe integer.
 
 ### 7.21 Work Scored by the Job (S219)
 
@@ -8576,12 +8587,21 @@ moves `Employment.performance` towards what they come to. A job with none keeps 
   with a negative weight counts as 100 less its value, so stress is written with one. `"attendance"`
   (key `attendanceRatio`) is the ratio §7.11 keeps, or 100 for a week worked and 0 for one not where
   the campaign keeps none. An `"item"` is 100 or 0. `"housing"` and `luck` are refused, as is a
-  weight that is 0 or not whole.
+  weight that is 0 or not whole, and a job whose weights' sizes times 100 add up past the largest
+  safe integer.
 - **Movement.** `performanceDriftRate` of the gap a week, rounded, and at least one point while any
   gap is left. `performanceWorkBonus` and `weeklyDriftToward` do not apply.
 - **Warnings.** Under `employmentRules.enforceTermination`, a score below `minimumAcceptable` is a
   broken rule like those in `terminationRules`, with code `performance_too_low` and
   `warningsBeforeTermination`. All causes share `Employment.warnings`, one a week at most.
+  A reason dismisses in a week it is broken and the count, that week's included, is past its own
+  limit, whatever the earlier warnings were for. So two warnings for missed work leave none for a
+  low score whose limit is 2. `limits` gives the warnings left for each reason once the week is over;
+  at 0 the next one for it dismisses.
+- **Coming back.** Leaving a job, or being promoted out of it, keeps its score, attendance, warnings
+  and causes in `career.formerStandings`, and being hired back into it takes them up again. After a
+  dismissal only the score is kept: the warnings are spent, and an attendance ratio already past its
+  limit would dismiss again whatever the player did. A job never held starts at 50 and clean.
 - **Recovery.** A week that ends below the minimum but higher than it began adds no warning and
   clears none. A week with nothing broken clears them all.
 - **Causes.** `Employment.warningCauses` holds the codes of the last warning. Each warning also puts
@@ -8598,6 +8618,7 @@ interface PerformanceStanding {   // `planning.performance`: this week as it wil
   warnings: number; warningCauses: ReasonCode[];
   nextWarnings: number; causes: { code: ReasonCode; messageKey: LocKey }[];
   recovering: boolean; dismissed: boolean;
+  limits: { code: ReasonCode; messageKey: LocKey; warningsLeft: number }[];   // after this week
 }
 ```
 
@@ -9072,6 +9093,7 @@ author, and a client rendering a history.
 | `insufficient_savings` | `withdraw_savings` asks for more than is saved (§7.19) | registered (S217) |
 | `raise_too_soon` | `negotiate_job_terms` before the wait is over (§7.20) | registered (S218) |
 | `raise_ceiling_reached` | `negotiate_job_terms` where the job can pay no more (§7.20) | registered (S218) |
+| `raise_too_small` | `negotiate_job_terms` below the ceiling where a raise rounds down to 0 (§7.20) | registered (S218) |
 | `wrong_location` | An action's type is not in the current location's `actionTypes` (§7.9), or a `travel` target is not in `connections` | registered (W53) |
 | `plan_empty` | `end_week` with nothing planned, where the campaign forbids it (`SimulationCampaign.emptyPlanPolicy: "forbid"`, §7.11) | registered (W100) |
 | `week_limit_reached` | The scenario's week cap is exhausted | specified, not yet dispatched |

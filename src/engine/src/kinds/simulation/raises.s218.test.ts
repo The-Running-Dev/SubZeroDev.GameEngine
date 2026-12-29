@@ -153,4 +153,23 @@ describe("S218 — raises", () => {
     game.endWeek();
     expect(game.kind.player.career).not.toHaveProperty("raiseRequestedWeek");
   });
+
+  it("S218.11 says a raise would come to nothing where it would, and names the ceiling only at the ceiling", () => {
+    const wage = (cents: number): Edit => (s) => { s.jobs[0]!.compensation = { baseWeeklyPayCents: cents }; };
+    expect(ask(play([office(sure), wage(19)]).hire())).toContain("raise_too_small");
+    expect(ask(play([office(sure, 0)]).hire())).toContain("raise_too_small");
+    expect(ask(play([office(sure), wage(20)]).hire())).toBe("accepted");
+    expect(ask(play([office({ ...sure, ceilingBasisPoints: 0 })]).hire())).toContain("raise_ceiling_reached");
+    expect(ask(play([office(sure), wage(0)]).hire())).toContain("raise_ceiling_reached");
+  });
+
+  it("S218.12 refuses a ceiling no wage record could hold", () => {
+    const most = Number.MAX_SAFE_INTEGER;
+    expect(() => play([office({ ceilingBasisPoints: most })])).toThrow("raises.ceilingBasisPoints");
+    const game = play([office({ waitWeeks: most, ceilingBasisPoints: 100_000, charismaPercent: most, performancePercent: most }, most)]).hire();
+    expect(ask(game)).toBe("accepted");
+    wait(game, 3);
+    expect(pay(game)).toBe(BASE * 11);
+    expect(game.engine.deserialize(game.engine.serialize(game.state)).ok).toBe(true);
+  });
 });

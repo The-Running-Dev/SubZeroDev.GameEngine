@@ -322,3 +322,17 @@ describe("S216 — a rival moves up", () => {
   });
 });
 
+describe("S216 — numbers a rival's rules cannot use", () => {
+  it("refuses a depth no save can hold and an advantage out of range", () => {
+    const deep = (planningDepth: number): Edit => (source) => { source.scenarios[0]!.rivals![0]!.planningDepth = planningDepth; };
+    const given = (value: number): Edit => (source) => {
+      headStart(source);
+      const [advantage] = source.difficulties[0]!.rivalStartingAdvantages;
+      source.difficulties[0]!.rivalStartingAdvantages = [1, 2].map(() => ({ ...advantage!, operation: "multiply" as const, value }));
+    };
+    for (const edit of [deep(1e308), deep(0), given(1e308), given(-1e308)]) {
+      expect(() => play(rival, fullRules, edit)).toThrow("invalid_tuning_value");
+    }
+    for (const edit of [deep(Number.MAX_SAFE_INTEGER), given(1_000_000)]) expect(() => play(rival, fullRules, edit)).not.toThrow();
+  });
+});

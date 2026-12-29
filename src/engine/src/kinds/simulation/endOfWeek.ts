@@ -99,7 +99,7 @@ import { SIMULATION_EVENTS } from "./events.js";
 import { collectModifiers, combineModifiers, insertStatusEffect } from "./modifiers.js";
 import { governingMaintenanceRule } from "./resolvers.js";
 import {
-  actsThenAsks, applyNeedDeltas, awardCredential, checkChance, endEmployment, eventRewardApplies, grantRewards, isUsable, offerOpportunity, passed, reachTier, recordPay, recoverable,
+  actsThenAsks, applyNeedDeltas, awardCredential, checkChance, endEmployment, eventRewardApplies, grantRewards, isUsable, leaveStanding, offerOpportunity, passed, reachTier, recordPay, recoverable,
   rollCheck, syncOverdueBalance, takeJob,
   type CheckDegree,
 } from "./rules.js";
@@ -505,7 +505,7 @@ function resolveApplications(
     let updatedActor: ActorState = { ...ref.actor, career: { ...ref.actor.career, pendingApplications: remaining } };
     if (hired) {
       const prefix = ref.id === "player" ? "player" : `world.agents.${ref.id}.actor`;
-      const taken = takeJob(updatedActor, hired, jobs, week, prefix, ref.id === "player", campaign?.corrections === "apply");
+      const taken = takeJob(updatedActor, hired, jobs, week, prefix, ref.id === "player", campaign?.corrections === "apply", campaign?.performanceRules === "factors");
       updatedActor = taken.actor;
       // Without `employmentRules`, a hire is recorded as it always was: the tier alone.
       const offered = offers.some((o) => o.actorId === ref.id);
@@ -565,7 +565,8 @@ function advanceEmployment(
   const held: SimulationKindState = { ...state, player: { ...state.player, career } };
   if (judged.dismissal) {
     const { code, messageKey, severanceWeeks } = judged.dismissal;
-    let player = endEmployment(held.player, jobs, state.calendar.currentWeek, code);
+    const leaving = campaign?.performanceRules === "factors" ? { ...held.player, career: leaveStanding(career, true) } : held.player;
+    let player = endEmployment(leaving, jobs, state.calendar.currentWeek, code);
     changes.push({ path: "player.career.currentEmployment.jobId", op: "set", value: "", previous: job.id, reason: "job_terminated", visible: true });
     messages.push({ key: messageKey, visible: true });
     const severance = severanceWeeks * (world.weekStartEmployment ?? next).weeklyPayCents;
@@ -620,7 +621,9 @@ function promote(
     }
     const corrected = campaign?.corrections === "apply";
     const reached = corrected ? reachTier(state.player, target, "player", true) : { actor: state.player, changes: [] };
-    tiered = reached.actor;
+    tiered = campaign?.performanceRules === "factors"
+      ? { ...reached.actor, career: leaveStanding({ ...reached.actor.career, currentEmployment: current }) }
+      : reached.actor;
     if (corrected) {
       changes.push(
         { path: "player.career.currentEmployment.jobId", op: "set", value: target.id, previous: employment.jobId, reason: "job_promoted", visible: true },

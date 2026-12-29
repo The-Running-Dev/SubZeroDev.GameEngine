@@ -20,7 +20,7 @@ import type { CheckDefinition, ConditionalOutcome, EventOutcome, Requirement, Re
 import { attendanceFlagKey, attendancePercent, type CourseFailureRule, courseWeek, drawable, failedCourseRules } from "./endOfWeek.js";
 import type { ActionType, GameAction } from "./plan.js";
 import { type ActionValidation, RESOLVER_TABLE, STUDY_UNITS_PER_SESSION, fixedTimeCost, governingMaintenanceRule, repairCostCents, totalMoveCost, workTimeCost } from "./resolvers.js";
-import { countedFactors, type FactorStanding, judgeWeek, raiseChance, raiseStanding, type RaiseStanding, type WarningCause } from "./performance.js";
+import { countedFactors, type DismissalLimit, type FactorStanding, judgeWeek, raiseChance, raiseStanding, type RaiseStanding, type WarningCause } from "./performance.js";
 import { SIMULATION_REASON_MESSAGES } from "./reasons.js";
 import { resolveAction } from "./resolve.js";
 import { borrowingStanding, type BorrowingStanding, chanceMayChange, eventRewardApplies, foldCounters, isUsable, passed, passingRolls, possibleDegrees, recoverable, savingsOpen } from "./rules.js";
@@ -245,6 +245,8 @@ export interface PerformanceStanding {
   recovering: boolean;
   /** Whether the week ends in dismissal. */
   dismissed: boolean;
+  /** Each reason the job can dismiss for, and how near it is once the week is over. */
+  limits: DismissalLimit[];
 }
 
 export interface ForecastWear {
@@ -921,6 +923,7 @@ function performanceStanding(state: SimulationKindState, planned: readonly State
     causes: judged.causes,
     recovering: judged.recovering,
     dismissed: judged.dismissal !== undefined,
+    limits: judged.limits,
   };
 }
 

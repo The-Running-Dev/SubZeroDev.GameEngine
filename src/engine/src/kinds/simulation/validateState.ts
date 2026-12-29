@@ -29,7 +29,7 @@ import type {
 import type {
   ActorIdentity, ActorState, AttributeState, BusinessRecord, CareerState, CourseEnrollment,
   Credential, EducationState, Employment, EmploymentRecord, FinancialAccount, FinancialState,
-  HousingState, InventoryItem, JobApplication, NeedState, ProjectRuntimeState, RelationshipState,
+  HousingState, InventoryItem, JobApplication, JobStanding, NeedState, ProjectRuntimeState, RelationshipState,
 } from "./actor.js";
 import { ACTION_TYPES, type GameAction, type WeeklyActionPlan } from "./plan.js";
 import type {
@@ -193,6 +193,14 @@ const jobApplication = object<JobApplication>({
   outcome: optional(literal("pending", "offered", "rejected", "position_filled")),
 });
 
+const jobStanding = object<JobStanding>({
+  jobId: string,
+  performance: number,
+  attendanceRatio: optional(number),
+  warnings: optional(count),
+  warningCauses: optional(array(string) as Check<string[]>),
+});
+
 const career = object<CareerState>({
   currentEmployment: optional(employment),
   history: array(employmentRecord) as Check<EmploymentRecord[]>,
@@ -200,6 +208,7 @@ const career = object<CareerState>({
   pendingApplications: array(jobApplication) as Check<JobApplication[]>,
   highestTierAchieved: jobTier,
   raiseRequestedWeek: optional(week),
+  formerStandings: optional(array(jobStanding) as Check<JobStanding[]>),
 });
 
 const housing = object<HousingState>({

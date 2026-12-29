@@ -672,7 +672,8 @@ export const negotiateJobTermsResolver: ActionResolver = {
     if (!locationAllows(state, campaign, "negotiate_job_terms")) return wrongLocationError();
     const raise = raiseStanding(state.player.career, state.calendar.currentWeek, campaign);
     if (raise && raise.nextRequestWeek > state.calendar.currentWeek) return invalid("raise_too_soon", "simulation.reason.raise_too_soon");
-    if (raise?.raiseCents === 0) return invalid("raise_ceiling_reached", "simulation.reason.raise_ceiling_reached");
+    if (raise && raise.weeklyPayCents >= raise.ceilingWeeklyPayCents) return invalid("raise_ceiling_reached", "simulation.reason.raise_ceiling_reached");
+    if (raise?.raiseCents === 0) return invalid("raise_too_small", "simulation.reason.raise_too_small");
     const cost = fixedTimeCost(ctx, "negotiate_job_terms");
     if (availableTimeUnits(state) < cost) return insufficientTimeError();
     return { valid: true, errors: [], warnings: [], calculatedTimeCost: cost, calculatedMoneyCostCents: NO_MONEY_COST };

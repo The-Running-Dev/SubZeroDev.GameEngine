@@ -37,7 +37,8 @@ Under `"full"`:
   player's own outcome.
 
 `difficultyId?: string` selects the difficulty that applies (`dangling_reference` when it does
-not resolve). `locationUnlocks?: "enforced"` makes `travel` enforce `unlockedBy`.
+not resolve). Under `"full"` an advantage's `value` is from −1,000,000 to 1,000,000. `planningDepth`
+is a positive safe integer. `locationUnlocks?: "enforced"` makes `travel` enforce `unlockedBy`.
 
 The `steady` and `climber` strategies name no campaign id. They read targets from goal
 conditions and what a thing does from its definition. `climber` also moves to a home with a higher
