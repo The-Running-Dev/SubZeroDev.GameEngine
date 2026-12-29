@@ -3,9 +3,12 @@
  * few weeks, and the view says how much is left before the player asks.
  */
 import { describe, expect, it } from "vitest";
+import { runFixture, type PlaythroughFixture } from "../../core/determinism/harness.js";
+import type { ActionParams, GameState } from "../../core/kernel/types.js";
 import type { SimulationPlanning } from "./planning.js";
 import { type Edit, play, setup } from "./review.s212.test-support.js";
 import type { SimulationCampaignSource } from "./source.js";
+import type { SimulationKindState } from "./state.js";
 
 type Rules = NonNullable<SimulationCampaignSource["borrowing"]>;
 const PAY = 30000;
@@ -117,5 +120,207 @@ describe("S215 — a debt limit from recent pay", () => {
     ["not an object", 500, "borrowing"],
   ])("S215.8 refuses %s", (_name, rules, path) => {
     expect(() => setup(limited(rules as unknown as Rules))).toThrow(path);
+  });
+});
+
+const MAX = Number.MAX_SAFE_INTEGER;
+type Finances = SimulationKindState["player"]["finances"];
+
+/** A game loaded from a save with `finances` written into it. */
+function holding(rules: Rules | undefined, finances: Partial<Finances>) {
+  const { engine } = setup(bank, ...(rules ? [limited(rules)] : []));
+  const start = engine.createGame({ campaignId: "s212", seed: "seed" }).value!;
+  const save = JSON.parse(engine.serialize(start)) as GameState;
+  Object.assign((save.kindState as SimulationKindState).player.finances, { cashCents: 0, ...finances });
+  const loaded = engine.deserialize(JSON.stringify(save));
+  const state = loaded.value!;
+  const standing = () => (engine.view(state, "player").kindView as { planning: SimulationPlanning }).planning.borrowing!;
+  const tryBorrow = (amountCents: number) => engine.submitAction(state, "plan.add", { actionType: "borrow_money", amountCents });
+  return { engine, loaded, state, standing, tryBorrow };
+}
+/** The rule in exact arithmetic, held to the largest amount a balance can hold. */
+function exactLimit({ percentOfPay, baseCents = 0 }: Rules, pay: readonly number[]): number {
+  const limit = BigInt(baseCents) + (pay.reduce((sum, week) => sum + BigInt(week), 0n) * BigInt(percentOfPay)) / 100n;
+  return Number(limit > BigInt(MAX) ? BigInt(MAX) : limit);
+}
+
+describe("S215 — the limit is exact to the cent", () => {
+  it.each<[string, Rules, number[], number]>([
+    ["a product past the safe range, once a cent high", { payWeeks: 4, percentOfPay: 999999912 }, [99999999], 999999902000000],
+    ["a product past the safe range, once a cent low", { payWeeks: 4, percentOfPay: 50 }, [MAX - 1], 4503599627370495],
+    ["a sum of wages past the safe range", { payWeeks: 3, percentOfPay: 1 }, [MAX, MAX, MAX - 1], 270215977642229],
+    ["a base beside a rounded share", { payWeeks: 1, percentOfPay: 33, baseCents: 7 }, [100000000000001], 33000000000007],
+    ["a limit of exactly the most a balance holds", { payWeeks: 1, percentOfPay: 100 }, [MAX], MAX],
+    ["a limit past what a balance holds", { payWeeks: 4, percentOfPay: 100 }, [MAX, MAX, MAX, MAX], MAX],
+    ["a base that carries the limit past it", { payWeeks: 1, percentOfPay: 100, baseCents: MAX }, [1], MAX],
+    ["the largest rule and record together", { payWeeks: MAX, percentOfPay: MAX, baseCents: MAX }, [MAX, MAX], MAX],
+  ])("S215.9 holds for %s", (_name, rules, recentPayCents, limitCents) => {
+    const { standing, tryBorrow } = holding(rules, { recentPayCents });
+    expect(exactLimit(rules, recentPayCents)).toBe(limitCents);
+    expect(standing()).toEqual({ limitCents, availableCents: limitCents, recentPayCents });
+    expect(tryBorrow(limitCents).ok).toBe(true);
+    expect(tryBorrow(limitCents + 1).ok).toBe(false);
+  });
+
+  it.each([[1, 0], [2, 1], [3, 1], [4, 2], [99, 49], [101, 50], [199, 99]])(
+    "S215.9 rounds half of %i cents down to %i", (pay, limitCents) => {
+      const { standing } = holding({ payWeeks: 1, percentOfPay: 50 }, { recentPayCents: [pay] });
+      expect(standing().limitCents).toBe(limitCents);
+    });
+
+  it("S215.9 rounds the share of the whole, not of each week", () => {
+    const { standing } = holding({ payWeeks: 3, percentOfPay: 50 }, { recentPayCents: [1, 1, 1] });
+    expect(standing().limitCents).toBe(1);
+  });
+
+  it("S215.10 accepts exactly what it shows and not a cent more, whatever is owed and held", () => {
+    const amounts = [0, 1, 99, 30000, 4503599627370496, MAX - 1, MAX];
+    let compared = 0;
+    for (const percentOfPay of [1, 33, 50, 100, 999999912]) {
+      for (const pay of amounts) {
+        for (const debtCents of [0, 1, 15000, MAX - 1, MAX]) {
+          for (const cashCents of [0, 30000, MAX - 1, MAX]) {
+            const { standing, tryBorrow } = holding({ payWeeks: 2, percentOfPay }, { recentPayCents: [pay, 1], debtCents, cashCents });
+            const { limitCents, availableCents } = standing();
+            expect(limitCents).toBe(exactLimit({ payWeeks: 2, percentOfPay }, [pay, 1]));
+            expect(availableCents).toBeGreaterThanOrEqual(0);
+            if (availableCents > 0) expect(tryBorrow(availableCents).ok).toBe(true);
+            if (availableCents < MAX) expect(tryBorrow(availableCents + 1).ok).toBe(false);
+            compared += 1;
+          }
+        }
+      }
+    }
+    expect(compared).toBe(700);
+  });
+
+  it.each([
+    ["payWeeks", { payWeeks: MAX + 1, percentOfPay: 50 }],
+    ["percentOfPay", { payWeeks: 4, percentOfPay: 2 ** 60 }],
+    ["baseCents", { payWeeks: 4, percentOfPay: 50, baseCents: MAX + 1 }],
+  ])("S215.11 refuses a rule whose %s is past the safe range, and takes the largest that is not", (field, rules) => {
+    expect(() => setup(limited(rules))).toThrow(`borrowing.${field}`);
+    expect(() => setup(limited({ ...rules, [field]: MAX }))).not.toThrow();
+  });
+
+  it.each([["past the safe range", MAX + 1], ["negative", -1], ["fractional", 0.5]])("S215.11 refuses a save with a wage that is %s", (_name, wage) => {
+    expect(holding({ payWeeks: 4, percentOfPay: 50 }, { recentPayCents: [PAY, wage] }).loaded.ok).toBe(false);
+  });
+});
+
+describe("S215 — what the record holds", () => {
+  it.each([[0.5, 0], [100.75, 100], [-500, 0]])("S215.11 records a wage of %f cents as %i, which a save accepts", (wage, recorded) => {
+    const game = hired({ payWeeks: 1, percentOfPay: 100 }, (s) => { s.jobs[0]!.compensation = { baseWeeklyPayCents: wage }; });
+    work(game);
+    expect(planningOf(game).borrowing).toMatchObject({ limitCents: recorded, recentPayCents: [recorded] });
+  });
+
+  const reload = (engine: Game["engine"], state: GameState) => engine.deserialize(engine.serialize(state)).value!;
+  const HIRE: [string, ActionParams?][] = [
+    ["plan.add", { actionType: "search_for_work" }], ["plan.add", { actionType: "apply_for_job", targetId: "job-cashier" }], ["end_week"], ["end_week"],
+  ];
+  const WORK: [string, ActionParams?][] = [["plan.add", { actionType: "work" }], ["end_week"]];
+  const loan = (amountCents: number): [string, ActionParams] => ["plan.add", { actionType: "borrow_money", amountCents }];
+  const back = (amountCents: number): [string, ActionParams] => ["plan.add", { actionType: "repay_debt", amountCents }];
+
+  it("S215.12 plays the same from a save at any point and from its own log, through loans, repayment and wages that expire", () => {
+    const { engine } = setup(bank, limited({ payWeeks: 2, percentOfPay: 50 }), (s) => { s.debtInterestBasisPointsPerWeek = 100; });
+    const steps = [...HIRE, ...WORK, ...WORK, loan(20000), ["end_week"], back(5000), loan(1), ["end_week"], ["end_week"], ...WORK, loan(100), ["end_week"]] as [string, ActionParams?][];
+    const run = (saving: boolean) => {
+      const records: unknown[] = [];
+      const state = steps.reduce((at, [id, params]) => {
+        const result = engine.submitAction(at, id, params);
+        // The second loan is asked for with the debt still at the limit, so it may be refused.
+        const next = result.ok ? result.value! : at;
+        if (id === "end_week") {
+          expect(result.ok).toBe(true);
+          records.push((next.kindState as SimulationKindState).player.finances.recentPayCents);
+        }
+        return saving ? reload(engine, next) : next;
+      }, engine.createGame({ campaignId: "s212", seed: "seed" }).value!);
+      return { state, records };
+    };
+    const played = run(false);
+    expect(played.records).toContainEqual([PAY, PAY]);
+    expect(played.records).toContainEqual([0, 0]);
+    expect(run(true).records).toEqual(played.records);
+    expect(engine.serialize(run(true).state)).toBe(engine.serialize(played.state));
+    const recording = { name: "loans", config: { campaignId: "s212", seed: "seed" }, actionLog: played.state.actionLog };
+    expect(runFixture(engine, recording as unknown as PlaythroughFixture)).toBe(engine.serialize(played.state));
+  });
+
+  it("S215.12 starts a save from before the rule without credit, and its next wage gives some", () => {
+    const old = setup(bank).engine;
+    const { engine } = setup(bank, limited({ payWeeks: 4, percentOfPay: 50 }));
+    const steps = [...HIRE, ...WORK, loan(500), ["end_week"]] as [string, ActionParams?][];
+    const saved = steps.reduce((at, [id, params]) => old.submitAction(at, id, params).value!, old.createGame({ campaignId: "s212", seed: "seed" }).value!);
+    const text = old.serialize(saved);
+    expect(text).not.toContain("recentPayCents");
+    let state = engine.deserialize(text).value!;
+    const shown = () => (engine.view(state, "player").kindView as { planning: SimulationPlanning }).planning.borrowing;
+    expect(shown()).toEqual({ limitCents: 0, availableCents: 0, recentPayCents: [] });
+    expect(engine.serialize(state)).toBe(text);
+    for (const [id, params] of WORK) state = engine.submitAction(state, id, params).value!;
+    expect(shown()).toEqual({ limitCents: PAY / 2, availableCents: PAY / 2 - 500, recentPayCents: [PAY] });
+  });
+
+  it("S215.13 counts overtime as wages", () => {
+    const game = hired({ payWeeks: 4, percentOfPay: 100 }, (s) => {
+      s.jobs[0]!.compensation = { baseWeeklyPayCents: PAY, overtimeRate: 5000 };
+      s.locations[0]!.actionTypes.push("work_overtime");
+    });
+    expect(game.plan("work_overtime").ok).toBe(true);
+    work(game);
+    expect(game.wages().reduce<number>((sum, value) => sum + (value as number), 0)).toBe(PAY * 1.5);
+    expect(planningOf(game).borrowing!.limitCents).toBe(PAY * 1.5);
+    expect(planningOf(game).borrowing!.recentPayCents.at(-1)).toBe(PAY * 1.5);
+  });
+
+  it("S215.13 does not count severance", () => {
+    const game = hired({ payWeeks: 4, percentOfPay: 100 }, (s) => {
+      s.employmentRules = { ...s.employmentRules, enforceTermination: true };
+      s.jobs[0]!.terminationRules = [{
+        condition: { field: "player.career.currentEmployment.jobId", operator: "equals", value: "job-cashier" },
+        warningsBeforeTermination: 0, severanceWeeks: 2, code: "no_show", messageKey: "core.reason.requirement_unmet",
+      }];
+    });
+    work(game);
+    expect(game.severance()).toEqual([2 * PAY]);
+    expect(planningOf(game).borrowing!.limitCents).toBe(PAY);
+    expect(planningOf(game).borrowing!.recentPayCents.at(-1)).toBe(PAY);
+  });
+
+  it("S215.13 does not count what a business or an event brings in", () => {
+    const text = (key: string) => ({ key: `s215.${key}`, text: key });
+    const game = play([bank, limited({ payWeeks: 4, percentOfPay: 100 }), (s) => {
+      s.locations[0]!.actionTypes.push("start_business");
+      s.businesses = [{
+        id: "stall", name: text("stall"), description: text("stall.d"), requirements: [], startupCostCents: 100,
+        weeklyRevenueCents: 9000, weeklyExpensesCents: 1000, minimumCashCents: 0, tags: [],
+      }];
+      s.events = [{
+        id: "windfall", category: "crime", title: text("windfall"), description: text("windfall.d"), weight: 1, tags: [],
+        conditions: { field: "calendar.currentWeek", operator: "greater_or_equal", value: 1 },
+        automaticOutcome: { effects: [], rewards: [{ type: "money", value: 7000 }], messages: [] },
+      }];
+    }]);
+    expect(game.plan("start_business", { targetId: "stall" }).ok).toBe(true);
+    const reasons: string[] = [];
+    for (let week = 0; week < 3; week++) {
+      expect(game.endWeek().ok).toBe(true);
+      reasons.push(...game.week.map((c) => c.reason));
+    }
+    expect(reasons).toContain("business_revenue");
+    expect(reasons.some((reason) => reason.startsWith("reward_"))).toBe(true);
+    expect(planningOf(game).borrowing).toEqual({ limitCents: 0, availableCents: 0, recentPayCents: [0, 0, 0] });
+  });
+
+  it("S215.14 leaves a campaign without the rule as it was, a loan as large as a balance holds included", () => {
+    const { standing, tryBorrow } = holding(undefined, { cashCents: 1 });
+    expect(standing()).toBeUndefined();
+    expect(tryBorrow(MAX - 1).ok).toBe(true);
+    const refused = tryBorrow(MAX);
+    expect(refused.ok).toBe(false);
+    expect(JSON.stringify(refused.errors)).toContain("requirement_unmet");
   });
 });

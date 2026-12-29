@@ -120,7 +120,7 @@ const finances = object<FinancialState>({
   overdueBalanceCents: cents,
   creditScore: optional(number),
   accounts: array(financialAccount) as Check<FinancialAccount[]>,
-  recentPayCents: optional(array(cents) as Check<number[]>),
+  recentPayCents: optional(array(count) as Check<number[]>),
 });
 
 const needs = object<NeedState>({

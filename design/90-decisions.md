@@ -1651,3 +1651,9 @@ Context: Borrowing had no limit, so one loan let a player who never works avoid 
 Chosen: An opt-in `borrowing` rule: a share of the wages paid over the last few weeks, plus an optional base, less the debt.
 Rejected: **A flat cap**, which ignores earnings. **A multiple of the current wage**, which lends in full to someone who takes a job and never works. **Calling in a debt that passes the limit**, a second way to lose that no screen announces. **Counting overdue rent**, since covering rent is what a loan is for.
 Reversibility: cheap until released; after that the field and `recentPayCents` are in campaigns and saves.
+
+### 2026-12-29 — S215: a limit too large to hold is held at the most a balance can
+Context: Wages times a share can pass the safe integer range where the wages, the share and even the limit do not, and the limit then came out a cent wrong.
+Chosen: `BigInt` for the one calculation, with the limit held at `Number.MAX_SAFE_INTEGER`. The rule's three numbers must be safe integers, checked when the campaign loads.
+Rejected: **Refusing a campaign whose limit could pass the range**, since it depends on wages not yet paid. **A bound on `percentOfPay`**, a policy the engine has no reason to set. **Bounds in the campaign schema**, which states types only; no other field's range is there, and the engine checks them all.
+Reversibility: cheap.

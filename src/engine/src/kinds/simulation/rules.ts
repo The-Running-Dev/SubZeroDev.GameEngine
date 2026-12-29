@@ -166,25 +166,35 @@ export function adjustCash(cash: number, delta: number): number {
 /** §7.17 — what a lender allows, or `undefined` where the campaign sets no limit. */
 export interface BorrowingStanding {
   limitCents: Cents;
-  /** What may still be borrowed: never below zero, however far the debt has passed the limit. */
+  /** What may still be borrowed: never below zero, however far the debt has passed the limit, and
+   *  never more than `cashCents` can take. */
   availableCents: Cents;
   /** The wages the limit rests on, oldest first. */
   recentPayCents: Cents[];
 }
 
+/** The largest amount a balance can hold. */
+const MOST_CENTS: Cents = Number.MAX_SAFE_INTEGER;
+
+/** Exact: wages times a share can pass the safe range where the limit itself does not. */
 export function borrowingStanding(finances: FinancialState, rules: BorrowingRules | undefined): BorrowingStanding | undefined {
   if (rules === undefined) return undefined;
   const recentPayCents = (finances.recentPayCents ?? []).slice(-rules.payWeeks);
-  const pay = recentPayCents.reduce((sum, week) => sum + week, 0);
-  const limitCents = (rules.baseCents ?? 0) + Math.floor((pay * rules.percentOfPay) / 100);
-  return { limitCents, availableCents: Math.max(0, limitCents - finances.debtCents), recentPayCents };
+  const pay = recentPayCents.reduce((sum, week) => sum + BigInt(week), 0n);
+  const exact = BigInt(rules.baseCents ?? 0) + (pay * BigInt(rules.percentOfPay)) / 100n;
+  const limitCents = exact > BigInt(MOST_CENTS) ? MOST_CENTS : Number(exact);
+  // A loan is paid out in cash, so it is bounded by what cash can still hold as well.
+  const room = Math.min(limitCents - finances.debtCents, MOST_CENTS - finances.cashCents, MOST_CENTS);
+  return { limitCents, availableCents: Math.max(0, room), recentPayCents };
 }
 
-/** §7.17 — a week's wages join the record a lender reads, a week without any as 0. */
+/** §7.17 — a week's wages join the record a lender reads, a week without any as 0. Content can pay a
+ *  fraction, a negative amount or one no balance holds; the record keeps to amounts a save accepts. */
 export function recordPay(state: SimulationKindState, paidCents: Cents, rules: BorrowingRules | undefined): SimulationKindState {
   if (rules === undefined) return state;
   const { finances } = state.player;
-  const recentPayCents = [...(finances.recentPayCents ?? []), paidCents].slice(-rules.payWeeks);
+  const paid = Math.min(Math.max(Math.floor(paidCents), 0), MOST_CENTS);
+  const recentPayCents = [...(finances.recentPayCents ?? []), paid].slice(-rules.payWeeks);
   return { ...state, player: { ...state.player, finances: { ...finances, recentPayCents } } };
 }
 

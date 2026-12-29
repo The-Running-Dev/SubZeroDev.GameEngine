@@ -3372,6 +3372,14 @@ Acceptance:
   - S215.6 The base is added to the share of pay.
   - S215.7 A campaign without the rule plays, saves and shows what it did.
   - S215.8 A malformed rule is refused when the campaign loads.
+  - S215.9 The limit is exact to the cent for any accepted rule and record, and stops at the largest
+    amount a balance can hold.
+  - S215.10 The view's remaining credit is accepted, and one cent more is refused.
+  - S215.11 A rule or a saved wage outside the safe integer range is refused.
+  - S215.12 Saves, reloads and replays agree through loans, repayment and expiring wages, and a save
+    from before the rule loads without credit.
+  - S215.13 Overtime counts. Severance, business income and event rewards do not.
+  - S215.14 A campaign without the rule accepts and refuses the loans it did.
 Out of scope: Credit scores, repayment schedules and lenders of different kinds.
 
 ## Landed

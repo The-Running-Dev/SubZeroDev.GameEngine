@@ -39,6 +39,7 @@ import { derivedValueResolver } from "./derived.js";
 import { SIMULATION_REASON_CODES } from "./reasons.js";
 import { AGENT_STRATEGIES } from "./agentStrategies.js";
 import { COLLECTION_FIELDS } from "./collectionFields.js";
+import { count } from "../shape.js";
 
 function error(code: string, path: string): ValidationError {
   return { code, messageKey: `simulation.reason.${code}`, path };
@@ -538,9 +539,9 @@ function validateWeekRules(content: SimulationCampaign): ValidationError[] {
       for (const key of Object.keys(borrowing)) {
         if (key !== "payWeeks" && key !== "percentOfPay" && key !== "baseCents") errors.push(error("unknown_tuning_key", `borrowing.${key}`));
       }
-      if (!satisfies(borrowing.payWeeks, "nonnegative_integer") || borrowing.payWeeks === 0) bad("borrowing.payWeeks");
-      if (!satisfies(borrowing.percentOfPay, "nonnegative_integer")) bad("borrowing.percentOfPay");
-      if (borrowing.baseCents !== undefined && !satisfies(borrowing.baseCents, "nonnegative_integer")) bad("borrowing.baseCents");
+      if (!count(borrowing.payWeeks) || borrowing.payWeeks === 0) bad("borrowing.payWeeks");
+      if (!count(borrowing.percentOfPay)) bad("borrowing.percentOfPay");
+      if (borrowing.baseCents !== undefined && !count(borrowing.baseCents)) bad("borrowing.baseCents");
     }
   }
 

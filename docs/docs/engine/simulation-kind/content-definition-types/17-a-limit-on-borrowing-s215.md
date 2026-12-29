@@ -11,9 +11,9 @@ hide_title: true
 ```typescript
 interface SimulationCampaign { borrowing?: BorrowingRules }
 interface BorrowingRules {
-  payWeeks: number;       // a positive integer
-  percentOfPay: number;   // a non-negative integer
-  baseCents?: number;     // a non-negative integer; absent is 0
+  payWeeks: number;       // a positive safe integer
+  percentOfPay: number;   // a non-negative safe integer
+  baseCents?: number;     // a non-negative safe integer; absent is 0
 }
 ```
 
@@ -24,8 +24,14 @@ with `credit_limit_reached`.
 - Wages are what `finance_income` paid, overtime included. Severance, rewards and business income are
   not. A week that paid nothing counts as 0, so a new job gives no credit until it pays, and the
   limit falls away within `payWeeks` of the last wage.
-- The record is `player.finances.recentPayCents`. A save made before the field was set starts
-  without one.
+- The record is `player.finances.recentPayCents`, each a non-negative safe integer; a save holding
+  anything else is refused. A wage content sets outside that is recorded as the nearest such amount
+  below it, or 0. A save made before the field was set starts without a record.
+- The arithmetic is exact, however large the wages and the share: only the final share is rounded.
+  A limit above `Number.MAX_SAFE_INTEGER`, the most a balance can hold, is that amount.
+- `availableCents` is the limit less `debtCents`, or what `cashCents` can still take where that is
+  less, and never below 0. With time and place for it, `borrow_money` accepts exactly the amounts up
+  to it.
 - Interest, running costs left owing, or falling pay may take the debt past the limit. Nothing is
   called in and no cost is refused; nothing more is lent until the debt is under it.
 - Overdue rent does not count against the limit.
