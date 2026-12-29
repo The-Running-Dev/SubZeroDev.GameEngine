@@ -1646,6 +1646,12 @@ Chosen: The first response of a week keeps its id and a repeat takes the next fr
 Rejected: **The firing's ordinal in every id**, which changes the id in every recorded game to fix the rare one. **A random or time-based id**, which no replay can reproduce. **Numbering in every campaign**, which stops a recorded game that answered once for both. **Removing one entry by position**, which leaves the player and the log unable to say which was answered.
 Reversibility: cheap until released; after that the ids are in saves and action logs.
 
+### 2026-12-29 — S214: the odds now rule out no result of a check settled later
+Context: An answer's preview dropped the failure of a check standing at 100%, and the success of one at 0%, but the check is made as the week ends. An earlier answer or a later entry could move the odds, and what was shown as sure did not happen.
+Chosen: Only the check's own bounds, or its reading nothing, rule a result out. `chanceMayChange` says where the odds shown are an estimate.
+Rejected: **Working out how far each skill, need and item could move by then**, which repeats every rule of the week's end and is wrong the first time one changes. **Settling the check on the odds shown**, which changes the rules of play to fit the view. **Leaving a client to know which checks settle late**, a rule only the engine should hold.
+Reversibility: cheap; the view is not saved.
+
 ### 2026-12-29 — S215: a debt limit rests on wages paid, not on the job held
 Context: Borrowing had no limit, so one loan let a player who never works avoid eviction. The owner asked for a limit like a bank's, based on earnings.
 Chosen: An opt-in `borrowing` rule: a share of the wages paid over the last few weeks, plus an optional base, less the debt.

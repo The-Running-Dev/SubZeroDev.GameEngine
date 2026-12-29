@@ -3353,6 +3353,8 @@ Acceptance:
     id, loss, preview, roll and answer, whatever order they are answered in.
   - S214.10 The same seed and actions give the same ids. A save that holds several responses under
     one id loses none of them, and a recording made without `corrections` plays as recorded.
+  - S214.11 An answer's preview calls an effect sure only where nothing before the week's end can
+    change it, and an application or an answer says when its odds may still move.
 Out of scope: Settling a choice the player never got to make; announcing an answer's rewards other
               than cash and needs.
 

@@ -21,7 +21,7 @@ import { attendanceFlagKey, attendancePercent, type CourseFailureRule, courseWee
 import type { ActionType, GameAction } from "./plan.js";
 import { type ActionValidation, RESOLVER_TABLE, STUDY_UNITS_PER_SESSION, fixedTimeCost, governingMaintenanceRule, repairCostCents, totalMoveCost, workTimeCost } from "./resolvers.js";
 import { resolveAction } from "./resolve.js";
-import { borrowingStanding, type BorrowingStanding, type CheckDegree, checkChance, eventRewardApplies, isUsable, passed, recoverable } from "./rules.js";
+import { borrowingStanding, type BorrowingStanding, chanceMayChange, checkChance, eventRewardApplies, isUsable, passed, possibleDegrees, recoverable } from "./rules.js";
 import { enrolledThisWeek, uncommittedFlag } from "./startOfWeek.js";
 import type { SimulationFixedTimeAction } from "./campaign.js";
 import { unaddressedPendingResponses, type Cents, type Modifier, type SimulationKindState } from "./state.js";
@@ -38,6 +38,8 @@ export interface PlannedEntry {
   /** Set where the entry has a check, drawn as it runs or as a week ends (§7.16). The preview
    *  shows a failure. */
   successChance?: number;
+  /** As on an option. */
+  chanceMayChange?: true;
   /** Set where `ok`. `"conditional"` follows an entry that draws, so the draw may change it. */
   certainty?: "guaranteed" | "conditional";
   /** What it changes however any roll falls. This and the two below hold only what the player may
@@ -96,8 +98,12 @@ export interface PlanningOption {
   messageKey?: LocKey;
   /** Every failed requirement, where the target has requirements. */
   unmet?: LocKey[];
-  /** The percentage chance of a checked option under `checks: "roll"` (§7.16). Never the roll. */
+  /** The percentage chance of a checked option under `checks: "roll"` (§7.16), as the plan leaves
+   *  things. Never the roll. */
   successChance?: number;
+  /** Set where the check is settled as the week ends and its odds may have moved by then, so even a
+   *  `successChance` of 0 or 100 promises nothing. */
+  chanceMayChange?: true;
   timeCost: number;
   moneyCostCents: Cents;
   /** Set for an answer to an event: what it brings as the week ends. */
@@ -350,22 +356,36 @@ function targetRequirements(action: GameAction, state: SimulationKindState, cont
   }
 }
 
-/** The odds of the check an option would face (§7.16), never its roll. */
-function chanceOf(action: GameAction, state: SimulationKindState, content: SimulationCampaign): { successChance?: number } {
+/** The check an action faces under `checks: "roll"` (§7.16). */
+function checkOf(action: GameAction, state: SimulationKindState, content: SimulationCampaign): CheckDefinition | undefined {
+  if (content.checks !== "roll") return undefined;
+  switch (action.type) {
+    case "apply_for_job": return content.jobs.find((j) => j.id === action.targetId)?.hiringCheck;
+    case "maintain_item": {
+      const owned = state.player.inventory.find((i) => i.instanceId === action.targetId);
+      return governingMaintenanceRule(content.items.find((i) => i.id === owned?.definitionId))?.skillCheck;
+    }
+    case "respond_to_event": {
+      const pending = state.pendingEventResponses.find((p) => p.id === action.targetId);
+      return content.events.find((e) => e.id === pending?.eventId)?.choices?.find((c) => c.id === action.parameters["choiceId"])?.check;
+    }
+    default: return undefined;
+  }
+}
+
+/** Settled as the week ends, after the rest of the plan and whatever the week's end does first. */
+const SETTLED_LATER: ReadonlySet<ActionType> = new Set<ActionType>(["apply_for_job", "respond_to_event"]);
+
+/** The odds an option would face as things stand (§7.16), never its roll. */
+function chanceOf(action: GameAction, state: SimulationKindState, content: SimulationCampaign): Pick<PlanningOption, "successChance" | "chanceMayChange"> {
   // `negotiate_job_terms` draws whether or not checks are on: it succeeds on a roll below charisma.
   if (action.type === "negotiate_job_terms") return { successChance: Math.max(0, Math.min(100, state.player.attributes.charisma - 1)) };
-  if (content.checks !== "roll") return {};
-  let check: CheckDefinition | undefined;
-  if (action.type === "apply_for_job") check = content.jobs.find((j) => j.id === action.targetId)?.hiringCheck;
-  if (action.type === "maintain_item") {
-    const owned = state.player.inventory.find((i) => i.instanceId === action.targetId);
-    check = governingMaintenanceRule(content.items.find((i) => i.id === owned?.definitionId))?.skillCheck;
-  }
-  if (action.type === "respond_to_event") {
-    const pending = state.pendingEventResponses.find((p) => p.id === action.targetId);
-    check = content.events.find((e) => e.id === pending?.eventId)?.choices?.find((c) => c.id === action.parameters["choiceId"])?.check;
-  }
-  return check ? { successChance: checkChance(state, check) } : {};
+  const check = checkOf(action, state, content);
+  if (!check) return {};
+  return {
+    successChance: checkChance(state, check),
+    ...(SETTLED_LATER.has(action.type) && chanceMayChange(check) ? { chanceMayChange: true } : {}),
+  };
 }
 
 /** What an event outcome does to cash and needs, as the week's end will apply it. */
@@ -394,7 +414,8 @@ function possibleOutcomes(outcomes: readonly ConditionalOutcome[]): (EventOutcom
 }
 
 /** Reads the answer's outcomes and picks none: which one applies can rest on the roll, the weights
- *  or on how the week leaves things, and each that could is listed. */
+ *  or on how the week leaves things, and each that could is listed. The odds now rule nothing out:
+ *  the check is settled as the week ends, on whatever the plan and earlier answers have made of it. */
 function answerPreview(action: GameAction, state: SimulationKindState, content: SimulationCampaign): { answer?: AnswerPreview } {
   if (action.type !== "respond_to_event") return {};
   const pending = state.pendingEventResponses.find((p) => p.id === action.targetId);
@@ -403,11 +424,8 @@ function answerPreview(action: GameAction, state: SimulationKindState, content: 
   if (!pending || !event || !choice) return {};
 
   const { takenCents } = pending;
-  const { successChance } = chanceOf(action, state, content);
-  const degrees: (CheckDegree | undefined)[] = successChance === undefined ? [undefined] : [
-    ...(successChance > 0 ? ["success" as const, ...(choice.check?.criticalSuccessMargin !== undefined ? ["critical" as const] : [])] : []),
-    ...(successChance < 100 ? ["failure" as const, ...(choice.check?.criticalFailureMargin !== undefined ? ["critical_failure" as const] : [])] : []),
-  ];
+  const check = checkOf(action, state, content);
+  const degrees = check ? possibleDegrees(state, check) : [undefined];
   const results = degrees.flatMap((degree) => {
     const label: Pick<AnswerResult, "result"> = degree === undefined ? {} : { result: passed(degree) ? "success" : "failure" };
     const outcomes = possibleOutcomes(choice.outcomes.filter((o) => degree === undefined || !o.onDegree || o.onDegree.includes(degree)));

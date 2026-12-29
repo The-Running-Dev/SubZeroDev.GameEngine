@@ -121,6 +121,12 @@ export type CheckDegree = "critical_failure" | "failure" | "success" | "critical
  *  transport, no help on a check. `broken` is a separate stored fact and does not decide this. */
 export const isUsable = (item: Pick<InventoryItem, "condition">): boolean => item.condition > 0;
 
+/** The odds a check can be held to. A lower bound above the upper gives way to it. */
+function chanceBounds(check: CheckDefinition): [number, number] {
+  const most = check.maximumChance ?? 95;
+  return [Math.min(check.minimumChance ?? 5, most), most];
+}
+
 /** 50 + the named skill or attribute − difficulty + the weighted modifiers, held to the
  *  definition's own bounds (default 5–95). */
 export function checkChance(state: SimulationKindState, check: CheckDefinition): number {
@@ -141,7 +147,35 @@ export function checkChance(state: SimulationKindState, check: CheckDefinition):
     : check.attribute !== undefined ? valueOf("attribute", check.attribute) : 0;
   const weighted = (check.modifiers ?? []).reduce((sum, m) => sum + m.weight * valueOf(m.source, m.key), 0);
   const chance = Math.round(50 + value - check.difficulty + weighted);
-  return Math.min(check.maximumChance ?? 95, Math.max(check.minimumChance ?? 5, chance));
+  const [least, most] = chanceBounds(check);
+  return Math.min(most, Math.max(least, chance));
+}
+
+/** §7.16 — whether anything in the game could move a check's odds. What it reads is not asked how far
+ *  it can go: a skill, a need or an item may stand anywhere by the time the check is settled. */
+export function chanceMayChange(check: CheckDefinition): boolean {
+  const [least, most] = chanceBounds(check);
+  const reads = check.skill !== undefined || check.attribute !== undefined || (check.modifiers ?? []).some((m) => m.weight !== 0);
+  return reads && least < most;
+}
+
+/** §7.16 — every degree a check could still come to, wherever its odds may move: `rollCheck`'s own
+ *  rule over each chance and each roll at once. Only what is left out is impossible. */
+export function possibleDegrees(state: SimulationKindState, check: CheckDefinition): CheckDegree[] {
+  const now = checkChance(state, check);
+  const [least, most] = chanceMayChange(check) ? chanceBounds(check) : [now, now];
+  // How far the roll, 1 to 100, can fall under the chance, and over it.
+  const under = most - 1;
+  const over = 100 - least;
+  // The nearest a roll can miss by. Content may set a bound that is not whole.
+  const nearest = Number.isInteger(least) && Number.isInteger(most) ? 1 : 0;
+  const { criticalSuccessMargin: well, criticalFailureMargin: badly } = check;
+  return [
+    ...(under >= 0 && (well === undefined || Math.max(0, least - 100) < well) ? ["success" as const] : []),
+    ...(well !== undefined && under >= Math.max(0, well) ? ["critical" as const] : []),
+    ...(over > 0 && (badly === undefined || Math.max(nearest, 1 - most) < badly) ? ["failure" as const] : []),
+    ...(badly !== undefined && over > 0 && over >= badly ? ["critical_failure" as const] : []),
+  ];
 }
 
 export function rollCheck(state: SimulationKindState, check: CheckDefinition, rng: RngHandle): CheckDegree {

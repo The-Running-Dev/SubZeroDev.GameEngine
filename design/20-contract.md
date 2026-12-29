@@ -8612,6 +8612,13 @@ event's answer means it is decided as the week ends. `remainingTimeUnits`, `cash
 `locationId`, `options` and `destinations` all follow the preview. What a draw did is known only from
 the week's own result.
 
+**A check settled as the week ends (S214).** An application or an answer is checked then, so later
+entries, earlier answers and the week itself can still move what it reads. Its `successChance` is the
+odds as the plan leaves things, and `chanceMayChange` is set wherever those can move, so even 0 or
+100 promises nothing. Only a check that reads no skill, attribute or weighted modifier, or whose
+`minimumChance` and `maximumChance` meet, is fixed. What a check reads is taken to be able to stand
+anywhere. A check made as the plan runs (`maintain_item`, `negotiate_job_terms`) never has the field.
+
 **What answering an event brings (S214).** An answer's outcome is applied as the week ends, after
 every entry and bill, so the option and the planned entry carry effects and never resulting figures:
 
@@ -8629,8 +8636,9 @@ interface AnswerEffect {
 ```
 
 `results` is empty where the answer can come out only one way. Otherwise it has each way, with what it
-adds to `sure`: both sides of a check, and every outcome that conditions or weights leave open. It
-never says which. A `recovery` is already held to its limit (§7.6) and is exact. A `loss` takes no
+adds to `sure`: every degree the check could settle on, and every outcome that conditions or weights
+leave open. It never says which. A degree is left out only where no odds the check can be held to and
+no roll give it, its critical margins included; the odds as they stand rule out nothing that may change. A `recovery` is already held to its limit (§7.6) and is exact. A `loss` takes no
 more than the cash held as the week ends. The price of choosing is `moneyCostCents`, and is not
 repeated. Cash and needs are covered; an answer's other rewards and follow-ups are not announced.
 
@@ -8698,6 +8706,7 @@ valid `plan.remove` index — is projection, in `SimulationView.plan` below.
 interface SimulationPlanning {          // `SimulationView.planning`: what the plan does, computed by the resolvers
   entries: { index: number; actionType: ActionType; targetId?: string; ok: boolean;
              reasonCode?: string; messageKey?: LocKey; timeCost: number; moneyCostCents: Cents; successChance?: number;
+             chanceMayChange?: true;    // S214, as on an option
              certainty?: "guaranteed" | "conditional";   // set where `ok`
              changes: StateChange[];       // S213: what happens however any roll falls
              outcomes?: { result: "success" | "failure"; changes: StateChange[] }[];   // where the entry draws
@@ -8710,6 +8719,7 @@ interface SimulationPlanning {          // `SimulationView.planning`: what the p
   options: { actionType: ActionType; targetId?: string; choiceId?: string; available: boolean;
              reasonCode?: string; messageKey?: LocKey; unmet?: LocKey[];
              successChance?: number;    // under `checks: "roll"`; the roll itself is never projected
+             chanceMayChange?: true;    // S214, where settled as the week ends on odds that can move
              timeCost: number; moneyCostCents: Cents;
              answer?: AnswerPreview;    // S214, an answer to an event; a planned entry has it too
              offeredAt?: { locationId: string; reachableNow: boolean;   // where this place does not list it
