@@ -88,6 +88,7 @@ describe("S216 — opt-in", () => {
     const game = play(rival).weeks(4);
     expect(game.kind.world.agents[0]!.life).toBeUndefined();
     expect(game.view.rivals).toBeUndefined();
+    expect(play(rival, cashGoal(10_000)).weeks(1).view).not.toHaveProperty("resolution");
   });
 
   it("with it, the rival has a week of its own and the view shows only public progress", () => {
@@ -162,12 +163,13 @@ describe("S216 — winning", () => {
     expect(game.kind.resolution).toMatchObject({ resolution: "rival_won", winnerId: "rival" });
     expect(game.state.status).not.toBe("active");
     expect(game.view.rivals![0]!.status).toBe("won");
+    expect(game.view.resolution).toEqual({ resolution: "rival_won", winnerId: "rival" });
   });
 
   it("gives a same-week finish to the player", () => {
     const game = play(rival, fullRules, cashGoal(10_000)).weeks(1);
     expect(game.view.rivals![0]!.status).toBe("won");
-    expect(game.kind.resolution?.resolution).toBe("goals_met");
+    expect(game.view.resolution).toEqual({ resolution: "goals_met" });
   });
 });
 

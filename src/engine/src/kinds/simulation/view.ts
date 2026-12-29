@@ -20,7 +20,7 @@ import type { ProjectionContext } from "../../core/kernel/types.js";
 import { evaluateSimulationCondition, resolveField } from "./conditions.js";
 import { simulationContent, type SimulationCampaign } from "./campaign.js";
 import type { GoalState } from "./state.js";
-import type { Modifier } from "./state.js";
+import type { Modifier, SimulationResolution } from "./state.js";
 import { INVESTMENT_ACCOUNT_ID } from "./resolvers.js";
 import { planningFor, type SimulationPlanning } from "./planning.js";
 import type { ProjectionAudience } from "../../core/projection/types.js";
@@ -167,6 +167,10 @@ export interface SimulationView {
   /** §7.18 — each rival's public progress, under `rivalRules: "full"`. */
   rivals?: VisibleRival[];
 
+  /** §7.18 — how the player's game ended, and who won it where a rival did. Under
+   *  `rivalRules: "full"` only, and absent while the game is active. */
+  resolution?: { resolution: SimulationResolution["resolution"]; winnerId?: string };
+
   world: {
     locations: PublicLocationState[];
     jobMarket: { openings: PublicJobOpening[] };
@@ -253,6 +257,10 @@ function visibleGoals(state: SimulationKindState, content: SimulationCampaign): 
     ...(g.requiredDurationWeeks !== undefined ? { requiredDurationWeeks: g.requiredDurationWeeks } : {}),
     progressNotes: progressNotes(g, state, content),
   }));
+}
+
+function ownResolution({ resolution, winnerId }: SimulationResolution): NonNullable<SimulationView["resolution"]> {
+  return { resolution, ...(winnerId !== undefined ? { winnerId } : {}) };
 }
 
 function visibleRivals(state: SimulationKindState, content: SimulationCampaign): VisibleRival[] {
@@ -374,6 +382,7 @@ export function project(
     planning: planningFor(state, "player", ctx),
 
     ...(content.rivalRules === "full" ? { rivals: visibleRivals(state, content) } : {}),
+    ...(content.rivalRules === "full" && state.resolution ? { resolution: ownResolution(state.resolution) } : {}),
 
     world: {
       locations: publicLocations(state.world.locations),
