@@ -84,7 +84,8 @@ finite. It is bounded further by class, where simulation code relies on the clas
 | Non-negative integer | `calendar.totalTimeUnits`, `committedTimeUnits`, `spentTimeUnits` | `resolvers.ts` computes the time left in the week as their difference |
 | Non-negative integer | `JobOpening.positionsAvailable` | `endOfWeek.ts` compares it with the eligible applicants and decrements it per hire |
 | Non-negative integer | `ChainState.currentStep`, `ScheduledEvent.chainStep`, `GoalProgressNote.conditionIndex`, `AgentState.rngSeq` | A chain advances by a monotonic maximum in `endOfWeek.ts`; an index into an ordered list; a draw sequence number |
-| Integer | Every `Cents` and `BasisPoints` field (§2 above) | §2's own rule; `wouldOverflow` in `resolvers.ts` refuses a balance outside the safe integer range |
+| Non-negative integer | Each of `player.finances.recentPayCents` | `rules.ts` sums them into a borrowing limit (§7.17) |
+| Integer | Every other `Cents` and `BasisPoints` field (§2 above) | §2's own rule; `wouldOverflow` in `resolvers.ts` refuses a balance outside the safe integer range |
 
 Every other number is checked as a finite number and no more: meters, attributes, skills and
 reputation, `performance`, `attendanceRatio`, `retainedProgress`, `finalPerformance`,

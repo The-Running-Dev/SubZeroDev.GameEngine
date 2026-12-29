@@ -108,6 +108,8 @@
 
 ### 7.16 Week Rules: Checks, Rewards, Planning and Money (S212)
 
+### 7.17 A Limit on Borrowing (S215)
+
 ## 8. Conditions and Requirements
 
 ### 8.1 Requirements

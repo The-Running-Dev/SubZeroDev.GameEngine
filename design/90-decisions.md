@@ -1667,3 +1667,27 @@ Context: An event scheduled twice for one week queued two responses with one id.
 Chosen: The first response of a week keeps its id and a repeat takes the next free number. A save that already shares an id is numbered the same way as it is read.
 Rejected: **The firing's ordinal in every id**, which changes the id in every recorded game to fix the rare one. **A random or time-based id**, which no replay can reproduce. **Numbering in every campaign**, which stops a recorded game that answered once for both. **Removing one entry by position**, which leaves the player and the log unable to say which was answered.
 Reversibility: cheap until released; after that the ids are in saves and action logs.
+
+### 2026-12-29 — S214: the odds now rule out no result of a check settled later
+Context: An answer's preview dropped the failure of a check standing at 100%, and the success of one at 0%, but the check is made as the week ends. An earlier answer or a later entry could move the odds, and what was shown as sure did not happen.
+Chosen: Only the check's own bounds, or its reading nothing, rule a result out. `chanceMayChange` says where the odds shown are an estimate.
+Rejected: **Working out how far each skill, need and item could move by then**, which repeats every rule of the week's end and is wrong the first time one changes. **Settling the check on the odds shown**, which changes the rules of play to fit the view. **Leaving a client to know which checks settle late**, a rule only the engine should hold.
+Reversibility: cheap; the view is not saved.
+
+### 2026-12-29 — S214: a preview's degrees come from the roll's own rule
+Context: Bounds and margins may be fractions, and rolls are whole. The preview worked its degrees out from the bounds alone and listed some that no roll could bring: at a fixed 30.5 with margins of 0.1 it showed all four, and only the two critical ones can happen. The chance shown had the same fault: 99.5 where 99 rolls pass.
+Chosen: One function grades a roll for the settlement and for the preview, which asks it about every chance the check can come to. The chance shown is the number of rolls that pass.
+Rejected: **Whole numbers only in the schema**, which refuses campaigns that load today. **Correcting the bounds arithmetic case by case**, a second statement of the rule that was already wrong once. **Rounding the chance before the roll**, which changes how a check settles.
+Reversibility: cheap; the view is not saved.
+
+### 2026-12-29 — S215: a debt limit rests on wages paid, not on the job held
+Context: Borrowing had no limit, so one loan let a player who never works avoid eviction. The owner asked for a limit like a bank's, based on earnings.
+Chosen: An opt-in `borrowing` rule: a share of the wages paid over the last few weeks, plus an optional base, less the debt.
+Rejected: **A flat cap**, which ignores earnings. **A multiple of the current wage**, which lends in full to someone who takes a job and never works. **Calling in a debt that passes the limit**, a second way to lose that no screen announces. **Counting overdue rent**, since covering rent is what a loan is for.
+Reversibility: cheap until released; after that the field and `recentPayCents` are in campaigns and saves.
+
+### 2026-12-29 — S215: a limit too large to hold is held at the most a balance can
+Context: Wages times a share can pass the safe integer range where the wages, the share and even the limit do not, and the limit then came out a cent wrong.
+Chosen: `BigInt` for the one calculation, with the limit held at `Number.MAX_SAFE_INTEGER`. The rule's three numbers must be safe integers, checked when the campaign loads.
+Rejected: **Refusing a campaign whose limit could pass the range**, since it depends on wages not yet paid. **A bound on `percentOfPay`**, a policy the engine has no reason to set. **Bounds in the campaign schema**, which states types only; no other field's range is there, and the engine checks them all.
+Reversibility: cheap.

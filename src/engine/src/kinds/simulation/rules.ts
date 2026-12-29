@@ -7,8 +7,8 @@
 
 import type { RngHandle } from "../../core/determinism/types.js";
 import type { StateChange } from "../../core/kernel/reasons.js";
-import { JOB_TIER_RANK, type ActorState, type Credential, type Employment, type InventoryItem, type NeedKey, type NeedState, type RelationshipState } from "./actor.js";
-import type { SimulationCampaign, SimulationNeedDeltas } from "./campaign.js";
+import { JOB_TIER_RANK, type ActorState, type Credential, type Employment, type FinancialState, type InventoryItem, type NeedKey, type NeedState, type RelationshipState } from "./actor.js";
+import type { BorrowingRules, SimulationCampaign, SimulationNeedDeltas } from "./campaign.js";
 import type { CheckDefinition, CourseDefinition, EventDefinition, EventOutcome, JobDefinition, Reward } from "./content.js";
 import { derivedValueResolver } from "./derived.js";
 import { insertStatusEffect } from "./modifiers.js";
@@ -116,10 +116,17 @@ export function takeJob<A extends ActorState>(
 }
 
 export type CheckDegree = "critical_failure" | "failure" | "success" | "critical";
+const DEGREES: readonly CheckDegree[] = ["success", "critical", "failure", "critical_failure"];
 
 /** §6.10 — an item at zero condition is owned but does nothing: no effects, no running cost, no
  *  transport, no help on a check. `broken` is a separate stored fact and does not decide this. */
 export const isUsable = (item: Pick<InventoryItem, "condition">): boolean => item.condition > 0;
+
+/** The odds a check can be held to. A lower bound above the upper gives way to it. */
+function chanceBounds(check: CheckDefinition): [number, number] {
+  const most = check.maximumChance ?? 95;
+  return [Math.min(check.minimumChance ?? 5, most), most];
+}
 
 /** 50 + the named skill or attribute − difficulty + the weighted modifiers, held to the
  *  definition's own bounds (default 5–95). */
@@ -141,7 +148,48 @@ export function checkChance(state: SimulationKindState, check: CheckDefinition):
     : check.attribute !== undefined ? valueOf("attribute", check.attribute) : 0;
   const weighted = (check.modifiers ?? []).reduce((sum, m) => sum + m.weight * valueOf(m.source, m.key), 0);
   const chance = Math.round(50 + value - check.difficulty + weighted);
-  return Math.min(check.maximumChance ?? 95, Math.max(check.minimumChance ?? 5, chance));
+  const [least, most] = chanceBounds(check);
+  return Math.min(most, Math.max(least, chance));
+}
+
+/** §7.16 — whether anything in the game could move a check's odds. What it reads is not asked how far
+ *  it can go: a skill, a need or an item may stand anywhere by the time the check is settled. */
+export function chanceMayChange(check: CheckDefinition): boolean {
+  const [least, most] = chanceBounds(check);
+  const reads = check.skill !== undefined || check.attribute !== undefined || (check.modifiers ?? []).some((m) => m.weight !== 0);
+  return reads && least < most;
+}
+
+/** What a roll from 1 to 100 comes to against a chance. Neither the chance nor a margin need be whole. */
+function gradeRoll(check: CheckDefinition, chance: number, roll: number): CheckDegree {
+  if (roll <= chance) {
+    return check.criticalSuccessMargin !== undefined && chance - roll >= check.criticalSuccessMargin ? "critical" : "success";
+  }
+  return check.criticalFailureMargin !== undefined && roll - chance >= check.criticalFailureMargin ? "critical_failure" : "failure";
+}
+
+const heldTo = (least: number, most: number, value: number): number => Math.min(most, Math.max(least, value));
+
+/** §7.16 — how many of the hundred rolls pass at the odds as they stand. */
+export function passingRolls(state: SimulationKindState, check: CheckDefinition): number {
+  return heldTo(0, 100, Math.floor(checkChance(state, check)));
+}
+
+const WHOLE_CHANCES: readonly number[] = Array.from({ length: 101 }, (_, chance) => chance);
+
+/** §7.16 — every degree a check could still come to, wherever its odds may move. A chance is rounded
+ *  and then held to the bounds, so it is a whole number between them or a bound itself. */
+export function possibleDegrees(state: SimulationKindState, check: CheckDefinition): CheckDegree[] {
+  const now = checkChance(state, check);
+  const [least, most] = chanceMayChange(check) ? chanceBounds(check) : [now, now];
+  // Past 0 and 100, a whole chance brings nothing that a bound or 0 or 100 does not.
+  const chances = [least, ...WHOLE_CHANCES.filter((chance) => chance > least && chance < most), most];
+  const open = new Set(chances.flatMap((chance) => {
+    // On either side of the chance, the nearest roll and the furthest bring every degree that side has.
+    const nearest = Math.floor(chance);
+    return [1, nearest, nearest + 1, 100].map((roll) => gradeRoll(check, chance, heldTo(1, 100, roll)));
+  }));
+  return DEGREES.filter((degree) => open.has(degree));
 }
 
 export function rollCheck(state: SimulationKindState, check: CheckDefinition, rng: RngHandle): CheckDegree {
@@ -149,11 +197,7 @@ export function rollCheck(state: SimulationKindState, check: CheckDefinition, rn
   // A result only one way open draws nothing, unless a margin still grades it.
   if (chance >= 100 && check.criticalSuccessMargin === undefined) return "success";
   if (chance <= 0 && check.criticalFailureMargin === undefined) return "failure";
-  const roll = rng.nextPercent();
-  if (roll <= chance) {
-    return check.criticalSuccessMargin !== undefined && chance - roll >= check.criticalSuccessMargin ? "critical" : "success";
-  }
-  return check.criticalFailureMargin !== undefined && roll - chance >= check.criticalFailureMargin ? "critical_failure" : "failure";
+  return gradeRoll(check, chance, rng.nextPercent());
 }
 
 export const passed = (degree: CheckDegree): boolean => degree === "success" || degree === "critical";
@@ -161,6 +205,41 @@ export const passed = (degree: CheckDegree): boolean => degree === "success" || 
 /** Cash moves by `delta`; a loss stops at zero and never deepens a debt already there. */
 export function adjustCash(cash: number, delta: number): number {
   return delta >= 0 ? cash + delta : Math.max(Math.min(cash, 0), cash + delta);
+}
+
+/** §7.17 — what a lender allows, or `undefined` where the campaign sets no limit. */
+export interface BorrowingStanding {
+  limitCents: Cents;
+  /** What may still be borrowed: never below zero, however far the debt has passed the limit, and
+   *  never more than `cashCents` can take. */
+  availableCents: Cents;
+  /** The wages the limit rests on, oldest first. */
+  recentPayCents: Cents[];
+}
+
+/** The largest amount a balance can hold. */
+const MOST_CENTS: Cents = Number.MAX_SAFE_INTEGER;
+
+/** Exact: wages times a share can pass the safe range where the limit itself does not. */
+export function borrowingStanding(finances: FinancialState, rules: BorrowingRules | undefined): BorrowingStanding | undefined {
+  if (rules === undefined) return undefined;
+  const recentPayCents = (finances.recentPayCents ?? []).slice(-rules.payWeeks);
+  const pay = recentPayCents.reduce((sum, week) => sum + BigInt(week), 0n);
+  const exact = BigInt(rules.baseCents ?? 0) + (pay * BigInt(rules.percentOfPay)) / 100n;
+  const limitCents = exact > BigInt(MOST_CENTS) ? MOST_CENTS : Number(exact);
+  // A loan is paid out in cash, so it is bounded by what cash can still hold as well.
+  const room = Math.min(limitCents - finances.debtCents, MOST_CENTS - finances.cashCents, MOST_CENTS);
+  return { limitCents, availableCents: Math.max(0, room), recentPayCents };
+}
+
+/** §7.17 — a week's wages join the record a lender reads, a week without any as 0. Overtime
+ *  or a raise can carry them outside what a balance holds; the record keeps to amounts a save accepts. */
+export function recordPay(state: SimulationKindState, paidCents: Cents, rules: BorrowingRules | undefined): SimulationKindState {
+  if (rules === undefined) return state;
+  const { finances } = state.player;
+  const paid = Math.min(Math.max(paidCents, 0), MOST_CENTS);
+  const recentPayCents = [...(finances.recentPayCents ?? []), paid].slice(-rules.payWeeks);
+  return { ...state, player: { ...state.player, finances: { ...finances, recentPayCents } } };
 }
 
 /** Affinity with `npcId` moves by `delta`, opening the relationship if there is none. */

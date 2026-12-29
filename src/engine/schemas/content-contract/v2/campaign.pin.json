@@ -1,12 +1,12 @@
 {
   "source": "https://github.com/The-Running-Dev/SubZeroDev.ServiceContract",
-  "commit": "335ef1bf78e12464ad780eeb35af0bf6e3fd8662",
+  "commit": "c5f4394b275c53c641d29d9c02eb2795d9226ccd",
   "path": "schemas/content-contract/v2/campaign.json",
   "$id": "https://contracts.subzerodev.dev/content-contract/v2/campaign.json",
   "versions": {
     "portableFormat": 2,
-    "contentContract": "0.4.0",
-    "engine": "0.22.0-dev.9218faa"
+    "contentContract": "0.5.0",
+    "engine": "0.22.0-dev.e34e26a"
   },
-  "sha256": "6b2ae26d0934a370e04137a8fbc9d7eb2c41591bcdf210469e1c090248924877"
+  "sha256": "9b632d4199f6396d398a7ee9953d35da7a4c9dd9b6af5d6eab371a589c70dec5"
 }

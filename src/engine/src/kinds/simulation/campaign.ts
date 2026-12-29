@@ -219,6 +219,8 @@ export interface SimulationCampaign {
   housingEffects?: "weekly";
   /** §7.16. Weekly interest on `debtCents`, in basis points. */
   debtInterestBasisPointsPerWeek?: number;
+  /** §7.17. What the player may owe before a lender refuses. Absent leaves borrowing unlimited. */
+  borrowing?: BorrowingRules;
   /** §7.16. `"apply"` makes the player's declared trait effects standing effects. */
   traitEffects?: "apply";
   /** §7.16. Actions that are otherwise possible anywhere and must instead be listed by the
@@ -231,6 +233,15 @@ export interface EmploymentRules {
   payRequiresAttendance?: boolean;
   allowJobChange?: boolean;
   enforceTermination?: boolean;
+}
+
+/** §7.17. The limit is `baseCents` plus `percentOfPay` percent of the wages paid over the last
+ *  `payWeeks` weeks. */
+export interface BorrowingRules {
+  payWeeks: number;
+  percentOfPay: number;
+  /** What someone with no recent pay may owe. Absent is 0. */
+  baseCents?: number;
 }
 
 /** Exactly one of `atOrBelow` and `atOrAbove` is set. */

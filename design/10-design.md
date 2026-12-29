@@ -5905,10 +5905,10 @@ The schema is SC's, pinned:
 
 | | |
 |---|---|
-| Source | `The-Running-Dev/SubZeroDev.ServiceContract`, `schemas/content-contract/v2/campaign.json`, commit `335ef1bf78e12464ad780eeb35af0bf6e3fd8662` |
+| Source | `The-Running-Dev/SubZeroDev.ServiceContract`, `schemas/content-contract/v2/campaign.json`, commit `c5f4394b275c53c641d29d9c02eb2795d9226ccd` |
 | `$id` | `https://contracts.subzerodev.dev/content-contract/v2/campaign.json` |
-| Versions | portable format 2 · content contract 0.4.0 · engine 0.22.0-dev.9218faa |
-| SHA-256 | `6b2ae26d0934a370e04137a8fbc9d7eb2c41591bcdf210469e1c090248924877` |
+| Versions | portable format 2 · content contract 0.5.0 · engine 0.22.0-dev.e34e26a |
+| SHA-256 | `9b632d4199f6396d398a7ee9953d35da7a4c9dd9b6af5d6eab371a589c70dec5` |
 
 The engine vendors those exact LF bytes, `$comment` included, and records the same five facts in
 `campaign.pin.json`. Engine CI recomputes the hash of the vendored file and of the copy inside
