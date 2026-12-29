@@ -32,6 +32,8 @@
 
 ### Found by designing the local MCP server
 
+### Found by S212
+
 ### Found by S213
 
 ## 3. Judgement Calls to Revisit (Settled for the MVP)
