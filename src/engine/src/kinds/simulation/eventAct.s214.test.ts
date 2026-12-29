@@ -8,6 +8,7 @@ import type { SimulationPlanning } from "./planning.js";
 import { type Edit, play, setup, setupExactly } from "./review.s212.test-support.js";
 import type { SimulationCampaignSource } from "./source.js";
 import type { SimulationKindState } from "./state.js";
+import type { SimulationView } from "./view.js";
 
 type Event = SimulationCampaignSource["events"][number];
 const text = (key: string) => ({ key: `s214.${key}`, text: key });
@@ -251,23 +252,36 @@ describe("S214 — saves and other campaigns", () => {
     expect(run(true)).toBe(run(false));
   });
 
-  it("S214.7 settles a save made before the event acted, once, as its answer is applied", () => {
-    const game = play([events(theft("theft", 1)), holding(5000)]);
-    game.endWeek();
-    const old = JSON.parse(game.engine.serialize(game.state)) as GameState;
-    const kind = old.kindState as SimulationKindState;
-    delete kind.pendingEventResponses[0]!.takenCents;
-    kind.player.finances.cashCents = 5000;
-    const loaded = game.engine.deserialize(JSON.stringify(old));
-    expect(loaded.ok).toBe(true);
-    const shown = (game.engine.view(loaded.value!, "player").kindView as { planning: SimulationPlanning }).planning.options
-      .find((o) => o.choiceId === "report")!.answer!;
-    expect(shown.takenCents).toBeUndefined();
-    expect(shown.sure.map((e) => [e.kind, e.value])).toEqual([["loss", 2000], ["need", 8], ["recovery", 1200], ["need", 4]]);
-    let state = game.engine.submitAction(loaded.value!, "plan.add", { actionType: "respond_to_event", targetId: "pending-theft-1", choiceId: "report" }).value!;
-    state = game.engine.submitAction(state, "end_week").value!;
-    expect((state.kindState as SimulationKindState).player.finances.cashCents).toBe(4200);
-  });
+  it.each([[5000, 2000, 1200], [1500, 1500, 700], [500, 500, 0], [0, 0, 0], [-300, 0, 0]])(
+    "S214.7 a save made before the event acted, with %i held, shows %i taken and %i to recover, and the week pays that", (held, taken, back) => {
+      const game = play([events(theft("theft", 1)), holding(5000)]);
+      game.endWeek();
+      const old = JSON.parse(game.engine.serialize(game.state)) as GameState;
+      const kind = old.kindState as SimulationKindState;
+      delete kind.pendingEventResponses[0]!.takenCents;
+      kind.player.finances.cashCents = held;
+      const stress = kind.player.needs.stress;
+      let state = game.engine.deserialize(JSON.stringify(old)).value!;
+      const seen = () => game.engine.view(state, "player").kindView as SimulationView;
+      const shown = () => seen().planning.options.find((o) => o.choiceId === "report")!.answer!;
+      const cashEffects = (a: ReturnType<typeof shown>) => a.sure.filter((e) => e.kind !== "need").map((e) => [e.kind, e.value]);
+
+      expect(seen().finances.cashCents).toBe(held - taken);
+      expect(shown().takenCents).toBe(taken);
+      expect(cashEffects(shown())).toEqual(back > 0 ? [["recovery", back]] : []);
+
+      // A refused action settles nothing for good; the first accepted one reports the loss, once.
+      expect(game.engine.submitAction(state, "end_week").ok).toBe(false);
+      const added = game.engine.submitAction(state, "plan.add", { actionType: "respond_to_event", targetId: "pending-theft-1", choiceId: "report" });
+      expect(money(added.changes)).toEqual(taken > 0 ? [-taken] : []);
+      state = game.engine.deserialize(game.engine.serialize(added.value!)).value!;
+      expect(seen().finances.cashCents).toBe(held - taken);
+      expect((state.kindState as SimulationKindState).player.needs.stress).toBe(stress + 8);
+
+      const week = game.engine.submitAction(state, "end_week");
+      expect(money(week.changes)).toEqual(back > 0 ? [back] : []);
+      expect((week.value!.kindState as SimulationKindState).player.finances.cashCents).toBe(held - taken + back);
+    });
 
   it("S214.8 leaves a campaign without corrections exactly as it was: the outcome beside choices is ignored", () => {
     const { engine } = setupExactly([events(theft("theft", 1)), holding(5000)]);

@@ -101,8 +101,9 @@ ignored, as it always was.
    spent in between moves it.
 3. When the game ends with the response unanswered, the response is removed. The loss stands and the
    ending was judged on it. A response whose event only asks is left in place: nothing had happened.
-4. A response saved without `takenCents` has the `automaticOutcome` applied with its answer, just
-   ahead of it.
+4. A response saved without `takenCents` has the `automaticOutcome` applied before anything else is
+   shown or done. The view of such a save already has the loss, and the first accepted action reports
+   it and records `takenCents`.
 
 So what must count whatever the player answers belongs in `automaticOutcome`, and a choice should only
 soften it.
