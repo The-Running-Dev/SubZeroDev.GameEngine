@@ -1122,7 +1122,7 @@ what is left is this transport question on its own.
   its engine and contract pins move together, which is untested. At `af920c7`, the head of
   [#839](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/839), Platform's isolation
   job and Keycloak tests and both consumers' container builds were not run, and consumer database
-  tests ran on PostgreSQL 16 rather than 17. Neither consumer ran against contract 0.24.0.
+  tests ran on PostgreSQL 16 rather than 17. Neither consumer has run against contract 0.24.0 or 0.25.0.
 
 ### Found by S213
 
