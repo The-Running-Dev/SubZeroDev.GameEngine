@@ -3349,6 +3349,10 @@ Acceptance:
   - S214.6 Every outcome that conditions or weights leave open is shown, and none that cannot be.
   - S214.7 A save at any point continues to the same game, and one made before this rule settles once.
   - S214.8 A campaign without `corrections` plays and saves as before.
+  - S214.9 An event that fires more than once in a week asks once for each firing. Each has its own
+    id, loss, preview, roll and answer, whatever order they are answered in.
+  - S214.10 The same seed and actions give the same ids. A save that holds several responses under
+    one id loses none of them, and a recording made without `corrections` plays as recorded.
 Out of scope: Settling a choice the player never got to make; announcing an answer's rewards other
               than cash and needs.
 

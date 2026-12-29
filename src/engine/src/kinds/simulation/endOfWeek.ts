@@ -1552,17 +1552,45 @@ function withTaken(before: SimulationKindState, after: SimulationKindState): { s
   return { state: after, takenCents: Math.max(0, before.player.finances.cashCents - after.player.finances.cashCents) };
 }
 
-/** §7.6 — a response saved before its event acted as it fired has it act now, so the game is seen
- *  and played with the loss already settled. Returns the same state where there is none. */
+const firstResponseId = (eventId: string, week: number): string => `pending-${eventId}-${week}`;
+
+/** §2.3 — `id`, or where a waiting response has it already, `id` with the first free ordinal. */
+function freeResponseId(id: string, taken: ReadonlySet<string>): string {
+  let free = id;
+  for (let n = 1; taken.has(free); n += 1) free = `${id}-${n}`;
+  return free;
+}
+
+/** §2.3 — a save made before firings were told apart may hold several responses under one id. In
+ *  the order they fired, the first keeps it and each other gets its own. Under `corrections`. */
+function tellApart(responses: readonly PendingEventResponse[]): readonly PendingEventResponse[] {
+  const taken = new Set(responses.map((p) => p.id));
+  if (taken.size === responses.length) return responses;
+  const seen = new Set<string>();
+  return responses.map((p) => {
+    if (!seen.has(p.id)) {
+      seen.add(p.id);
+      return p;
+    }
+    const id = freeResponseId(p.id, taken);
+    taken.add(id);
+    return { ...p, id };
+  });
+}
+
+/** Brings the waiting responses of an older save up to date (§2.3, §7.6): each gets its own id, and
+ *  one saved before its event acted as it fired has it act now, so the game is seen and played with
+ *  the loss already settled. Returns the same state where there is nothing to do. */
 export function actOnSavedResponses(
   state: SimulationKindState,
   campaign: SimulationCampaign,
 ): { state: SimulationKindState; changes: StateChange[]; messages: OutcomeMessage[] } {
   const changes: StateChange[] = [];
   const messages: OutcomeMessage[] = [];
-  if ((state.resolution ?? null) !== null) return { state, changes, messages };
-  let next = state;
-  state.pendingEventResponses.forEach((pending, index) => {
+  if (campaign.corrections !== "apply" || (state.resolution ?? null) !== null) return { state, changes, messages };
+  const responses = tellApart(state.pendingEventResponses);
+  let next = responses === state.pendingEventResponses ? state : { ...state, pendingEventResponses: [...responses] };
+  responses.forEach((pending, index) => {
     const def = campaign.events.find((e) => e.id === pending.eventId);
     if (pending.takenCents !== undefined || def === undefined || !actsThenAsks(def, campaign)) return;
     // Below zero, so nothing it schedules can share an id with a firing of this week's end.
@@ -1600,6 +1628,8 @@ function fireEvent(
   strangenessPerEvent: number,
   world: EndOfWeekWorld = {},
   takenBefore?: Cents,
+  /** Set for the answer to a repeat of the event, which rolls apart from the first's. */
+  repeat?: string,
 ): SimulationKindState {
   const week = state.calendar.currentWeek;
   const settle = (on: SimulationKindState, outcome: EventOutcome): SimulationKindState =>
@@ -1614,7 +1644,7 @@ function fireEvent(
     if (choice === undefined) return state;
     let degree: CheckDegree | undefined;
     if (world.campaign?.checks === "roll" && choice.check && world.checkRng) {
-      degree = rollCheck(state, choice.check, world.checkRng(`player.event.${def.id}.${choice.id}`));
+      degree = rollCheck(state, choice.check, world.checkRng(`player.event.${def.id}.${choice.id}${repeat !== undefined ? `#${repeat}` : ""}`));
       changes.push({ path: `checks.${def.id}.${choice.id}`, op: "set", value: degree, reason: passed(degree) ? "check_succeeded" : "check_failed", visible: true });
     }
     const candidates = degree === undefined ? choice.outcomes : choice.outcomes.filter((o) => o.onDegree === undefined || o.onDegree.includes(degree));
@@ -1650,8 +1680,10 @@ function fireEvent(
   if (def.choices !== undefined && def.choices.length > 0) {
     // Before the goals are judged, so no ending can come between the loss and its settlement.
     const acted = actsThenAsks(def, world.campaign) ? withTaken(next, settle(next, def.automaticOutcome)) : { state: next };
+    // Without `corrections` a repeat shares the id, as it always did, so recordings replay.
+    const taken = new Set(world.campaign?.corrections === "apply" ? acted.state.pendingEventResponses.map((p) => p.id) : []);
     const pending: PendingEventResponse = {
-      id: `pending-${def.id}-${week}`,
+      id: freeResponseId(firstResponseId(def.id, week), taken),
       eventId: def.id,
       rolledWeek: week,
       presentWeek: week + 1,
@@ -1719,7 +1751,8 @@ function events(
     if (!def) continue;
     const answered = entry.payload?.["choiceId"];
     const taken = entry.payload?.["takenCents"];
-    next = fireEvent(next, def, typeof answered === "string" ? answered : undefined, rng, changes, messages, firing, eventChains, strangenessPerEvent, world, typeof taken === "number" ? taken : undefined);
+    const repeat = entry.id === `answer-${firstResponseId(def.id, week - 1)}` ? undefined : entry.id;
+    next = fireEvent(next, def, typeof answered === "string" ? answered : undefined, rng, changes, messages, firing, eventChains, strangenessPerEvent, world, typeof taken === "number" ? taken : undefined, repeat);
     firing += 1;
   }
 

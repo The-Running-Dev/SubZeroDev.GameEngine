@@ -502,6 +502,19 @@ not implicit.
 **Creation** is stated above: firing a `ScheduledEvent` (or a random roll) that carries choices
 queues a `PendingEventResponse` for presentation at the start of the following week.
 
+**Identity (S214).** One event can fire more than once in a week, and each firing is its own
+response. The first in a week has the id `pending-<eventId>-<week>`. Under `corrections: "apply"`,
+one that would repeat an id already waiting has `-1` added, or the next number that is free, in the
+order the events fire. So every waiting response has its own id, the same seed and actions give the
+same ids, and answering one never touches another. Each keeps its own `takenCents` (§7.6), and each
+answer with a check is rolled on its own. An id is opaque: a client sends back the one it was given.
+
+- **An older save** may hold several responses under one id. Before anything is shown or done, the
+  first keeps it and the others are numbered by the same rule, in the order they fired. An answer
+  already in the plan is the first one's. None is dropped.
+- **Without `corrections`** repeats share an id and one answer removes them all, as they always did,
+  so the campaign's saves and recorded actions play as they were recorded.
+
 **Resolution.** A `respond_to_event` action naming the pending entry's id is its only removal
 path: the resolver removes that entry from `pendingEventResponses` as part of the same
 `StateChange` set that records the chosen `choiceId` and applies the choice's costs. There is no

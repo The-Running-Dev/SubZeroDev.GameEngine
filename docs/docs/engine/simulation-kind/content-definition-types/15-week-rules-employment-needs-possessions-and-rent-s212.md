@@ -49,7 +49,8 @@ interface ItemDefinition {
 **`corrections: "apply"`** fixes defects whose fix changes an outcome. A hire or promotion raises
 `highestTierAchieved`, a promotion emits a change and a message, `finances.overdueBalanceCents`
 equals overdue rent plus outstanding tuition (a save made before shows its stored figure until a
-week ends), and the view derives goal progress (§9). Absent, a campaign's outcomes are unchanged,
+week ends), the view derives goal progress (§9), and an event that repeats within a week asks once
+for each firing (§2.3). Absent, a campaign's outcomes are unchanged,
 so its saves and logs replay as they did.
 
 In every campaign, a skill or reputation never gained, and any figure of a job not held, reads as
