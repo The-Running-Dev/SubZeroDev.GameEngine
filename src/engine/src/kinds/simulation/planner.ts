@@ -29,9 +29,9 @@ export interface Temperament {
 }
 
 /** Saves before it studies, stops climbing once it has what the goals ask, and keeps well. */
-const STEADY: Temperament = { reserveCents: 100_000, restBelow: 45, margin: 15, settles: true, exercise: 2 };
+const STEADY: Temperament = { reserveCents: 100_000, restBelow: 45, margin: 15, settles: true, exercise: 3 };
 /** Studies on thinner savings, keeps reaching for the next post and runs closer to the edge. */
-const CLIMBER: Temperament = { reserveCents: 70_000, restBelow: 30, margin: 5, settles: false, exercise: 1 };
+const CLIMBER: Temperament = { reserveCents: 70_000, restBelow: 30, margin: 10, settles: false, exercise: 3 };
 
 /** What the goals ask for, as far as their conditions say it. */
 interface Targets {
@@ -275,7 +275,7 @@ function chooser(temper: Temperament, turn: RivalTurn): () => GameAction | undef
   function wellbeing(): GameAction | undefined {
     const short = (need: "happiness" | "health") => needs[need] < (targets.floors[need] ?? 40) + temper.margin;
     if (!short("happiness") && !short("health")) return undefined;
-    if (short("happiness") && cash >= 40_000 + temper.reserveCents + saving) {
+    if (short("happiness") && cash >= temper.reserveCents + saving) {
       const comfort = content.items
         .filter((i) => owned(i.id) === 0 && i.effects.some((e) => e.target === "player.needs.happiness" && e.value > 0))
         .sort((a, b) => a.purchasePriceCents - b.purchasePriceCents || a.id.localeCompare(b.id, "en-US-POSIX"))[0];
@@ -292,7 +292,7 @@ function chooser(temper: Temperament, turn: RivalTurn): () => GameAction | undef
   const climbing = job !== undefined && !tiered && cash >= temper.reserveCents / 4
     && content.jobs.some((c) => rank(c) > rank(job) && !partTimeHours(c) && skilledFor(c));
   return () => answer() ?? payRent() ?? read() ?? sleep(temper.restBelow) ?? (changingHours || climbing ? seek() : undefined) ?? work()
-    ?? (needs.satiety > 30 ? learn() : undefined) ?? provision() ?? seek() ?? learn() ?? wellbeing() ?? sleep(70)
+    ?? (needs.satiety > 0 ? learn() : undefined) ?? provision() ?? seek() ?? learn() ?? wellbeing() ?? sleep(70)
     // A week ends at home, a step from everywhere the next one starts.
     ?? travel("rest");
 }
