@@ -172,6 +172,12 @@ describe("S216 — winning", () => {
 });
 
 describe("S216 — difficulty", () => {
+  it("shows the player what the rival was given", () => {
+    const game = play(rival, fullRules, headStart).weeks(1);
+    expect(game.view.rivals![0]!.advantages).toEqual([{ target: "player.skills.bookkeeping", operation: "add", value: 15 }]);
+    expect(play(rival, fullRules).weeks(1).view.rivals![0]!.advantages).toEqual([]);
+  });
+
   it("gives the rival what the difficulty declares and the player nothing", () => {
     const plain = play(rival, fullRules);
     const hard = play(rival, fullRules, headStart);
@@ -240,5 +246,51 @@ describe("S216 — what a rival can take", () => {
     };
     const refused = play(rival, fullRules, locked).act("plan.add", { actionType: "travel", targetId: "club" });
     expect(refused.errors).toContainEqual(expect.objectContaining({ code: "requirement_unmet" }));
+  });
+});
+
+describe("S216 — milestones", () => {
+  it("shows which the rival has achieved, and no value behind them", () => {
+    const two: Edit = (source) => {
+      const goal = source.goals.find((g) => g.id === source.scenarios[0]!.goalIds[0])!;
+      goal.conditions = { all: [
+        { field: "player.finances.cashCents", operator: "greater_than", value: 0 },
+        { field: "player.finances.cashCents", operator: "greater_than", value: 1_000_000_000 },
+      ] };
+    };
+    const [seen] = play(rival, fullRules, two).weeks(1).view.rivals!;
+    expect(seen!.milestones).toEqual([
+      { goalId: "goal-well-rested", index: 0, met: true },
+      { goalId: "goal-well-rested", index: 1, met: false },
+    ]);
+    expect([seen!.milestonesMet, seen!.milestonesTotal]).toEqual([1, 2]);
+  });
+
+  it("moves a promotion's single place to one of the two who earn it", () => {
+    const oneStep: Edit = (source) => {
+      const cashier = source.jobs.find((j) => j.id === "job-cashier")!;
+      (cashier as { promotionPaths: unknown }).promotionPaths = [{
+        toJobId: "job-accountant", minimumWeeksInRole: 0, minimumPerformance: 0, requirements: [],
+        baseChance: 100, contested: true,
+      }];
+      source.jobs.find((j) => j.id === "job-accountant")!.positionsAvailable = 1;
+    };
+    const winners = new Set<string>();
+    for (let n = 0; n < 24; n++) {
+      seed = `step-${n}`;
+      const game = play(rival, fullRules, oneStep);
+      const saved = structuredClone(game.weeks(2).state);
+      const player = (saved.kindState as SimulationKindState).player;
+      const employment = rivalActor(saved).career.currentEmployment!;
+      player.career.currentEmployment = structuredClone(employment);
+      game.load(saved).weeks(1);
+      const mine = game.kind.player.career.currentEmployment?.jobId === "job-accountant";
+      const theirs = rivalActor(game.state).career.currentEmployment?.jobId === "job-accountant";
+      expect(mine && theirs).toBe(false);
+      if (mine) winners.add("player");
+      if (theirs) winners.add("rival");
+    }
+    seed = "seed";
+    expect([...winners].sort()).toEqual(["player", "rival"]);
   });
 });

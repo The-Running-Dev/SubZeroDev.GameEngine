@@ -20,6 +20,7 @@ import type { ProjectionContext } from "../../core/kernel/types.js";
 import { evaluateSimulationCondition, resolveField } from "./conditions.js";
 import { simulationContent, type SimulationCampaign } from "./campaign.js";
 import type { GoalState } from "./state.js";
+import type { Modifier } from "./state.js";
 import { INVESTMENT_ACCOUNT_ID } from "./resolvers.js";
 import { planningFor, type SimulationPlanning } from "./planning.js";
 import type { ProjectionAudience } from "../../core/projection/types.js";
@@ -89,6 +90,12 @@ export interface VisibleRival {
   /** The conditions of its goals that hold now, out of all of them. */
   milestonesMet: number;
   milestonesTotal: number;
+  /** Which of them hold, in the order the goal states them: `index` is the position in the
+   *  goal's top-level `all`, or 0 where its condition is a single one. Says nothing of the
+   *  value behind it. */
+  milestones: { goalId: string; index: number; met: boolean }[];
+  /** What the difficulty in play declares the rival started with. */
+  advantages: { target: string; operation: Modifier["operation"]; value: number }[];
 }
 
 export interface PublicLocationState {
@@ -249,12 +256,15 @@ function visibleGoals(state: SimulationKindState, content: SimulationCampaign): 
 }
 
 function visibleRivals(state: SimulationKindState, content: SimulationCampaign): VisibleRival[] {
+  const advantages = (content.difficulties.find((d) => d.id === content.difficultyId)?.rivalStartingAdvantages ?? [])
+    .map(({ target, operation, value }) => ({ target, operation, value }));
   return state.world.agents.map((agent) => {
     const seated = { ...state, player: agent.actor, goals: agent.goals, activeEffects: agent.life?.activeEffects ?? [] };
-    const conditions = agent.goals.flatMap((held) => {
+    const milestones = agent.goals.flatMap((held) => {
       const condition = content.goals.find((g) => g.id === held.definitionId)?.conditions;
       if (!condition) return [];
-      return "all" in condition ? condition.all : [condition];
+      return ("all" in condition ? condition.all : [condition])
+        .map((c, index) => ({ goalId: held.definitionId, index, met: evaluateSimulationCondition(c, seated) }));
     });
     const resolution = agent.life?.resolution?.resolution;
     const employment = agent.actor.career.currentEmployment;
@@ -265,8 +275,10 @@ function visibleRivals(state: SimulationKindState, content: SimulationCampaign):
       ...(employment ? { jobId: employment.jobId } : {}),
       highestTierAchieved: agent.actor.career.highestTierAchieved,
       credentialLevels: agent.actor.education.credentials.map((c) => c.level),
-      milestonesMet: conditions.filter((c) => evaluateSimulationCondition(c, seated)).length,
-      milestonesTotal: conditions.length,
+      milestonesMet: milestones.filter((m) => m.met).length,
+      milestonesTotal: milestones.length,
+      milestones,
+      advantages,
     };
   });
 }

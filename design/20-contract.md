@@ -8494,8 +8494,10 @@ Under `"full"`:
 - **Winning.** In a classic scenario a rival that meets its goals ends the game with
   `rival_won` and `winnerId`, unless the player met or failed theirs that week.
 - **Projection.** `SimulationView.rivals` carries `id`, `displayNameKey`, `status`, `jobId`,
-  `highestTierAchieved`, `credentialLevels`, `milestonesMet` and `milestonesTotal`, and nothing
-  else of the rival.
+  `highestTierAchieved`, `credentialLevels`, `milestonesMet`, `milestonesTotal`, `milestones`
+  (`{ goalId, index, met }` per condition in the goal's top-level `all`) and `advantages` (the
+  difficulty's `rivalStartingAdvantages` as `{ target, operation, value }`), and nothing else of
+  the rival.
 
 `difficultyId?: string` selects the difficulty that applies (`dangling_reference` when it does
 not resolve). `locationUnlocks?: "enforced"` makes `travel` enforce `unlockedBy`.

@@ -80,6 +80,8 @@ function chooser(temper: Temperament, turn: RivalTurn): () => GameAction | undef
   const { actor, content, options } = turn;
   const targets = targetsOf(turn);
   const cash = actor.finances.cashCents;
+  // What counts towards a money goal, which is more than the cash in hand once money can be put by.
+  const towardGoal = actor.finances.cashCents;
   const needs = actor.needs;
   const done = (type: ActionType, targetId?: string): number =>
     turn.taken.filter((a) => a.type === type && (targetId === undefined || a.targetId === targetId)).length;
@@ -184,7 +186,7 @@ function chooser(temper: Temperament, turn: RivalTurn): () => GameAction | undef
   function seek(): GameAction | undefined {
     if (actor.career.pendingApplications.length > 0 || done("apply_for_job") > 0) return undefined;
     // With the money made and unhappy, the hours are better spent getting well.
-    const shortOfTime = studying || (credentialed && tiered && cash >= targets.cashCents && needs.happiness < (targets.floors["happiness"] ?? 0));
+    const shortOfTime = studying || (credentialed && tiered && towardGoal >= targets.cashCents && needs.happiness < (targets.floors["happiness"] ?? 0));
     const wanted = content.jobs.filter((candidate) => {
       // Out of work, take what takes anyone. The step up can come once the rent is covered.
       if (!job) return candidate.tier === "entry";
