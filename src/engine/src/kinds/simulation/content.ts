@@ -336,6 +336,7 @@ export interface EventChoice {
  * following week via `PendingEventResponse` (`state.ts` §2.3); an event with only
  * `automaticOutcome` resolves immediately within end-of-week processing (§3's end-of-week
  * order).
+ * Under `corrections: "apply"` one with both applies `automaticOutcome` as it fires and then asks.
  */
 export interface EventDefinition {
   id: string;

@@ -1864,6 +1864,9 @@ export const respondToEventResolver: ActionResolver = {
       { path: `${base}.createdWeek`, op: "set", value: week, reason: "action_respond_to_event", visible: false },
       { path: `${base}.payload.choiceId`, op: "set", value: choiceId, reason: "action_respond_to_event", visible: true },
     ];
+    if (pending.takenCents !== undefined) {
+      changes.push({ path: `${base}.payload.takenCents`, op: "set", value: pending.takenCents, reason: "action_respond_to_event", visible: false });
+    }
     if (choice.timeCost !== undefined && choice.timeCost > 0) {
       changes.push({ path: "calendar.spentTimeUnits", op: "increment", value: choice.timeCost, reason: "action_respond_to_event", visible: true });
     }
@@ -1884,12 +1887,13 @@ export const respondToEventResolver: ActionResolver = {
     const field = (name: string): unknown =>
       outcome.changes.find((c) => c.path === `${RESPONSE_SCHEDULED_PREFIX}answer-${pendingId}.${name}`)?.value;
 
+    const takenCents = field("payload.takenCents");
     const scheduled: ScheduledEvent = {
       id: `answer-${pendingId}`,
       eventId: field("eventId") as string,
       scheduledWeek: field("scheduledWeek") as number,
       createdWeek: field("createdWeek") as number,
-      payload: { choiceId: field("payload.choiceId") as string },
+      payload: { choiceId: field("payload.choiceId") as string, ...(takenCents !== undefined ? { takenCents } : {}) },
     };
 
     const spent = outcome.changes.find((c) => c.path === "calendar.spentTimeUnits")?.value;

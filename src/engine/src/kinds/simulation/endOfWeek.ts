@@ -99,7 +99,8 @@ import { SIMULATION_EVENTS } from "./events.js";
 import { collectModifiers, combineModifiers, insertStatusEffect } from "./modifiers.js";
 import { governingMaintenanceRule } from "./resolvers.js";
 import {
-  applyNeedDeltas, awardCredential, endEmployment, grantRewards, isUsable, offerOpportunity, passed, reachTier, rollCheck, syncOverdueBalance, takeJob,
+  actsThenAsks, applyNeedDeltas, awardCredential, endEmployment, eventRewardApplies, grantRewards, isUsable, offerOpportunity, passed, reachTier, recoverable,
+  rollCheck, syncOverdueBalance, takeJob,
   type CheckDegree,
 } from "./rules.js";
 import { enrolledThisWeek, passedThresholds, uncommittedFlag } from "./startOfWeek.js";
@@ -213,7 +214,7 @@ function stillOpen(expiresAtWeek: number, currentWeek: number): boolean {
  * than reject an action. Drawing pools are therefore narrowed to drawable weights first, and
  * an all-unweighted pool simply means nothing is drawn that week.
  */
-function drawable(weight: number | undefined): boolean {
+export function drawable(weight: number | undefined): boolean {
   return weight !== undefined && Number.isInteger(weight) && weight > 0;
 }
 
@@ -1461,9 +1462,7 @@ function applyEventOutcome(
   }
 
   if (campaign && (once || campaign.rewards === "all")) {
-    const applied = campaign.rewards === "all"
-      ? outcome.rewards ?? []
-      : (outcome.rewards ?? []).filter((r) => r.type === "money" || r.type === "relationship" || r.type === "skill");
+    const applied = (outcome.rewards ?? []).filter((r) => eventRewardApplies(r.type, campaign));
     const granted = grantRewards(next, campaign, applied, { sourceId: def.id, reason: "reward_granted" });
     next = granted.state;
     changes.push(...granted.changes);
@@ -1571,8 +1570,16 @@ function fireEvent(
   eventChains: readonly EventChainDefinition[],
   strangenessPerEvent: number,
   world: EndOfWeekWorld = {},
+  takenBefore?: Cents,
 ): SimulationKindState {
   const week = state.calendar.currentWeek;
+  const settle = (on: SimulationKindState, outcome: EventOutcome): SimulationKindState =>
+    applyEventOutcome(on, def, outcome, messages, firing, changes, eventChains, world.campaign);
+  /** What the event does as it fires, and the cash that took. */
+  const act = (on: SimulationKindState, outcome: EventOutcome): { state: SimulationKindState; takenCents: Cents } => {
+    const after = settle(on, outcome);
+    return { state: after, takenCents: Math.max(0, on.player.finances.cashCents - after.player.finances.cashCents) };
+  };
 
   // **An answered choice is not a second firing.** The event already rolled last week —
   // booking its cooldown and shifting strangeness again here would count one occurrence
@@ -1581,14 +1588,21 @@ function fireEvent(
   if (choiceId !== undefined) {
     const choice = def.choices?.find((c) => c.id === choiceId);
     if (choice === undefined) return state;
+    let answered = state;
+    let takenCents = takenBefore;
+    // A response saved before the event acted as it fired: it acts now, ahead of the answer.
+    if (takenCents === undefined && actsThenAsks(def, world.campaign)) {
+      ({ state: answered, takenCents } = act(state, def.automaticOutcome));
+    }
     let degree: CheckDegree | undefined;
     if (world.campaign?.checks === "roll" && choice.check && world.checkRng) {
-      degree = rollCheck(state, choice.check, world.checkRng(`player.event.${def.id}.${choice.id}`));
+      degree = rollCheck(answered, choice.check, world.checkRng(`player.event.${def.id}.${choice.id}`));
       changes.push({ path: `checks.${def.id}.${choice.id}`, op: "set", value: degree, reason: passed(degree) ? "check_succeeded" : "check_failed", visible: true });
     }
     const candidates = degree === undefined ? choice.outcomes : choice.outcomes.filter((o) => o.onDegree === undefined || o.onDegree.includes(degree));
-    const selected = selectOutcome(candidates, state, rng);
-    return selected === undefined ? state : applyEventOutcome(state, def, selected, messages, firing, changes, eventChains, world.campaign);
+    const selected = selectOutcome(candidates, answered, rng);
+    if (selected === undefined) return answered;
+    return settle(answered, takenCents === undefined ? selected : { ...selected, rewards: recoverable(selected.rewards ?? [], takenCents) });
   }
 
   const strangenessBefore = state.world.strangenessBase;
@@ -1616,19 +1630,22 @@ function fireEvent(
   }
 
   if (def.choices !== undefined && def.choices.length > 0) {
+    // Before the goals are judged, so no ending can come between the loss and its settlement.
+    const acted = actsThenAsks(def, world.campaign) ? act(next, def.automaticOutcome) : { state: next };
     const pending: PendingEventResponse = {
       id: `pending-${def.id}-${week}`,
       eventId: def.id,
       rolledWeek: week,
       presentWeek: week + 1,
       availableChoiceIds: def.choices.map((c) => c.id),
+      ...("takenCents" in acted ? { takenCents: acted.takenCents } : {}),
     };
-    return { ...next, pendingEventResponses: [...next.pendingEventResponses, pending] };
+    return { ...acted.state, pendingEventResponses: [...acted.state.pendingEventResponses, pending] };
   }
 
   return def.automaticOutcome === undefined
     ? next
-    : applyEventOutcome(next, def, def.automaticOutcome, messages, firing, changes, eventChains, world.campaign);
+    : settle(next, def.automaticOutcome);
 }
 
 /**
@@ -1683,7 +1700,8 @@ function events(
     const def = find(entry.eventId);
     if (!def) continue;
     const answered = entry.payload?.["choiceId"];
-    next = fireEvent(next, def, typeof answered === "string" ? answered : undefined, rng, changes, messages, firing, eventChains, strangenessPerEvent, world);
+    const taken = entry.payload?.["takenCents"];
+    next = fireEvent(next, def, typeof answered === "string" ? answered : undefined, rng, changes, messages, firing, eventChains, strangenessPerEvent, world, typeof taken === "number" ? taken : undefined);
     firing += 1;
   }
 
@@ -1940,6 +1958,18 @@ function weekLimit(state: SimulationKindState, limit: number | undefined): Simul
   };
 }
 
+/** A game that has ended asks nothing more. A response whose event already acted is removed: its
+ *  loss stands and the goals were judged on it (§7.6). One whose event only asks is left as it was,
+ *  because nothing had happened yet. */
+function closeSettled(state: SimulationKindState): { state: SimulationKindState; changes: StateChange[] } {
+  const closed = (state.resolution ?? null) === null ? [] : state.pendingEventResponses.filter((p) => p.takenCents !== undefined);
+  if (closed.length === 0) return { state, changes: [] };
+  return {
+    state: { ...state, pendingEventResponses: state.pendingEventResponses.filter((p) => !closed.includes(p)) },
+    changes: closed.map((p) => ({ path: `pendingEventResponses.${p.id}`, op: "set", value: p.eventId, reason: "event_response_pending", visible: false })),
+  };
+}
+
 /** Where an unlocked achievement is remembered *within a game*. Colon-separated for the
  *  same reason `attendedClass:<courseId>` is (`resolvers.ts`): it cannot collide with a
  *  campaign-authored flag id, and it stays addressable by a `Condition`, whose field paths
@@ -2193,7 +2223,7 @@ const END_OF_WEEK_SYSTEMS: readonly SystemEntry<EndOfWeekFrame>[] = [
     return plain(result, state);
   }),
   traced("failure", (frame) => plain(frame, failure(frame.state, frame.goalDefs, frame.emit))),
-  traced("week_limit", (frame) => plain(frame, weekLimit(frame.state, frame.world.weekLimit))),
+  traced("week_limit", (frame) => withChanges(frame, closeSettled(weekLimit(frame.state, frame.world.weekLimit)))),
   traced("achievements", (frame) => withChanges(frame, achievements(frame.state, frame.world.achievements ?? []))),
 ];
 

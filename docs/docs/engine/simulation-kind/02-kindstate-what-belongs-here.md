@@ -394,6 +394,7 @@ interface PendingEventResponse {
   rolledWeek: number;          // week N — when it fired
   presentWeek: number;         // week N+1 — when the player answers
   availableChoiceIds: string[];
+  takenCents?: Cents;               // S214 — the cash the event took as it fired (§7.6)
 }
 ```
 

@@ -6000,6 +6000,7 @@ interface PendingEventResponse {
   rolledWeek: number;          // week N — when it fired
   presentWeek: number;         // week N+1 — when the player answers
   availableChoiceIds: string[];
+  takenCents?: Cents;               // S214 — the cash the event took as it fired (§7.6)
 }
 ```
 
@@ -7524,6 +7525,25 @@ following week via `PendingEventResponse` (§2.3); an event with only `automatic
 immediately within end-of-week processing (§3's end-of-week order). `ConditionalOutcome.onDegree`
 references `ActionOutcome`'s own `degree` field (§5.3).
 
+**An event that acts and then asks (S214).** Under `corrections: "apply"` an event may have both an
+`automaticOutcome` and `choices`. Without `corrections` the `automaticOutcome` beside choices is
+ignored, as it always was.
+
+1. As the event fires, its `automaticOutcome` is applied in full, before the week's goals are judged.
+   The response records `takenCents`, the cash that really took: never more than was held, and 0
+   where the player held none.
+2. The answer applies its outcome as any answer does. A positive `money` reward in it is a recovery:
+   it pays `min(value, max(0, takenCents − keepCents))`, where `parameters.keepCents` is the part of
+   the loss that stays lost and defaults to 0. Several share the one `takenCents`. Nothing earned or
+   spent in between moves it.
+3. When the game ends with the response unanswered, the response is removed. The loss stands and the
+   ending was judged on it. A response whose event only asks is left in place: nothing had happened.
+4. A response saved without `takenCents` has the `automaticOutcome` applied with its answer, just
+   ahead of it.
+
+So what must count whatever the player answers belongs in `automaticOutcome`, and a choice should only
+soften it.
+
 ### 7.7 NPCs — Definition and Runtime State
 
 **Two of the three types below are not campaign data.** `NPCDefinition` is; `NPCState` and
@@ -8541,6 +8561,28 @@ event's answer means it is decided as the week ends. `remainingTimeUnits`, `cash
 `locationId`, `options` and `destinations` all follow the preview. What a draw did is known only from
 the week's own result.
 
+**What answering an event brings (S214).** An answer's outcome is applied as the week ends, after
+every entry and bill, so the option and the planned entry carry effects and never resulting figures:
+
+```typescript
+interface AnswerPreview {
+  takenCents?: Cents;                  // what the event already took as it fired
+  sure: AnswerEffect[];                // however the answer comes out
+  results: { result?: "success" | "failure"; effects: AnswerEffect[] }[];
+}
+interface AnswerEffect {
+  kind: "loss" | "recovery" | "gain" | "need";
+  target: string;                      // `player.finances.cashCents`, or the need
+  operation: "add" | "subtract" | "multiply" | "set"; value: number;
+}
+```
+
+`results` is empty where the answer can come out only one way. Otherwise it has each way, with what it
+adds to `sure`: both sides of a check, and every outcome that conditions or weights leave open. It
+never says which. A `recovery` is already held to its limit (§7.6) and is exact. A `loss` takes no
+more than the cash held as the week ends. The price of choosing is `moneyCostCents`, and is not
+repeated. Cash and needs are covered; an answer's other rewards and follow-ups are not announced.
+
 **The rest of the map (S213).** `planning.destinations` has every location but the one the plan ends
 at, nearest first, with those no way leads to last. A route is the cheapest in time, then in stops,
 then the first the map lists, under `travel`'s own rules: each place left lists `travel`, and
@@ -8618,6 +8660,7 @@ interface SimulationPlanning {          // `SimulationView.planning`: what the p
              reasonCode?: string; messageKey?: LocKey; unmet?: LocKey[];
              successChance?: number;    // under `checks: "roll"`; the roll itself is never projected
              timeCost: number; moneyCostCents: Cents;
+             answer?: AnswerPreview;    // S214, an answer to an event; a planned entry has it too
              offeredAt?: { locationId: string; reachableNow: boolean;   // where this place does not list it
                            reasonCode?: string; messageKey?: LocKey }[] }[];
   destinations: PlanningDestination[];  // S213, as are the next two
