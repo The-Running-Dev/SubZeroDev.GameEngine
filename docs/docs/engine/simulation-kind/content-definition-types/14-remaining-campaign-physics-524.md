@@ -20,7 +20,7 @@ builder does not materialize them into campaign content, and a saved state gains
 type SimulationFixedTimeAction =
   | "search_for_work" | "apply_for_job" | "negotiate_job_terms" | "work_overtime"
   | "study" | "move_housing" | "borrow_money" | "repay_debt"
-  | "deposit_savings" | "invest" | "shop" | "repair_item" | "sell_item"
+  | "deposit_savings" | "withdraw_savings" | "invest" | "shop" | "repair_item" | "sell_item"
   | "socialize" | "exercise" | "start_project" | "start_business"
   | "eat" | "rest" | "enroll_course" | "attend_class" | "withdraw_course"
   | "pay_bills" | "accept_opportunity" | "decline_opportunity"
@@ -70,7 +70,7 @@ literal or shared-constant resolver paths, not every `ActionType`.
 | `evictionStages` | `none`, `warning`, `penalty`, `formal_notice`, `hearing_scheduled`, `evicted` |
 | `performanceDriftRate`, `performanceWorkBonus` | 0.2 of the gap to the job's `weeklyDriftToward` when no work, rounded once; +8 when worked |
 | `strangenessPerEvent` | +5, clamped to 0–100 per fired event |
-| `actionTimeCosts` | `search_for_work: 2`; `apply_for_job: 1`; `negotiate_job_terms: 1`; `work_overtime: 4`; `study: 2`; `move_housing: 4`; `borrow_money: 1`; `repay_debt: 1`; `deposit_savings: 1`; `invest: 1`; `shop: 1`; `repair_item: 2`; `sell_item: 1`; `socialize: 2`; `exercise: 2`; `start_project: 1`; `start_business: 1`; `eat: 0`; `rest: 0`; `enroll_course: 0`; `attend_class: 0`; `withdraw_course: 0`; `pay_bills: 0`; `accept_opportunity: 0`; `decline_opportunity: 0`; `operate_business: 0` |
+| `actionTimeCosts` | `search_for_work: 2`; `apply_for_job: 1`; `negotiate_job_terms: 1`; `work_overtime: 4`; `study: 2`; `move_housing: 4`; `borrow_money: 1`; `repay_debt: 1`; `deposit_savings: 1`; `withdraw_savings: 1`; `invest: 1`; `shop: 1`; `repair_item: 2`; `sell_item: 1`; `socialize: 2`; `exercise: 2`; `start_project: 1`; `start_business: 1`; `eat: 0`; `rest: 0`; `enroll_course: 0`; `attend_class: 0`; `withdraw_course: 0`; `pay_bills: 0`; `accept_opportunity: 0`; `decline_opportunity: 0`; `operate_business: 0` |
 | `eatNeedDeltas` | satiety +25 |
 | `restNeedDeltas` | energy +20, stress −5 |
 | `exerciseNeedDeltas` | energy −10, happiness +3, health +5, satiety −5, stress −5 |

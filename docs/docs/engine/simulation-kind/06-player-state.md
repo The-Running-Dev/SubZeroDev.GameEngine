@@ -332,6 +332,7 @@ interface CareerState {
   pendingApplications: JobApplication[];
 
   highestTierAchieved: JobTier;
+  raiseRequestedWeek?: number;      // S218 — in any job; kept only under `raises` (§7.20)
 }
 
 interface Employment {
@@ -346,6 +347,7 @@ interface Employment {
 
   weeklyPayCents: Cents;
   weeksAtCurrentPay: number;
+  warningCauses?: ReasonCode[];     // S219 — what `warnings` stands for, under `performanceRules` (§7.21)
 }
 
 interface EmploymentRecord {

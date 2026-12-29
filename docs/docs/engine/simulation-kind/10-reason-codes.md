@@ -22,6 +22,9 @@ author, and a client rendering a history.
 | `insufficient_time` | A planned action exceeds available time units | registered (W53) |
 | `insufficient_funds` | A planned action's cost exceeds available money | registered (W54) |
 | `credit_limit_reached` | `borrow_money` asks for more than recent pay supports (§7.17) | registered (S215) |
+| `insufficient_savings` | `withdraw_savings` asks for more than is saved (§7.19) | registered (S217) |
+| `raise_too_soon` | `negotiate_job_terms` before the wait is over (§7.20) | registered (S218) |
+| `raise_ceiling_reached` | `negotiate_job_terms` where the job can pay no more (§7.20) | registered (S218) |
 | `wrong_location` | An action's type is not in the current location's `actionTypes` (§7.9), or a `travel` target is not in `connections` | registered (W53) |
 | `plan_empty` | `end_week` with nothing planned, where the campaign forbids it (`SimulationCampaign.emptyPlanPolicy: "forbid"`, §7.11) | registered (W100) |
 | `week_limit_reached` | The scenario's week cap is exhausted | specified, not yet dispatched |
@@ -75,6 +78,9 @@ namespace exempt from §12's completeness rule.
 | `action_enroll_course`, `action_attend_class`, `action_study`, `action_withdraw_course` | the education resolvers (W54) |
 | `action_eat`, `action_rest`, `action_move_housing` | the needs and housing resolvers |
 | `action_pay_bills`, `action_borrow_money`, `action_repay_debt`, `action_deposit_savings`, `action_invest` | the finance resolvers (W55) |
+| `action_withdraw_savings` | `withdraw_savings` (S217) |
+| `raise_requested` | `negotiate_job_terms` under `raises`, won or lost (S218) |
+| `performance_changed` | `employment` under `performanceRules` (S219). `performance_warning` and `performance_too_low` are its messages for a warning and a dismissal |
 | `action_shop`, `action_maintain_item`, `action_repair_item`, `action_sell_item`, `action_travel`, `action_socialize`, `action_exercise` | the possessions, places and people resolvers (W56) |
 | `action_respond_to_event`, `action_accept_opportunity`, `action_decline_opportunity` | the events and opportunities resolvers (W57) |
 | `need_drift` | the `needs` end-of-week system (§3) |

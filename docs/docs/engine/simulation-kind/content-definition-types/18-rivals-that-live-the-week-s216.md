@@ -41,3 +41,5 @@ not resolve). `locationUnlocks?: "enforced"` makes `travel` enforce `unlockedBy`
 The `steady` and `climber` strategies name no campaign id. They read targets from goal
 conditions and what a thing does from its definition. `rivalInformationAccess` is not consumed.
 No `kindVersion` moves: `life` is optional and a game without rivals keeps its shape.
+
+---

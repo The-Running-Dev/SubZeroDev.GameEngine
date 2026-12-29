@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: e50a6c8af1baf890890b57e0fca0328f220bf481f91d490822002df586432be6 -->
+<!-- design-digest: d46f18de0da76180224fb5c1187044f0301faad3b759ef6d394e631096d20f4c -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -1146,6 +1146,12 @@ The full state, content-definition, and reason-code catalogue is in
 own time, events and goals, takes its actions one at a time under the player's rules, competes for
 jobs, course seats and homes, and can win a classic scenario. The player sees only its public
 progress. See [week rules](/docs/engine/simulation-kind/content-definition-types).
+
+**Savings, raises and performance are rules of their own.** A location that lists `withdraw_savings`
+lets savings back out, and a goal can count them with `player.finances.cashAndSavingsCents`. `raises`
+limits how often a raise can be asked for and how far it goes. `performanceRules: "factors"` scores
+work by each job's own factors and warns before it dismisses. The plan view shows the shortfall, the
+raise and the score before the week ends.
 
 ### Week rules a campaign opts into
 

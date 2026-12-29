@@ -152,6 +152,9 @@ interface SimulationPlanning {          // `SimulationView.planning`: what the p
   courses: CourseStanding[];
   borrowing?: { limitCents: Cents; availableCents: Cents; recentPayCents: Cents[] };
                                         // S215, once the plan has run; only under `borrowing` (§7.17)
+  savingsCents?: Cents;                 // S217, once the plan has run (§7.19)
+  raise?: RaiseStanding;                // S218, under `raises` and in a job (§7.20)
+  performance?: PerformanceStanding;    // S219, under `performanceRules` and in a job with factors (§7.21)
   forecast?: { wageCents: Cents; housingChargeCents: Cents; shortfallCents: Cents; interestCents: Cents;
               consumption: { group: string; definitionId?: string }[];
               severanceCents: Cents; runningCostCents: Cents; lateFeeCents: Cents;
@@ -161,7 +164,8 @@ interface SimulationPlanning {          // `SimulationView.planning`: what the p
               wear: { instanceId: string; condition: number;   // items whose condition the week changes
                       unusable: boolean;   // zero condition (§6.10)
                       broken: boolean }[];   // the stored flag, which wear never sets
-              uncertain: ("events" | "opportunities" | "checks" | "rivals")[] };
+              uncertain: ("events" | "opportunities" | "checks" | "rivals")[];
+              cashWarning?: { shortCents: Cents; savingsCents: Cents; savingsCover: boolean } };   // S217 (§7.19)
 }
 
 interface PlanningDestination {

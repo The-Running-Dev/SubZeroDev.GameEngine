@@ -1697,3 +1697,21 @@ Context: The first release of the game requires a rival that plays by the player
 Chosen: A copy of the state puts the rival at `state.player` with its own week, and the player's resolvers and week systems run on it unchanged. Behaviour is opt-in under `rivalRules`. No `kindVersion` moves.
 Rejected: **A second set of rival resolvers**, which would drift from the player's. **An actor parameter through every system**, a change to most of the kind for the same result. **Raising the kind version**, with no shape change to a game without rivals.
 Reversibility: cheap until released; after that `rivalRules`, `AgentState.life` and the view field are public.
+
+### 2026-12-29 — S217: savings are safe because nothing but the player touches them
+Context: Savings could be put in and never taken out, and nothing read them. The owner decided they are safe from theft, earn nothing, count towards the goal and are never drawn on for a bill.
+Chosen: `withdraw_savings`, a condition field for cash plus savings, and a forecast warning that names the shortfall. The goal's own debt clause keeps borrowed savings from winning.
+Rejected: **Drawing on savings when a bill falls short**, which the owner ruled out. **Subtracting debt inside the new field**, a second meaning for a sum, when a goal can say it. **Storing the total**, a figure two actions would have to keep right.
+Reversibility: cheap until released; after that the action is in logs and the field in campaigns.
+
+### 2026-12-29 — S218: the wait for a raise belongs to the person, and the ceiling to the job
+Context: A raise could be asked for every week and compounded without end. The owner set one request in eight weeks, at most 15% above the job's normal wage, on performance and charisma, with no way round either through changing jobs.
+Chosen: The week of the last request is kept on the career, not the employment. Every way into a job already sets its base pay, so a ceiling measured from that base needs no record of past raises. The roll is named for the week.
+Rejected: **A counter on the employment**, which a new job clears. **Carrying a raise into the next job**, which makes the ceiling depend on a history. **A cooldown on changing jobs**, a new rule for everyone to stop one route.
+Reversibility: cheap until released; after that `raises` and `raiseRequestedWeek` are in campaigns and saves.
+
+### 2026-12-29 — S219: a job's factors are a target, and a week that improves is not warned
+Context: Performance followed attendance alone, and the contract's `factors` and `minimumAcceptable` were never read. The owner asked for attendance, skill, energy and stress, with visible warnings, dismissal and a real way back.
+Chosen: The factors' weighted mean is where the score is heading, so a player sees what to change and any improvement counts. Warnings reuse the job's existing count. A score still too low but rising adds none.
+Rejected: **Adding and subtracting points each week**, which ends at 0 or 100 whatever the player does. **A second warning count for performance**, two ladders for one job. **Clearing warnings on any improvement**, which one good week in three would exploit. **Scoring every declared source**, since `housing` has no formula and `luck` is hidden.
+Reversibility: cheap until released; after that the rule and `warningCauses` are in campaigns and saves.
