@@ -395,6 +395,7 @@ interface PendingEventResponse {
   presentWeek: number;         // week N+1 — when the player answers
   availableChoiceIds: string[];
   takenCents?: Cents;               // S214 — the cash the event took as it fired (§7.6)
+  repeat?: number;                 // S214 — the number added to `id`, where the event had already fired that week
 }
 ```
 
@@ -507,7 +508,7 @@ response. The first in a week has the id `pending-<eventId>-<week>`. Under `corr
 one that would repeat an id already waiting has `-1` added, or the next number that is free, in the
 order the events fire. So every waiting response has its own id, the same seed and actions give the
 same ids, and answering one never touches another. Each keeps its own `takenCents` (§7.6), and each
-answer with a check is rolled on its own. An id is opaque: a client sends back the one it was given.
+answer with a check is rolled on its own, by its `repeat`. An id is opaque: a client sends back the one it was given.
 
 - **An older save** may hold several responses under one id. Before anything is shown or done, the
   first keeps it and the others are numbered by the same rule, in the order they fired. An answer

@@ -448,6 +448,7 @@ const pendingResponse = object<PendingEventResponse>({
   presentWeek: week,
   availableChoiceIds: array(string) as Check<string[]>,
   takenCents: optional(cents),
+  repeat: optional(count),
 });
 
 // ---------------------------------------------------------------------------

@@ -106,7 +106,7 @@ describe("S214 — the same event more than once in a week", () => {
   });
 
   it("S214.9 keeps apart other events, even one whose own id ends like a repeat", () => {
-    // `theft-2` in week 2 would take the very id the second `theft` gets.
+    // `theft-2` in week 2 would take the very id the third `theft` gets.
     const game = twice(9000, [theft("theft"), theft("theft-2"), theft("mugging")], ["theft-2", "theft", "theft", "theft", "mugging"]);
     expect(pending(game)).toHaveLength(5);
     expect(new Set(ids(game)).size).toBe(5);
@@ -212,6 +212,25 @@ describe("S214 — repeated events in saves and recordings", () => {
     const added = game.engine.submitAction(state, "plan.add", respond("pending-theft-2-1"));
     expect(added.ok).toBe(true);
     expect(money(game.engine.submitAction(added.value!, "end_week").changes)).toEqual([200]);
+  });
+
+  it("S214.10 rolls the same for a response whose event a migration renamed", () => {
+    const asks = (id: string) => theft(id, {
+      choices: [{ id: "run", labelKey: "s214o.run", check: { attribute: "charisma", difficulty: 0, minimumChance: 50, maximumChance: 50 },
+        outcomes: [{ outcome: { effects: [], messages: [] } }] }],
+    });
+    const rolls = (name: string, rename: boolean) => [..."abcdefghijkl"].map((seed) => {
+      const { engine } = setup(quiet(books(rename ? "old" : name), asks("old"), asks(name)), holding(9000));
+      let state = engine.createGame({ campaignId: "s212", seed }).value!;
+      for (let i = 0; i < 2; i++) state = engine.submitAction(state, "end_week").value!;
+      const old = JSON.parse(engine.serialize(state)) as GameState;
+      for (const p of (old.kindState as SimulationKindState).pendingEventResponses) p.eventId = name;
+      state = engine.deserialize(JSON.stringify(old)).value!;
+      const [p] = (state.kindState as SimulationKindState).pendingEventResponses;
+      state = engine.submitAction(state, "plan.add", respond(p!.id, "run")).value!;
+      return engine.submitAction(state, "end_week").changes.find((c) => c.path === `checks.${name}.run`)!.value;
+    });
+    expect(rolls("new", true)).toEqual(rolls("new", false));
   });
 
   it("S214.10 replays a campaign without corrections as it was recorded: one answer settles both", () => {

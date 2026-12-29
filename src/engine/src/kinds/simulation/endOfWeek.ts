@@ -1552,13 +1552,12 @@ function withTaken(before: SimulationKindState, after: SimulationKindState): { s
   return { state: after, takenCents: Math.max(0, before.player.finances.cashCents - after.player.finances.cashCents) };
 }
 
-const firstResponseId = (eventId: string, week: number): string => `pending-${eventId}-${week}`;
-
 /** §2.3 — `id`, or where a waiting response has it already, `id` with the first free ordinal. */
-function freeResponseId(id: string, taken: ReadonlySet<string>): string {
-  let free = id;
-  for (let n = 1; taken.has(free); n += 1) free = `${id}-${n}`;
-  return free;
+function freeResponseId(id: string, taken: ReadonlySet<string>): Pick<PendingEventResponse, "id" | "repeat"> {
+  if (!taken.has(id)) return { id };
+  let repeat = 1;
+  while (taken.has(`${id}-${repeat}`)) repeat += 1;
+  return { id: `${id}-${repeat}`, repeat };
 }
 
 /** §2.3 — a save made before firings were told apart may hold several responses under one id. In
@@ -1572,9 +1571,9 @@ function tellApart(responses: readonly PendingEventResponse[]): readonly Pending
       seen.add(p.id);
       return p;
     }
-    const id = freeResponseId(p.id, taken);
-    taken.add(id);
-    return { ...p, id };
+    const own = freeResponseId(p.id, taken);
+    taken.add(own.id);
+    return { ...p, ...own };
   });
 }
 
@@ -1629,7 +1628,7 @@ function fireEvent(
   world: EndOfWeekWorld = {},
   takenBefore?: Cents,
   /** Set for the answer to a repeat of the event, which rolls apart from the first's. */
-  repeat?: string,
+  repeat?: number,
 ): SimulationKindState {
   const week = state.calendar.currentWeek;
   const settle = (on: SimulationKindState, outcome: EventOutcome): SimulationKindState =>
@@ -1683,7 +1682,7 @@ function fireEvent(
     // Without `corrections` a repeat shares the id, as it always did, so recordings replay.
     const taken = new Set(world.campaign?.corrections === "apply" ? acted.state.pendingEventResponses.map((p) => p.id) : []);
     const pending: PendingEventResponse = {
-      id: freeResponseId(firstResponseId(def.id, week), taken),
+      ...freeResponseId(`pending-${def.id}-${week}`, taken),
       eventId: def.id,
       rolledWeek: week,
       presentWeek: week + 1,
@@ -1751,8 +1750,8 @@ function events(
     if (!def) continue;
     const answered = entry.payload?.["choiceId"];
     const taken = entry.payload?.["takenCents"];
-    const repeat = entry.id === `answer-${firstResponseId(def.id, week - 1)}` ? undefined : entry.id;
-    next = fireEvent(next, def, typeof answered === "string" ? answered : undefined, rng, changes, messages, firing, eventChains, strangenessPerEvent, world, typeof taken === "number" ? taken : undefined, repeat);
+    const repeat = entry.payload?.["repeat"];
+    next = fireEvent(next, def, typeof answered === "string" ? answered : undefined, rng, changes, messages, firing, eventChains, strangenessPerEvent, world, typeof taken === "number" ? taken : undefined, typeof repeat === "number" ? repeat : undefined);
     firing += 1;
   }
 
