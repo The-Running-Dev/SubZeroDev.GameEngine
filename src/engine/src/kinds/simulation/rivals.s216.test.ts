@@ -17,6 +17,8 @@ const KINDS = { simulation: simulationKind } as unknown as KindRegistry;
 
 type Edit = (source: SimulationCampaignSource) => void;
 
+let seed = "seed";
+
 const rival: Edit = (source) => {
   source.scenarios[0]!.rivals = [{
     agentId: "rival",
@@ -45,8 +47,8 @@ function play(...edits: Edit[]) {
   );
   const registry = buildValidatedContentRegistry([built.value!], KINDS);
   if (!registry.ok) throw new Error(JSON.stringify(registry.errors));
-  const engine = createEngine({ kinds: KINDS, registry: registry.value!, ids: { newGameId: () => "game", newSeed: () => "seed" } });
-  let state: GameState = engine.createGame({ campaignId: "s216", seed: "seed" }).value!;
+  const engine = createEngine({ kinds: KINDS, registry: registry.value!, ids: { newGameId: () => "game", newSeed: () => seed } });
+  let state: GameState = engine.createGame({ campaignId: "s216", seed }).value!;
   const game = {
     get state() {
       return state;
@@ -129,5 +131,113 @@ describe("S216 — the rival and the player", () => {
     const applied = game.act("plan.add", { actionType: "apply_for_job", targetId: "job-cashier" });
     expect(applied.ok).toBe(false);
     expect(applied.errors).toContainEqual(expect.objectContaining({ code: "position_filled" }));
+  });
+});
+
+/** The rival's actor, to put it in a place its strategy would take many weeks to reach. */
+const rivalActor = (state: GameState) => (state.kindState as SimulationKindState).world.agents[0]!.actor;
+
+const cashGoal = (cents: number): Edit => (source) => {
+  const goal = source.goals.find((g) => g.id === source.scenarios[0]!.goalIds[0])!;
+  goal.conditions = { field: "player.finances.cashCents", operator: "greater_than", value: cents };
+  delete goal.requiredDurationWeeks;
+};
+
+const headStart: Edit = (source) => {
+  source.difficulties = [{
+    id: "difficulty-hard",
+    label: { key: "s216.hard", text: "Hard" },
+    economyModifiers: [],
+    needDriftModifiers: [],
+    checkDifficultyOffset: 0,
+    rivalInformationAccess: "standard",
+    rivalStartingAdvantages: [{ target: "player.skills.bookkeeping", operation: "add", value: 15, sourceId: "difficulty-hard" }],
+  }];
+  source.difficultyId = "difficulty-hard";
+};
+
+describe("S216 — winning", () => {
+  it("ends a classic game when the rival meets its goals first", () => {
+    const game = play(rival, fullRules, cashGoal(25_000)).weeks(20);
+    expect(game.kind.resolution).toMatchObject({ resolution: "rival_won", winnerId: "rival" });
+    expect(game.state.status).not.toBe("active");
+    expect(game.view.rivals![0]!.status).toBe("won");
+  });
+
+  it("gives a same-week finish to the player", () => {
+    const game = play(rival, fullRules, cashGoal(10_000)).weeks(1);
+    expect(game.view.rivals![0]!.status).toBe("won");
+    expect(game.kind.resolution?.resolution).toBe("goals_met");
+  });
+});
+
+describe("S216 — difficulty", () => {
+  it("gives the rival what the difficulty declares and the player nothing", () => {
+    const plain = play(rival, fullRules);
+    const hard = play(rival, fullRules, headStart);
+    expect(rivalActor(hard.state).skills["bookkeeping"]).toBe((rivalActor(plain.state).skills["bookkeeping"] ?? 0) + 15);
+    expect(hard.kind.player).toEqual(plain.kind.player);
+  });
+});
+
+describe("S216 — what a rival can take", () => {
+  it("fills a course seat", () => {
+    const oneSeat: Edit = (source) => { source.courses[0]!.seatsAvailable = 1; source.planValidation = "strict"; };
+    const game = play(rival, fullRules, oneSeat);
+    const courseId = "course-bookkeeping";
+    const saved = structuredClone(game.state);
+    rivalActor(saved).education.enrollments.push({
+      courseId, startedWeek: 1, weeksCompleted: 0, attendedUnits: 0, studyUnits: 0, missedSessions: 0,
+      tuitionPaidCents: 0, tuitionOutstandingCents: 0, retainedProgress: 0, status: "active",
+    });
+    const refused = game.load(saved).act("plan.add", { actionType: "enroll_course", targetId: courseId });
+    expect(refused.errors).toContainEqual(expect.objectContaining({ code: "position_filled" }));
+  });
+
+  it("fills a home", () => {
+    const oneFlat: Edit = (source) => {
+      (source.housing as unknown[]).push({ ...structuredClone(source.housing[0]!), id: "housing-flat", unitsAvailable: 1 });
+      source.planValidation = "strict";
+      (source.locations[0]!.actionTypes as string[]).push("move_housing");
+    };
+    const game = play(rival, fullRules, oneFlat);
+    const saved = structuredClone(game.state);
+    rivalActor(saved).housing.definitionId = "housing-flat";
+    const refused = game.load(saved).act("plan.add", { actionType: "move_housing", targetId: "housing-flat" });
+    expect(refused.errors).toContainEqual(expect.objectContaining({ code: "position_filled" }));
+  });
+
+  it("settles one post wanted by both in the same week by roll, not by name", () => {
+    const onePost: Edit = (source) => { source.jobs.find((j) => j.id === "job-cashier")!.positionsAvailable = 1; };
+    const winners = new Set<string>();
+    for (let n = 0; n < 24; n++) {
+      seed = `tie-${n}`;
+      const game = play(rival, fullRules, onePost);
+      game.act("plan.add", { actionType: "search_for_work" });
+      game.act("plan.add", { actionType: "apply_for_job", targetId: "job-cashier" });
+      game.weeks(2);
+      const player = game.kind.player.career.currentEmployment?.jobId === "job-cashier";
+      const other = rivalActor(game.state).career.currentEmployment?.jobId === "job-cashier";
+      expect(player && other).toBe(false);
+      if (player) winners.add("player");
+      if (other) winners.add("rival");
+    }
+    seed = "seed";
+    expect([...winners].sort()).toEqual(["player", "rival"]);
+  });
+
+  it("leaves a locked location closed to travel", () => {
+    const locked: Edit = (source) => {
+      source.locationUnlocks = "enforced";
+      source.planValidation = "strict";
+      const home = source.locations[0]!;
+      (source.locations as unknown[]).push({
+        ...structuredClone(home), id: "club", connections: ["home"], travelTimeUnits: 1,
+        unlockedBy: { field: "player.finances.cashCents", operator: "greater_than", value: 1_000_000_000 },
+      });
+      (home.connections as string[]).push("club");
+    };
+    const refused = play(rival, fullRules, locked).act("plan.add", { actionType: "travel", targetId: "club" });
+    expect(refused.errors).toContainEqual(expect.objectContaining({ code: "requirement_unmet" }));
   });
 });
