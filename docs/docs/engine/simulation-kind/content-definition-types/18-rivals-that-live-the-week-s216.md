@@ -33,7 +33,8 @@ Under `"full"`:
   `highestTierAchieved`, `credentialLevels`, `milestonesMet`, `milestonesTotal`, `milestones`
   (`{ goalId, index, met }` per condition in the goal's top-level `all`) and `advantages` (the
   difficulty's `rivalStartingAdvantages` as `{ target, operation, value }`), and nothing else of
-  the rival.
+  the rival. Once the game ends it also carries `resolution` (`{ resolution, winnerId? }`), the
+  player's own outcome.
 
 `difficultyId?: string` selects the difficulty that applies (`dangling_reference` when it does
 not resolve). `locationUnlocks?: "enforced"` makes `travel` enforce `unlockedBy`.
