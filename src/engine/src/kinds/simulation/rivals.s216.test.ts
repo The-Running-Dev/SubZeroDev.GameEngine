@@ -336,3 +336,90 @@ describe("S216 — numbers a rival's rules cannot use", () => {
     for (const edit of [deep(Number.MAX_SAFE_INTEGER), given(1_000_000)]) expect(() => play(rival, fullRules, edit)).not.toThrow();
   });
 });
+
+describe("S216 — a place the rival holds is said, not skipped", () => {
+  const step: Edit = (source) => {
+    const cashier = source.jobs.find((j) => j.id === "job-cashier")!;
+    (cashier as { promotionPaths: unknown }).promotionPaths = [{
+      toJobId: "job-accountant", minimumWeeksInRole: 0, minimumPerformance: 0, requirements: [],
+      baseChance: 100, contested: true,
+    }];
+    source.jobs.find((j) => j.id === "job-accountant")!.positionsAvailable = 1;
+  };
+  const holding = (state: GameState, jobId: string | undefined): GameState => {
+    const saved = structuredClone(state);
+    const actor = rivalActor(saved);
+    const { currentEmployment, ...career } = actor.career;
+    actor.career = jobId === undefined ? career : { ...career, currentEmployment: { ...currentEmployment!, jobId } };
+    return saved;
+  };
+  /** The player as a cashier, the rival in the post above. */
+  const blocked = () => {
+    const game = play(rival, fullRules, step).weeks(2);
+    const saved = structuredClone(game.state);
+    (saved.kindState as SimulationKindState).player.career.currentEmployment =
+      structuredClone(rivalActor(saved).career.currentEmployment!);
+    return game.load(holding(saved, "job-accountant"));
+  };
+  const week = (game: ReturnType<typeof play>) => {
+    const ended = game.act("end_week");
+    return ended.changes.filter((c) => c.reason === "position_filled").map((c) => c.path);
+  };
+  const told = "player.career.promotion.job-accountant.outcome";
+
+  it("reports the promotion that did not happen, once while the post stays taken", () => {
+    const game = blocked();
+    expect(week(game)).toEqual([told]);
+    expect(game.kind.player.career.currentEmployment!.jobId).toBe("job-cashier");
+    expect(week(game)).toEqual([]);
+  });
+
+  it("reports it again when the post is freed and taken anew", () => {
+    const game = blocked();
+    week(game);
+    const freed = holding(game.state, undefined);
+    (freed.kindState as SimulationKindState).player.career.currentEmployment!.startedWeek = 1000;
+    game.load(freed).weeks(1);
+    const again = holding(game.state, "job-accountant");
+    (again.kindState as SimulationKindState).player.career.currentEmployment!.startedWeek = 1;
+    expect(week(game.load(again))).toEqual([told]);
+  });
+
+  it("shows the post as taken, and by whom, before anything is planned", () => {
+    const game = blocked();
+    const saved = structuredClone(game.state);
+    (saved.kindState as SimulationKindState).world.jobMarket.openings = ["job-cashier", "job-accountant"]
+      .map((jobId) => ({ jobId, contested: false, postedWeek: 1 }));
+    const { planning } = game.load(saved).view;
+    expect(planning.taken).toContainEqual({
+      kind: "job", targetId: "job-accountant", by: ["rival"],
+      reasonCode: "position_filled", messageKey: "simulation.reason.position_filled",
+    });
+    expect(planning.jobs.find((j) => j.jobId === "job-accountant")!.open).toBe(false);
+    expect(planning.jobs.find((j) => j.jobId === "job-cashier")!.open).toBe(true);
+  });
+
+  it("shows a taken home and a full course from wherever the player is", () => {
+    const limited: Edit = (source) => {
+      (source.housing as unknown[]).push({ ...structuredClone(source.housing[0]!), id: "housing-flat", unitsAvailable: 1 });
+      source.courses[0]!.seatsAvailable = 1;
+    };
+    const game = play(rival, fullRules, limited);
+    expect(game.view.planning).not.toHaveProperty("taken");
+    const saved = structuredClone(game.state);
+    rivalActor(saved).housing.definitionId = "housing-flat";
+    rivalActor(saved).education.enrollments.push({
+      courseId: "course-bookkeeping", startedWeek: 1, weeksCompleted: 0, attendedUnits: 0, studyUnits: 0, missedSessions: 0,
+      tuitionPaidCents: 0, tuitionOutstandingCents: 0, retainedProgress: 0, status: "active",
+    });
+    expect(game.load(saved).view.planning.taken!.map((t) => [t.kind, t.targetId, t.by])).toEqual([
+      ["home", "housing-flat", ["rival"]],
+      ["course", "course-bookkeeping", ["rival"]],
+    ]);
+  });
+
+  it("says nothing of the kind without a rival", () => {
+    expect(play(step).weeks(3).view.planning).not.toHaveProperty("taken");
+  });
+});
+
