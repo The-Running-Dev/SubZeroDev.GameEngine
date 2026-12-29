@@ -102,7 +102,8 @@ export interface JobCompensation {
 }
 
 export interface PerformanceFactor {
-  source: "skill" | "attribute" | "need" | "relationship" | "item" | "housing";
+  /** `"attendance"` takes the key `attendanceRatio` (§7.21). */
+  source: "skill" | "attribute" | "need" | "relationship" | "item" | "housing" | "attendance";
   key: string;
   /** May be negative — stress, for instance. */
   weight: number;
@@ -113,6 +114,8 @@ export interface JobPerformanceRules {
   /** Performance regresses toward this baseline absent other input. */
   weeklyDriftToward: number;
   minimumAcceptable: number;
+  /** §7.21. Warnings a score below `minimumAcceptable` brings before dismissal. Absent is 2. */
+  warningsBeforeTermination?: number;
 }
 
 export interface PromotionPath {
@@ -129,7 +132,10 @@ export interface TerminationRule {
   condition: Condition;
   warningsBeforeTermination: number;
   severanceWeeks?: number;
+  /** What a dismissal says. */
   messageKey: LocKey;
+  /** §7.21. What a warning says. Absent is the engine's own line. */
+  warningMessageKey?: LocKey;
 }
 
 /** `positionsAvailable` follows `JobOpening`'s own rule (`state.ts` §2.2): optional,

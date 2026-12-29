@@ -172,6 +172,7 @@ const employment = object<Employment>({
   probationUntilWeek: optional(week),
   weeklyPayCents: cents,
   weeksAtCurrentPay: count,
+  warningCauses: optional(array(string) as Check<string[]>),
 });
 
 const employmentRecord = object<EmploymentRecord>({
@@ -198,6 +199,7 @@ const career = object<CareerState>({
   totalWeeksEmployed: count,
   pendingApplications: array(jobApplication) as Check<JobApplication[]>,
   highestTierAchieved: jobTier,
+  raiseRequestedWeek: optional(week),
 });
 
 const housing = object<HousingState>({

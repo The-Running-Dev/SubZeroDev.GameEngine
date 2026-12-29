@@ -74,12 +74,17 @@ function absentOrZero(state: SimulationKindState, path: string): number | string
   }
 }
 
+/** §7.19 — everything the player holds, in hand or put by. Never stored. */
+export const CASH_AND_SAVINGS = "player.finances.cashAndSavingsCents";
+
 export function resolveField(state: SimulationKindState, path: string, lenient = false): unknown {
   const effective = resolveEffectiveField(state, path);
   if (effective !== undefined) return effective;
 
   const counter = counterOrZero(state, path);
   if (counter !== undefined) return counter;
+
+  if (path === CASH_AND_SAVINGS) return state.player.finances.cashCents + state.player.finances.savingsCents;
 
   const absent = lenient ? absentOrZero(state, path) : undefined;
   if (absent !== undefined) return absent;

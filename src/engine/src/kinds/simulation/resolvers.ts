@@ -121,6 +121,7 @@ import type {
 } from "./content.js";
 import { simulationContent, type SimulationCampaign, type SimulationFixedTimeAction, type SimulationNeedDeltas } from "./campaign.js";
 import { evaluateSimulationCondition } from "./conditions.js";
+import { raiseChance, raiseStanding } from "./performance.js";
 import { borrowingStanding, passed, rollCheck } from "./rules.js";
 import { INVESTMENT_ACCOUNT_LABEL_KEY } from "./reasons.js";
 import type {
@@ -203,6 +204,7 @@ const DEFAULT_ACTION_TIME_COSTS: Readonly<Record<SimulationFixedTimeAction, numb
   borrow_money: 1,
   repay_debt: 1,
   deposit_savings: 1,
+  withdraw_savings: 1,
   invest: 1,
   shop: 1,
   repair_item: 2,
@@ -653,6 +655,8 @@ export const workOvertimeResolver: ActionResolver = {
   },
 };
 
+const RAISE_REQUESTED = "player.career.raiseRequestedWeek";
+
 /** The one resolver in this kind that draws randomness (§13; a substream test proves it
  *  doesn't shift any other resolver's draws). The chance of a successful negotiation is the
  *  player's `charisma` attribute read as a percent — a placeholder formula, the same status
@@ -666,22 +670,34 @@ export const negotiateJobTermsResolver: ActionResolver = {
     if (employmentError) return employmentError;
     const campaign = simulationCampaign(ctx);
     if (!locationAllows(state, campaign, "negotiate_job_terms")) return wrongLocationError();
+    const raise = raiseStanding(state.player.career, state.calendar.currentWeek, campaign);
+    if (raise && raise.nextRequestWeek > state.calendar.currentWeek) return invalid("raise_too_soon", "simulation.reason.raise_too_soon");
+    if (raise?.raiseCents === 0) return invalid("raise_ceiling_reached", "simulation.reason.raise_ceiling_reached");
     const cost = fixedTimeCost(ctx, "negotiate_job_terms");
     if (availableTimeUnits(state) < cost) return insufficientTimeError();
     return { valid: true, errors: [], warnings: [], calculatedTimeCost: cost, calculatedMoneyCostCents: NO_MONEY_COST };
   },
   calculate: (state, action, ctx): ActionOutcome => {
-    const roll = ctx.derive({ kind: "system", system: `simulation.negotiate.${action.id}`, seq: 0 }).nextPercent();
-    const chance = state.player.attributes.charisma;
-    const succeeded = roll < chance;
+    const campaign = simulationCampaign(ctx);
+    const { raises } = campaign;
+    const week = state.calendar.currentWeek;
+    // §7.20 — one request a week at most, so the week names the roll and replanning cannot change it.
+    const succeeded = raises
+      ? ctx.derive({ kind: "system", system: "simulation.raise", seq: week }).nextPercent() <= raiseChance(state, raises)
+      : ctx.derive({ kind: "system", system: `simulation.negotiate.${action.id}`, seq: 0 }).nextPercent() < state.player.attributes.charisma;
 
     const changes: StateChange[] = [
       { path: "calendar.spentTimeUnits", op: "increment", value: fixedTimeCost(ctx, "negotiate_job_terms"), reason: "action_negotiate_job_terms", visible: true },
+      ...(raises ? [{
+        path: RAISE_REQUESTED, op: "set" as const, value: week,
+        ...(state.player.career.raiseRequestedWeek !== undefined ? { previous: state.player.career.raiseRequestedWeek } : {}),
+        reason: "raise_requested", visible: true,
+      }] : []),
     ];
     if (succeeded) {
       const employment = state.player.career.currentEmployment!;
-      const bps = simulationCampaign(ctx).negotiateRaiseBasisPoints ?? NEGOTIATE_RAISE_BPS;
-      const raise = Math.round(employment.weeklyPayCents * bps / 10_000);
+      const bps = campaign.negotiateRaiseBasisPoints ?? NEGOTIATE_RAISE_BPS;
+      const raise = raiseStanding(state.player.career, week, campaign)?.raiseCents ?? Math.round(employment.weeklyPayCents * bps / 10_000);
       changes.push({
         path: "player.career.currentEmployment.weeklyPayCents", op: "increment", value: raise,
         previous: employment.weeklyPayCents, reason: "action_negotiate_job_terms", visible: true,
@@ -699,6 +715,7 @@ export const negotiateJobTermsResolver: ActionResolver = {
   apply: (state, outcome): SimulationKindState => {
     const spentDelta = outcome.changes.find((c) => c.path === "calendar.spentTimeUnits")?.value;
     const raise = outcome.changes.find((c) => c.path === "player.career.currentEmployment.weeklyPayCents")?.value;
+    const asked = outcome.changes.find((c) => c.path === RAISE_REQUESTED)?.value;
     const employment = state.player.career.currentEmployment;
     const raised = employment && typeof raise === "number"
       ? { ...employment, weeklyPayCents: employment.weeklyPayCents + raise }
@@ -706,7 +723,7 @@ export const negotiateJobTermsResolver: ActionResolver = {
     return {
       ...state,
       calendar: { ...state.calendar, spentTimeUnits: state.calendar.spentTimeUnits + (typeof spentDelta === "number" ? spentDelta : 0) },
-      player: { ...state.player, career: { ...state.player.career, ...(raised ? { currentEmployment: raised } : {}) } },
+      player: { ...state.player, career: { ...state.player.career, ...(raised ? { currentEmployment: raised } : {}), ...(typeof asked === "number" ? { raiseRequestedWeek: asked } : {}) } },
     };
   },
 };
@@ -1183,6 +1200,46 @@ export const depositSavingsResolver: ActionResolver = {
     return {
       ...next,
       player: { ...next.player, finances: { ...next.player.finances, cashCents: next.player.finances.cashCents - amount, savingsCents: next.player.finances.savingsCents + amount } },
+    };
+  },
+};
+
+/** §7.19 — the way back out. Nothing but this and `deposit_savings` moves savings. */
+export const withdrawSavingsResolver: ActionResolver = {
+  canExecute: (state, action, ctx): ActionValidation => {
+    const campaign = simulationCampaign(ctx);
+    if (!locationAllows(state, campaign, "withdraw_savings")) return wrongLocationError();
+    const amount = amountCentsParam(action);
+    if (amount === undefined) return requirementUnmetError();
+    if (wouldOverflow(state.player.finances.cashCents + amount)) return requirementUnmetError();
+    if (state.player.finances.savingsCents < amount) return invalid("insufficient_savings", "simulation.reason.insufficient_savings");
+    const cost = fixedTimeCost(ctx, "withdraw_savings");
+    if (availableTimeUnits(state) < cost) return insufficientTimeError();
+    return { valid: true, errors: [], warnings: [], calculatedTimeCost: cost, calculatedMoneyCostCents: NO_MONEY_COST };
+  },
+  calculate: (state, action, ctx): ActionOutcome => {
+    const amount = amountCentsParam(action)!;
+    const changes: StateChange[] = [
+      { path: "calendar.spentTimeUnits", op: "increment", value: fixedTimeCost(ctx, "withdraw_savings"), reason: "action_withdraw_savings", visible: true },
+      { path: "player.finances.cashCents", op: "increment", value: amount, previous: state.player.finances.cashCents, reason: "action_withdraw_savings", visible: true },
+      { path: "player.finances.savingsCents", op: "decrement", value: amount, previous: state.player.finances.savingsCents, reason: "action_withdraw_savings", visible: true },
+    ];
+    return {
+      actionId: action.id, success: true, degree: "success", reason: "check_succeeded",
+      changes, generatedEvents: [], generatedOpportunities: [], messages: [],
+    };
+  },
+  apply: (state, outcome): SimulationKindState => {
+    const spentDelta = outcome.changes.find((c) => c.path === "calendar.spentTimeUnits")?.value;
+    const amount = outcome.changes.find((c) => c.path === "player.finances.cashCents")?.value;
+    const next = {
+      ...state,
+      calendar: { ...state.calendar, spentTimeUnits: state.calendar.spentTimeUnits + (typeof spentDelta === "number" ? spentDelta : 0) },
+    };
+    if (typeof amount !== "number") return next;
+    return {
+      ...next,
+      player: { ...next.player, finances: { ...next.player.finances, cashCents: next.player.finances.cashCents + amount, savingsCents: next.player.finances.savingsCents - amount } },
     };
   },
 };
@@ -2236,6 +2293,7 @@ export const RESOLVER_TABLE: ResolverTable = {
   borrow_money: borrowMoneyResolver,
   repay_debt: repayDebtResolver,
   deposit_savings: depositSavingsResolver,
+  withdraw_savings: withdrawSavingsResolver,
   invest: investResolver,
   move_housing: moveHousingResolver,
   start_project: startProjectResolver,

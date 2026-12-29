@@ -144,6 +144,7 @@ const PLAN_ADD_EXTRA_KEYS: Readonly<Partial<Record<ActionType, string>>> = {
   borrow_money: "amountCents",
   repay_debt: "amountCents",
   deposit_savings: "amountCents",
+  withdraw_savings: "amountCents",
   invest: "amountCents",
   respond_to_event: "choiceId",
   operate_business: "close",

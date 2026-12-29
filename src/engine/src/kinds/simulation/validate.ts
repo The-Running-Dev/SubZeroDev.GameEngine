@@ -31,10 +31,10 @@ import type { LocKey } from "../../core/localization/types.js";
 import type { ValidationError, ValidationResult, ValidationWarning } from "../../core/validation/types.js";
 import type { Condition } from "../../core/condition/types.js";
 import type { ActionType } from "./plan.js";
-import { simulationContent, type EmploymentRules, type SimulationCampaign, type SimulationFixedTimeAction } from "./campaign.js";
+import { simulationContent, type EmploymentRules, type RaiseRules, type SimulationCampaign, type SimulationFixedTimeAction } from "./campaign.js";
 import type { EvictionStage, NeedKey } from "./actor.js";
 import type { Modifier } from "./state.js";
-import type { Reward, Requirement } from "./content.js";
+import type { PerformanceFactor, Reward, Requirement } from "./content.js";
 import { derivedValueResolver } from "./derived.js";
 import { SIMULATION_REASON_CODES } from "./reasons.js";
 import { AGENT_STRATEGIES } from "./agentStrategies.js";
@@ -366,7 +366,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  *  this follows. */
 const FIXED_TIME_ACTIONS: Readonly<Record<SimulationFixedTimeAction, true>> = {
   search_for_work: true, apply_for_job: true, negotiate_job_terms: true, work_overtime: true,
-  study: true, move_housing: true, borrow_money: true, repay_debt: true, deposit_savings: true,
+  study: true, move_housing: true, borrow_money: true, repay_debt: true, deposit_savings: true, withdraw_savings: true,
   invest: true, shop: true, repair_item: true, sell_item: true, socialize: true, exercise: true,
   start_project: true, start_business: true, eat: true, rest: true, enroll_course: true,
   attend_class: true, withdraw_course: true, pay_bills: true, accept_opportunity: true,
@@ -490,11 +490,38 @@ const SWITCHES: readonly (readonly [keyof SimulationCampaign, string])[] = [
   ["rivalRules", "full"],
   ["locationUnlocks", "enforced"],
   ["corrections", "apply"],
+  ["performanceRules", "factors"],
 ];
 
 const EMPLOYMENT_RULES: Readonly<Record<keyof EmploymentRules, true>> = {
   commitsTime: true, payRequiresAttendance: true, allowJobChange: true, enforceTermination: true,
 };
+
+const RAISE_RULES: Readonly<Record<keyof RaiseRules, true>> = {
+  waitWeeks: true, ceilingBasisPoints: true, charismaPercent: true, performancePercent: true,
+};
+
+/** §7.21 — a factor the engine can score: nothing for `housing`, whose quality has no formula, and
+ *  never `luck`, which the view would give away. */
+function factorCounts(factor: unknown): boolean {
+  if (!isPlainObject(factor) || !satisfies(factor.weight, "integer") || factor.weight === 0) return false;
+  const { source, key } = factor;
+  if (typeof key !== "string" || key === "") return false;
+  switch (source) {
+    case "attendance": return key === "attendanceRatio";
+    case "attribute": return ATTRIBUTES.has(key) && key !== "luck";
+    case "need": return Object.prototype.hasOwnProperty.call(NEED_KEYS, key);
+    case "skill": case "relationship": case "item": return true;
+    default: return false;
+  }
+}
+
+function factorExists({ source, key }: PerformanceFactor, content: SimulationCampaign): boolean {
+  const named = source === "item" ? content.items : source === "relationship" ? content.npcs
+    // Declaring skills is optional; a campaign that declares any is held to its list.
+    : source === "skill" && content.skills.length > 0 ? content.skills : undefined;
+  return named === undefined || (named as readonly { id: string }[]).some((entry) => entry.id === key);
+}
 
 const LOCATION_GATED: ReadonlySet<unknown> = new Set(["eat", "rest"]);
 
@@ -544,6 +571,40 @@ function validateWeekRules(content: SimulationCampaign): ValidationError[] {
 
   const interest: unknown = content.debtInterestBasisPointsPerWeek;
   if (interest !== undefined && !satisfies(interest, "nonnegative_integer")) bad("debtInterestBasisPointsPerWeek");
+
+  const raises: unknown = content.raises;
+  if (raises !== undefined) {
+    if (!isPlainObject(raises)) bad("raises");
+    else {
+      for (const key of Object.keys(raises)) {
+        if (!Object.prototype.hasOwnProperty.call(RAISE_RULES, key)) errors.push(error("unknown_tuning_key", `raises.${key}`));
+      }
+      if (!count(raises.waitWeeks) || raises.waitWeeks === 0) bad("raises.waitWeeks");
+      for (const key of ["ceilingBasisPoints", "charismaPercent", "performancePercent"] as const) {
+        if (!count(raises[key])) bad(`raises.${key}`);
+      }
+      // The ceiling and each raise are worked out exactly from these.
+      const step: unknown = content.negotiateRaiseBasisPoints;
+      if (step !== undefined && !count(step)) bad("negotiateRaiseBasisPoints");
+      for (const job of content.jobs) {
+        if (!count(job.compensation?.baseWeeklyPayCents)) bad(`jobs.${job.id}.compensation.baseWeeklyPayCents`);
+      }
+    }
+  }
+
+  if (content.performanceRules === "factors") {
+    for (const job of content.jobs) {
+      const path = `jobs.${job.id}.performance`;
+      const { factors, minimumAcceptable, warningsBeforeTermination } = job.performance;
+      if (typeof minimumAcceptable !== "number" || !Number.isFinite(minimumAcceptable)) bad(`${path}.minimumAcceptable`);
+      if (warningsBeforeTermination !== undefined && !count(warningsBeforeTermination)) bad(`${path}.warningsBeforeTermination`);
+      if (!Array.isArray(factors)) { bad(`${path}.factors`); continue; }
+      factors.forEach((factor: unknown, index) => {
+        if (!factorCounts(factor)) bad(`${path}.factors.${index}`);
+        else if (!factorExists(factor as PerformanceFactor, content)) errors.push(error("dangling_reference", (factor as PerformanceFactor).key));
+      });
+    }
+  }
 
   const borrowing: unknown = content.borrowing;
   if (borrowing !== undefined) {

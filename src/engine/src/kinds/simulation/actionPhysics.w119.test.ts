@@ -112,7 +112,7 @@ const ALL_LOCATION: LocationDefinition = {
   actionTypes: [
     "search_for_work", "apply_for_job", "negotiate_job_terms", "work", "work_overtime",
     "enroll_course", "attend_class", "study", "withdraw_course",
-    "move_housing", "pay_bills", "borrow_money", "repay_debt", "deposit_savings", "invest",
+    "move_housing", "pay_bills", "borrow_money", "repay_debt", "deposit_savings", "withdraw_savings", "invest",
     "shop", "maintain_item", "repair_item", "sell_item", "travel", "socialize", "exercise",
     "start_project", "work_on_project", "start_business",
   ],
@@ -208,6 +208,10 @@ function withSpent(state: SimulationKindState, spentTimeUnits: number): Simulati
   return { ...state, calendar: { ...state.calendar, spentTimeUnits } };
 }
 
+function withSavings(state: SimulationKindState): SimulationKindState {
+  return { ...state, player: { ...state.player, finances: { ...state.player.finances, savingsCents: 5000 } } };
+}
+
 interface Case {
   readonly targetId?: string;
   readonly parameters?: Record<string, unknown>;
@@ -226,6 +230,7 @@ const FIXED_CASES: Readonly<Record<SimulationFixedTimeAction, Case>> = {
   borrow_money: { parameters: { amountCents: 1000 } },
   repay_debt: { parameters: { amountCents: 1000 } },
   deposit_savings: { parameters: { amountCents: 1000 } },
+  withdraw_savings: { parameters: { amountCents: 1000 }, state: withSavings },
   invest: { parameters: { amountCents: 1000 } },
   shop: { targetId: "item-trinket" },
   repair_item: { targetId: "inv-1" },
@@ -261,7 +266,7 @@ const ALL_CASES: Readonly<Record<string, Case>> = { ...FIXED_CASES, ...CONTENT_C
  *  all" — `eat` and `rest` never carried the field. */
 const TODAY_TIME_COST: Readonly<Record<SimulationFixedTimeAction, number | undefined>> = {
   search_for_work: 2, apply_for_job: 1, negotiate_job_terms: 1, work_overtime: 4, study: 2,
-  move_housing: 4, borrow_money: 1, repay_debt: 1, deposit_savings: 1, invest: 1, shop: 1,
+  move_housing: 4, borrow_money: 1, repay_debt: 1, deposit_savings: 1, withdraw_savings: 1, invest: 1, shop: 1,
   repair_item: 2, sell_item: 1, socialize: 2, exercise: 2, start_project: 1, start_business: 1,
   eat: undefined, rest: undefined,
   enroll_course: 0, attend_class: 0, withdraw_course: 0, pay_bills: 0,
@@ -353,12 +358,12 @@ describe("W119.1 — the builder copies each of the ten fields only when supplie
 });
 
 // ---------------------------------------------------------------------------
-// W119.2 — an omitted key is today's cost and audit shape, all 26 keys
+// W119.2 — an omitted key is today's cost and audit shape, all 27 keys
 // ---------------------------------------------------------------------------
 
 describe("W119.2 — every actionTimeCosts key, omitted, reproduces today's time cost and shape", () => {
-  it("the table covers all 26 keys", () => {
-    expect(FIXED_ACTIONS).toHaveLength(26);
+  it("the table covers all 27 keys", () => {
+    expect(FIXED_ACTIONS).toHaveLength(27);
     expect(ZERO_DEFAULT_ACTIONS).toHaveLength(9);
   });
 
@@ -578,7 +583,7 @@ describe("W119.6 — Tier 1 validation of the action physics", () => {
   const PASSING: readonly [string, Record<string, unknown>][] = [
     ["an omitted set", {}],
     ["an empty actionTimeCosts", { actionTimeCosts: {} }],
-    ["all 26 actionTimeCosts at today's values", { actionTimeCosts: { ...TODAY_TIME_COST, eat: 0, rest: 0 } }],
+    ["all 27 actionTimeCosts at today's values", { actionTimeCosts: { ...TODAY_TIME_COST, eat: 0, rest: 0 } }],
     ["actionTimeCosts eat 0", { actionTimeCosts: { eat: 0 } }],
     ["actionTimeCosts eat 3, rest 2", { actionTimeCosts: { eat: 3, rest: 2 } }],
     ["a null-prototype record", { actionTimeCosts: Object.assign(Object.create(null) as object, { shop: 1 }) }],

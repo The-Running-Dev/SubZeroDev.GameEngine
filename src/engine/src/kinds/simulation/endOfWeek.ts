@@ -103,6 +103,7 @@ import {
   rollCheck, syncOverdueBalance, takeJob,
   type CheckDegree,
 } from "./rules.js";
+import { judgeWeek } from "./performance.js";
 import { enrolledThisWeek, passedThresholds, uncommittedFlag } from "./startOfWeek.js";
 import type {
   Cents,
@@ -314,11 +315,6 @@ interface EmploymentResult {
   /** The job the week is paid for, when that is not the one held afterwards; `null` pays none. */
   paidFor?: Employment | null;
 }
-
-const PERFORMANCE_WORK_BONUS = 8;
-/** Fraction of the gap to `weeklyDriftToward` closed each week absent work — placeholder,
- *  same caveat as `DRIFT_PER_WEEK`. */
-const PERFORMANCE_DRIFT_RATE = 0.2;
 
 function findJob(jobs: readonly JobDefinition[], jobId: string): JobDefinition | undefined {
   return jobs.find((j) => j.id === jobId);
@@ -543,8 +539,8 @@ function advanceEmployment(
   state: SimulationKindState,
   jobs: readonly JobDefinition[],
   attendanceConfig: AttendanceTrackingConfig | undefined,
-  driftRate: number = PERFORMANCE_DRIFT_RATE,
-  workBonus: number = PERFORMANCE_WORK_BONUS,
+  driftRate: number | undefined,
+  workBonus: number | undefined,
   world: EndOfWeekWorld = {},
 ): EmploymentResult {
   const employment = state.player.career.currentEmployment;
@@ -554,71 +550,34 @@ function advanceEmployment(
   const campaign = world.campaign;
   const messages: OutcomeMessage[] = [];
 
-  const workedThisWeek = state.player.flags["workedThisWeek"] === true;
-  const performance = workedThisWeek
-    ? clamp(employment.performance + workBonus, 0, 100)
-    : clamp(Math.round(employment.performance + driftRate * (job.performance.weeklyDriftToward - employment.performance)), 0, 100);
-
-  let next: Employment = { ...employment, performance };
+  const judged = judgeWeek(state, employment, job, campaign, attendanceConfig, driftRate, workBonus);
+  const next = judged.employment;
   const changes: StateChange[] = [];
-
-  if (attendanceConfig !== undefined) {
-    const weeklyRatio = workedThisWeek ? 100 : 0;
-    const windowWeeks = attendanceConfig.windowWeeks;
-    const before = next.attendanceRatio;
-    const attendanceRatio = clamp(Math.round((before * (windowWeeks - 1) + weeklyRatio) / windowWeeks), 0, 100);
-    if (attendanceRatio !== before) {
-      next = { ...next, attendanceRatio };
-      changes.push({
-        path: "player.career.currentEmployment.attendanceRatio", op: "set", value: attendanceRatio,
-        previous: before, reason: "attendance_updated", visible: true,
-      });
-    }
-  }
-
-  // §7.15 — judged after the attendance update, one warning a week at most.
-  if (campaign?.employmentRules?.enforceTermination === true) {
-    const current = { ...state, player: { ...state.player, career: { ...state.player.career, currentEmployment: next } } };
-    const broken = job.terminationRules.filter((rule) => evaluateSimulationCondition(rule.condition, current));
-    const warnings = broken.length === 0 ? 0 : next.warnings + 1;
-    if (warnings !== next.warnings) {
-      changes.push({
-        path: "player.career.currentEmployment.warnings", op: "set", value: warnings,
-        previous: next.warnings, reason: "termination_warning", visible: true,
-      });
-      next = { ...next, warnings };
-    }
-    const fired = broken.find((rule) => warnings > rule.warningsBeforeTermination);
-    if (fired) {
-      const held: SimulationKindState = {
-        ...current,
-        player: { ...current.player, career: { ...current.player.career, currentEmployment: next, totalWeeksEmployed: state.player.career.totalWeeksEmployed + 1 } },
-      };
-      let player = endEmployment(held.player, jobs, state.calendar.currentWeek, fired.code);
-      changes.push({ path: "player.career.currentEmployment.jobId", op: "set", value: "", previous: job.id, reason: "job_terminated", visible: true });
-      messages.push({ key: fired.messageKey, visible: true });
-      const severance = (fired.severanceWeeks ?? 0) * (world.weekStartEmployment ?? next).weeklyPayCents;
-      if (severance > 0) {
-        const before = player.finances.cashCents;
-        player = { ...player, finances: { ...player.finances, cashCents: before + severance } };
-        changes.push({ path: "player.finances.cashCents", op: "increment", value: severance, previous: before, reason: "severance_paid", visible: true });
-      }
-      return { state: { ...held, player }, changes, messages };
-    }
-    if (broken.length > 0) messages.push({ key: "simulation.reason.termination_warning", visible: true });
-  }
-
-  return {
-    state: {
-      ...state,
-      player: {
-        ...state.player,
-        career: { ...state.player.career, currentEmployment: next, totalWeeksEmployed: state.player.career.totalWeeksEmployed + 1 },
-      },
-    },
-    changes,
-    messages,
+  const moved = (key: "attendanceRatio" | "performance" | "warnings", reason: string): void => {
+    if (next[key] === employment[key]) return;
+    changes.push({ path: `player.career.currentEmployment.${key}`, op: "set", value: next[key], previous: employment[key], reason, visible: true });
   };
+  moved("attendanceRatio", "attendance_updated");
+  if (judged.target !== undefined) moved("performance", "performance_changed");
+  moved("warnings", "termination_warning");
+
+  const career = { ...state.player.career, currentEmployment: next, totalWeeksEmployed: state.player.career.totalWeeksEmployed + 1 };
+  const held: SimulationKindState = { ...state, player: { ...state.player, career } };
+  if (judged.dismissal) {
+    const { code, messageKey, severanceWeeks } = judged.dismissal;
+    let player = endEmployment(held.player, jobs, state.calendar.currentWeek, code);
+    changes.push({ path: "player.career.currentEmployment.jobId", op: "set", value: "", previous: job.id, reason: "job_terminated", visible: true });
+    messages.push({ key: messageKey, visible: true });
+    const severance = severanceWeeks * (world.weekStartEmployment ?? next).weeklyPayCents;
+    if (severance > 0) {
+      const before = player.finances.cashCents;
+      player = { ...player, finances: { ...player.finances, cashCents: before + severance } };
+      changes.push({ path: "player.finances.cashCents", op: "increment", value: severance, previous: before, reason: "severance_paid", visible: true });
+    }
+    return { state: { ...held, player }, changes, messages };
+  }
+  for (const key of new Set(judged.causes.map((cause) => cause.messageKey))) messages.push({ key, visible: true });
+  return { state: held, changes, messages };
 }
 
 /** The first promotion path the held job's judged week qualifies for. Conditions read the
@@ -679,6 +638,7 @@ function promote(
       // §7.15 — the new job starts clean.
       ...(campaign?.employmentRules ? { warnings: 0, attendanceRatio: 100 } : {}),
     };
+    if (campaign?.employmentRules) delete next.warningCauses;
     break;
   }
 
@@ -2139,9 +2099,9 @@ export interface EndOfWeekWorld {
   lateFeeBasisPoints?: number;
   /** `SimulationCampaign.evictionStages` (§7.14, W118). Absent is `EVICTION_LADDER`. */
   evictionStages?: readonly EvictionStage[];
-  /** `SimulationCampaign.performanceDriftRate` (§7.14, W118). Absent is `PERFORMANCE_DRIFT_RATE`. */
+  /** `SimulationCampaign.performanceDriftRate` (§7.14, W118). Absent is `judgeWeek`'s own. */
   performanceDriftRate?: number;
-  /** `SimulationCampaign.performanceWorkBonus` (§7.14, W118). Absent is `PERFORMANCE_WORK_BONUS`. */
+  /** `SimulationCampaign.performanceWorkBonus` (§7.14, W118). Absent is `judgeWeek`'s own. */
   performanceWorkBonus?: number;
   /** `SimulationCampaign.strangenessPerEvent` (§7.14, W118). Absent is `STRANGENESS_PER_EVENT`. */
   strangenessPerEvent?: number;

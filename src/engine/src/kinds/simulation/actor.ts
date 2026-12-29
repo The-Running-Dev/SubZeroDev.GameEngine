@@ -173,6 +173,9 @@ export interface Employment {
 
   weeklyPayCents: Cents;
   weeksAtCurrentPay: number;
+
+  /** §7.21. The codes `warnings` stands for. Kept only under `performanceRules`. */
+  warningCauses?: ReasonCode[];
 }
 
 export interface EmploymentRecord {
@@ -201,6 +204,9 @@ export interface CareerState {
   pendingApplications: JobApplication[];
 
   highestTierAchieved: JobTier;
+
+  /** §7.20. The last week a raise was asked for, in any job. Kept only under `raises`. */
+  raiseRequestedWeek?: number;
 }
 
 // ---------------------------------------------------------------------------

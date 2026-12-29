@@ -10,6 +10,7 @@
 
 import type { Condition } from "../../core/condition/types.js";
 import { JOB_TIER_RANK, type CredentialLevel, type JobTier } from "./actor.js";
+import { CASH_AND_SAVINGS } from "./conditions.js";
 import type { AgentStrategy, JobDefinition, RivalTurn } from "./content.js";
 import type { ActionType, GameAction } from "./plan.js";
 import type { PlanningOption } from "./planning.js";
@@ -62,7 +63,7 @@ function targetsOf(turn: RivalTurn): Targets {
     const { field, operator, value } = leaf;
     if (field === "player.career.highestTierAchieved" && typeof value === "string") tiers.push(value as JobTier);
     if (typeof value !== "number" || !operator.startsWith("greater")) continue;
-    if (field === "player.finances.cashCents") targets.cashCents = Math.max(targets.cashCents, value);
+    if (field === "player.finances.cashCents" || field === CASH_AND_SAVINGS) targets.cashCents = Math.max(targets.cashCents, value);
     if (field.startsWith("player.needs.")) targets.floors[field.slice("player.needs.".length)] = value;
   }
   // "Any of skilled or better" asks for the least of them.
@@ -81,7 +82,7 @@ function chooser(temper: Temperament, turn: RivalTurn): () => GameAction | undef
   const targets = targetsOf(turn);
   const cash = actor.finances.cashCents;
   // What counts towards a money goal, which is more than the cash in hand once money can be put by.
-  const towardGoal = actor.finances.cashCents;
+  const towardGoal = actor.finances.cashCents + actor.finances.savingsCents;
   const needs = actor.needs;
   const done = (type: ActionType, targetId?: string): number =>
     turn.taken.filter((a) => a.type === type && (targetId === undefined || a.targetId === targetId)).length;

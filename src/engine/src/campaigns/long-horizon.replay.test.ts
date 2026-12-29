@@ -176,7 +176,7 @@ async function playFixture(name: string) {
 }
 
 // ---------------------------------------------------------------------------
-// W89.3 — every one of the 31 dispatched ActionTypes resolves at least once, combined
+// W89.3 — every one of the 32 dispatched ActionTypes resolves at least once, combined
 // across the two committed long runs, counted against RESOLVER_TABLE's own non-stub
 // entries. P1 (start_project/work_on_project/start_business/operate_business) moved the
 // count from 27 to 31 (W101) — real resolvers now, but this campaign's own content
@@ -186,6 +186,8 @@ async function playFixture(name: string) {
 // campaign is separate work, not part of W101's own `Touches`.
 // ---------------------------------------------------------------------------
 
+/** No location here lists it: the campaign predates it (S217). */
+const UNLISTED_ACTION_TYPES = ["withdraw_savings"];
 const W101_PROJECT_BUSINESS_ACTION_TYPES = ["operate_business", "start_business", "start_project", "work_on_project"];
 
 describe.skipIf(!HAS_BOTH_RUNS)("W89.3 — every dispatched ActionType resolves at least once", () => {
@@ -194,17 +196,17 @@ describe.skipIf(!HAS_BOTH_RUNS)("W89.3 — every dispatched ActionType resolves 
     .map(([actionType]) => actionType)
     .sort();
 
-  it("RESOLVER_TABLE currently names 31 non-stub ActionTypes", () => {
+  it("RESOLVER_TABLE currently names 32 non-stub ActionTypes", () => {
     // Not the point of this test on its own — see the next one — but a stated number
     // catches RESOLVER_TABLE drifting silently out from under the coverage assertion.
-    expect(NON_STUB_ACTION_TYPES.length).toBe(31);
+    expect(NON_STUB_ACTION_TYPES.length).toBe(32);
   });
 
   it("the win and loss runs' resolved ActionTypes, combined, cover every non-stub entry this campaign exercises", async () => {
     const win = await playFixture("long-horizon-win");
     const loss = await playFixture("long-horizon-loss");
     const combined = new Set([...win.actionTypesResolved, ...loss.actionTypesResolved]);
-    const expected = NON_STUB_ACTION_TYPES.filter((type) => !W101_PROJECT_BUSINESS_ACTION_TYPES.includes(type));
+    const expected = NON_STUB_ACTION_TYPES.filter((type) => ![...W101_PROJECT_BUSINESS_ACTION_TYPES, ...UNLISTED_ACTION_TYPES].includes(type));
     expect([...combined].sort()).toEqual(expected);
   });
 });

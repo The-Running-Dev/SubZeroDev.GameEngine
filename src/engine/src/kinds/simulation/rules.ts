@@ -128,22 +128,25 @@ function chanceBounds(check: CheckDefinition): [number, number] {
   return [Math.min(check.minimumChance ?? 5, most), most];
 }
 
+/** What an actor has of something a check or a job reads, with every active effect. An item is 1 or 0. */
+export function actorValue(state: SimulationKindState, source: string, key: string): number {
+  const effective = (path: `player.${string}`, base: number): number => derivedValueResolver.resolve(path as never, base, state.activeEffects);
+  const player = state.player;
+  switch (source) {
+    case "skill": return effective(`player.skills.${key}`, player.skills[key] ?? 0);
+    case "attribute": return effective(`player.attributes.${key}`, (player.attributes as unknown as Record<string, number>)[key] ?? 0);
+    case "need": return effective(`player.needs.${key}`, (player.needs as unknown as Record<string, number>)[key] ?? 0);
+    case "reputation": return effective(`player.reputation.${key}`, player.reputation[key] ?? 0);
+    case "relationship": return player.relationships.find((r) => r.npcId === key)?.affinity ?? 0;
+    case "item": return player.inventory.some((i) => i.definitionId === key && isUsable(i)) ? 1 : 0;
+    default: return 0;
+  }
+}
+
 /** 50 + the named skill or attribute − difficulty + the weighted modifiers, held to the
  *  definition's own bounds (default 5–95). */
 export function checkChance(state: SimulationKindState, check: CheckDefinition): number {
-  const effective = (path: `player.${string}`, base: number): number => derivedValueResolver.resolve(path as never, base, state.activeEffects);
-  const player = state.player;
-  const valueOf = (source: string, key: string): number => {
-    switch (source) {
-      case "skill": return effective(`player.skills.${key}`, player.skills[key] ?? 0);
-      case "attribute": return effective(`player.attributes.${key}`, (player.attributes as unknown as Record<string, number>)[key] ?? 0);
-      case "need": return effective(`player.needs.${key}`, (player.needs as unknown as Record<string, number>)[key] ?? 0);
-      case "reputation": return effective(`player.reputation.${key}`, player.reputation[key] ?? 0);
-      case "relationship": return player.relationships.find((r) => r.npcId === key)?.affinity ?? 0;
-      case "item": return player.inventory.some((i) => i.definitionId === key && isUsable(i)) ? 1 : 0;
-      default: return 0;
-    }
-  };
+  const valueOf = (source: string, key: string): number => actorValue(state, source, key);
   const value = check.skill !== undefined ? valueOf("skill", check.skill)
     : check.attribute !== undefined ? valueOf("attribute", check.attribute) : 0;
   const weighted = (check.modifiers ?? []).reduce((sum, m) => sum + m.weight * valueOf(m.source, m.key), 0);
@@ -201,6 +204,9 @@ export function rollCheck(state: SimulationKindState, check: CheckDefinition, rn
 }
 
 export const passed = (degree: CheckDegree): boolean => degree === "success" || degree === "critical";
+
+/** §7.19 — whether some place lets savings out again. Where none does, nothing new is shown. */
+export const savingsOpen = (content: SimulationCampaign): boolean => content.locations.some((l) => l.actionTypes.includes("withdraw_savings"));
 
 /** Cash moves by `delta`; a loss stops at zero and never deepens a debt already there. */
 export function adjustCash(cash: number, delta: number): number {
