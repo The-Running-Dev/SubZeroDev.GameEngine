@@ -301,7 +301,7 @@ describe("S219 — performance", () => {
     expect(game.job).toBe("job-cashier");
   });
 
-  it("S219.20 being hired back or promoted into a job left with warnings brings them back, and says so", () => {
+  it("S219.20 a promotion into a job left with warnings starts clean, with the score that earned it", () => {
     const list: Edit = (s) => {
       s.jobs[1]!.performance = { ...s.jobs[1]!.performance, factors: [ATTENDANCE], minimumAcceptable: 45, warningsBeforeTermination: 9 };
       s.jobs[1]!.terminationRules = [];
@@ -318,13 +318,11 @@ describe("S219 — performance", () => {
     let last = game.endWeek();
     for (let i = 0; i < 12 && game.job === "job-cashier"; i++) { game.plan("work"); last = game.endWeek(); }
     expect(game.job).toBe("job-accountant");
-    expect(held(game)).toMatchObject({ warnings, warningCauses: ["performance_too_low"], attendanceRatio: 100 });
+    expect(held(game)).toMatchObject({ warnings: 0, attendanceRatio: 100 });
+    expect(held(game)).not.toHaveProperty("warningCauses");
     expect(held(game)!.performance).toBeGreaterThanOrEqual(60);
-    expect(said(last)).toEqual(expect.arrayContaining(["job_promoted", "job_standing_kept"]));
-    // One good week is enough to be rid of them.
-    game.plan("work");
-    game.endWeek();
-    expect(held(game)).toMatchObject({ warnings: 0 });
+    expect(said(last)).toContain("job_promoted");
+    expect(said(last)).not.toContain("job_standing_kept");
   });
 
   it("S219.21 a warning rule without words of its own is refused, since the engine cannot name the cause", () => {
@@ -359,42 +357,59 @@ describe("S219 — performance", () => {
     return game;
   };
 
-  it("S219.22 a promotion never leads to a dismissal the player could not have worked off", () => {
+  it("S219.22 a promotion never leads to a dismissal in its first week, even where no warning is allowed", () => {
     for (const limit of [0, 2]) {
       const game = promotedBack({ limit });
-      expect(held(game)).toMatchObject({ warnings: limit, settling: true });
-      // The first week is safe even on an empty plan, and every week worked after it is too.
-      expect(standing(game)).toMatchObject({ settling: true, dismissed: false, nextWarnings: limit + 1 });
+      expect(held(game)).toMatchObject({ warnings: 0 });
+      // `limits` is what is left once the week is over, so it needs nothing beside it to be true.
+      expect(standing(game)).toMatchObject({ dismissed: false, nextWarnings: 1 });
+      expect(standing(game).limits).toEqual([expect.objectContaining({ code: "performance_too_low", warningsLeft: Math.max(0, limit - 1) })]);
       expect(said(week(game, false).result)).toContain("performance_warning");
-      for (let i = 0; i < 6; i++) week(game, true);
-      expect(held(game)!.warnings).toBeGreaterThan(limit + 5);
       const saved = game.engine.deserialize(game.engine.serialize(game.state));
       expect(saved.ok && saved.value).toEqual(game.state);
-      // Staying away is the player's own choice.
-      expect(standing(game).dismissed).toBe(true);
-      expect(said(week(game, false).result)).toContain("performance_too_low");
     }
   });
 
-  it("S219.23 one good week in the post ends that protection, a week that only improves does not", () => {
-    const good = promotedBack({ minimum: 10 });
-    week(good, true);
-    expect(held(good)).toMatchObject({ warnings: 0 });
-    expect(held(good)).not.toHaveProperty("settling");
-    const rising = promotedBack({ minimum: 60 }, (s) => { s.jobs[1]!.performance.factors = [ATTENDANCE]; });
-    expect(week(rising, true).shown).toMatchObject({ recovering: true });
-    expect(held(rising)).toMatchObject({ warnings: 2, settling: true });
+  /** Fails every week until dismissed: how many weeks the post lasted, checking the warnings shown. */
+  const lasted = (game: Game, fail: (game: Game) => void) => {
+    let left: number | undefined;
+    for (let weeks = 1; weeks <= 30; weeks++) {
+      fail(game);
+      const shown = standing(game);
+      if (left !== undefined) expect(shown.dismissed).toBe(left === 0);
+      left = shown.limits[0]!.warningsLeft;
+      game.endWeek();
+      if (!held(game)) return weeks;
+    }
+    return Infinity;
+  };
+  /** Hired into the upper post by applying, with the same rules. */
+  const applied = (limit: number) => {
+    const game = promotedBack({ limit });
+    const saved = structuredClone(game.state);
+    Object.assign((saved.kindState as Game["kind"]).player.career.currentEmployment!, { performance: 50 });
+    (saved.kindState as Game["kind"]).player.career.formerStandings = [];
+    game.load(saved);
+    return game;
+  };
+
+  it("S219.23 a promoted player who goes on failing is dismissed as soon as a newcomer, however hard they work", () => {
+    const works = (game: Game) => { expect(game.plan("work").ok).toBe(true); };
+    for (const [limit, weeks] of [[0, 2], [1, 2], [2, 3]] as const) {
+      const newcomer = lasted(applied(limit), works);
+      expect(lasted(promotedBack({ limit }), works)).toBe(newcomer);
+      expect(newcomer).toBe(weeks);
+    }
   });
 
-  it("S219.24 hours that did not fit the week do not cost a promoted player the post", () => {
-    const game = promotedBack();
-    week(game, false);
-    const saved = structuredClone(game.state);
-    (saved.kindState as Game["kind"]).player.flags["uncommitted:job"] = true;
-    game.load(saved);
-    expect(standing(game).dismissed).toBe(false);
-    game.endWeek();
-    expect(game.job).toBe("job-accountant");
+  it("S219.24 hours that never fit the week do not hold a post for good", () => {
+    const unfit = (game: Game) => {
+      const saved = structuredClone(game.state);
+      (saved.kindState as Game["kind"]).player.flags["uncommitted:job"] = true;
+      game.load(saved);
+    };
+    expect(lasted(promotedBack(), unfit)).toBe(3);
+    expect(lasted(applied(2), unfit)).toBe(3);
   });
 
   it("S219.25 a promotion with no chance is not one the score held back", () => {

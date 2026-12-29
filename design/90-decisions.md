@@ -1735,8 +1735,8 @@ Chosen: Each puts a reason of its own among the messages, under the rule that br
 Rejected: **Leaving it to clients**, which would each have to work the cause out again. **A default line for warnings**, which cannot name an authored rule's cause. **Attendance and score brought back by a promotion**, which could dismiss a player for a move they did not choose.
 Reversibility: cheap until released; after that the reasons are in clients' text.
 
-### 2026-12-29 — S219: a promoted player has until their first good week to settle in
-Context: A promotion cannot be declined. One into a job left with warnings, or whose factors score far lower, could dismiss in its first week whatever the player did.
-Chosen: `Employment.settling`, under which rules warn but only staying away dismisses. It ends with the first good week.
-Rejected: **Dropping the old warnings**, which brings back leaving a job to be rid of them. **Withholding the promotion when the new score would be low**, which one tired week would trigger. **A fixed number of safe weeks**, which runs out while a score is still falling for reasons the player cannot change in time.
-Reversibility: cheap until released; after that the flag is in saves.
+### 2026-12-29 — S219: a promotion starts clean, and a first week warns before it dismisses
+Context: A promotion cannot be declined. One into a job left with warnings, or that allows none, could dismiss in its first week whatever the player did.
+Chosen: A promotion clears the warnings of an earlier stay, and a first week begun with none only warns. It needs no new state, and the warnings left are the true ones.
+Rejected: **Protection until the first good week**, built first: a player who failed every week kept the post and its pay for good, and a rival out of it. **Bringing the old warnings back**, which needs that protection. The cost is that stepping down and earning the promotion again clears them.
+Reversibility: cheap.

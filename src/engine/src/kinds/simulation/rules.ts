@@ -100,7 +100,7 @@ export function endEmployment<A extends ActorState>(actor: A, jobs: readonly Job
 }
 
 /** What a kept standing brings back that a stranger to the job would not start with. */
-export function standingChanges(standing: Partial<JobStanding>, pathPrefix: string, visible: boolean): StateChange[] {
+function standingChanges(standing: Partial<JobStanding>, pathPrefix: string, visible: boolean): StateChange[] {
   const { performance = 50, attendanceRatio = 100, warnings = 0 } = standing;
   const at = `${pathPrefix}.career.currentEmployment`;
   return [

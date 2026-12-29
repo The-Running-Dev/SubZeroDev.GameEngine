@@ -3480,11 +3480,11 @@ Acceptance:
   - S219.17 A game lost in the week of a warning still says why.
   - S219.18 A week worked, or without pay due, does not say pay was lost.
   - S219.19 A promotion only a poor score holds back says so.
-  - S219.20 A promotion into a job left with warnings brings them back, and says so.
+  - S219.20 A promotion into a job left with warnings starts clean, with the score that earned it.
   - S219.21 A warning rule without words of its own is refused.
-  - S219.22 A promotion never leads to a dismissal the player could not have worked off.
-  - S219.23 One good week in the post ends that protection, and one that only improves does not.
-  - S219.24 Hours that did not fit the week do not cost a promoted player the post.
+  - S219.22 A promotion never leads to a dismissal in its first week, even where no warning is allowed.
+  - S219.23 A promoted player who goes on failing is dismissed as soon as a newcomer.
+  - S219.24 Hours that never fit the week do not hold a post for good.
   - S219.25 A promotion with no chance is not one the score held back.
   - S219.26 A low attendance that comes back without a warning is said too.
 Out of scope: Scoring housing; coworkers' opinions as a rule of their own.

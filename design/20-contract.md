@@ -6914,7 +6914,6 @@ interface Employment {
   weeklyPayCents: Cents;
   weeksAtCurrentPay: number;
   warningCauses?: ReasonCode[];     // S219 — what `warnings` stands for, under `performanceRules` (§7.21)
-  settling?: boolean;               // S219 — promoted, and no good week in the post yet (§7.21)
 }
 
 interface EmploymentRecord {
@@ -8613,14 +8612,12 @@ moves `Employment.performance` towards what they come to. A job with none keeps 
   and causes in `career.formerStandings`, and being hired back into it takes them up again. After a
   dismissal only the score is kept: the warnings are spent, and an attendance ratio already past its
   limit would dismiss again whatever the player did. A job never held starts at 50 and clean.
-  A promotion into a job held before brings back its warnings and causes, but keeps the score that
-  earned it and starts attendance at 100, since the player did not choose the move and one good week
-  then clears them. What comes back is told as `job_standing_kept`.
-- **Settling in.** Nobody chooses a promotion, so none leads to a dismissal the player could not
-  prevent. From a promotion until the first week that breaks no rule, `Employment.settling` is set
-  and a broken rule still warns, but does not dismiss in the first week, in a week worked, or in one
-  whose job hours did not fit. A week that only improves on a low score leaves it set. Staying away
-  after the first week dismisses as usual. Someone hired by applying is never settling.
+  What comes back is told as `job_standing_kept`. A promotion into a job held before keeps the score
+  that earned it and starts otherwise clean, since the player did not choose the move.
+- **The first week.** Nobody chooses a promotion, so none leads to a dismissal in its first week. A
+  first week in a post, begun with no warnings, warns for a broken rule even where the rule allows
+  none, and dismisses from the second week on. It is the same for someone who applied. Warnings
+  brought back by being hired again leave no such week.
 - **Recovery.** A week that ends below the minimum but higher than it began adds no warning and
   clears none. A week with nothing broken clears them all.
 - **Causes.** `Employment.warningCauses` holds the codes of the last warning. Each warning also puts
@@ -8642,7 +8639,6 @@ interface PerformanceStanding {   // `planning.performance`: this week as it wil
   nextWarnings: number; causes: { code: ReasonCode; messageKey: LocKey }[];
   recovering: boolean; dismissed: boolean;
   limits: { code: ReasonCode; messageKey: LocKey; warningsLeft: number }[];   // after this week
-  settling: boolean;              // promoted, no good week yet: a week worked does not dismiss
 }
 ```
 

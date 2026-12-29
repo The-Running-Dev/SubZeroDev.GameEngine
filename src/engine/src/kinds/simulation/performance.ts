@@ -10,7 +10,6 @@ import type { AttendanceTrackingConfig, RaiseRules, SimulationCampaign } from ".
 import { evaluateSimulationCondition } from "./conditions.js";
 import type { JobDefinition, PerformanceFactor } from "./content.js";
 import { actorValue } from "./rules.js";
-import { uncommittedFlag } from "./startOfWeek.js";
 import type { Cents, SimulationKindState } from "./state.js";
 
 const PERFORMANCE_WORK_BONUS = 8;
@@ -126,15 +125,15 @@ export function judgeWeek(
 
   // §7.21 — a week that improves on a low score adds no warning, and clears none.
   const warnings = limits.length > 0 ? held.warnings + 1 : recovering ? held.warnings : 0;
-  const { warningCauses, settling, ...rest } = employment;
+  const { warningCauses, ...rest } = employment;
   const codes = limits.length > 0 ? limits.map((l) => l.code) : recovering ? warningCauses : undefined;
-  // §7.21 — nobody chooses a promotion, so until one good week in the post, only not turning up
-  // can end it: never the first week, nor one worked, nor one whose hours did not fit.
-  const spared = settling === true && (state.calendar.currentWeek <= held.startedWeek + 1 || worked || state.player.flags[uncommittedFlag("job")] === true);
+  // §7.21 — the first week in a post warns before it dismisses, even where the job allows no
+  // warnings: a promotion cannot be declined. Warnings brought back into the post still count.
+  const spared = campaign.performanceRules === "factors" && held.warnings === 0 && state.calendar.currentWeek <= held.startedWeek + 1;
   const fired = spared ? undefined : limits.find((l) => warnings > l.limit);
   return {
     ...judged,
-    employment: { ...rest, warnings, ...(campaign.performanceRules === "factors" && warnings > 0 && codes ? { warningCauses: codes } : {}), ...(settling && (limits.length > 0 || recovering) ? { settling } : {}) },
+    employment: { ...rest, warnings, ...(campaign.performanceRules === "factors" && warnings > 0 && codes ? { warningCauses: codes } : {}) },
     causes: limits.map(({ code, warningKey }) => ({ code, messageKey: warningKey })),
     recovering,
     limits: reasons.map(({ code, messageKey, limit }) => ({ code, messageKey, warningsLeft: Math.max(0, limit - warnings) })),

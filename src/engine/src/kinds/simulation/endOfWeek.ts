@@ -99,7 +99,7 @@ import { SIMULATION_EVENTS } from "./events.js";
 import { collectModifiers, combineModifiers, insertStatusEffect } from "./modifiers.js";
 import { governingMaintenanceRule } from "./resolvers.js";
 import {
-  actsThenAsks, applyNeedDeltas, awardCredential, checkChance, endEmployment, eventRewardApplies, grantRewards, isUsable, leaveStanding, offerOpportunity, passed, reachTier, recordPay, recoverable, savingsOpen, standingChanges,
+  actsThenAsks, applyNeedDeltas, awardCredential, checkChance, endEmployment, eventRewardApplies, grantRewards, isUsable, leaveStanding, offerOpportunity, passed, reachTier, recordPay, recoverable, savingsOpen,
   rollCheck, syncOverdueBalance, takeJob,
   type CheckDegree,
 } from "./rules.js";
@@ -654,8 +654,6 @@ function promote(
       );
       messages.push({ key: "simulation.reason.job_promoted", visible: true });
     }
-    // §7.21 — the score that earned the post comes along; warnings left in it on an earlier stay are still there.
-    const kept = scored ? state.player.career.formerStandings?.find((s) => s.jobId === target.id) : undefined;
     const pay = target.compensation.baseWeeklyPayCents;
     if (campaign?.raises && pay < next.weeklyPayCents) {
       changes.push({ path: "player.career.currentEmployment.weeklyPayCents", op: "set", value: pay, previous: next.weeklyPayCents, reason: "promotion_pay_lower", visible: true });
@@ -668,16 +666,10 @@ function promote(
       startedWeek: state.calendar.currentWeek,
       weeklyPayCents: target.compensation.baseWeeklyPayCents,
       weeksAtCurrentPay: 0,
-      // §7.15 — the new job starts clean.
+      // §7.15 — the new job starts clean, warnings from an earlier stay in it included.
       ...(campaign?.employmentRules ? { warnings: 0, attendanceRatio: 100 } : {}),
     };
     if (campaign?.employmentRules) delete next.warningCauses;
-    if (scored && campaign?.employmentRules?.enforceTermination === true) next = { ...next, settling: true };
-    if (kept?.warnings) {
-      next = { ...next, warnings: kept.warnings, ...(kept.warningCauses ? { warningCauses: kept.warningCauses } : {}) };
-      changes.push(...standingChanges({ warnings: kept.warnings }, "player", true));
-      messages.push({ key: "simulation.reason.job_standing_kept", visible: true });
-    }
     break;
   }
   if (heldBack !== undefined && next === current) {

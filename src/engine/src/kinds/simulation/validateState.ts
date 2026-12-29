@@ -173,7 +173,6 @@ const employment = object<Employment>({
   weeklyPayCents: cents,
   weeksAtCurrentPay: count,
   warningCauses: optional(array(string) as Check<string[]>),
-  settling: optional(boolean),
 });
 
 const employmentRecord = object<EmploymentRecord>({
