@@ -6000,6 +6000,8 @@ interface PendingEventResponse {
   rolledWeek: number;          // week N — when it fired
   presentWeek: number;         // week N+1 — when the player answers
   availableChoiceIds: string[];
+  takenCents?: Cents;               // S214 — the cash the event took as it fired (§7.6)
+  repeat?: number;                 // S214 — the number added to `id`, where the event had already fired that week
 }
 ```
 
@@ -6106,6 +6108,19 @@ not implicit.
 
 **Creation** is stated above: firing a `ScheduledEvent` (or a random roll) that carries choices
 queues a `PendingEventResponse` for presentation at the start of the following week.
+
+**Identity (S214).** One event can fire more than once in a week, and each firing is its own
+response. The first in a week has the id `pending-<eventId>-<week>`. Under `corrections: "apply"`,
+one that would repeat an id already waiting has `-1` added, or the next number that is free, in the
+order the events fire. So every waiting response has its own id, the same seed and actions give the
+same ids, and answering one never touches another. Each keeps its own `takenCents` (§7.6), and each
+answer with a check is rolled on its own, by its `repeat`. An id is opaque: a client sends back the one it was given.
+
+- **An older save** may hold several responses under one id. Before anything is shown or done, the
+  first keeps it and the others are numbered by the same rule, in the order they fired. An answer
+  already in the plan is the first one's. None is dropped.
+- **Without `corrections`** repeats share an id and one answer removes them all, as they always did,
+  so the campaign's saves and recorded actions play as they were recorded.
 
 **Resolution.** A `respond_to_event` action naming the pending entry's id is its only removal
 path: the resolver removes that entry from `pendingEventResponses` as part of the same
@@ -7524,6 +7539,26 @@ following week via `PendingEventResponse` (§2.3); an event with only `automatic
 immediately within end-of-week processing (§3's end-of-week order). `ConditionalOutcome.onDegree`
 references `ActionOutcome`'s own `degree` field (§5.3).
 
+**An event that acts and then asks (S214).** Under `corrections: "apply"` an event may have both an
+`automaticOutcome` and `choices`. Without `corrections` the `automaticOutcome` beside choices is
+ignored, as it always was.
+
+1. As the event fires, its `automaticOutcome` is applied in full, before the week's goals are judged.
+   The response records `takenCents`, the cash that really took: never more than was held, and 0
+   where the player held none.
+2. The answer applies its outcome as any answer does. A positive `money` reward in it is a recovery:
+   it pays `min(value, max(0, takenCents − keepCents))`, where `parameters.keepCents` is the part of
+   the loss that stays lost and defaults to 0. Several share the one `takenCents`. Nothing earned or
+   spent in between moves it.
+3. When the game ends with the response unanswered, the response is removed. The loss stands and the
+   ending was judged on it. A response whose event only asks is left in place: nothing had happened.
+4. A response saved without `takenCents` has the `automaticOutcome` applied before anything else is
+   shown or done. The view of such a save already has the loss, and the first accepted action reports
+   it and records `takenCents`.
+
+So what must count whatever the player answers belongs in `automaticOutcome`, and a choice should only
+soften it.
+
 ### 7.7 NPCs — Definition and Runtime State
 
 **Two of the three types below are not campaign data.** `NPCDefinition` is; `NPCState` and
@@ -8295,7 +8330,8 @@ interface ItemDefinition {
 **`corrections: "apply"`** fixes defects whose fix changes an outcome. A hire or promotion raises
 `highestTierAchieved`, a promotion emits a change and a message, `finances.overdueBalanceCents`
 equals overdue rent plus outstanding tuition (a save made before shows its stored figure until a
-week ends), and the view derives goal progress (§9). Absent, a campaign's outcomes are unchanged,
+week ends), the view derives goal progress (§9), and an event that repeats within a week asks once
+for each firing (§2.3). Absent, a campaign's outcomes are unchanged,
 so its saves and logs replay as they did.
 
 In every campaign, a skill or reputation never gained, and any figure of a job not held, reads as
@@ -8525,6 +8561,80 @@ could go either way is made, `events`, `opportunities` and `rivals` where the ca
 A condition that throws when read, such as one naming a field that does not exist, is unmet in the
 view (`requirement_unmet`), and `forecast` is absent where the week's end cannot read one.
 
+**What an entry changes (S213).** The preview takes every draw as failed (§7.16), so an entry's
+changes are sorted by what they rest on, and only the first list may be told as fact:
+
+| Field | Holds |
+|---|---|
+| `changes` | What happens however any roll falls. A check with a 0% or 100% chance is not a draw, so its result is here |
+| `outcomes` | Only where the entry itself draws as it runs: what each result would add to `changes`. Where earlier entries draw too, given that they fail |
+| `conditionalChanges` | What happens only if every earlier draw fails, as the preview assumes |
+
+Each list has visible changes only and is empty where the entry is refused. The engine finds them by
+running the plan once for every way its draws can fall; past 32 ways, nothing later is put in
+`changes`. No real roll is made or shown. `successChance` with no `outcomes` on an application or an
+event's answer means it is decided as the week ends. `remainingTimeUnits`, `cashCents`,
+`locationId`, `options` and `destinations` all follow the preview. What a draw did is known only from
+the week's own result.
+
+**What answering an event brings (S214).** An answer's outcome is applied as the week ends, after
+every entry and bill, so the option and the planned entry carry effects and never resulting figures:
+
+```typescript
+interface AnswerPreview {
+  takenCents?: Cents;                  // what the event already took as it fired
+  sure: AnswerEffect[];                // however the answer comes out
+  results: { result?: "success" | "failure"; effects: AnswerEffect[] }[];
+}
+interface AnswerEffect {
+  kind: "loss" | "recovery" | "gain" | "need";
+  target: string;                      // `player.finances.cashCents`, or the need
+  operation: "add" | "subtract" | "multiply" | "set"; value: number;
+}
+```
+
+`results` is empty where the answer can come out only one way. Otherwise it has each way, with what it
+adds to `sure`: both sides of a check, and every outcome that conditions or weights leave open. It
+never says which. A `recovery` is already held to its limit (§7.6) and is exact. A `loss` takes no
+more than the cash held as the week ends. The price of choosing is `moneyCostCents`, and is not
+repeated. Cash and needs are covered; an answer's other rewards and follow-ups are not announced.
+
+**The rest of the map (S213).** `planning.destinations` has every location but the one the plan ends
+at, nearest first, with those no way leads to last. A route is the cheapest in time, then in stops,
+then the first the map lists, under `travel`'s own rules: each place left lists `travel`, and
+entering a place costs its `travelTimeUnits`. There is no multi-stop action; a client adds one
+`travel` per stop. An available destination's `options` are the actions the place lists, `travel`
+aside, exactly as the view shows them once that route is planned: the engine adds the route's
+entries to the plan and runs it again, so a condition that reads the plan, the place or the time
+answers the same. A destination is refused with `event_response_pending`, with `wrong_location`
+where no way leads there, or with the reason `travel` gives on the way. Its `options` then show the
+prices of standing there, and none is available.
+
+**Where an action is offered (S213).** An option's `offeredAt` lists every location that offers the
+action and that a route leads to, nearest first. It says where the action is, not that the week
+still allows the way: that is `reachableNow`, which with its reason is the destination's own
+`available`. A place no route leads to is left out, so an empty list means there is no such place.
+
+**Jobs (S213).** `planning.jobs` has every job of the campaign, posted or not. A requirement carries
+its values only where it is one comparison on a figure this view shows. Any other, one on `luck` or a
+counter included, says only whether it is met.
+
+**Courses (S213).** `planning.courses` has every active course. Apart from `weeksLeft`, its figures
+are as this week leaves them if it ends on this plan. `classThisWeek` is `"none"` in the week of
+enrolling and in one whose hours did not fit. The rules and the stress are those the week's end
+judges a finishing course by.
+
+| `weekOutcome` | `risk` | Means |
+|---|---|---|
+| `continues` | `none` | On pace, with a miss to spare |
+| `continues` | `at_risk` | A rule would fail the course on these figures, study held to the weeks done so far; or `missesLeft` is 0 and classes remain, so the next miss fails it (`missed_sessions`) |
+| `completes` | `none` | It passes this week, however few misses are left |
+| `fails` | `at_risk` | It fails this week on this plan, and attending every class left would not by itself fail it |
+| any but `completes` | `certain` | Attending every class left would still fail it, on attendance or missed sessions |
+
+`risks` names the rules. A study shortfall too large to make up is not worked out: it stays
+`at_risk`.
+
 **Goal progress.** Under `corrections: "apply"` each active goal's `progressNotes` in the view has
 one note per top-level clause of its `conditions` (the children of `all` or `any`, else the whole
 condition), with `currentValue` and `targetValue` set for a comparison and `null` otherwise. The
@@ -8553,7 +8663,11 @@ valid `plan.remove` index — is projection, in `SimulationView.plan` below.
 interface SimulationPlanning {          // `SimulationView.planning`: what the plan does, computed by the resolvers
   entries: { index: number; actionType: ActionType; targetId?: string; ok: boolean;
              reasonCode?: string; messageKey?: LocKey; timeCost: number; moneyCostCents: Cents; successChance?: number;
-             certainty?: "guaranteed" | "conditional" }[];   // set where `ok`
+             certainty?: "guaranteed" | "conditional";   // set where `ok`
+             changes: StateChange[];       // S213: what happens however any roll falls
+             outcomes?: { result: "success" | "failure"; changes: StateChange[] }[];   // where the entry draws
+             conditionalChanges: StateChange[];   // what rests on earlier draws failing
+             remainingTimeUnits: number }[];
   plannedTimeUnits: number;
   remainingTimeUnits: number;
   locationId: string;                   // where the player stands once the plan has run
@@ -8561,7 +8675,13 @@ interface SimulationPlanning {          // `SimulationView.planning`: what the p
   options: { actionType: ActionType; targetId?: string; choiceId?: string; available: boolean;
              reasonCode?: string; messageKey?: LocKey; unmet?: LocKey[];
              successChance?: number;    // under `checks: "roll"`; the roll itself is never projected
-             timeCost: number; moneyCostCents: Cents }[];
+             timeCost: number; moneyCostCents: Cents;
+             answer?: AnswerPreview;    // S214, an answer to an event; a planned entry has it too
+             offeredAt?: { locationId: string; reachableNow: boolean;   // where this place does not list it
+                           reasonCode?: string; messageKey?: LocKey }[] }[];
+  destinations: PlanningDestination[];  // S213, as are the next two
+  jobs: JobStanding[];
+  courses: CourseStanding[];
   forecast?: { wageCents: Cents; housingChargeCents: Cents; shortfallCents: Cents; interestCents: Cents;
               consumption: { group: string; definitionId?: string }[];
               severanceCents: Cents; runningCostCents: Cents; lateFeeCents: Cents;
@@ -8572,6 +8692,43 @@ interface SimulationPlanning {          // `SimulationView.planning`: what the p
                       unusable: boolean;   // zero condition (§6.10)
                       broken: boolean }[];   // the stored flag, which wear never sets
               uncertain: ("events" | "opportunities" | "checks" | "rivals")[] };
+}
+
+interface PlanningDestination {
+  locationId: string;
+  available: boolean;
+  reasonCode?: string; messageKey?: LocKey;
+  route: string[];                 // the `travel` targets to add, in order; empty where no way leads here
+  timeCost?: number;               // the whole route; absent where no way leads here
+  moneyCostCents: Cents;
+  shortfallTimeUnits?: number;
+  options: SimulationPlanning["options"];
+}
+
+interface JobStanding {
+  jobId: string;
+  open: boolean;                   // among the current openings
+  weeklyPayCents: Cents; weeklyTimeUnits: number;   // what a new hire starts on
+  requirements: { type: RequirementType; messageKey: LocKey; met: boolean;
+                  operator?: ComparisonOperator;
+                  currentValue?: number | string | boolean; targetValue?: number | string | boolean }[];
+}
+
+interface CourseStanding {
+  courseId: string;
+  weeksLeft: number;               // course weeks still to complete, counting this one
+  durationWeeks: number;
+  classThisWeek: "planned" | "unplanned" | "none";
+  attendancePercent: number; minimumAttendancePercent: number;
+  missedSessions: number; maximumMissedSessions: number;
+  missesLeft: number;
+  studyUnits: number; requiredStudyUnits: number;   // for the whole course
+  studyUnitsPerWeek: number;
+  studyUnitsDue: number;           // to keep pace by the end of this week
+  studySessionsNeeded: number;     // `study` actions still short of that
+  weekOutcome: "continues" | "completes" | "fails";
+  risk: "none" | "at_risk" | "certain";
+  risks: ("attendance" | "missed_sessions" | "study" | "stress")[];
 }
 
 interface SimulationView {

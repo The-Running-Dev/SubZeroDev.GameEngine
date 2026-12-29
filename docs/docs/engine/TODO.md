@@ -7,7 +7,7 @@ slug: todo
 <!-- Generated from design/30-slices.md by build/ConvertTo-HumanDocumentation.ps1. Do not edit directly. -->
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->92<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->94<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -3298,6 +3298,63 @@ Acceptance:
     the week then does.
   - S212.22 A home or item is reachable only where every location left on the way permits `travel`.
 Out of scope: Rivals' trait effects; enforcing `unlockedBy`; random item breakage.
+
+## S213 — The Plan View Shows the Map, the Next Job and the Course
+
+Status: done
+Delivers: A player sees what reaching any place costs and what can be done there, what a job still
+          asks for, and whether a course is going to fail, with no rule worked out in a client.
+Touches: the simulation kind's view
+Depends on: S212
+Acceptance:
+  - S213.1 Every other location is listed with its cheapest route, and planning that route costs what
+    was shown.
+  - S213.2 An available destination's options equal the options shown once the route is planned,
+    also where a condition reads the plan itself.
+  - S213.3 A destination out of reach gives a reason, and the time short where it is time. Nothing
+    there is available.
+  - S213.4 An option this place does not list names every place a route leads to that does, and says
+    whether each can be reached now, with the destination's own reason.
+  - S213.5 Every job lists its requirements with the current and needed values, posted or not.
+  - S213.6 No requirement reveals a value the view withholds.
+  - S213.7 An active course shows the weeks left, the class and study this week needs, and the rules
+    it is at risk of failing.
+  - S213.8 A course is called certain to fail exactly when no way of attending the rest passes it.
+  - S213.9 Each planned entry shows its visible changes and the time left after it.
+  - S213.10 A change is stated as fact only if every roll leaves it so. An entry that draws shows both
+    results apart, and the week does exactly one of them.
+  - S213.11 An entry after a draw keeps apart what rests on that draw.
+  - S213.12 Looking at the plan spends no roll and changes no state.
+  - S213.13 A course with no miss to spare is at risk while classes remain, one that completes this
+    week is not, and `weekOutcome` is what the week then does.
+Out of scope: A multi-stop travel action; how many of an item a requirement still needs; naming the
+              event behind a change.
+
+## S214 — An Event Can Act Before It Asks
+
+Status: done
+Delivers: A theft takes its money when it happens, the player's answer can only soften it, and the
+          player sees what each answer brings before choosing.
+Touches: the simulation kind's events and view
+Depends on: S213
+Acceptance:
+  - S214.1 The event takes what it can of its amount as it fires, never below zero cash, and an
+    answer gives back no more than was taken less what the campaign keeps lost.
+  - S214.2 Nothing earned, spent, saved or lost to another event in between moves that amount.
+  - S214.3 An answer is applied once.
+  - S214.4 Goals, failure and the week limit are judged with the loss settled, and a game that has
+    ended holds no such response.
+  - S214.5 A choice shows its fee, its sure effects and its possible results apart. The week then does
+    exactly one of the results.
+  - S214.6 Every outcome that conditions or weights leave open is shown, and none that cannot be.
+  - S214.7 A save at any point continues to the same game, and one made before this rule settles once.
+  - S214.8 A campaign without `corrections` plays and saves as before.
+  - S214.9 An event that fires more than once in a week asks once for each firing. Each has its own
+    id, loss, preview, roll and answer, whatever order they are answered in.
+  - S214.10 The same seed and actions give the same ids. A save that holds several responses under
+    one id loses none of them, and a recording made without `corrections` plays as recorded.
+Out of scope: Settling a choice the player never got to make; announcing an answer's rewards other
+              than cash and needs.
 
 ## Landed
 

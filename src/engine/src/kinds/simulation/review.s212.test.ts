@@ -544,6 +544,43 @@ describe("after the second review: outcomes that said nothing", () => {
     expect(passed.kind.player.inventory[0]!.weeksSinceMaintenance).toBe(1);
   });
 
+  it("P4: a maintenance whose check fails takes the time and money shown, and leaves the clock running", () => {
+    const COST = 700;
+    const TIME = 3;
+    const priced: Edit = (s) => {
+      const rule = s.items[0]!.maintenanceRules![0]!;
+      s.items = [{ ...s.items[0]!, maintenanceRules: [{ ...rule, costCents: COST, timeCost: TIME }] }];
+    };
+    let failures = 0;
+    for (let i = 0; i < 40; i += 1) {
+      const game = play([...serviced(50), priced], `p4-${i}`);
+      game.endWeek();
+      const bicycle = () => game.kind.player.inventory[0]!;
+      const { weeksSinceMaintenance } = bicycle();
+      game.plan("maintain_item", { targetId: bicycle().instanceId });
+      const { entries, plannedTimeUnits, cashCents, forecast } = planningFor(game.kind, "player", projection(game));
+      expect(entries).toEqual([expect.objectContaining({ ok: true, successChance: 50, timeCost: TIME, moneyCostCents: COST })]);
+      expect([plannedTimeUnits, cashCents]).toEqual([TIME, game.kind.player.finances.cashCents - COST]);
+
+      expect(game.endWeek().ok).toBe(true);
+      const charged = game.week.filter((c) => c.reason === "action_maintain_item").map((c) => [c.path, c.op, c.value]);
+      expect(charged).toEqual(expect.arrayContaining([
+        ["calendar.spentTimeUnits", "increment", TIME], ["player.finances.cashCents", "decrement", COST],
+      ]));
+      expect(game.kind.player.finances.cashCents).toBe(forecast!.cashCents);
+      const failed = game.week.some((c) => c.reason === "check_failed");
+      // The preview shows the failed case: no entry resets the clock, so the week only ages it.
+      expect(entries[0]!.changes.some((c) => c.path.endsWith(".weeksSinceMaintenance"))).toBe(false);
+      expect(bicycle().weeksSinceMaintenance).toBe(failed ? weeksSinceMaintenance + 1 : 1);
+      if (failed) {
+        failures += 1;
+        expect(game.week.slice(0, entries[0]!.changes.length)).toEqual(entries[0]!.changes);
+      }
+    }
+    expect(failures).toBeGreaterThan(0);
+    expect(failures).toBeLessThan(40);
+  });
+
   it("calls nothing uncertain that can go only one way", async () => {
     const certain = (chance: number): Edit => (s) => { s.jobs[0]!.hiringCheck = { difficulty: 0, minimumChance: chance, maximumChance: chance }; };
     const applied = [{ actionType: "search_for_work" }, { actionType: "apply_for_job", targetId: "job-cashier" }];

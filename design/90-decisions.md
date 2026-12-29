@@ -1465,6 +1465,13 @@ what is left is this transport question on its own.
   job and Keycloak tests and both consumers' container builds were not run, and consumer database
   tests ran on PostgreSQL 16 rather than 17. Neither consumer ran against contract 0.24.0.
 
+### Found by S213
+
+- **A change does not say what caused it.** `reward_deducted` after an event names no event, so a
+  weekly report can show only the event's own text beside it. Naming it needs a source on the core
+  `StateChange`, which ServiceContract also describes. **Revisit** at the next contract change the
+  two share, or when an acceptance case needs it.
+
 ## 3. Judgement Calls to Revisit (Settled for the MVP)
 
 Decided deliberately, each with a documented "revisit when." Listed here only as a pointer
@@ -1636,3 +1643,27 @@ Context: A preview cannot both hide a roll and promise what the roll will allow,
 Chosen: The game's corrected design. The preview fails every draw; `end_week` refuses only on the preview and skips what a real draw invalidates. An accepted offer takes effect after pay, held within the one `end_week` call, so no state and no `kindVersion` change. The new pay order is gated on `employmentRules`, leaving other campaigns' replays alone.
 Rejected: **Refusing the week after a draw**, which makes refusal depend on a roll. **A pending-change field on the actor**, saved state for something that never outlives one call.
 Reversibility: cheap until released.
+
+### 2026-12-28 — S213: the view answers where, what a job needs, and whether a course will fail
+Context: The game's acceptance cases ask for travel totals, a preview of each place, current and needed job values, and course failure risk. The view had none, and a client would have had to repeat the rules.
+Chosen: Three lists on `planning`, and `offeredAt` on an option. Additive, for every campaign, with no state or save change. Course risk is a verdict with its rules named, since a course never rolls.
+Rejected: **A multi-stop travel action**, since the game's design settled on one `travel` per stop. **A failure percentage**, which would be invented. **Values for every requirement**, which would reveal luck and counters.
+Reversibility: cheap until released; after that the field names are public.
+
+### 2026-12-29 — S213: the plan view separates fact from assumption
+Context: Review of S213 found four places where the view could mislead. A failed check read as certain, a destination's options ignored the route's own entries, a course's last miss was judged wrongly at both ends, and `offeredAt` did not say whether a place could be reached.
+Chosen: An entry's `changes` hold only what every roll shares, found by running the plan for each way its draws can fall. `outcomes` and `conditionalChanges` hold the rest. A route is added to the plan and the plan run again. A course has `weekOutcome` and `missesLeft`. `offeredAt` stays about the map and carries `reachableNow`.
+Rejected: **Marking every change after a draw conditional**, which loses what is certain. **Forbidding conditions on the plan**, a breaking rule to avoid a correct preview. **Listing only places reachable now**, which hides where an action is. **A second list for either**, which a client would have to join.
+Reversibility: cheap until released.
+
+### 2026-12-29 — S214: an event with choices may act as it fires
+Context: A theft written as a choice took its money a week later, from whatever cash was held then. A player could spend it first, lose later earnings, or end the game before it applied. The view showed the choice as free.
+Chosen: Under `corrections`, an `automaticOutcome` beside `choices` is applied as the event fires and the cash it took is recorded on the response. An answer can only give part of that back. The view states an answer's effects apart from its fee.
+Rejected: **New content fields for the immediate part and the limit**, since the existing ones already say it and a new schema would touch every consumer. **Settling a default choice as the game ends**, which decides for the player and can undo a win. **Reserving the cash until the answer**, a second kind of money for every rule to respect. **Absolute changes in the preview**, which the week's bills would falsify.
+Reversibility: cheap until released; after that `takenCents` is in saves.
+
+### 2026-12-29 — S214: a repeated event's responses are numbered, under `corrections`
+Context: An event scheduled twice for one week queued two responses with one id. Both thefts took cash, one answer removed both, and the second recovery was lost.
+Chosen: The first response of a week keeps its id and a repeat takes the next free number. A save that already shares an id is numbered the same way as it is read.
+Rejected: **The firing's ordinal in every id**, which changes the id in every recorded game to fix the rare one. **A random or time-based id**, which no replay can reproduce. **Numbering in every campaign**, which stops a recorded game that answered once for both. **Removing one entry by position**, which leaves the player and the log unable to say which was answered.
+Reversibility: cheap until released; after that the ids are in saves and action logs.

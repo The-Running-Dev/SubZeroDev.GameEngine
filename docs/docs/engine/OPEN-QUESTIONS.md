@@ -1124,6 +1124,13 @@ what is left is this transport question on its own.
   job and Keycloak tests and both consumers' container builds were not run, and consumer database
   tests ran on PostgreSQL 16 rather than 17. Neither consumer ran against contract 0.24.0.
 
+### Found by S213
+
+- **A change does not say what caused it.** `reward_deducted` after an event names no event, so a
+  weekly report can show only the event's own text beside it. Naming it needs a source on the core
+  `StateChange`, which ServiceContract also describes. **Revisit** at the next contract change the
+  two share, or when an acceptance case needs it.
+
 ## 3. Judgement Calls to Revisit (Settled for the MVP)
 
 Decided deliberately, each with a documented "revisit when." Listed here only as a pointer

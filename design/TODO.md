@@ -190,4 +190,8 @@
 
 ## S212 — A Simulation Week Does What Its Content Says
 
+## S213 — The Plan View Shows the Map, the Next Job and the Course
+
+## S214 — An Event Can Act Before It Asks
+
 ## Landed
