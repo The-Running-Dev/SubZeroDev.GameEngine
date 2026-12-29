@@ -3381,7 +3381,8 @@ Acceptance:
   - S215.9 The limit is exact to the cent for any accepted rule and record, and stops at the largest
     amount a balance can hold.
   - S215.10 The view's remaining credit is accepted, and one cent more is refused.
-  - S215.11 A rule or a saved wage outside the safe integer range is refused.
+  - S215.11 A rule, a saved wage or, under the rule, a job's wage outside the safe integer range is
+    refused.
   - S215.12 Saves, reloads and replays agree through loans, repayment and expiring wages, and a save
     from before the rule loads without credit.
   - S215.13 Overtime counts. Severance, business income and event rewards do not.

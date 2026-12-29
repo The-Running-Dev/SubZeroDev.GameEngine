@@ -542,6 +542,11 @@ function validateWeekRules(content: SimulationCampaign): ValidationError[] {
       if (!count(borrowing.payWeeks) || borrowing.payWeeks === 0) bad("borrowing.payWeeks");
       if (!count(borrowing.percentOfPay)) bad("borrowing.percentOfPay");
       if (borrowing.baseCents !== undefined && !count(borrowing.baseCents)) bad("borrowing.baseCents");
+      // The limit is a share of wages, so under it each must be an amount the wage record can hold.
+      for (const job of content.jobs) {
+        const wage: unknown = job.compensation?.baseWeeklyPayCents;
+        if (!count(wage)) bad(`jobs.${job.id}.compensation.baseWeeklyPayCents`);
+      }
     }
   }
 

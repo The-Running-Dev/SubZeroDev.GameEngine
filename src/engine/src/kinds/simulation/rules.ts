@@ -188,12 +188,12 @@ export function borrowingStanding(finances: FinancialState, rules: BorrowingRule
   return { limitCents, availableCents: Math.max(0, room), recentPayCents };
 }
 
-/** §7.17 — a week's wages join the record a lender reads, a week without any as 0. Content can pay a
- *  fraction, a negative amount or one no balance holds; the record keeps to amounts a save accepts. */
+/** §7.17 — a week's wages join the record a lender reads, a week without any as 0. Overtime
+ *  or a raise can carry them outside what a balance holds; the record keeps to amounts a save accepts. */
 export function recordPay(state: SimulationKindState, paidCents: Cents, rules: BorrowingRules | undefined): SimulationKindState {
   if (rules === undefined) return state;
   const { finances } = state.player;
-  const paid = Math.min(Math.max(Math.floor(paidCents), 0), MOST_CENTS);
+  const paid = Math.min(Math.max(paidCents, 0), MOST_CENTS);
   const recentPayCents = [...(finances.recentPayCents ?? []), paid].slice(-rules.payWeeks);
   return { ...state, player: { ...state.player, finances: { ...finances, recentPayCents } } };
 }

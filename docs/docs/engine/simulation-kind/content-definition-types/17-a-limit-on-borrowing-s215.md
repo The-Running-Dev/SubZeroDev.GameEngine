@@ -25,8 +25,9 @@ with `credit_limit_reached`.
   not. A week that paid nothing counts as 0, so a new job gives no credit until it pays, and the
   limit falls away within `payWeeks` of the last wage.
 - The record is `player.finances.recentPayCents`, each a non-negative safe integer; a save holding
-  anything else is refused. A wage content sets outside that is recorded as the nearest such amount
-  below it, or 0. A save made before the field was set starts without a record.
+  anything else is refused. So is a campaign with the field and a job whose `baseWeeklyPayCents` is
+  not one. Where overtime or a raise carries a week's wages outside the range, the nearest amount in
+  it is recorded. A save made before the field was set starts without a record.
 - The arithmetic is exact, however large the wages and the share: only the final share is rounded.
   A limit above `Number.MAX_SAFE_INTEGER`, the most a balance can hold, is that amount.
 - `availableCents` is the limit less `debtCents`, or what `cashCents` can still take where that is

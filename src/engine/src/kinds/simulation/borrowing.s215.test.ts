@@ -209,11 +209,12 @@ describe("S215 — the limit is exact to the cent", () => {
 });
 
 describe("S215 — what the record holds", () => {
-  it.each([[0.5, 0], [100.75, 100], [-500, 0]])("S215.11 records a wage of %f cents as %i, which a save accepts", (wage, recorded) => {
-    const game = hired({ payWeeks: 1, percentOfPay: 100 }, (s) => { s.jobs[0]!.compensation = { baseWeeklyPayCents: wage }; });
-    work(game);
-    expect(planningOf(game).borrowing).toMatchObject({ limitCents: recorded, recentPayCents: [recorded] });
-  });
+  it.each([["fractional", 100.75], ["negative", -500], ["past the safe range", MAX + 1], ["missing", undefined]])(
+    "S215.11 refuses a wage that is %s, where a lender would read it", (_name, wage) => {
+      const pays: Edit = (s) => { s.jobs[0]!.compensation = { baseWeeklyPayCents: wage as number }; };
+      expect(() => setup(bank, pays, limited({ payWeeks: 4, percentOfPay: 50 }))).toThrow("jobs.job-cashier.compensation.baseWeeklyPayCents");
+      expect(() => setup(bank, pays)).not.toThrow();
+    });
 
   const reload = (engine: Game["engine"], state: GameState) => engine.deserialize(engine.serialize(state)).value!;
   const HIRE: [string, ActionParams?][] = [
@@ -225,22 +226,22 @@ describe("S215 — what the record holds", () => {
 
   it("S215.12 plays the same from a save at any point and from its own log, through loans, repayment and wages that expire", () => {
     const { engine } = setup(bank, limited({ payWeeks: 2, percentOfPay: 50 }), (s) => { s.debtInterestBasisPointsPerWeek = 100; });
-    const steps = [...HIRE, ...WORK, ...WORK, loan(20000), ["end_week"], back(5000), loan(1), ["end_week"], ["end_week"], ...WORK, loan(100), ["end_week"]] as [string, ActionParams?][];
+    const steps = [...HIRE, ...WORK, ...WORK, loan(20000), ["end_week"], back(10000), loan(1), ["end_week"], ["end_week"], loan(2), ...WORK, loan(100), loan(10000), ["end_week"]] as [string, ActionParams?][];
     const run = (saving: boolean) => {
       const records: unknown[] = [];
+      const refused: unknown[] = [];
       const state = steps.reduce((at, [id, params]) => {
         const result = engine.submitAction(at, id, params);
-        // The second loan is asked for with the debt still at the limit, so it may be refused.
         const next = result.ok ? result.value! : at;
-        if (id === "end_week") {
-          expect(result.ok).toBe(true);
-          records.push((next.kindState as SimulationKindState).player.finances.recentPayCents);
-        }
+        if (!result.ok) refused.push(params?.amountCents ?? id);
+        if (id === "end_week") records.push((next.kindState as SimulationKindState).player.finances.recentPayCents);
         return saving ? reload(engine, next) : next;
       }, engine.createGame({ campaignId: "s212", seed: "seed" }).value!);
-      return { state, records };
+      return { state, records, refused };
     };
     const played = run(false);
+    // Refused once the wages have expired, and again for more than one new wage supports.
+    expect(played.refused).toEqual([2, 10000]);
     expect(played.records).toContainEqual([PAY, PAY]);
     expect(played.records).toContainEqual([0, 0]);
     expect(run(true).records).toEqual(played.records);
