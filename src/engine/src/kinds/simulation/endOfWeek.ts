@@ -1547,6 +1547,35 @@ function selectOutcome(
   return eligible[0]!.outcome;
 }
 
+/** What an event did as it fired, and the cash that took. */
+function withTaken(before: SimulationKindState, after: SimulationKindState): { state: SimulationKindState; takenCents: Cents } {
+  return { state: after, takenCents: Math.max(0, before.player.finances.cashCents - after.player.finances.cashCents) };
+}
+
+/** §7.6 — a response saved before its event acted as it fired has it act now, so the game is seen
+ *  and played with the loss already settled. Returns the same state where there is none. */
+export function actOnSavedResponses(
+  state: SimulationKindState,
+  campaign: SimulationCampaign,
+): { state: SimulationKindState; changes: StateChange[]; messages: OutcomeMessage[] } {
+  const changes: StateChange[] = [];
+  const messages: OutcomeMessage[] = [];
+  if ((state.resolution ?? null) !== null) return { state, changes, messages };
+  let next = state;
+  state.pendingEventResponses.forEach((pending, index) => {
+    const def = campaign.events.find((e) => e.id === pending.eventId);
+    if (pending.takenCents !== undefined || def === undefined || !actsThenAsks(def, campaign)) return;
+    // Below zero, so nothing it schedules can share an id with a firing of this week's end.
+    const firing = -1 - index;
+    const acted = withTaken(next, applyEventOutcome(next, def, def.automaticOutcome, messages, firing, changes, campaign.eventChains ?? [], campaign));
+    next = {
+      ...acted.state,
+      pendingEventResponses: acted.state.pendingEventResponses.map((p) => (p.id === pending.id ? { ...p, takenCents: acted.takenCents } : p)),
+    };
+  });
+  return { state: next, changes, messages };
+}
+
 /**
  * Fires one event: books its cooldown and uniqueness, shifts world strangeness, and then
  * either queues a `PendingEventResponse` (an event with `choices`, §2.3's deferred model) or
@@ -1575,11 +1604,6 @@ function fireEvent(
   const week = state.calendar.currentWeek;
   const settle = (on: SimulationKindState, outcome: EventOutcome): SimulationKindState =>
     applyEventOutcome(on, def, outcome, messages, firing, changes, eventChains, world.campaign);
-  /** What the event does as it fires, and the cash that took. */
-  const act = (on: SimulationKindState, outcome: EventOutcome): { state: SimulationKindState; takenCents: Cents } => {
-    const after = settle(on, outcome);
-    return { state: after, takenCents: Math.max(0, on.player.finances.cashCents - after.player.finances.cashCents) };
-  };
 
   // **An answered choice is not a second firing.** The event already rolled last week —
   // booking its cooldown and shifting strangeness again here would count one occurrence
@@ -1588,21 +1612,15 @@ function fireEvent(
   if (choiceId !== undefined) {
     const choice = def.choices?.find((c) => c.id === choiceId);
     if (choice === undefined) return state;
-    let answered = state;
-    let takenCents = takenBefore;
-    // A response saved before the event acted as it fired: it acts now, ahead of the answer.
-    if (takenCents === undefined && actsThenAsks(def, world.campaign)) {
-      ({ state: answered, takenCents } = act(state, def.automaticOutcome));
-    }
     let degree: CheckDegree | undefined;
     if (world.campaign?.checks === "roll" && choice.check && world.checkRng) {
-      degree = rollCheck(answered, choice.check, world.checkRng(`player.event.${def.id}.${choice.id}`));
+      degree = rollCheck(state, choice.check, world.checkRng(`player.event.${def.id}.${choice.id}`));
       changes.push({ path: `checks.${def.id}.${choice.id}`, op: "set", value: degree, reason: passed(degree) ? "check_succeeded" : "check_failed", visible: true });
     }
     const candidates = degree === undefined ? choice.outcomes : choice.outcomes.filter((o) => o.onDegree === undefined || o.onDegree.includes(degree));
-    const selected = selectOutcome(candidates, answered, rng);
-    if (selected === undefined) return answered;
-    return settle(answered, takenCents === undefined ? selected : { ...selected, rewards: recoverable(selected.rewards ?? [], takenCents) });
+    const selected = selectOutcome(candidates, state, rng);
+    if (selected === undefined) return state;
+    return settle(state, takenBefore === undefined ? selected : { ...selected, rewards: recoverable(selected.rewards ?? [], takenBefore) });
   }
 
   const strangenessBefore = state.world.strangenessBase;
@@ -1631,7 +1649,7 @@ function fireEvent(
 
   if (def.choices !== undefined && def.choices.length > 0) {
     // Before the goals are judged, so no ending can come between the loss and its settlement.
-    const acted = actsThenAsks(def, world.campaign) ? act(next, def.automaticOutcome) : { state: next };
+    const acted = actsThenAsks(def, world.campaign) ? withTaken(next, settle(next, def.automaticOutcome)) : { state: next };
     const pending: PendingEventResponse = {
       id: `pending-${def.id}-${week}`,
       eventId: def.id,

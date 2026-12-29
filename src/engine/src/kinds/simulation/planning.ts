@@ -21,7 +21,7 @@ import { attendanceFlagKey, attendancePercent, type CourseFailureRule, courseWee
 import type { ActionType, GameAction } from "./plan.js";
 import { type ActionValidation, RESOLVER_TABLE, STUDY_UNITS_PER_SESSION, fixedTimeCost, governingMaintenanceRule, repairCostCents, totalMoveCost, workTimeCost } from "./resolvers.js";
 import { resolveAction } from "./resolve.js";
-import { actsThenAsks, borrowingStanding, type BorrowingStanding, type CheckDegree, checkChance, eventRewardApplies, isUsable, passed, recoverable } from "./rules.js";
+import { borrowingStanding, type BorrowingStanding, type CheckDegree, checkChance, eventRewardApplies, isUsable, passed, recoverable } from "./rules.js";
 import { enrolledThisWeek, uncommittedFlag } from "./startOfWeek.js";
 import type { SimulationFixedTimeAction } from "./campaign.js";
 import { unaddressedPendingResponses, type Cents, type Modifier, type SimulationKindState } from "./state.js";
@@ -402,11 +402,7 @@ function answerPreview(action: GameAction, state: SimulationKindState, content: 
   const choice = event?.choices?.find((c) => c.id === action.parameters["choiceId"]);
   if (!pending || !event || !choice) return {};
 
-  // A response saved before its event acted as it fired: both come as the week ends.
-  const late = pending.takenCents === undefined && actsThenAsks(event, content) ? event.automaticOutcome : undefined;
-  const first = late ? answerEffects(late, content, undefined) : [];
-  const takenCents = pending.takenCents ?? (late ? first.reduce((sum, e) => sum + (e.kind === "loss" ? e.value : 0), 0) : undefined);
-
+  const { takenCents } = pending;
   const { successChance } = chanceOf(action, state, content);
   const degrees: (CheckDegree | undefined)[] = successChance === undefined ? [undefined] : [
     ...(successChance > 0 ? ["success" as const, ...(choice.check?.criticalSuccessMargin !== undefined ? ["critical" as const] : [])] : []),
@@ -421,8 +417,8 @@ function answerPreview(action: GameAction, state: SimulationKindState, content: 
   const sure = inAll(results.map((r) => r.effects));
   return {
     answer: {
-      ...(pending.takenCents !== undefined ? { takenCents: pending.takenCents } : {}),
-      sure: [...first, ...sure],
+      ...(takenCents !== undefined ? { takenCents } : {}),
+      sure,
       results: results.length > 1 ? results.map((r) => ({ ...r, effects: without(r.effects, sure) })) : [],
     },
   };
