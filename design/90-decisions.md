@@ -1652,6 +1652,12 @@ Chosen: Only the check's own bounds, or its reading nothing, rule a result out. 
 Rejected: **Working out how far each skill, need and item could move by then**, which repeats every rule of the week's end and is wrong the first time one changes. **Settling the check on the odds shown**, which changes the rules of play to fit the view. **Leaving a client to know which checks settle late**, a rule only the engine should hold.
 Reversibility: cheap; the view is not saved.
 
+### 2026-12-29 — S214: a preview's degrees come from the roll's own rule
+Context: Bounds and margins may be fractions, and rolls are whole. The preview worked its degrees out from the bounds alone and listed some that no roll could bring: at a fixed 30.5 with margins of 0.1 it showed all four, and only the two critical ones can happen. The chance shown had the same fault: 99.5 where 99 rolls pass.
+Chosen: One function grades a roll for the settlement and for the preview, which asks it about every chance the check can come to. The chance shown is the number of rolls that pass.
+Rejected: **Whole numbers only in the schema**, which refuses campaigns that load today. **Correcting the bounds arithmetic case by case**, a second statement of the rule that was already wrong once. **Rounding the chance before the roll**, which changes how a check settles.
+Reversibility: cheap; the view is not saved.
+
 ### 2026-12-29 — S215: a debt limit rests on wages paid, not on the job held
 Context: Borrowing had no limit, so one loan let a player who never works avoid eviction. The owner asked for a limit like a bank's, based on earnings.
 Chosen: An opt-in `borrowing` rule: a share of the wages paid over the last few weeks, plus an optional base, less the debt.

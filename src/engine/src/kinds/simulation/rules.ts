@@ -116,6 +116,7 @@ export function takeJob<A extends ActorState>(
 }
 
 export type CheckDegree = "critical_failure" | "failure" | "success" | "critical";
+const DEGREES: readonly CheckDegree[] = ["success", "critical", "failure", "critical_failure"];
 
 /** §6.10 — an item at zero condition is owned but does nothing: no effects, no running cost, no
  *  transport, no help on a check. `broken` is a separate stored fact and does not decide this. */
@@ -159,23 +160,36 @@ export function chanceMayChange(check: CheckDefinition): boolean {
   return reads && least < most;
 }
 
-/** §7.16 — every degree a check could still come to, wherever its odds may move: `rollCheck`'s own
- *  rule over each chance and each roll at once. Only what is left out is impossible. */
+/** What a roll from 1 to 100 comes to against a chance. Neither the chance nor a margin need be whole. */
+function gradeRoll(check: CheckDefinition, chance: number, roll: number): CheckDegree {
+  if (roll <= chance) {
+    return check.criticalSuccessMargin !== undefined && chance - roll >= check.criticalSuccessMargin ? "critical" : "success";
+  }
+  return check.criticalFailureMargin !== undefined && roll - chance >= check.criticalFailureMargin ? "critical_failure" : "failure";
+}
+
+const heldTo = (least: number, most: number, value: number): number => Math.min(most, Math.max(least, value));
+
+/** §7.16 — how many of the hundred rolls pass at the odds as they stand. */
+export function passingRolls(state: SimulationKindState, check: CheckDefinition): number {
+  return heldTo(0, 100, Math.floor(checkChance(state, check)));
+}
+
+const WHOLE_CHANCES: readonly number[] = Array.from({ length: 101 }, (_, chance) => chance);
+
+/** §7.16 — every degree a check could still come to, wherever its odds may move. A chance is rounded
+ *  and then held to the bounds, so it is a whole number between them or a bound itself. */
 export function possibleDegrees(state: SimulationKindState, check: CheckDefinition): CheckDegree[] {
   const now = checkChance(state, check);
   const [least, most] = chanceMayChange(check) ? chanceBounds(check) : [now, now];
-  // How far the roll, 1 to 100, can fall under the chance, and over it.
-  const under = most - 1;
-  const over = 100 - least;
-  // The nearest a roll can miss by. Content may set a bound that is not whole.
-  const nearest = Number.isInteger(least) && Number.isInteger(most) ? 1 : 0;
-  const { criticalSuccessMargin: well, criticalFailureMargin: badly } = check;
-  return [
-    ...(under >= 0 && (well === undefined || Math.max(0, least - 100) < well) ? ["success" as const] : []),
-    ...(well !== undefined && under >= Math.max(0, well) ? ["critical" as const] : []),
-    ...(over > 0 && (badly === undefined || Math.max(nearest, 1 - most) < badly) ? ["failure" as const] : []),
-    ...(badly !== undefined && over > 0 && over >= badly ? ["critical_failure" as const] : []),
-  ];
+  // Past 0 and 100, a whole chance brings nothing that a bound or 0 or 100 does not.
+  const chances = [least, ...WHOLE_CHANCES.filter((chance) => chance > least && chance < most), most];
+  const open = new Set(chances.flatMap((chance) => {
+    // On either side of the chance, the nearest roll and the furthest bring every degree that side has.
+    const nearest = Math.floor(chance);
+    return [1, nearest, nearest + 1, 100].map((roll) => gradeRoll(check, chance, heldTo(1, 100, roll)));
+  }));
+  return DEGREES.filter((degree) => open.has(degree));
 }
 
 export function rollCheck(state: SimulationKindState, check: CheckDefinition, rng: RngHandle): CheckDegree {
@@ -183,11 +197,7 @@ export function rollCheck(state: SimulationKindState, check: CheckDefinition, rn
   // A result only one way open draws nothing, unless a margin still grades it.
   if (chance >= 100 && check.criticalSuccessMargin === undefined) return "success";
   if (chance <= 0 && check.criticalFailureMargin === undefined) return "failure";
-  const roll = rng.nextPercent();
-  if (roll <= chance) {
-    return check.criticalSuccessMargin !== undefined && chance - roll >= check.criticalSuccessMargin ? "critical" : "success";
-  }
-  return check.criticalFailureMargin !== undefined && roll - chance >= check.criticalFailureMargin ? "critical_failure" : "failure";
+  return gradeRoll(check, chance, rng.nextPercent());
 }
 
 export const passed = (degree: CheckDegree): boolean => degree === "success" || degree === "critical";

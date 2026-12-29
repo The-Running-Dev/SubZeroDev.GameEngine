@@ -3361,6 +3361,8 @@ Acceptance:
     one id loses none of them, and a recording made without `corrections` plays as recorded.
   - S214.11 An answer's preview calls an effect sure only where nothing before the week's end can
     change it, and an application or an answer says when its odds may still move.
+  - S214.12 A preview lists the degrees a check can come to and no other, and states the rolls that
+    pass, where bounds, margins or charisma are not whole.
 Out of scope: Settling a choice the player never got to make; announcing an answer's rewards other
               than cash and needs.
 

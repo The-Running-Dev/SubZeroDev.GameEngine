@@ -8615,7 +8615,9 @@ the week's own result.
 **A check settled as the week ends (S214).** An application or an answer is checked then, so later
 entries, earlier answers and the week itself can still move what it reads. Its `successChance` is the
 odds as the plan leaves things, and `chanceMayChange` is set wherever those can move, so even 0 or
-100 promises nothing. Only a check that reads no skill, attribute or weighted modifier, or whose
+100 promises nothing. Every `successChance` is how many of the hundred rolls pass, so it is whole and
+from 0 to 100 whatever the chance: one held to 99.5 passes on 99. A bound or a margin need not be
+whole, and a preview lists exactly the degrees those rolls can bring at a chance the check can come to. Only a check that reads no skill, attribute or weighted modifier, or whose
 `minimumChance` and `maximumChance` meet, is fixed. What a check reads is taken to be able to stand
 anywhere. A check made as the plan runs (`maintain_item`, `negotiate_job_terms`) never has the field.
 

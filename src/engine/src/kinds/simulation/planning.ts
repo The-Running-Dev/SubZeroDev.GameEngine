@@ -21,7 +21,7 @@ import { attendanceFlagKey, attendancePercent, type CourseFailureRule, courseWee
 import type { ActionType, GameAction } from "./plan.js";
 import { type ActionValidation, RESOLVER_TABLE, STUDY_UNITS_PER_SESSION, fixedTimeCost, governingMaintenanceRule, repairCostCents, totalMoveCost, workTimeCost } from "./resolvers.js";
 import { resolveAction } from "./resolve.js";
-import { borrowingStanding, type BorrowingStanding, chanceMayChange, checkChance, eventRewardApplies, isUsable, passed, possibleDegrees, recoverable } from "./rules.js";
+import { borrowingStanding, type BorrowingStanding, chanceMayChange, eventRewardApplies, isUsable, passed, passingRolls, possibleDegrees, recoverable } from "./rules.js";
 import { enrolledThisWeek, uncommittedFlag } from "./startOfWeek.js";
 import type { SimulationFixedTimeAction } from "./campaign.js";
 import { unaddressedPendingResponses, type Cents, type Modifier, type SimulationKindState } from "./state.js";
@@ -98,7 +98,7 @@ export interface PlanningOption {
   messageKey?: LocKey;
   /** Every failed requirement, where the target has requirements. */
   unmet?: LocKey[];
-  /** The percentage chance of a checked option under `checks: "roll"` (§7.16), as the plan leaves
+  /** How many of the hundred rolls pass under `checks: "roll"` (§7.16), as the plan leaves
    *  things. Never the roll. */
   successChance?: number;
   /** Set where the check is settled as the week ends and its odds may have moved by then, so even a
@@ -379,11 +379,11 @@ const SETTLED_LATER: ReadonlySet<ActionType> = new Set<ActionType>(["apply_for_j
 /** The odds an option would face as things stand (§7.16), never its roll. */
 function chanceOf(action: GameAction, state: SimulationKindState, content: SimulationCampaign): Pick<PlanningOption, "successChance" | "chanceMayChange"> {
   // `negotiate_job_terms` draws whether or not checks are on: it succeeds on a roll below charisma.
-  if (action.type === "negotiate_job_terms") return { successChance: Math.max(0, Math.min(100, state.player.attributes.charisma - 1)) };
+  if (action.type === "negotiate_job_terms") return { successChance: Math.max(0, Math.min(100, Math.ceil(state.player.attributes.charisma) - 1)) };
   const check = checkOf(action, state, content);
   if (!check) return {};
   return {
-    successChance: checkChance(state, check),
+    successChance: passingRolls(state, check),
     ...(SETTLED_LATER.has(action.type) && chanceMayChange(check) ? { chanceMayChange: true } : {}),
   };
 }
