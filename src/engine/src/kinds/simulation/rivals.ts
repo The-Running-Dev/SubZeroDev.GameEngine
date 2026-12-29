@@ -119,7 +119,7 @@ function playTurn(
       currentWeek: seated.calendar.currentWeek,
       remainingTimeUnits: seated.calendar.totalTimeUnits - seated.calendar.committedTimeUnits - seated.calendar.spentTimeUnits,
       goals: content.goals.filter((g) => seated.goals.some((held) => held.definitionId === g.id)),
-      content: { jobs: content.jobs, courses: content.courses, items: content.items, locations: content.locations, events: content.events },
+      content: { jobs: content.jobs, courses: content.courses, items: content.items, locations: content.locations, events: content.events, housing: content.housing },
       pendingEventResponses: seated.pendingEventResponses,
     })[0];
     if (!chosen || chosen.type === "custom") break;

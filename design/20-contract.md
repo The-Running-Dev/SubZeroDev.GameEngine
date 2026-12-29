@@ -8504,7 +8504,9 @@ Under `"full"`:
 not resolve). `locationUnlocks?: "enforced"` makes `travel` enforce `unlockedBy`.
 
 The `steady` and `climber` strategies name no campaign id. They read targets from goal
-conditions and what a thing does from its definition. `rivalInformationAccess` is not consumed.
+conditions and what a thing does from its definition. `climber` also moves to a home with a higher
+`happinessModifier` when happiness is short, the job's weekly pay covers the home's weekly charge
+and the money goal survives the cost of moving; `RivalTurn.content` carries `housing` for that. `rivalInformationAccess` is not consumed.
 No `kindVersion` moves: `life` is optional and a game without rivals keeps its shape.
 
 ## 8. Conditions and Requirements
