@@ -357,6 +357,7 @@ interface Employment {
   weeklyPayCents: Cents;
   weeksAtCurrentPay: number;
   warningCauses?: ReasonCode[];     // S219 — what `warnings` stands for, under `performanceRules` (§7.21)
+  settling?: boolean;               // S219 — promoted, and no good week in the post yet (§7.21)
 }
 
 interface EmploymentRecord {

@@ -288,7 +288,7 @@ const SIMULATION_REASON_TEXT: Readonly<Record<SimulationReasonCode, string>> = {
   wage_lost: "Your job paid nothing this week, because you didn't work its hours.",
   savings_not_used: "Your cash didn't cover this week's bills. Bills are never paid from savings.",
   promotion_held_back: "You weren't promoted, because your work isn't good enough yet.",
-  promotion_pay_lower: "Your new job pays less than your last one did with its raises.",
+  promotion_pay_lower: "Your new job pays less than your last one did.",
   job_standing_kept: "You have worked here before, and your record there still counts.",
   performance_changed: "How well you are doing at work changed.",
   performance_warning: "You were warned that your work isn't good enough.",

@@ -33,13 +33,18 @@ moves `Employment.performance` towards what they come to. A job with none keeps 
   A promotion into a job held before brings back its warnings and causes, but keeps the score that
   earned it and starts attendance at 100, since the player did not choose the move and one good week
   then clears them. What comes back is told as `job_standing_kept`.
+- **Settling in.** Nobody chooses a promotion, so none leads to a dismissal the player could not
+  prevent. From a promotion until the first week that breaks no rule, `Employment.settling` is set
+  and a broken rule still warns, but does not dismiss in the first week, in a week worked, or in one
+  whose job hours did not fit. A week that only improves on a low score leaves it set. Staying away
+  after the first week dismisses as usual. Someone hired by applying is never settling.
 - **Recovery.** A week that ends below the minimum but higher than it began adds no warning and
   clears none. A week with nothing broken clears them all.
 - **Causes.** `Employment.warningCauses` holds the codes of the last warning. Each warning also puts
   its cause's `warningMessageKey` among the week's messages. Under both rules a `terminationRules`
   entry without one is refused, because the engine's own line cannot say what the warning is for.
 - **Said in words.** The week's messages also name pay lost to hours not worked (`wage_lost`) and a
-  promotion that only the score held back (`promotion_held_back`). Every system runs in the last week
+  promotion with a chance that only the score held back (`promotion_held_back`). Every system runs in the last week
   and in the week a game is lost, so those weeks say as much as any other.
 - The stored score is what a promotion's `minimumPerformance`, a condition and a raise read.
 
@@ -54,6 +59,7 @@ interface PerformanceStanding {   // `planning.performance`: this week as it wil
   nextWarnings: number; causes: { code: ReasonCode; messageKey: LocKey }[];
   recovering: boolean; dismissed: boolean;
   limits: { code: ReasonCode; messageKey: LocKey; warningsLeft: number }[];   // after this week
+  settling: boolean;              // promoted, no good week yet: a week worked does not dismiss
 }
 ```
 

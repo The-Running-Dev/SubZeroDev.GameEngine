@@ -176,6 +176,9 @@ export interface Employment {
 
   /** §7.21. The codes `warnings` stands for. Kept only under `performanceRules`. */
   warningCauses?: ReasonCode[];
+
+  /** §7.21. Promoted into the post, with no week in it yet that broke none of its rules. */
+  settling?: boolean;
 }
 
 export interface EmploymentRecord {

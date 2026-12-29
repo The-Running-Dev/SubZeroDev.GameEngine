@@ -1734,3 +1734,9 @@ Context: Review found losses that a player could see only as a changed number, o
 Chosen: Each puts a reason of its own among the messages, under the rule that brought it, so campaigns without the rules read as before. A warning rule must bring its own words.
 Rejected: **Leaving it to clients**, which would each have to work the cause out again. **A default line for warnings**, which cannot name an authored rule's cause. **Attendance and score brought back by a promotion**, which could dismiss a player for a move they did not choose.
 Reversibility: cheap until released; after that the reasons are in clients' text.
+
+### 2026-12-29 — S219: a promoted player has until their first good week to settle in
+Context: A promotion cannot be declined. One into a job left with warnings, or whose factors score far lower, could dismiss in its first week whatever the player did.
+Chosen: `Employment.settling`, under which rules warn but only staying away dismisses. It ends with the first good week.
+Rejected: **Dropping the old warnings**, which brings back leaving a job to be rid of them. **Withholding the promotion when the new score would be low**, which one tired week would trigger. **A fixed number of safe weeks**, which runs out while a score is still falling for reasons the player cannot change in time.
+Reversibility: cheap until released; after that the flag is in saves.

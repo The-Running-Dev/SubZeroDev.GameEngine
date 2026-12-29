@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { SimulationPlanning } from "./planning.js";
 import { raiseStanding } from "./performance.js";
+import { SIMULATION_REASON_MESSAGES } from "./reasons.js";
 import { type Edit, play } from "./review.s212.test-support.js";
 import type { SimulationCampaign } from "./campaign.js";
 
@@ -201,6 +202,7 @@ describe("S218 — raises", () => {
       }
       throw new Error("never promoted");
     };
+    expect(SIMULATION_REASON_MESSAGES.get("simulation.reason.promotion_pay_lower")).not.toContain("raise");
     expect(promoted(BASE + 100)).toEqual({ pay: BASE + 100, told: true });
     expect(promoted(BASE * 2)).toEqual({ pay: BASE * 2, told: false });
   });

@@ -3476,6 +3476,11 @@ Acceptance:
   - S219.19 A promotion only a poor score holds back says so.
   - S219.20 A promotion into a job left with warnings brings them back, and says so.
   - S219.21 A warning rule without words of its own is refused.
+  - S219.22 A promotion never leads to a dismissal the player could not have worked off.
+  - S219.23 One good week in the post ends that protection, and one that only improves does not.
+  - S219.24 Hours that did not fit the week do not cost a promoted player the post.
+  - S219.25 A promotion with no chance is not one the score held back.
+  - S219.26 A low attendance that comes back without a warning is said too.
 Out of scope: Scoring housing; coworkers' opinions as a rule of their own.
 
 ## S220 — One Game, Whichever Way It Is Played

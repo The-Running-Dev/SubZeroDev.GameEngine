@@ -335,4 +335,89 @@ describe("S219 — performance", () => {
       }];
     }))).toThrow("terminationRules.0.warningMessageKey");
   });
+
+  /** Left the upper post with warnings, earned the way back below, and is about to be judged there. */
+  const promotedBack = (upper: Partial<{ limit: number; minimum: number }> = {}, extra: Edit = () => {}) => {
+    const game = play([factors([ATTENDANCE], 0, (s) => {
+      s.jobs[1]!.performance = {
+        ...s.jobs[1]!.performance, factors: [{ source: "skill", key: "none-yet", weight: 1 }],
+        minimumAcceptable: upper.minimum ?? 45, warningsBeforeTermination: upper.limit ?? 2,
+      };
+      s.skills = [];
+      s.jobs[1]!.terminationRules = [];
+      s.jobs[1]!.promotionPaths = [];
+      s.jobs[0]!.promotionPaths = [{ toJobId: "job-accountant", minimumWeeksInRole: 1, minimumPerformance: 0, requirements: [], contested: false, baseChance: 100 }];
+      extra(s);
+    })]).hire();
+    const saved = structuredClone(game.state);
+    const { career } = (saved.kindState as Game["kind"]).player;
+    career.currentEmployment!.performance = 47;
+    career.formerStandings = [{ jobId: "job-accountant", performance: 40, attendanceRatio: 60, warnings: upper.limit ?? 2, warningCauses: ["performance_too_low"] }];
+    game.load(saved);
+    game.endWeek();
+    expect(game.job).toBe("job-accountant");
+    return game;
+  };
+
+  it("S219.22 a promotion never leads to a dismissal the player could not have worked off", () => {
+    for (const limit of [0, 2]) {
+      const game = promotedBack({ limit });
+      expect(held(game)).toMatchObject({ warnings: limit, settling: true });
+      // The first week is safe even on an empty plan, and every week worked after it is too.
+      expect(standing(game)).toMatchObject({ settling: true, dismissed: false, nextWarnings: limit + 1 });
+      expect(said(week(game, false).result)).toContain("performance_warning");
+      for (let i = 0; i < 6; i++) week(game, true);
+      expect(held(game)!.warnings).toBeGreaterThan(limit + 5);
+      const saved = game.engine.deserialize(game.engine.serialize(game.state));
+      expect(saved.ok && saved.value).toEqual(game.state);
+      // Staying away is the player's own choice.
+      expect(standing(game).dismissed).toBe(true);
+      expect(said(week(game, false).result)).toContain("performance_too_low");
+    }
+  });
+
+  it("S219.23 one good week in the post ends that protection, a week that only improves does not", () => {
+    const good = promotedBack({ minimum: 10 });
+    week(good, true);
+    expect(held(good)).toMatchObject({ warnings: 0 });
+    expect(held(good)).not.toHaveProperty("settling");
+    const rising = promotedBack({ minimum: 60 }, (s) => { s.jobs[1]!.performance.factors = [ATTENDANCE]; });
+    expect(week(rising, true).shown).toMatchObject({ recovering: true });
+    expect(held(rising)).toMatchObject({ warnings: 2, settling: true });
+  });
+
+  it("S219.24 hours that did not fit the week do not cost a promoted player the post", () => {
+    const game = promotedBack();
+    week(game, false);
+    const saved = structuredClone(game.state);
+    (saved.kindState as Game["kind"]).player.flags["uncommitted:job"] = true;
+    game.load(saved);
+    expect(standing(game).dismissed).toBe(false);
+    game.endWeek();
+    expect(game.job).toBe("job-accountant");
+  });
+
+  it("S219.25 a promotion with no chance is not one the score held back", () => {
+    const told = (baseChance: number) => {
+      const game = play([factors([ATTENDANCE], 0, (s) => {
+        s.jobs[0]!.promotionPaths = [{ toJobId: "job-accountant", minimumWeeksInRole: 0, minimumPerformance: 90, requirements: [], contested: false, baseChance }];
+      })]).hire();
+      return said(week(game, false).result).includes("promotion_held_back");
+    };
+    expect(told(0)).toBe(false);
+    expect(told(1)).toBe(true);
+  });
+
+  it("S219.26 a low attendance that comes back without a warning is said too", () => {
+    const game = play([factors([ATTENDANCE], 0, (s) => { s.attendanceTracking = { windowWeeks: 4 }; })]).hire();
+    const saved = structuredClone(game.state);
+    (saved.kindState as Game["kind"]).player.career.formerStandings = [{ jobId: "job-accountant", performance: 70, attendanceRatio: 75, warnings: 0 }];
+    game.load(saved);
+    game.apply("job-accountant");
+    let last = game.endWeek();
+    for (let i = 0; i < 5 && game.job !== "job-accountant"; i++) last = game.endWeek();
+    expect(held(game)).toMatchObject({ attendanceRatio: 75, performance: 70 });
+    expect(said(last)).toContain("job_standing_kept");
+    expect(last.changes).toContainEqual(expect.objectContaining({ path: "player.career.currentEmployment.attendanceRatio", value: 75, reason: "job_standing_kept" }));
+  });
 });

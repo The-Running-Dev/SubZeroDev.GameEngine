@@ -508,7 +508,7 @@ function resolveApplications(
       const taken = takeJob(updatedActor, hired, jobs, week, prefix, ref.id === "player", campaign?.corrections === "apply", campaign?.performanceRules === "factors");
       updatedActor = taken.actor;
       const back = updatedActor.career.currentEmployment!;
-      if (ref.id === "player" && (back.warnings > 0 || back.performance < 50)) messages.push({ key: "simulation.reason.job_standing_kept", visible: true });
+      if (ref.id === "player" && (back.warnings > 0 || back.performance < 50 || back.attendanceRatio < 100)) messages.push({ key: "simulation.reason.job_standing_kept", visible: true });
       // Without `employmentRules`, a hire is recorded as it always was: the tier alone.
       const offered = offers.some((o) => o.actorId === ref.id);
       changes.push(...(campaign?.employmentRules || offered ? taken.changes : taken.changes.filter((c) => c.reason !== "job_started")));
@@ -615,13 +615,13 @@ function promote(
     const short = performance < path.minimumPerformance;
     if (short && !scored) continue;
     if (!path.requirements.every((r) => evaluateSimulationCondition(r.condition, state))) continue;
+    const possible = campaign?.checks !== "roll" || path.baseChance > 0;
     if (short) {
-      if (!world.denied?.has(path.toJobId)) heldBack ??= findJob(jobs, path.toJobId)?.id;
+      if (possible && !world.denied?.has(path.toJobId)) heldBack ??= findJob(jobs, path.toJobId)?.id;
       continue;
     }
     // §7.18 — a post someone else holds is reported once, not every week it stays taken.
     if (world.denied?.has(path.toJobId)) {
-      const possible = campaign?.checks !== "roll" || path.baseChance > 0;
       if (possible && state.player.flags[postTakenFlag(path.toJobId)] !== true) {
         blocked.push(path.toJobId);
         changes.push({ path: `player.career.promotion.${path.toJobId}.outcome`, op: "set", value: "position_filled", reason: "position_filled", visible: true });
@@ -672,6 +672,7 @@ function promote(
       ...(campaign?.employmentRules ? { warnings: 0, attendanceRatio: 100 } : {}),
     };
     if (campaign?.employmentRules) delete next.warningCauses;
+    if (scored && campaign?.employmentRules?.enforceTermination === true) next = { ...next, settling: true };
     if (kept?.warnings) {
       next = { ...next, warnings: kept.warnings, ...(kept.warningCauses ? { warningCauses: kept.warningCauses } : {}) };
       changes.push(...standingChanges({ warnings: kept.warnings }, "player", true));

@@ -101,10 +101,11 @@ export function endEmployment<A extends ActorState>(actor: A, jobs: readonly Job
 
 /** What a kept standing brings back that a stranger to the job would not start with. */
 export function standingChanges(standing: Partial<JobStanding>, pathPrefix: string, visible: boolean): StateChange[] {
-  const { performance = 50, warnings = 0 } = standing;
+  const { performance = 50, attendanceRatio = 100, warnings = 0 } = standing;
   const at = `${pathPrefix}.career.currentEmployment`;
   return [
     ...(performance !== 50 ? [{ path: `${at}.performance`, op: "set" as const, value: performance, reason: "job_standing_kept", visible }] : []),
+    ...(attendanceRatio !== 100 ? [{ path: `${at}.attendanceRatio`, op: "set" as const, value: attendanceRatio, reason: "job_standing_kept", visible }] : []),
     ...(warnings > 0 ? [{ path: `${at}.warnings`, op: "set" as const, value: warnings, reason: "job_standing_kept", visible }] : []),
   ];
 }

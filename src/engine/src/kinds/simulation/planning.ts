@@ -258,6 +258,8 @@ export interface PerformanceStanding {
   dismissed: boolean;
   /** Each reason the job can dismiss for, and how near it is once the week is over. */
   limits: DismissalLimit[];
+  /** Promoted into the post, with no good week in it yet: a week worked warns but never dismisses. */
+  settling: boolean;
 }
 
 export interface ForecastWear {
@@ -937,6 +939,7 @@ function performanceStanding(state: SimulationKindState, planned: readonly State
     recovering: judged.recovering,
     dismissed: judged.dismissal !== undefined,
     limits: judged.limits,
+    settling: held.settling === true,
   };
 }
 
