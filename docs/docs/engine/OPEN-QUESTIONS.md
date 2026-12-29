@@ -1102,6 +1102,28 @@ what is left is this transport question on its own.
   missing content, but it changes the engine's load path for every host. **Revisit** when a client
   needs to branch on the difference.
 
+### Found by S212
+
+- **Random item breakage is not built.** `breakageChanceAtZeroCondition` is accepted and never read
+  (simulation contract §6.10). **Revisit when** the game's design takes it up; it needs an opt-in
+  campaign field, since rolling it changes play.
+- **A rival's traits have no effect**, and **nothing reads `unlockedBy`** (§7.16). **Revisit** the
+  first with the rival mechanics and the second when a campaign locks a place or course.
+- **A rival never moves to a lower-tier job.** Its one strategy applies only while unemployed, so
+  that a lower hire keeps `highestTierAchieved` is untested. **Revisit when** a strategy can change
+  jobs.
+- **Whether a consumable at zero condition still feeds** is undecided:
+  [#840](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/issues/840). Today it does.
+- **`trait_applied` reaches no client as a change**, because `createGame` returns none. A client
+  shows it from the first view's `activeEffects` of `sourceKind` `"trait"`. **Revisit when** a kind
+  has a start change the view cannot show.
+- **Release 0.22.0 has consumer work outstanding.** ServiceContract regenerates against the
+  candidate. Platform's golden transcript lacks 26 `simulation.reason.*` keys and is refreshed as
+  its engine and contract pins move together, which is untested. At `af920c7`, the head of
+  [#839](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/839), Platform's isolation
+  job and Keycloak tests and both consumers' container builds were not run, and consumer database
+  tests ran on PostgreSQL 16 rather than 17. Neither consumer has run against contract 0.24.0 or 0.25.0.
+
 ### Found by S213
 
 - **A change does not say what caused it.** `reward_deducted` after an event names no event, so a

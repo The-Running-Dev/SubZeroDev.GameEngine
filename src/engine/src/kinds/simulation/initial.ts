@@ -316,7 +316,7 @@ function buildRivalActor(campaign: SimulationCampaign, scenario: ScenarioDefinit
 /** The most actions a rival plans in a week when its config names none. */
 const DEFAULT_PLANNING_DEPTH = 14;
 
-/** §7.17 — a rival that lives the whole week starts where the player does: the scenario's
+/** §7.18 — a rival that lives the whole week starts where the player does: the scenario's
  *  cash and possessions, its background's traits, and only the advantage the difficulty
  *  declares. */
 function buildFullRival(campaign: SimulationCampaign, scenario: ScenarioDefinition, rival: RivalConfig): AgentState {

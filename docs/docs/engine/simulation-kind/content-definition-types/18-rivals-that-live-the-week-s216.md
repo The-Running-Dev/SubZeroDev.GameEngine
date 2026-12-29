@@ -1,12 +1,12 @@
 ---
-title: '7.17 Rivals That Live the Week (S213)'
-sidebar_label: '7.17 Rivals That Live the Week (S213)'
+title: '7.18 Rivals That Live the Week (S216)'
+sidebar_label: '7.18 Rivals That Live the Week (S216)'
 hide_title: true
 ---
 
 <!-- Generated from design/20-contract.md by build/ConvertTo-HumanDocumentation.ps1. Do not edit directly. -->
 
-### 7.17 Rivals That Live the Week (S213)
+### 7.18 Rivals That Live the Week (S216)
 
 `SimulationCampaign.rivalRules?: "full"`. Absent is the earlier behaviour (§7.10, §7.11), with no
 change to state or view.

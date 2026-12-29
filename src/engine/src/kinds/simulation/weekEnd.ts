@@ -36,7 +36,7 @@ function commitmentChanges(state: SimulationKindState, content: SimulationCampai
 
 /** What only a played week has: the draws and what the player did to get here. */
 export type WeekEndDraws = Pick<EndOfWeekWorld, "rng" | "checkRng" | "weekStartEmployment" | "acceptedOffers" | "denied" | "margin"> & {
-  /** §7.17 — a rival has no week limit, newspaper or profile to unlock into. */
+  /** §7.18 — a rival has no week limit, newspaper or profile to unlock into. */
   rival?: boolean;
 };
 

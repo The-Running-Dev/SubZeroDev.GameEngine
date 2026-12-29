@@ -243,7 +243,7 @@ export interface GoalState {
  * `outcome.ts` imports it back the same direction every other state type travels.
  */
 export interface SimulationResolution {
-  /** `"rival_won"`: in `classic` mode a rival finished first (§7.17). */
+  /** `"rival_won"`: in `classic` mode a rival finished first (§7.18). */
   resolution: "goals_met" | "failed" | "week_limit_reached" | "rival_won";
   /** The `AgentState.id` behind `"rival_won"`. */
   winnerId?: string;
@@ -351,7 +351,7 @@ export interface AgentState {
    *  any. */
   rngSeq: number;
 
-  /** §7.17 — the rest of what one actor's week runs on, under `rivalRules: "full"`. */
+  /** §7.18 — the rest of what one actor's week runs on, under `rivalRules: "full"`. */
   life?: RivalLife;
 }
 

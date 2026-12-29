@@ -194,6 +194,8 @@
 
 ## S214 — An Event Can Act Before It Asks
 
-## S213 — A Rival Races the Player
+## S215 — Lend Only What Recent Pay Supports
+
+## S216 — A Rival Races the Player
 
 ## Landed

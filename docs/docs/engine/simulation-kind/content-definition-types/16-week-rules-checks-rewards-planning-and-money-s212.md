@@ -62,5 +62,3 @@ interface JobDefinition { hiringCheck?: CheckDefinition }
   Rivals' traits are not applied.
 - **`locationGatedActions`**: a listed type is refused with `wrong_location` unless the current
   location's `actionTypes` has it.
-
----

@@ -108,7 +108,9 @@
 
 ### 7.16 Week Rules: Checks, Rewards, Planning and Money (S212)
 
-### 7.17 Rivals That Live the Week (S213)
+### 7.17 A Limit on Borrowing (S215)
+
+### 7.18 Rivals That Live the Week (S216)
 
 ## 8. Conditions and Requirements
 

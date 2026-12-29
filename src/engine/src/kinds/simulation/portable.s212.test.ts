@@ -30,6 +30,7 @@ const weekRules = {
   planValidation: "strict",
   housingEffects: "weekly",
   debtInterestBasisPointsPerWeek: 100,
+  borrowing: { payWeeks: 4, percentOfPay: 50, baseCents: 0 },
   traitEffects: "apply",
   locationGatedActions: ["eat", "rest"],
 } as const;

@@ -21,6 +21,7 @@ author, and a client rendering a history.
 | `action_not_planned` | `plan.remove` names an index the plan does not have | registered |
 | `insufficient_time` | A planned action exceeds available time units | registered (W53) |
 | `insufficient_funds` | A planned action's cost exceeds available money | registered (W54) |
+| `credit_limit_reached` | `borrow_money` asks for more than recent pay supports (§7.17) | registered (S215) |
 | `wrong_location` | An action's type is not in the current location's `actionTypes` (§7.9), or a `travel` target is not in `connections` | registered (W53) |
 | `plan_empty` | `end_week` with nothing planned, where the campaign forbids it (`SimulationCampaign.emptyPlanPolicy: "forbid"`, §7.11) | registered (W100) |
 | `week_limit_reached` | The scenario's week cap is exhausted | specified, not yet dispatched |

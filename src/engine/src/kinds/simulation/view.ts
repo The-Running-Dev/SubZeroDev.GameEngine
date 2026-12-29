@@ -157,7 +157,7 @@ export interface SimulationView {
    *  and pays. */
   planning: SimulationPlanning;
 
-  /** §7.17 — each rival's public progress, under `rivalRules: "full"`. */
+  /** §7.18 — each rival's public progress, under `rivalRules: "full"`. */
   rivals?: VisibleRival[];
 
   world: {

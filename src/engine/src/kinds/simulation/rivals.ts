@@ -1,5 +1,5 @@
 /**
- * Simulation kind — a rival's whole week (10-simulation-kind.md §7.17), under
+ * Simulation kind — a rival's whole week (10-simulation-kind.md §7.18), under
  * `rivalRules: "full"`.
  *
  * A rival is **seated**: a copy of the state puts its actor at `state.player` and its own time,
@@ -179,7 +179,7 @@ const jobOf = (state: SimulationKindState): string | undefined => state.player.c
 
 /** The week's end for the player and every rival. Each runs its own; where two take up more
  *  positions than a job has, the larger margin keeps it and the others run again without it
- *  (§7.17). */
+ *  (§7.18). */
 export function endRivalWeek(
   state: SimulationKindState,
   resolvedChanges: readonly StateChange[],
@@ -258,7 +258,7 @@ export function endRivalWeek(
     if (seated.resolution?.resolution === "goals_met") winnerId ??= agent.id;
   }
 
-  // §7.17 — in `classic`, a rival that finished first ends the game. The player's own goals,
+  // §7.18 — in `classic`, a rival that finished first ends the game. The player's own goals,
   // met or failed this week, stand: a tie is the player's.
   const own = next.resolution?.resolution;
   if (winnerId !== undefined && scenario?.mode === "classic" && own !== "goals_met" && own !== "failed") {

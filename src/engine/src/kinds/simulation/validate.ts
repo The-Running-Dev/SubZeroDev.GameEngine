@@ -39,6 +39,7 @@ import { derivedValueResolver } from "./derived.js";
 import { SIMULATION_REASON_CODES } from "./reasons.js";
 import { AGENT_STRATEGIES } from "./agentStrategies.js";
 import { COLLECTION_FIELDS } from "./collectionFields.js";
+import { count } from "../shape.js";
 
 function error(code: string, path: string): ValidationError {
   return { code, messageKey: `simulation.reason.${code}`, path };
@@ -543,6 +544,24 @@ function validateWeekRules(content: SimulationCampaign): ValidationError[] {
 
   const interest: unknown = content.debtInterestBasisPointsPerWeek;
   if (interest !== undefined && !satisfies(interest, "nonnegative_integer")) bad("debtInterestBasisPointsPerWeek");
+
+  const borrowing: unknown = content.borrowing;
+  if (borrowing !== undefined) {
+    if (!isPlainObject(borrowing)) bad("borrowing");
+    else {
+      for (const key of Object.keys(borrowing)) {
+        if (key !== "payWeeks" && key !== "percentOfPay" && key !== "baseCents") errors.push(error("unknown_tuning_key", `borrowing.${key}`));
+      }
+      if (!count(borrowing.payWeeks) || borrowing.payWeeks === 0) bad("borrowing.payWeeks");
+      if (!count(borrowing.percentOfPay)) bad("borrowing.percentOfPay");
+      if (borrowing.baseCents !== undefined && !count(borrowing.baseCents)) bad("borrowing.baseCents");
+      // The limit is a share of wages, so under it each must be an amount the wage record can hold.
+      for (const job of content.jobs) {
+        const wage: unknown = job.compensation?.baseWeeklyPayCents;
+        if (!count(wage)) bad(`jobs.${job.id}.compensation.baseWeeklyPayCents`);
+      }
+    }
+  }
 
   const gated: unknown = content.locationGatedActions;
   if (gated !== undefined && (!Array.isArray(gated) || !gated.every((entry) => LOCATION_GATED.has(entry)))) bad("locationGatedActions");

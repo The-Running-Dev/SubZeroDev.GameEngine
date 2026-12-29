@@ -7,7 +7,7 @@ slug: todo
 <!-- Generated from design/30-slices.md by build/ConvertTo-HumanDocumentation.ps1. Do not edit directly. -->
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->95<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->96<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -3353,22 +3353,53 @@ Acceptance:
     id, loss, preview, roll and answer, whatever order they are answered in.
   - S214.10 The same seed and actions give the same ids. A save that holds several responses under
     one id loses none of them, and a recording made without `corrections` plays as recorded.
+  - S214.11 An answer's preview calls an effect sure only where nothing before the week's end can
+    change it, and an application or an answer says when its odds may still move.
+  - S214.12 A preview lists the degrees a check can come to and no other, and states the rolls that
+    pass, where bounds, margins or charisma are not whole.
 Out of scope: Settling a choice the player never got to make; announcing an answer's rewards other
               than cash and needs.
 
-## S213 — A Rival Races the Player
+## S215 — Lend Only What Recent Pay Supports
+
+Status: done
+Delivers: A player can owe a share of what they have lately been paid, sees how much is left before
+          asking, and cannot live on loans without working.
+Touches: the simulation kind's borrowing, saved finances and view; the campaign schema
+Depends on: S214
+Acceptance:
+  - S215.1 A player with no pay is refused, with a reason of its own, unless the campaign lends a base.
+  - S215.2 A new job gives no credit until it has paid.
+  - S215.3 Only the last weeks count, and a week without pay counts as nothing.
+  - S215.4 Borrowing and repaying in one plan are judged in order, and the view follows them.
+  - S215.5 A debt past the limit is not called in, and nothing more is lent until it is under it.
+  - S215.6 The base is added to the share of pay.
+  - S215.7 A campaign without the rule plays, saves and shows what it did.
+  - S215.8 A malformed rule is refused when the campaign loads.
+  - S215.9 The limit is exact to the cent for any accepted rule and record, and stops at the largest
+    amount a balance can hold.
+  - S215.10 The view's remaining credit is accepted, and one cent more is refused.
+  - S215.11 A rule, a saved wage or, under the rule, a job's wage outside the safe integer range is
+    refused.
+  - S215.12 Saves, reloads and replays agree through loans, repayment and expiring wages, and a save
+    from before the rule loads without credit.
+  - S215.13 Overtime counts. Severance, business income and event rewards do not.
+  - S215.14 A campaign without the rule accepts and refuses the loans it did.
+Out of scope: Credit scores, repayment schedules and lenders of different kinds.
+
+## S216 — A Rival Races the Player
 
 Status: done
 Delivers: A player races a rival that works, studies, is promoted and can win by the player's
-          rules (contract §7.17).
+          rules (contract §7.18).
 Touches: the simulation kind
 Depends on: S212
 Acceptance:
-  - S213.1 Without `rivalRules` a campaign's rivals behave and are shaped as before.
-  - S213.2 A rival's week leaves the player's unchanged where nothing is contested.
-  - S213.3 The same seed and inputs replay identically, and a saved game continues exactly.
-  - S213.4 A position a rival holds is refused to the player.
-  - S213.5 The view carries a rival's public progress and nothing private.
+  - S216.1 Without `rivalRules` a campaign's rivals behave and are shaped as before.
+  - S216.2 A rival's week leaves the player's unchanged where nothing is contested.
+  - S216.3 The same seed and inputs replay identically, and a saved game continues exactly.
+  - S216.4 A position a rival holds is refused to the player.
+  - S216.5 The view carries a rival's public progress and nothing private.
 Out of scope: `rivalInformationAccess`; rival businesses and projects beyond S101.
 
 ## Landed

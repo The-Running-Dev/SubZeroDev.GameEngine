@@ -5690,7 +5690,8 @@ finite. It is bounded further by class, where simulation code relies on the clas
 | Non-negative integer | `calendar.totalTimeUnits`, `committedTimeUnits`, `spentTimeUnits` | `resolvers.ts` computes the time left in the week as their difference |
 | Non-negative integer | `JobOpening.positionsAvailable` | `endOfWeek.ts` compares it with the eligible applicants and decrements it per hire |
 | Non-negative integer | `ChainState.currentStep`, `ScheduledEvent.chainStep`, `GoalProgressNote.conditionIndex`, `AgentState.rngSeq` | A chain advances by a monotonic maximum in `endOfWeek.ts`; an index into an ordered list; a draw sequence number |
-| Integer | Every `Cents` and `BasisPoints` field (§2 above) | §2's own rule; `wouldOverflow` in `resolvers.ts` refuses a balance outside the safe integer range |
+| Non-negative integer | Each of `player.finances.recentPayCents` | `rules.ts` sums them into a borrowing limit (§7.17) |
+| Integer | Every other `Cents` and `BasisPoints` field (§2 above) | §2's own rule; `wouldOverflow` in `resolvers.ts` refuses a balance outside the safe integer range |
 
 Every other number is checked as a finite number and no more: meters, attributes, skills and
 reputation, `performance`, `attendanceRatio`, `retainedProgress`, `finalPerformance`,
@@ -6766,6 +6767,8 @@ interface FinancialState {
   creditScore?: number;
 
   accounts: FinancialAccount[];
+
+  recentPayCents?: Cents[];          // S215 — oldest first, kept only under `borrowing` (§7.17)
 }
 
 interface FinancialAccount {
@@ -8433,9 +8436,41 @@ interface JobDefinition { hiringCheck?: CheckDefinition }
 - **`locationGatedActions`**: a listed type is refused with `wrong_location` unless the current
   location's `actionTypes` has it.
 
+### 7.17 A Limit on Borrowing (S215)
+
+```typescript
+interface SimulationCampaign { borrowing?: BorrowingRules }
+interface BorrowingRules {
+  payWeeks: number;       // a positive safe integer
+  percentOfPay: number;   // a non-negative safe integer
+  baseCents?: number;     // a non-negative safe integer; absent is 0
+}
+```
+
+The player may owe up to `baseCents` plus `percentOfPay` percent, rounded down, of the wages paid
+over the last `payWeeks` weeks. `borrow_money` for more than that limit less `debtCents` is refused
+with `credit_limit_reached`.
+
+- Wages are what `finance_income` paid, overtime included. Severance, rewards and business income are
+  not. A week that paid nothing counts as 0, so a new job gives no credit until it pays, and the
+  limit falls away within `payWeeks` of the last wage.
+- The record is `player.finances.recentPayCents`, each a non-negative safe integer; a save holding
+  anything else is refused. So is a campaign with the field and a job whose `baseWeeklyPayCents` is
+  not one. Where overtime or a raise carries a week's wages outside the range, the nearest amount in
+  it is recorded. A save made before the field was set starts without a record.
+- The arithmetic is exact, however large the wages and the share: only the final share is rounded.
+  A limit above `Number.MAX_SAFE_INTEGER`, the most a balance can hold, is that amount.
+- `availableCents` is the limit less `debtCents`, or what `cashCents` can still take where that is
+  less, and never below 0. With time and place for it, `borrow_money` accepts exactly the amounts up
+  to it.
+- Interest, running costs left owing, or falling pay may take the debt past the limit. Nothing is
+  called in and no cost is refused; nothing more is lent until the debt is under it.
+- Overdue rent does not count against the limit.
+- Without the field, borrowing is unlimited, and nothing is recorded or shown.
+
 ---
 
-### 7.17 Rivals That Live the Week (S213)
+### 7.18 Rivals That Live the Week (S216)
 
 `SimulationCampaign.rivalRules?: "full"`. Absent is the earlier behaviour (§7.10, §7.11), with no
 change to state or view.
@@ -8611,6 +8646,15 @@ event's answer means it is decided as the week ends. `remainingTimeUnits`, `cash
 `locationId`, `options` and `destinations` all follow the preview. What a draw did is known only from
 the week's own result.
 
+**A check settled as the week ends (S214).** An application or an answer is checked then, so later
+entries, earlier answers and the week itself can still move what it reads. Its `successChance` is the
+odds as the plan leaves things, and `chanceMayChange` is set wherever those can move, so even 0 or
+100 promises nothing. Every `successChance` is how many of the hundred rolls pass, so it is whole and
+from 0 to 100 whatever the chance: one held to 99.5 passes on 99. A bound or a margin need not be
+whole, and a preview lists exactly the degrees those rolls can bring at a chance the check can come to. Only a check that reads no skill, attribute or weighted modifier, or whose
+`minimumChance` and `maximumChance` meet, is fixed. What a check reads is taken to be able to stand
+anywhere. A check made as the plan runs (`maintain_item`, `negotiate_job_terms`) never has the field.
+
 **What answering an event brings (S214).** An answer's outcome is applied as the week ends, after
 every entry and bill, so the option and the planned entry carry effects and never resulting figures:
 
@@ -8628,8 +8672,9 @@ interface AnswerEffect {
 ```
 
 `results` is empty where the answer can come out only one way. Otherwise it has each way, with what it
-adds to `sure`: both sides of a check, and every outcome that conditions or weights leave open. It
-never says which. A `recovery` is already held to its limit (§7.6) and is exact. A `loss` takes no
+adds to `sure`: every degree the check could settle on, and every outcome that conditions or weights
+leave open. It never says which. A degree is left out only where no odds the check can be held to and
+no roll give it, its critical margins included; the odds as they stand rule out nothing that may change. A `recovery` is already held to its limit (§7.6) and is exact. A `loss` takes no
 more than the cash held as the week ends. The price of choosing is `moneyCostCents`, and is not
 repeated. Cash and needs are covered; an answer's other rewards and follow-ups are not announced.
 
@@ -8697,6 +8742,7 @@ valid `plan.remove` index — is projection, in `SimulationView.plan` below.
 interface SimulationPlanning {          // `SimulationView.planning`: what the plan does, computed by the resolvers
   entries: { index: number; actionType: ActionType; targetId?: string; ok: boolean;
              reasonCode?: string; messageKey?: LocKey; timeCost: number; moneyCostCents: Cents; successChance?: number;
+             chanceMayChange?: true;    // S214, as on an option
              certainty?: "guaranteed" | "conditional";   // set where `ok`
              changes: StateChange[];       // S213: what happens however any roll falls
              outcomes?: { result: "success" | "failure"; changes: StateChange[] }[];   // where the entry draws
@@ -8709,6 +8755,7 @@ interface SimulationPlanning {          // `SimulationView.planning`: what the p
   options: { actionType: ActionType; targetId?: string; choiceId?: string; available: boolean;
              reasonCode?: string; messageKey?: LocKey; unmet?: LocKey[];
              successChance?: number;    // under `checks: "roll"`; the roll itself is never projected
+             chanceMayChange?: true;    // S214, where settled as the week ends on odds that can move
              timeCost: number; moneyCostCents: Cents;
              answer?: AnswerPreview;    // S214, an answer to an event; a planned entry has it too
              offeredAt?: { locationId: string; reachableNow: boolean;   // where this place does not list it
@@ -8716,6 +8763,8 @@ interface SimulationPlanning {          // `SimulationView.planning`: what the p
   destinations: PlanningDestination[];  // S213, as are the next two
   jobs: JobStanding[];
   courses: CourseStanding[];
+  borrowing?: { limitCents: Cents; availableCents: Cents; recentPayCents: Cents[] };
+                                        // S215, once the plan has run; only under `borrowing` (§7.17)
   forecast?: { wageCents: Cents; housingChargeCents: Cents; shortfallCents: Cents; interestCents: Cents;
               consumption: { group: string; definitionId?: string }[];
               severanceCents: Cents; runningCostCents: Cents; lateFeeCents: Cents;
@@ -8914,6 +8963,7 @@ author, and a client rendering a history.
 | `action_not_planned` | `plan.remove` names an index the plan does not have | registered |
 | `insufficient_time` | A planned action exceeds available time units | registered (W53) |
 | `insufficient_funds` | A planned action's cost exceeds available money | registered (W54) |
+| `credit_limit_reached` | `borrow_money` asks for more than recent pay supports (§7.17) | registered (S215) |
 | `wrong_location` | An action's type is not in the current location's `actionTypes` (§7.9), or a `travel` target is not in `connections` | registered (W53) |
 | `plan_empty` | `end_week` with nothing planned, where the campaign forbids it (`SimulationCampaign.emptyPlanPolicy: "forbid"`, §7.11) | registered (W100) |
 | `week_limit_reached` | The scenario's week cap is exhausted | specified, not yet dispatched |
@@ -9240,7 +9290,7 @@ total, run once at registry construction, before the registry is frozen. Tiered 
   `invalid_tuning_value`, `unknown_tuning_key` and `invalid_eviction_stages` respectively, each
   with the path §7.14's table names. An omitted field is never an error: absence is the
   default (§7.14).
-- Every supplied §7.15 and §7.16 field holds a declared value: `invalid_tuning_value`, or
+- Every supplied §7.15, §7.16 and §7.17 field holds a declared value: `invalid_tuning_value`, or
   `unknown_tuning_key` for an unknown need or employment rule. A `NeedThreshold` sets exactly one
   bound. Under `rewards: "all"` an `item`, `credential`, `unlock_course`, `unlock_location` or
   `opportunity` reward names existing content (`dangling_reference`).

@@ -1443,6 +1443,28 @@ what is left is this transport question on its own.
   missing content, but it changes the engine's load path for every host. **Revisit** when a client
   needs to branch on the difference.
 
+### Found by S212
+
+- **Random item breakage is not built.** `breakageChanceAtZeroCondition` is accepted and never read
+  (simulation contract §6.10). **Revisit when** the game's design takes it up; it needs an opt-in
+  campaign field, since rolling it changes play.
+- **A rival's traits have no effect**, and **nothing reads `unlockedBy`** (§7.16). **Revisit** the
+  first with the rival mechanics and the second when a campaign locks a place or course.
+- **A rival never moves to a lower-tier job.** Its one strategy applies only while unemployed, so
+  that a lower hire keeps `highestTierAchieved` is untested. **Revisit when** a strategy can change
+  jobs.
+- **Whether a consumable at zero condition still feeds** is undecided:
+  [#840](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/issues/840). Today it does.
+- **`trait_applied` reaches no client as a change**, because `createGame` returns none. A client
+  shows it from the first view's `activeEffects` of `sourceKind` `"trait"`. **Revisit when** a kind
+  has a start change the view cannot show.
+- **Release 0.22.0 has consumer work outstanding.** ServiceContract regenerates against the
+  candidate. Platform's golden transcript lacks 26 `simulation.reason.*` keys and is refreshed as
+  its engine and contract pins move together, which is untested. At `af920c7`, the head of
+  [#839](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/839), Platform's isolation
+  job and Keycloak tests and both consumers' container builds were not run, and consumer database
+  tests ran on PostgreSQL 16 rather than 17. Neither consumer has run against contract 0.24.0 or 0.25.0.
+
 ### Found by S213
 
 - **A change does not say what caused it.** `reward_deducted` after an event names no event, so a
@@ -1646,8 +1668,32 @@ Chosen: The first response of a week keeps its id and a repeat takes the next fr
 Rejected: **The firing's ordinal in every id**, which changes the id in every recorded game to fix the rare one. **A random or time-based id**, which no replay can reproduce. **Numbering in every campaign**, which stops a recorded game that answered once for both. **Removing one entry by position**, which leaves the player and the log unable to say which was answered.
 Reversibility: cheap until released; after that the ids are in saves and action logs.
 
-### 2026-12-28 — S213: a rival is seated as the player
-Context: The first release of the game requires a rival that plays by the player's rules (contract §7.17).
+### 2026-12-29 — S214: the odds now rule out no result of a check settled later
+Context: An answer's preview dropped the failure of a check standing at 100%, and the success of one at 0%, but the check is made as the week ends. An earlier answer or a later entry could move the odds, and what was shown as sure did not happen.
+Chosen: Only the check's own bounds, or its reading nothing, rule a result out. `chanceMayChange` says where the odds shown are an estimate.
+Rejected: **Working out how far each skill, need and item could move by then**, which repeats every rule of the week's end and is wrong the first time one changes. **Settling the check on the odds shown**, which changes the rules of play to fit the view. **Leaving a client to know which checks settle late**, a rule only the engine should hold.
+Reversibility: cheap; the view is not saved.
+
+### 2026-12-29 — S214: a preview's degrees come from the roll's own rule
+Context: Bounds and margins may be fractions, and rolls are whole. The preview worked its degrees out from the bounds alone and listed some that no roll could bring: at a fixed 30.5 with margins of 0.1 it showed all four, and only the two critical ones can happen. The chance shown had the same fault: 99.5 where 99 rolls pass.
+Chosen: One function grades a roll for the settlement and for the preview, which asks it about every chance the check can come to. The chance shown is the number of rolls that pass.
+Rejected: **Whole numbers only in the schema**, which refuses campaigns that load today. **Correcting the bounds arithmetic case by case**, a second statement of the rule that was already wrong once. **Rounding the chance before the roll**, which changes how a check settles.
+Reversibility: cheap; the view is not saved.
+
+### 2026-12-29 — S215: a debt limit rests on wages paid, not on the job held
+Context: Borrowing had no limit, so one loan let a player who never works avoid eviction. The owner asked for a limit like a bank's, based on earnings.
+Chosen: An opt-in `borrowing` rule: a share of the wages paid over the last few weeks, plus an optional base, less the debt.
+Rejected: **A flat cap**, which ignores earnings. **A multiple of the current wage**, which lends in full to someone who takes a job and never works. **Calling in a debt that passes the limit**, a second way to lose that no screen announces. **Counting overdue rent**, since covering rent is what a loan is for.
+Reversibility: cheap until released; after that the field and `recentPayCents` are in campaigns and saves.
+
+### 2026-12-29 — S215: a limit too large to hold is held at the most a balance can
+Context: Wages times a share can pass the safe integer range where the wages, the share and even the limit do not, and the limit then came out a cent wrong.
+Chosen: `BigInt` for the one calculation, with the limit held at `Number.MAX_SAFE_INTEGER`. The rule's three numbers must be safe integers, checked when the campaign loads.
+Rejected: **Refusing a campaign whose limit could pass the range**, since it depends on wages not yet paid. **A bound on `percentOfPay`**, a policy the engine has no reason to set. **Bounds in the campaign schema**, which states types only; no other field's range is there, and the engine checks them all.
+Reversibility: cheap.
+
+### 2026-12-28 — S216: a rival is seated as the player
+Context: The first release of the game requires a rival that plays by the player's rules (contract §7.18).
 Chosen: A copy of the state puts the rival at `state.player` with its own week, and the player's resolvers and week systems run on it unchanged. Behaviour is opt-in under `rivalRules`. No `kindVersion` moves.
 Rejected: **A second set of rival resolvers**, which would drift from the player's. **An actor parameter through every system**, a change to most of the kind for the same result. **Raising the kind version**, with no shape change to a game without rivals.
 Reversibility: cheap until released; after that `rivalRules`, `AgentState.life` and the view field are public.

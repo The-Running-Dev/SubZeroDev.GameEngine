@@ -92,6 +92,8 @@ export const SIMULATION_REASON_CODES = [
   "insufficient_time",
   "wrong_location",
   "insufficient_funds",
+  // §7.17 — the lender refuses more debt than recent pay supports.
+  "credit_limit_reached",
   "action_enroll_course",
   "action_attend_class",
   "action_study",
@@ -240,6 +242,7 @@ const SIMULATION_REASON_TEXT: Readonly<Record<SimulationReasonCode, string>> = {
   insufficient_time: "That plan needs more time than you have left this week.",
   wrong_location: "You can't do that here.",
   insufficient_funds: "You can't afford that right now.",
+  credit_limit_reached: "Your recent pay doesn't support borrowing that much more.",
   action_enroll_course: "You enrolled in the course.",
   action_attend_class: "You attended class.",
   action_study: "You studied.",

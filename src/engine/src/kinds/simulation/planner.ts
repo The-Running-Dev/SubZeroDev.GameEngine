@@ -1,5 +1,5 @@
 /**
- * Simulation kind — the two rivals that plan a whole week (10-simulation-kind.md §7.17).
+ * Simulation kind — the two rivals that plan a whole week (10-simulation-kind.md §7.18).
  *
  * Both read only what `RivalTurn` carries: the options their own client would offer, their
  * own actor, and the campaign's public definitions. Neither draws randomness, so a rival is

@@ -1,5 +1,5 @@
 /**
- * S213 — a rival that lives the week by the player's rules (10 §7.17), played through the
+ * S216 — a rival that lives the week by the player's rules (10 §7.18), played through the
  * real engine over the Stable Life fixture.
  */
 import { describe, it, expect } from "vitest";
@@ -21,7 +21,7 @@ const rival: Edit = (source) => {
   source.scenarios[0]!.rivals = [{
     agentId: "rival",
     strategyId: "steady",
-    displayNameKey: "s213.title",
+    displayNameKey: "s216.title",
     startingBackgroundId: source.backgrounds[0]!.id,
   }];
 };
@@ -40,13 +40,13 @@ function play(...edits: Edit[]) {
   for (const edit of edits) edit(source);
   const { content, authoredText } = buildSimulationCampaign(source);
   const built = buildCampaign(
-    { id: "s213", kindId: "simulation", version: "1.0.0", titleKey: "s213.title", content },
-    [{ key: "s213.title", text: "S213" }, ...authoredText],
+    { id: "s216", kindId: "simulation", version: "1.0.0", titleKey: "s216.title", content },
+    [{ key: "s216.title", text: "S216" }, ...authoredText],
   );
   const registry = buildValidatedContentRegistry([built.value!], KINDS);
   if (!registry.ok) throw new Error(JSON.stringify(registry.errors));
   const engine = createEngine({ kinds: KINDS, registry: registry.value!, ids: { newGameId: () => "game", newSeed: () => "seed" } });
-  let state: GameState = engine.createGame({ campaignId: "s213", seed: "seed" }).value!;
+  let state: GameState = engine.createGame({ campaignId: "s216", seed: "seed" }).value!;
   const game = {
     get state() {
       return state;
@@ -81,7 +81,7 @@ function play(...edits: Edit[]) {
   return game;
 }
 
-describe("S213 — opt-in", () => {
+describe("S216 — opt-in", () => {
   it("without rivalRules a rival keeps the earlier behaviour and shape", () => {
     const game = play(rival).weeks(4);
     expect(game.kind.world.agents[0]!.life).toBeUndefined();
@@ -96,7 +96,7 @@ describe("S213 — opt-in", () => {
   });
 });
 
-describe("S213 — the rival and the player", () => {
+describe("S216 — the rival and the player", () => {
   it("acts through the player's rules", () => {
     const game = play(rival, fullRules).weeks(6);
     expect(game.kind.world.agents[0]!.actor.career.currentEmployment).toBeDefined();

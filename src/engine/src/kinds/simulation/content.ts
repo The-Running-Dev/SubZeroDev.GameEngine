@@ -462,7 +462,7 @@ export interface RivalConfig {
   startingBackgroundId: string;
   /** Applied once, at `initialState`, on top of the background. */
   initialConditions?: Modifier[];
-  /** §7.17 — the most actions the rival plans in one week. Absent is 14. */
+  /** §7.18 — the most actions the rival plans in one week. Absent is 14. */
   planningDepth?: number;
 }
 
@@ -642,7 +642,7 @@ export interface BusinessDefinition {
 // §7.10 Agents — only the strategy half; `AgentState` already lives in `state.ts`
 // ---------------------------------------------------------------------------
 
-/** §7.17 — what a rival decides from besides the public view and itself: what its own client
+/** §7.18 — what a rival decides from besides the public view and itself: what its own client
  *  would show it. `options` is §9.1's list for this actor at this point in its week. */
 export interface RivalTurn {
   options: readonly PlanningOption[];

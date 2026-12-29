@@ -215,19 +215,21 @@ export interface SimulationCampaign {
   rewards?: "all";
   /** §7.16. `"strict"` has `plan.add` refuse what the post-plan state would refuse. */
   planValidation?: "strict";
-  /** §7.17 — `"full"`: a rival lives the whole week through the player's own rules, finite
+  /** §7.18 — `"full"`: a rival lives the whole week through the player's own rules, finite
    *  positions, seats and homes are shared, and contested promotion paths are rolled. Absent
    *  leaves a rival the application-only seam. */
   rivalRules?: "full";
-  /** §7.17 — the `difficulties` entry in play. Its `rivalStartingAdvantages` are the only
+  /** §7.18 — the `difficulties` entry in play. Its `rivalStartingAdvantages` are the only
    *  advantage a rival gets. */
   difficultyId?: string;
-  /** §7.17 — `"enforced"`: travel to a location whose `unlockedBy` does not hold is refused. */
+  /** §7.18 — `"enforced"`: travel to a location whose `unlockedBy` does not hold is refused. */
   locationUnlocks?: "enforced";
   /** §7.16. `"weekly"` applies the home's need modifiers each week. */
   housingEffects?: "weekly";
   /** §7.16. Weekly interest on `debtCents`, in basis points. */
   debtInterestBasisPointsPerWeek?: number;
+  /** §7.17. What the player may owe before a lender refuses. Absent leaves borrowing unlimited. */
+  borrowing?: BorrowingRules;
   /** §7.16. `"apply"` makes the player's declared trait effects standing effects. */
   traitEffects?: "apply";
   /** §7.16. Actions that are otherwise possible anywhere and must instead be listed by the
@@ -240,6 +242,15 @@ export interface EmploymentRules {
   payRequiresAttendance?: boolean;
   allowJobChange?: boolean;
   enforceTermination?: boolean;
+}
+
+/** §7.17. The limit is `baseCents` plus `percentOfPay` percent of the wages paid over the last
+ *  `payWeeks` weeks. */
+export interface BorrowingRules {
+  payWeeks: number;
+  percentOfPay: number;
+  /** What someone with no recent pay may owe. Absent is 0. */
+  baseCents?: number;
 }
 
 /** Exactly one of `atOrBelow` and `atOrAbove` is set. */
