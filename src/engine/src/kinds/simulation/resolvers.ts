@@ -715,7 +715,7 @@ export const negotiateJobTermsResolver: ActionResolver = {
 // W54 — Education and Skills
 // ---------------------------------------------------------------------------
 
-const STUDY_UNITS_PER_SESSION = 1;
+export const STUDY_UNITS_PER_SESSION = 1;
 
 function attendanceFlagKey(courseId: string): string {
   return `attendedClass:${courseId}`;
@@ -836,7 +836,8 @@ export const studyResolver: ActionResolver = {
     if (!activeEnrollment(state, action.targetId)) return requirementUnmetError();
     const campaign = simulationCampaign(ctx);
     if (!locationAllows(state, campaign, "study")) return wrongLocationError();
-    if (enrolledThisWeek(state, activeEnrollment(state, action.targetId)!, campaign)) return notCommitted();
+    if (enrolledThisWeek(state, activeEnrollment(state, action.targetId)!, campaign)
+      || state.player.flags[uncommittedFlag(`course:${action.targetId}`)] === true) return notCommitted();
     const cost = fixedTimeCost(ctx, "study");
     if (availableTimeUnits(state) < cost) return insufficientTimeError();
     return { valid: true, errors: [], warnings: [], calculatedTimeCost: cost, calculatedMoneyCostCents: NO_MONEY_COST };
@@ -1390,10 +1391,12 @@ export const maintainItemResolver: ActionResolver = {
     const changes: StateChange[] = [
       { path: "calendar.spentTimeUnits", op: "increment", value: rule.timeCost, reason: "action_maintain_item", visible: true },
       { path: "player.finances.cashCents", op: "decrement", value: rule.costCents, previous: state.player.finances.cashCents, reason: "action_maintain_item", visible: true },
-      ...(failed ? [] : [{
-        path: `player.inventory.${item.instanceId}.weeksSinceMaintenance`, op: "set" as const, value: 0,
+      failed ? {
+        path: `checks.maintain.${item.instanceId}`, op: "set", value: "failure", reason: "check_failed", visible: true,
+      } : {
+        path: `player.inventory.${item.instanceId}.weeksSinceMaintenance`, op: "set", value: 0,
         previous: item.weeksSinceMaintenance, reason: "action_maintain_item", visible: true,
-      }]),
+      },
     ];
 
     return {

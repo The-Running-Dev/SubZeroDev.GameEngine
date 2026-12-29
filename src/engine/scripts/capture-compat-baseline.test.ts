@@ -28,6 +28,14 @@ describe("W104.2 compatibility baseline — v0.10.0 vs HEAD", () => {
     delete scene.body.bindings;
     // `SimulationView.planning` (10 §9.1) is likewise additive, and only the simulation kind's.
     delete (captured as { initialScene: { view?: { kindView?: { planning?: unknown } } } }).initialScene.view?.kindView?.planning;
+    // 0.10.0 called this home unreachable, though the campaign's winning run moves into it (S212).
+    // The recording keeps the warning; only that one, on that one home, may be missing now.
+    if (entry.label === "long-horizon-win") {
+      const withdrawn = (w: { code: string; path: string }): boolean => w.code === "unreachable_content" && w.path === "housing-upgraded";
+      const findings = (baseline as { validation: { warnings: { code: string; path: string }[] } }).validation;
+      expect(findings.warnings.some(withdrawn)).toBe(true);
+      findings.warnings = findings.warnings.filter((w) => !withdrawn(w));
+    }
     expect(captured).toEqual(baseline);
   });
 });

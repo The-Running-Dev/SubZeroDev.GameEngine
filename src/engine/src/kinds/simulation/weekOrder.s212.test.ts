@@ -141,7 +141,7 @@ describe("S212 — planning and chance", () => {
     expect(game.engine.serialize(game.state)).toBe(before);
   });
 
-  it("P4, P5: after a failed draw every entry runs as previewed", () => {
+  it("P5: after a failed draw every entry runs and none is skipped", () => {
     const game = negotiated(false);
     expect(game.kind.player.education.enrollments).toHaveLength(1);
     expect(game.week.filter((c) => c.reason === "action_skipped")).toEqual([]);

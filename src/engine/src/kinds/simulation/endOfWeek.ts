@@ -76,7 +76,7 @@
 import type { ResolutionEmitter } from "../../core/observability/types.js";
 import type { RngHandle } from "../../core/determinism/types.js";
 import type { OutcomeMessage, StateChange } from "../../core/kernel/reasons.js";
-import type { ActorState, Credential, CourseEnrollment, Employment, EvictionStage, InventoryItem, JobApplication, NeedKey, RelationshipState } from "./actor.js";
+import type { ActorState, CourseEnrollment, Employment, EvictionStage, InventoryItem, JobApplication, NeedKey, RelationshipState } from "./actor.js";
 import type { AttendanceTrackingConfig, RelationshipDriftRule, SimulationCampaign, SimulationNeedDeltas } from "./campaign.js";
 import type {
   AchievementDefinition,
@@ -99,7 +99,7 @@ import { SIMULATION_EVENTS } from "./events.js";
 import { collectModifiers, combineModifiers, insertStatusEffect } from "./modifiers.js";
 import { governingMaintenanceRule } from "./resolvers.js";
 import {
-  applyNeedDeltas, checkChance, endEmployment, grantRewards, offerOpportunity, passed, reachTier, rollCheck, syncOverdueBalance, takeJob,
+  applyNeedDeltas, awardCredential, checkChance, endEmployment, grantRewards, isUsable, offerOpportunity, passed, reachTier, rollCheck, syncOverdueBalance, takeJob,
   type CheckDegree,
 } from "./rules.js";
 import { enrolledThisWeek, passedThresholds, uncommittedFlag } from "./startOfWeek.js";
@@ -649,9 +649,13 @@ function promote(
     if (!target) continue;
     // §7.16 — `baseChance` is a percentage; a missed roll means no promotion this week.
     if (campaign?.checks === "roll" && world.checkRng) {
-      // A certain promotion draws nothing, and clears its chance by the whole of it.
-      const roll = path.baseChance < 100 ? world.checkRng(`player.promotion.${target.id}`).nextPercent() : 0;
-      if (roll > path.baseChance) break;
+      // Certain and impossible promotions draw nothing; a certain one clears its chance by the whole of it.
+      const roll = path.baseChance < 100 && path.baseChance > 0 ? world.checkRng(`player.promotion.${target.id}`).nextPercent() : 0;
+      if (path.baseChance <= 0 || roll > path.baseChance) {
+        changes.push({ path: `player.career.promotion.${target.id}.outcome`, op: "set", value: "passed_over", reason: "promotion_check_failed", visible: true });
+        messages.push({ key: "simulation.reason.promotion_check_failed", visible: true });
+        break;
+      }
       world.margin?.(target.id, path.baseChance - roll);
     }
     const corrected = campaign?.corrections === "apply";
@@ -721,8 +725,11 @@ function employment(
     messages.push(...promoted.messages);
   }
 
+  // An accepted offer never pays for the week it was accepted in, whoever was held before.
+  const tookOffer = world.acceptedOffers?.["player"] !== undefined && changed;
   const paidFor = world.campaign?.employmentRules && world.weekStartEmployment !== undefined
     ? world.weekStartEmployment
+    : tookOffer && held === undefined ? null
     : held !== undefined && (changed || before === undefined) ? held : undefined;
   return { state: next, changes, messages, ...(paidFor !== undefined ? { paidFor } : {}) };
 }
@@ -731,8 +738,46 @@ function findCourse(courses: readonly CourseDefinition[], courseId: string): Cou
   return courses.find((c) => c.id === courseId);
 }
 
-function attendanceFlagKey(courseId: string): string {
+export function attendanceFlagKey(courseId: string): string {
   return `attendedClass:${courseId}`;
+}
+
+export type CourseFailureRule = "attendance" | "missed_sessions" | "study" | "stress";
+
+/** The rules a course finishing on these figures would fail (§7.2). */
+export function failedCourseRules(
+  course: CourseDefinition,
+  at: Pick<CourseEnrollment, "weeksCompleted" | "attendedUnits" | "missedSessions" | "studyUnits">,
+  requiredStudyUnits: number,
+  stress: number,
+): CourseFailureRule[] {
+  const rules = course.failureRules;
+  return [
+    ...(attendancePercent(at) < rules.minimumAttendanceRatio ? ["attendance" as const] : []),
+    ...(at.missedSessions > rules.maximumMissedSessions ? ["missed_sessions" as const] : []),
+    ...(at.studyUnits < requiredStudyUnits ? ["study" as const] : []),
+    ...(rules.maximumStress !== undefined && stress > rules.maximumStress ? ["stress" as const] : []),
+  ];
+}
+
+/** Classes attended, of the course weeks so far. No week yet is nothing missed. */
+export function attendancePercent(at: Pick<CourseEnrollment, "weeksCompleted" | "attendedUnits">): number {
+  return at.weeksCompleted === 0 ? 100 : Math.round((at.attendedUnits / at.weeksCompleted) * 100);
+}
+
+/** §7.15 — a course week is one whose hours were committed at its start. The week of enrolling
+ *  is none at all; one whose hours did not fit is a missed session, no progress. */
+export function courseWeek(state: SimulationKindState, enrollment: CourseEnrollment, campaign: SimulationCampaign | undefined): CourseEnrollment {
+  const { flags } = state.player;
+  if (enrolledThisWeek(state, enrollment, campaign)) return enrollment;
+  if (flags[uncommittedFlag(`course:${enrollment.courseId}`)] === true) return { ...enrollment, missedSessions: enrollment.missedSessions + 1 };
+  const attended = flags[attendanceFlagKey(enrollment.courseId)] === true;
+  return {
+    ...enrollment,
+    weeksCompleted: enrollment.weeksCompleted + 1,
+    attendedUnits: enrollment.attendedUnits + (attended ? 1 : 0),
+    missedSessions: enrollment.missedSessions + (attended ? 0 : 1),
+  };
 }
 
 /** Real logic (W54). See this file's own header for the pass/fail rule and what a
@@ -764,38 +809,18 @@ function education(
     }
 
     const flagKey = attendanceFlagKey(enrollment.courseId);
-    const attended = flags[flagKey] === true;
     if (flagKey in flags) flags = { ...flags, [flagKey]: false };
 
-    // §7.15 — a course week is one whose hours were committed at its start. The week of
-    // enrolling is none at all; one whose hours did not fit is a missed session, no progress.
-    if (enrolledThisWeek(state, enrollment, campaign)) {
-      nextEnrollments.push(enrollment);
-      continue;
-    }
-    if (flags[uncommittedFlag(`course:${enrollment.courseId}`)] === true) {
-      nextEnrollments.push({ ...enrollment, missedSessions: enrollment.missedSessions + 1 });
+    const after = courseWeek(state, enrollment, campaign);
+    if (after.weeksCompleted === enrollment.weeksCompleted || after.weeksCompleted < course.durationWeeks) {
+      nextEnrollments.push(after);
       continue;
     }
 
-    const weeksCompleted = enrollment.weeksCompleted + 1;
-    const attendedUnits = enrollment.attendedUnits + (attended ? 1 : 0);
-    const missedSessions = enrollment.missedSessions + (attended ? 0 : 1);
-
-    if (weeksCompleted < course.durationWeeks) {
-      nextEnrollments.push({ ...enrollment, weeksCompleted, attendedUnits, missedSessions });
-      continue;
-    }
-
-    const attendanceRatio = Math.round((attendedUnits / weeksCompleted) * 100);
-    const failed = attendanceRatio < course.failureRules.minimumAttendanceRatio
-      || missedSessions > course.failureRules.maximumMissedSessions
-      || enrollment.studyUnits < course.failureRules.minimumStudyUnitsPerWeek * course.durationWeeks
-      || (course.failureRules.maximumStress !== undefined && state.player.needs.stress > course.failureRules.maximumStress);
-
-    if (failed) {
+    const required = course.failureRules.minimumStudyUnitsPerWeek * course.durationWeeks;
+    if (failedCourseRules(course, after, required, state.player.needs.stress).length > 0) {
       nextEnrollments.push({
-        ...enrollment, weeksCompleted, attendedUnits, missedSessions,
+        ...after,
         status: "failed", retainedProgress: course.failureRules.progressRetainedOnFailure,
       });
       if (!failedCourseIds.includes(course.id)) failedCourseIds = [...failedCourseIds, course.id];
@@ -803,7 +828,7 @@ function education(
       continue;
     }
 
-    nextEnrollments.push({ ...enrollment, weeksCompleted, attendedUnits, missedSessions, status: "completed" });
+    nextEnrollments.push({ ...after, status: "completed" });
     completed.push(course);
     if (!completedCourseIds.includes(course.id)) completedCourseIds = [...completedCourseIds, course.id];
     changes.push({ path: `player.education.enrollments.${course.id}.status`, op: "set", value: "completed", previous: "active", reason: "education_course_completed", visible: true });
@@ -819,15 +844,13 @@ function education(
     }
 
     if (course.awardsCredential !== undefined && course.awardsCredential !== "none") {
-      const credential: Credential = {
-        id: `${course.id}-credential-${state.calendar.currentWeek}`,
-        courseId: course.id,
-        awardedWeek: state.calendar.currentWeek,
-        level: course.awardsCredential,
-        labelKey: course.nameKey,
-      };
-      credentials = [...credentials, credential];
-      changes.push({ path: "player.education.credentials", op: "set", value: credential.id, reason: "education_credential_awarded", visible: true });
+      // Without `rewards: "all"` nothing else awards one, so there is nothing held to compare with.
+      const held = campaign?.rewards === "all" ? credentials : [];
+      const credential = awardCredential(held, course, course.awardsCredential, state.calendar.currentWeek);
+      if (credential) {
+        credentials = [...credentials, credential];
+        changes.push({ path: "player.education.credentials", op: "set", value: credential.id, reason: "education_credential_awarded", visible: true });
+      }
     }
   }
 
@@ -871,6 +894,8 @@ export function weekWageCents(
   payRequiresAttendance: boolean,
 ): Cents {
   if (payRequiresAttendance && state.player.flags["workedThisWeek"] !== true) return 0;
+  // §7.15 — hours that did not fit the week were not worked, so nothing is owed for them.
+  if (state.player.flags[uncommittedFlag("job")] === true) return 0;
   const job = findJob(jobs, employment.jobId);
   let pay = employment.weeklyPayCents;
   if (state.player.flags["workedOvertimeThisWeek"] === true && job?.compensation.overtimeRate) {
@@ -902,10 +927,10 @@ export function nextConsumption(
   });
 }
 
-/** What the `inventory` system charges for running the player's unbroken items. */
+/** What the `inventory` system charges for running the player's usable items. */
 export function itemRunningCostCents(inventory: readonly InventoryItem[], items: readonly ItemDefinition[]): Cents {
   return inventory.reduce((total, item) => {
-    if (item.condition <= 0) return total;
+    if (!isUsable(item)) return total;
     return total + (items.find((d) => d.id === item.definitionId)?.weeklyCostCents ?? 0);
   }, 0);
 }
@@ -913,11 +938,11 @@ export function itemRunningCostCents(inventory: readonly InventoryItem[], items:
 /** The week's rent, utilities and transport (W113). */
 export function housingChargeCents(state: SimulationKindState, items: readonly ItemDefinition[]): Cents {
   const housingState = state.player.housing;
-  // W113 — transport is waived while the player holds an unbroken (`condition > 0`)
+  // W113 — transport is waived while the player holds a usable (`condition > 0`)
   // inventory item whose definition is tagged `"vehicle"` (the kind's first
   // engine-reserved tag literal, §7.4/90-decisions W105.3). Utilities are never waived.
   const hasVehicle = state.player.inventory.some((item) => {
-    if (item.condition <= 0) return false;
+    if (!isUsable(item)) return false;
     const def = items.find((d) => d.id === item.definitionId);
     return def !== undefined && def.tags.includes("vehicle");
   });
@@ -1088,7 +1113,7 @@ function inventory(source: SimulationKindState, items: readonly ItemDefinition[]
 
   let activeEffects = state.activeEffects.filter((effect) => effect.sourceKind !== "item");
   for (const item of nextInventory) {
-    if (item.condition <= 0) continue;
+    if (!isUsable(item)) continue;
     const def = findItem(item.definitionId);
     if (!def || def.effects.length === 0) continue;
     const id = itemEffectId(item.instanceId);
@@ -1106,7 +1131,7 @@ function inventory(source: SimulationKindState, items: readonly ItemDefinition[]
     });
   }
 
-  // W112 — a broken item stops contributing its `weeklyCostCents`, the same rule the
+  // W112 — an unusable item stops contributing its `weeklyCostCents`, the same rule the
   // effects loop above already applies to `ItemDefinition.effects`. Unconditional and may
   // take `cashCents` negative, same as `housing`: no arrears mechanism (§7.5, 90-decisions
   // W105.2).
@@ -1147,7 +1172,7 @@ function inventory(source: SimulationKindState, items: readonly ItemDefinition[]
 
 /** Real logic (W53; revised W55, W113) — levies rent plus utilities plus effective transport
  *  (W113 — `HousingState.weeklyCostCents + utilitiesCents + effectiveTransportCents`, the
- *  latter zeroed while an unbroken `"vehicle"`-tagged item is owned) as one combined charge
+ *  latter zeroed while a usable `"vehicle"`-tagged item is owned) as one combined charge
  *  against `cashCents` unconditionally, same as W53: `cashCents` may go negative (§3's own ordering
  *  claim is proved by exactly this — rent charged before wages arrive genuinely overdraws,
  *  not merely "goes unpaid"). `missedCents` is *not* read back off the resulting negative
@@ -2060,6 +2085,8 @@ export interface WeekFigures {
   readonly shortfallCents: Cents;
   readonly lateFeeCents: Cents;
   readonly consumption: ReturnType<typeof nextConsumption>;
+  /** What `education` judged a finishing course's stress limit by. */
+  readonly courseStress: number;
 }
 
 interface EndOfWeekFrame {
@@ -2131,7 +2158,10 @@ const END_OF_WEEK_SYSTEMS: readonly SystemEntry<EndOfWeekFrame>[] = [
       ...(result.paidFor !== undefined ? { paidFor: result.paidFor } : {}),
     };
   }),
-  traced("education", (frame) => withChanges(frame, education(frame.state, frame.courses, frame.world.campaign))),
+  traced("education", (frame) => ({
+    ...withChanges(frame, education(frame.state, frame.courses, frame.world.campaign)),
+    figures: { ...frame.figures, courseStress: frame.state.player.needs.stress },
+  })),
   traced("finance_income", (frame) => withChanges(frame, financeIncome(
     frame.state, frame.jobs, frame.paidFor, frame.world.campaign?.employmentRules?.payRequiresAttendance === true,
   ))),
@@ -2203,7 +2233,7 @@ export function runEndOfWeek(
   items: readonly ItemDefinition[] = [],
   world: EndOfWeekWorld = {},
 ): { state: SimulationKindState; changes: StateChange[]; messages: OutcomeMessage[]; figures: WeekFigures } {
-  const figures: WeekFigures = { housingChargeCents: 0, shortfallCents: 0, lateFeeCents: 0, consumption: [] };
+  const figures: WeekFigures = { housingChargeCents: 0, shortfallCents: 0, lateFeeCents: 0, consumption: [], courseStress: 0 };
   const final = runSystems<EndOfWeekFrame>(
     { state, changes: [], messages: [], missedCents: 0, figures, emit, goalDefs, goalFailurePrecedence, jobs, courses, items, world },
     END_OF_WEEK_SYSTEMS,

@@ -1443,6 +1443,13 @@ what is left is this transport question on its own.
   missing content, but it changes the engine's load path for every host. **Revisit** when a client
   needs to branch on the difference.
 
+### Found by S213
+
+- **A change does not say what caused it.** `reward_deducted` after an event names no event, so a
+  weekly report can show only the event's own text beside it. Naming it needs a source on the core
+  `StateChange`, which ServiceContract also describes. **Revisit** at the next contract change the
+  two share, or when an acceptance case needs it.
+
 ## 3. Judgement Calls to Revisit (Settled for the MVP)
 
 Decided deliberately, each with a documented "revisit when." Listed here only as a pointer
@@ -1603,10 +1610,28 @@ Chosen: `corrections: "apply"` gates the fixes that change outcomes; the lenient
 Rejected: **Updating the replay snapshots**, which hides that old logs resolve differently. **A `kindVersion` bump**, which would break saves for campaigns that changed nothing. **Sharing only the arithmetic** between forecast and week, which drifts again at the next rule.
 Reversibility: cheap until released.
 
+### 2026-12-28 — S212: unusable is not broken, and random breakage stays deferred
+Context: The forecast called an item `broken` at zero condition while the saved item's `broken` stayed `false`, because nothing rolls `breakageChanceAtZeroCondition`.
+Chosen: The forecast reports `unusable` (zero condition, what every rule already reads) and `broken` (the stored flag) separately. The roll stays unbuilt.
+Rejected: **Setting `broken` when wear reaches zero**, which turns a declared chance into a certainty and changes existing saves. **Dropping `broken` from the forecast**, which leaves nowhere to show a breakage once the roll exists. **Rolling now**, which the game's approved design defers.
+Reversibility: cheap until released.
+
 ### 2026-12-28 — S212: a strict week is judged on the failed preview, and a job change waits for pay
 Context: A preview cannot both hide a roll and promise what the roll will allow, and a change of job mid-week paid one job's work at another's rate.
 Chosen: The game's corrected design. The preview fails every draw; `end_week` refuses only on the preview and skips what a real draw invalidates. An accepted offer takes effect after pay, held within the one `end_week` call, so no state and no `kindVersion` change. The new pay order is gated on `employmentRules`, leaving other campaigns' replays alone.
 Rejected: **Refusing the week after a draw**, which makes refusal depend on a roll. **A pending-change field on the actor**, saved state for something that never outlives one call.
+Reversibility: cheap until released.
+
+### 2026-12-28 — S213: the view answers where, what a job needs, and whether a course will fail
+Context: The game's acceptance cases ask for travel totals, a preview of each place, current and needed job values, and course failure risk. The view had none, and a client would have had to repeat the rules.
+Chosen: Three lists on `planning`, and `offeredAt` on an option. Additive, for every campaign, with no state or save change. Course risk is a verdict with its rules named, since a course never rolls.
+Rejected: **A multi-stop travel action**, since the game's design settled on one `travel` per stop. **A failure percentage**, which would be invented. **Values for every requirement**, which would reveal luck and counters.
+Reversibility: cheap until released; after that the field names are public.
+
+### 2026-12-29 — S213: the plan view separates fact from assumption
+Context: Review of S213 found four places where the view could mislead. A failed check read as certain, a destination's options ignored the route's own entries, a course's last miss was judged wrongly at both ends, and `offeredAt` did not say whether a place could be reached.
+Chosen: An entry's `changes` hold only what every roll shares, found by running the plan for each way its draws can fall. `outcomes` and `conditionalChanges` hold the rest. A route is added to the plan and the plan run again. A course has `weekOutcome` and `missesLeft`. `offeredAt` stays about the map and carries `reachableNow`.
+Rejected: **Marking every change after a draw conditional**, which loses what is certain. **Forbidding conditions on the plan**, a breaking rule to avoid a correct preview. **Listing only places reachable now**, which hides where an action is. **A second list for either**, which a client would have to join.
 Reversibility: cheap until released.
 
 ### 2026-12-28 — S213: a rival is seated as the player

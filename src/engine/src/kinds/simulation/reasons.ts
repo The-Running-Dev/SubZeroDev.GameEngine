@@ -70,7 +70,7 @@
  * that emits it (this file's own header discipline).
  *
  * W112 adds `item_cost_charged` — `endOfWeek.ts`'s `inventory` system levying the summed
- * `ItemDefinition.weeklyCostCents` of every owned, unbroken instance against `cashCents`
+ * `ItemDefinition.weeklyCostCents` of every owned, usable instance against `cashCents`
  * (§7.5, 90-decisions W105.2), the same single-total-charge shape as `rent_charged`.
  *
  * S136 adds `unexpected_params` — `advance.ts`'s refusal of a `params` key §4 does not
@@ -217,6 +217,7 @@ export const SIMULATION_REASON_CODES = [
   "rival_course_completed",
   "rival_won",
   "rival_out",
+  "promotion_check_failed",
   "housing_effect",
   "debt_interest",
   "trait_applied",
@@ -331,6 +332,7 @@ const SIMULATION_REASON_TEXT: Readonly<Record<SimulationReasonCode, string>> = {
   rival_course_completed: "Your rival finished a course.",
   rival_won: "Your rival got there first.",
   rival_out: "Your rival is out of the running.",
+  promotion_check_failed: "You were passed over for promotion.",
   housing_effect: "Your home made a difference to your week.",
   debt_interest: "Interest was added to your debt.",
   trait_applied: "Your character shaped where you start.",

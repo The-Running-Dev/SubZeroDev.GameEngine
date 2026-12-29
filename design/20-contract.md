@@ -6977,6 +6977,15 @@ interface InventoryItem {
 }
 ```
 
+**Unusable and broken are two facts.** An item is *unusable* at `condition` 0: it stays owned, and
+contributes no `effects`, no running cost, no waived transport and no `item` modifier on a check
+until `repair_item` restores it. Nothing else is read to decide that. `broken` is stored and only
+`repair_item` writes it, to `false`; wear reaching 0 does not set it, and a `broken` item above
+zero condition still works.
+
+**Random breakage is deferred.** `MaintenanceRule.breakageChanceAtZeroCondition` (§7.5) is accepted
+and does nothing, whatever its value: no roll is made and no item becomes `broken`.
+
 ### 6.11 Relationships
 
 **A relationship is held by the actor, not by the NPC.** Each actor carries their own record of
@@ -7409,7 +7418,7 @@ interface MaintenanceRule {
   timeCost: number;
   skillCheck?: CheckDefinition;     // §7.6
   conditionLossIfSkipped: number;
-  breakageChanceAtZeroCondition: number;
+  breakageChanceAtZeroCondition: number;   // deferred, not read (§6.10)
 }
 ```
 
@@ -7419,8 +7428,8 @@ per definition** — a definition is a template, `InventoryItem` (§6.10) the th
 owned, and a player may hold zero, one, or several instances of the same `ItemDefinition`.
 The `inventory` end-of-week system (§3) — the same pass that already decays `condition` and
 resyncs `activeEffects` from every owned instance — additionally sums `weeklyCostCents` (absent
-= 0) across every `InventoryItem` whose `condition > 0` (mirroring the existing rule that a
-broken item's `effects` stop contributing, §3) and charges the total against `cashCents`,
+= 0) across every `InventoryItem` whose `condition > 0` (mirroring the existing rule that an
+unusable item's `effects` stop contributing, §6.10) and charges the total against `cashCents`,
 **unconditionally**, running after `finance_income` and before `housing` — the same position
 and the same "wages before costs" ordering claim §3's own W53/W55 entry already states for
 rent, extended to a second cost that can also make `cashCents` go negative.
@@ -8307,8 +8316,9 @@ set, everything is summed and the effects apply to the sum, as before S212.
 
 A job or course that did not fit sets `player.flags["uncommitted:job"]` or
 `["uncommitted:course:<courseId>"]` for that week, with a `time_not_committed` change. `work`,
-`work_overtime` and that course's `attend_class` are then refused with `time_not_committed`, so the
-job pays no attendance wage. The course's week is a missed session and does not count toward its
+`work_overtime` and that course's `attend_class` and `study` are then refused with
+`time_not_committed`. The job pays nothing that week, whether or not `payRequiresAttendance` is set.
+The course's week is a missed session and does not count toward its
 duration.
 
 **Course weeks.** Under `corrections: "apply"` a course has no committed hours in the week of
@@ -8351,15 +8361,22 @@ interface JobDefinition { hiringCheck?: CheckDefinition }
   percentage. Chance is `clamp(50 + value − difficulty + Σ(weight × modifier value),
   minimumChance ?? 5, maximumChance ?? 95)`, `value` being the named skill or attribute. Each
   draw comes from a stream keyed by actor and subject, so one actor never shifts another's. A
-  `baseChance` of 100 draws nothing.
+  `baseChance` of 100 or 0, and a check whose chance is 100 or 0 with no margin to grade it, draw
+  nothing. A missed promotion adds a `promotion_check_failed` change and message, and a failed
+  maintenance check a `check_failed` change.
 - **`rewards: "all"`** applies every `Reward` type wherever one is declared, honours an outcome's
   `generatedEvents` and `generatedOpportunities`, and makes accepting a `job_offer` or `promotion`
   change the job. A reward must be well formed or the campaign is refused (§14);
+  a modifier's `durationWeeks`, if given, is a positive integer;
   a `skill` or `reputation` target is the bare key, and a skill must be one the campaign declares
   where it declares any. Two rewards from
-  one source in one week make two effects, the second's id suffixed `:1`. The change takes effect at the week's end, after pay, so `work` and the week's
-  committed hours stay the held job's. An accepted offer outranks an application resolving the same
-  week, which lapses. A `flag` reward's value is boolean. `unlock_location` and `unlock_course` set
+  one source in one week make two effects, the second's id suffixed `:1`. A completed course and a
+  `credential` reward award by one rule: a course's level is awarded once a week, whichever source
+  comes first, and a second level that week has its id suffixed `-1`. The
+  change of job takes effect at the week's end, after pay, so `work` and the week's committed hours
+  stay the held job's. An offer accepted
+  while unemployed pays nothing that week, with or without `employmentRules`. An accepted offer
+  outranks an application resolving the same week, which lapses. A `flag` reward's value is boolean. `unlock_location` and `unlock_course` set
   `player.flags["unlocked:<id>"]`; nothing yet reads `unlockedBy`.
 - **`planValidation: "strict"`** judges a plan on its preview, in which every draw made while the
   plan runs takes the worst roll (`maintain_item` with a `skillCheck` under `checks: "roll"`, and
@@ -8542,6 +8559,58 @@ could go either way is made, `events`, `opportunities` and `rivals` where the ca
 A condition that throws when read, such as one naming a field that does not exist, is unmet in the
 view (`requirement_unmet`), and `forecast` is absent where the week's end cannot read one.
 
+**What an entry changes (S213).** The preview takes every draw as failed (§7.16), so an entry's
+changes are sorted by what they rest on, and only the first list may be told as fact:
+
+| Field | Holds |
+|---|---|
+| `changes` | What happens however any roll falls. A check with a 0% or 100% chance is not a draw, so its result is here |
+| `outcomes` | Only where the entry itself draws as it runs: what each result would add to `changes`. Where earlier entries draw too, given that they fail |
+| `conditionalChanges` | What happens only if every earlier draw fails, as the preview assumes |
+
+Each list has visible changes only and is empty where the entry is refused. The engine finds them by
+running the plan once for every way its draws can fall; past 32 ways, nothing later is put in
+`changes`. No real roll is made or shown. `successChance` with no `outcomes` on an application or an
+event's answer means it is decided as the week ends. `remainingTimeUnits`, `cashCents`,
+`locationId`, `options` and `destinations` all follow the preview. What a draw did is known only from
+the week's own result.
+
+**The rest of the map (S213).** `planning.destinations` has every location but the one the plan ends
+at, nearest first, with those no way leads to last. A route is the cheapest in time, then in stops,
+then the first the map lists, under `travel`'s own rules: each place left lists `travel`, and
+entering a place costs its `travelTimeUnits`. There is no multi-stop action; a client adds one
+`travel` per stop. An available destination's `options` are the actions the place lists, `travel`
+aside, exactly as the view shows them once that route is planned: the engine adds the route's
+entries to the plan and runs it again, so a condition that reads the plan, the place or the time
+answers the same. A destination is refused with `event_response_pending`, with `wrong_location`
+where no way leads there, or with the reason `travel` gives on the way. Its `options` then show the
+prices of standing there, and none is available.
+
+**Where an action is offered (S213).** An option's `offeredAt` lists every location that offers the
+action and that a route leads to, nearest first. It says where the action is, not that the week
+still allows the way: that is `reachableNow`, which with its reason is the destination's own
+`available`. A place no route leads to is left out, so an empty list means there is no such place.
+
+**Jobs (S213).** `planning.jobs` has every job of the campaign, posted or not. A requirement carries
+its values only where it is one comparison on a figure this view shows. Any other, one on `luck` or a
+counter included, says only whether it is met.
+
+**Courses (S213).** `planning.courses` has every active course. Apart from `weeksLeft`, its figures
+are as this week leaves them if it ends on this plan. `classThisWeek` is `"none"` in the week of
+enrolling and in one whose hours did not fit. The rules and the stress are those the week's end
+judges a finishing course by.
+
+| `weekOutcome` | `risk` | Means |
+|---|---|---|
+| `continues` | `none` | On pace, with a miss to spare |
+| `continues` | `at_risk` | A rule would fail the course on these figures, study held to the weeks done so far; or `missesLeft` is 0 and classes remain, so the next miss fails it (`missed_sessions`) |
+| `completes` | `none` | It passes this week, however few misses are left |
+| `fails` | `at_risk` | It fails this week on this plan, and attending every class left would not by itself fail it |
+| any but `completes` | `certain` | Attending every class left would still fail it, on attendance or missed sessions |
+
+`risks` names the rules. A study shortfall too large to make up is not worked out: it stays
+`at_risk`.
+
 **Goal progress.** Under `corrections: "apply"` each active goal's `progressNotes` in the view has
 one note per top-level clause of its `conditions` (the children of `all` or `any`, else the whole
 condition), with `currentValue` and `targetValue` set for a comparison and `null` otherwise. The
@@ -8570,7 +8639,11 @@ valid `plan.remove` index — is projection, in `SimulationView.plan` below.
 interface SimulationPlanning {          // `SimulationView.planning`: what the plan does, computed by the resolvers
   entries: { index: number; actionType: ActionType; targetId?: string; ok: boolean;
              reasonCode?: string; messageKey?: LocKey; timeCost: number; moneyCostCents: Cents; successChance?: number;
-             certainty?: "guaranteed" | "conditional" }[];   // set where `ok`
+             certainty?: "guaranteed" | "conditional";   // set where `ok`
+             changes: StateChange[];       // S213: what happens however any roll falls
+             outcomes?: { result: "success" | "failure"; changes: StateChange[] }[];   // where the entry draws
+             conditionalChanges: StateChange[];   // what rests on earlier draws failing
+             remainingTimeUnits: number }[];
   plannedTimeUnits: number;
   remainingTimeUnits: number;
   locationId: string;                   // where the player stands once the plan has run
@@ -8578,13 +8651,59 @@ interface SimulationPlanning {          // `SimulationView.planning`: what the p
   options: { actionType: ActionType; targetId?: string; choiceId?: string; available: boolean;
              reasonCode?: string; messageKey?: LocKey; unmet?: LocKey[];
              successChance?: number;    // under `checks: "roll"`; the roll itself is never projected
-             timeCost: number; moneyCostCents: Cents }[];
+             timeCost: number; moneyCostCents: Cents;
+             offeredAt?: { locationId: string; reachableNow: boolean;   // where this place does not list it
+                           reasonCode?: string; messageKey?: LocKey }[] }[];
+  destinations: PlanningDestination[];  // S213, as are the next two
+  jobs: JobStanding[];
+  courses: CourseStanding[];
   forecast?: { wageCents: Cents; housingChargeCents: Cents; shortfallCents: Cents; interestCents: Cents;
               consumption: { group: string; definitionId?: string }[];
               severanceCents: Cents; runningCostCents: Cents; lateFeeCents: Cents;
               cashCents: Cents; debtCents: Cents; overdueRentCents: Cents;   // at the next week's start
               nextCommittedTimeUnits: number; dismissed: boolean;
+              nextUncommitted: string[];   // what will not fit next week: "job", "course:<courseId>"
+              wear: { instanceId: string; condition: number;   // items whose condition the week changes
+                      unusable: boolean;   // zero condition (§6.10)
+                      broken: boolean }[];   // the stored flag, which wear never sets
               uncertain: ("events" | "opportunities" | "checks" | "rivals")[] };
+}
+
+interface PlanningDestination {
+  locationId: string;
+  available: boolean;
+  reasonCode?: string; messageKey?: LocKey;
+  route: string[];                 // the `travel` targets to add, in order; empty where no way leads here
+  timeCost?: number;               // the whole route; absent where no way leads here
+  moneyCostCents: Cents;
+  shortfallTimeUnits?: number;
+  options: SimulationPlanning["options"];
+}
+
+interface JobStanding {
+  jobId: string;
+  open: boolean;                   // among the current openings
+  weeklyPayCents: Cents; weeklyTimeUnits: number;   // what a new hire starts on
+  requirements: { type: RequirementType; messageKey: LocKey; met: boolean;
+                  operator?: ComparisonOperator;
+                  currentValue?: number | string | boolean; targetValue?: number | string | boolean }[];
+}
+
+interface CourseStanding {
+  courseId: string;
+  weeksLeft: number;               // course weeks still to complete, counting this one
+  durationWeeks: number;
+  classThisWeek: "planned" | "unplanned" | "none";
+  attendancePercent: number; minimumAttendancePercent: number;
+  missedSessions: number; maximumMissedSessions: number;
+  missesLeft: number;
+  studyUnits: number; requiredStudyUnits: number;   // for the whole course
+  studyUnitsPerWeek: number;
+  studyUnitsDue: number;           // to keep pace by the end of this week
+  studySessionsNeeded: number;     // `study` actions still short of that
+  weekOutcome: "continues" | "completes" | "fails";
+  risk: "none" | "at_risk" | "certain";
+  risks: ("attendance" | "missed_sessions" | "study" | "stress")[];
 }
 
 interface SimulationView {
@@ -8805,7 +8924,7 @@ namespace exempt from §12's completeness rule.
 | `career_tier_reached`, `job_started`, `job_ended`, `job_promoted`, `termination_warning`, `job_terminated`, `severance_paid` | hiring, job changes, promotion and `enforceTermination` (§7.15) |
 | `job_time_committed`, `already_worked` | `employmentRules.commitsTime`: the weekly commitment, and the refusal of a second `work` (§7.15) |
 | `item_consumed`, `need_threshold`, `need_time_committed`, `event_effect`, `overdue_balance_updated` | consumables, need thresholds, one-time event effects and the overdue total (§7.15) |
-| `reward_granted`, `hiring_check_failed`, `housing_effect`, `debt_interest`, `trait_applied` | the §7.16 rules |
+| `reward_granted`, `hiring_check_failed`, `promotion_check_failed`, `housing_effect`, `debt_interest`, `trait_applied` | the §7.16 rules |
 | `reward_deducted` | a reward that lowers a value, under `corrections: "apply"` (§7.15); `reward_granted` otherwise |
 | `time_not_committed`, `running_cost_owed` | a commitment that did not fit, and a running cost added to debt (§7.15) |
 | `action_skipped`, `application_lapsed` | the strict week's skip, and an application an accepted offer outranks (§7.15, §7.16) |
@@ -9071,7 +9190,10 @@ total, run once at registry construction, before the registry is frozen. Tiered 
 
 - Unreachable content: a `GoalDefinition` no `ScenarioDefinition.goalIds` ever names; a
   `JobDefinition`/`HousingDefinition`/`ItemDefinition` no scenario's starting state, no
-  `EmployerDefinition`, and no `Reward`/opportunity ever references.
+  `EmployerDefinition`, and no `Reward`/opportunity ever references. Items and homes are all
+  reachable where a location the player can travel to permits `shop` or `move_housing`: each
+  location left on the way is connected onward and permits `travel`. Under `rewards: "all"` an
+  item a reward grants is reachable too.
 - An `AchievementDefinition.condition` (§7.9) referencing a counter or flag key nothing in the
   campaign's content ever writes — satisfiable only by chance, not by design.
 

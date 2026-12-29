@@ -70,8 +70,9 @@ set, everything is summed and the effects apply to the sum, as before S212.
 
 A job or course that did not fit sets `player.flags["uncommitted:job"]` or
 `["uncommitted:course:<courseId>"]` for that week, with a `time_not_committed` change. `work`,
-`work_overtime` and that course's `attend_class` are then refused with `time_not_committed`, so the
-job pays no attendance wage. The course's week is a missed session and does not count toward its
+`work_overtime` and that course's `attend_class` and `study` are then refused with
+`time_not_committed`. The job pays nothing that week, whether or not `payRequiresAttendance` is set.
+The course's week is a missed session and does not count toward its
 duration.
 
 **Course weeks.** Under `corrections: "apply"` a course has no committed hours in the week of

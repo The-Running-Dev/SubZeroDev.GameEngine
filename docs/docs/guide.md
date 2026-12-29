@@ -4,13 +4,15 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 65a90c85622c3bd1a2f459f51dc180768b82c8e5fb69416a921252db899a97d3 -->
+<!-- design-digest: ab326a5585ad86bdd5a899e33ec811e43b7ac13bfebdc7c0d9c2c28eeaff92ce -->
 
-<!-- design-digest: 65a90c85622c3bd1a2f459f51dc180768b82c8e5fb69416a921252db899a97d3 -->
+<!-- design-digest: ab326a5585ad86bdd5a899e33ec811e43b7ac13bfebdc7c0d9c2c28eeaff92ce -->
 
-<!-- design-digest: 65a90c85622c3bd1a2f459f51dc180768b82c8e5fb69416a921252db899a97d3 -->
+<!-- design-digest: ab326a5585ad86bdd5a899e33ec811e43b7ac13bfebdc7c0d9c2c28eeaff92ce -->
 
-<!-- design-digest: 65a90c85622c3bd1a2f459f51dc180768b82c8e5fb69416a921252db899a97d3 -->
+<!-- design-digest: ab326a5585ad86bdd5a899e33ec811e43b7ac13bfebdc7c0d9c2c28eeaff92ce -->
+
+<!-- design-digest: ab326a5585ad86bdd5a899e33ec811e43b7ac13bfebdc7c0d9c2c28eeaff92ce -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -1051,13 +1053,13 @@ Important constraints:
 - Hidden exact economy values project as bands (`cold`/`steady`/`hot`), not raw optimization
   inputs a player could game the job-availability formula with.
 - **An item's `weeklyCostCents` is a running cost, charged per owned instance.** The inventory
-  system sums it across every unbroken owned item and charges the total unconditionally,
+  system sums it across every usable owned item and charges the total unconditionally,
   alongside condition decay, in the same pass and by the same "wages before costs" rule rent
   already follows — there is no arrears or repossession mechanism for an unpaid item cost.
 - **Housing's weekly charge can carry three components, not just rent.** `weeklyCostCents`,
   `utilitiesCents`, and `transportCents` post as one combined levy, and any shortfall feeds the
   same arrears/eviction pipeline rent alone used to drive. Transport is waived for a week the
-  player owns an unbroken item tagged the reserved literal `"vehicle"` — the one tag value this
+  player owns a usable item tagged the reserved literal `"vehicle"` — the one tag value this
   kind's engine code itself reads, everywhere else `tags` is free-text content metadata. **The
   waiver is invisible in the projection.** It only changes the amount charged; the player view's
   `HousingState` fields still show the stamped, non-zero `transportCents` regardless of whether
