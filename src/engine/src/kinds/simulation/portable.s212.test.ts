@@ -31,6 +31,11 @@ const weekRules = {
   housingEffects: "weekly",
   debtInterestBasisPointsPerWeek: 100,
   borrowing: { payWeeks: 4, percentOfPay: 50, baseCents: 0 },
+  raises: { waitWeeks: 8, ceilingBasisPoints: 1500, charismaPercent: 50, performancePercent: 50 },
+  performanceRules: "factors",
+  rivalRules: "full",
+  locationUnlocks: "enforced",
+  actionTimeCosts: { withdraw_savings: 1 },
   traitEffects: "apply",
   locationGatedActions: ["eat", "rest"],
 } as const;
@@ -39,6 +44,15 @@ function built(): BuiltCampaign {
   const source = structuredClone(stableLifeSource);
   Object.assign(source, structuredClone(weekRules));
   source.jobs[0]!.hiringCheck = { attribute: "discipline", difficulty: 10 };
+  source.jobs[0]!.performance = {
+    factors: [{ source: "attendance", key: "attendanceRatio", weight: 4 }, { source: "need", key: "stress", weight: -1 }],
+    weeklyDriftToward: 50, minimumAcceptable: 30, warningsBeforeTermination: 2,
+  };
+  source.jobs[0]!.terminationRules = [{
+    code: "attendance_too_low", warningsBeforeTermination: 1, messageKey: "s212.title", warningMessageKey: "s212.title",
+    condition: { field: "player.career.currentEmployment.attendanceRatio", operator: "less_than", value: 60 },
+  }];
+  source.locations[0]!.actionTypes.push("deposit_savings", "withdraw_savings");
   source.items = [{
     id: "item-rice", name: { key: "s212.rice", text: "Rice" }, description: { key: "s212.rice.d", text: "Rice." }, category: "food",
     purchasePriceCents: 500, baseResaleValueCents: 0, effects: [], stacking: "stack", requirements: [], tags: [],

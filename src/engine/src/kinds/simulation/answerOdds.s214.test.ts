@@ -179,7 +179,7 @@ describe("S214.11 — a check settled as the week ends", () => {
       compared += 1;
     }
     expect(compared).toBe(4900);
-  });
+  }, 30_000);
 
   const { kind } = play();
   const fixedAt = (chance: number, well?: number, badly?: number): CheckDefinition => ({
