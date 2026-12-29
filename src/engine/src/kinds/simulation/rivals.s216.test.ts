@@ -236,6 +236,7 @@ describe("S216 — what a rival can take", () => {
         unlockedBy: { field: "player.finances.cashCents", operator: "greater_than", value: 1_000_000_000 },
       });
       (home.connections as string[]).push("club");
+      (home.actionTypes as string[]).push("travel");
     };
     const refused = play(rival, fullRules, locked).act("plan.add", { actionType: "travel", targetId: "club" });
     expect(refused.errors).toContainEqual(expect.objectContaining({ code: "requirement_unmet" }));
