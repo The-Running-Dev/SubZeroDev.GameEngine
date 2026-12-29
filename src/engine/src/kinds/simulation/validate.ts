@@ -600,7 +600,9 @@ function validateRewards(content: SimulationCampaign): ValidationError[] {
       return shaped ? validateModifiers([modifier as Modifier]) : [error("invalid_tuning_value", "rewards.modifier")];
     }
     const valid = ({
-      money: () => integer(value),
+      // `keepCents` is the part of a loss an event's answer never gives back (§7.6).
+      money: () => integer(value) && (reward.parameters?.["keepCents"] === undefined || content.corrections !== "apply"
+        || (integer(reward.parameters["keepCents"]) && (reward.parameters["keepCents"] as number) >= 0)),
       skill: () => key(target) && integer(value) && (value as number) >= 0 && (value as number) <= 100,
       attribute: () => integer(value),
       reputation: () => key(target) && integer(value),

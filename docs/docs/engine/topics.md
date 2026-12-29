@@ -47,38 +47,38 @@ Index page: [Simulation Kind — Contract](10-simulation-kind.md).
 | Section | Topic | KB | Canonical lines |
 |---|---|---|---|
 | 1 | [What This Kind Is](simulation-kind/01-what-this-kind-is.md) | 0.6 | design/20-contract.md:5603-5614 |
-| 2 | [KindState — What Belongs Here](simulation-kind/02-kindstate-what-belongs-here.md) | 30.4 | design/20-contract.md:5615-6190 |
-| 3 | [The Turn Is a Week](simulation-kind/03-the-turn-is-a-week.md) | 6.6 | design/20-contract.md:6191-6293 |
-| 4 | [Actions — One Model, Richer Verbs](simulation-kind/04-actions-one-model-richer-verbs.md) | 7.8 | design/20-contract.md:6294-6431 |
-| 5 | [Resolution and StateChange](simulation-kind/05-resolution-and-statechange.md) | 5.9 | design/20-contract.md:6432-6549 |
-| 6 | [Player State](simulation-kind/06-player-state.md) | 20.1 | design/20-contract.md:6550-7066 |
-| 7 | [Content Definition Types](simulation-kind/07-content-definition-types.md) | 2.6 | design/20-contract.md:7067-7102 |
-| 7.1 | [Modifiers and Rewards](simulation-kind/content-definition-types/01-modifiers-and-rewards.md) | 6.8 | design/20-contract.md:7103-7208 |
-| 7.2 | [Jobs](simulation-kind/content-definition-types/02-jobs.md) | 2.0 | design/20-contract.md:7209-7285 |
-| 7.3 | [Courses](simulation-kind/content-definition-types/03-courses.md) | 0.9 | design/20-contract.md:7286-7318 |
-| 7.4 | [Housing](simulation-kind/content-definition-types/04-housing.md) | 4.1 | design/20-contract.md:7319-7391 |
-| 7.5 | [Items](simulation-kind/content-definition-types/05-items.md) | 2.5 | design/20-contract.md:7392-7444 |
-| 7.6 | [Events](simulation-kind/content-definition-types/06-events.md) | 2.1 | design/20-contract.md:7445-7526 |
-| 7.7 | [NPCs — Definition and Runtime State](simulation-kind/content-definition-types/07-npcs-definition-and-runtime-state.md) | 4.3 | design/20-contract.md:7527-7621 |
-| 7.8 | [Goals, Scenarios, and Difficulty](simulation-kind/content-definition-types/08-goals-scenarios-and-difficulty.md) | 3.8 | design/20-contract.md:7622-7706 |
-| 7.9 | [Supporting Definitions](simulation-kind/content-definition-types/09-supporting-definitions.md) | 3.2 | design/20-contract.md:7707-7806 |
-| 7.10 | [Agents — Engine-Owned Strategy, Definition, and Runtime State](simulation-kind/content-definition-types/10-agents-engine-owned-strategy-definition-and-runtime-state.md) | 4.0 | design/20-contract.md:7807-7868 |
-| 7.11 | [The Campaign Envelope and Weekly Tuning](simulation-kind/content-definition-types/11-the-campaign-envelope-and-weekly-tuning.md) | 6.9 | design/20-contract.md:7869-7980 |
-| 7.12 | [Projects and Businesses (W101)](simulation-kind/content-definition-types/12-projects-and-businesses-w101.md) | 3.6 | design/20-contract.md:7981-8048 |
-| 7.13 | [Event Chains (W102)](simulation-kind/content-definition-types/13-event-chains-w102.md) | 3.8 | design/20-contract.md:8049-8117 |
-| 7.14 | [Remaining Campaign Physics (#524)](simulation-kind/content-definition-types/14-remaining-campaign-physics-524.md) | 9.9 | design/20-contract.md:8118-8254 |
-| 7.15 | [Week Rules: Employment, Needs, Possessions and Rent (S212)](simulation-kind/content-definition-types/15-week-rules-employment-needs-possessions-and-rent-s212.md) | 5.2 | design/20-contract.md:8255-8342 |
-| 7.16 | [Week Rules: Checks, Rewards, Planning and Money (S212)](simulation-kind/content-definition-types/16-week-rules-checks-rewards-planning-and-money-s212.md) | 4.1 | design/20-contract.md:8343-8401 |
-| 8 | [Conditions and Requirements](simulation-kind/08-conditions-and-requirements.md) | 7.0 | design/20-contract.md:8402-8516 |
-| 9 | [Projection](simulation-kind/09-projection.md) | 15.5 | design/20-contract.md:8517-8808 |
-| 10 | [Reason Codes](simulation-kind/10-reason-codes.md) | 11.6 | design/20-contract.md:8809-8944 |
-| 11 | [Events](simulation-kind/11-events.md) | 1.6 | design/20-contract.md:8945-8972 |
-| 12 | [Terminal Identity](simulation-kind/12-terminal-identity.md) | 5.4 | design/20-contract.md:8973-9058 |
-| 13 | [Determinism](simulation-kind/13-determinism.md) | 0.7 | design/20-contract.md:9059-9071 |
-| 14 | [Validation](simulation-kind/14-validation.md) | 7.9 | design/20-contract.md:9072-9174 |
-| 15 | [What Was Ported, and What Was Found Along the Way](simulation-kind/15-what-was-ported-and-what-was-found-along-the-way.md) | 11.6 | design/20-contract.md:9175-9332 |
-| 16 | [Save Migration (W102)](simulation-kind/16-save-migration-w102.md) | 5.4 | design/20-contract.md:9333-9409 |
-| 17 | [Content Adoption](simulation-kind/17-content-adoption.md) | 1.2 | design/20-contract.md:9410-9425 |
+| 2 | [KindState — What Belongs Here](simulation-kind/02-kindstate-what-belongs-here.md) | 31.6 | design/20-contract.md:5615-6205 |
+| 3 | [The Turn Is a Week](simulation-kind/03-the-turn-is-a-week.md) | 6.6 | design/20-contract.md:6206-6308 |
+| 4 | [Actions — One Model, Richer Verbs](simulation-kind/04-actions-one-model-richer-verbs.md) | 7.8 | design/20-contract.md:6309-6446 |
+| 5 | [Resolution and StateChange](simulation-kind/05-resolution-and-statechange.md) | 5.9 | design/20-contract.md:6447-6564 |
+| 6 | [Player State](simulation-kind/06-player-state.md) | 20.1 | design/20-contract.md:6565-7081 |
+| 7 | [Content Definition Types](simulation-kind/07-content-definition-types.md) | 2.6 | design/20-contract.md:7082-7117 |
+| 7.1 | [Modifiers and Rewards](simulation-kind/content-definition-types/01-modifiers-and-rewards.md) | 6.8 | design/20-contract.md:7118-7223 |
+| 7.2 | [Jobs](simulation-kind/content-definition-types/02-jobs.md) | 2.0 | design/20-contract.md:7224-7300 |
+| 7.3 | [Courses](simulation-kind/content-definition-types/03-courses.md) | 0.9 | design/20-contract.md:7301-7333 |
+| 7.4 | [Housing](simulation-kind/content-definition-types/04-housing.md) | 4.1 | design/20-contract.md:7334-7406 |
+| 7.5 | [Items](simulation-kind/content-definition-types/05-items.md) | 2.5 | design/20-contract.md:7407-7459 |
+| 7.6 | [Events](simulation-kind/content-definition-types/06-events.md) | 3.4 | design/20-contract.md:7460-7561 |
+| 7.7 | [NPCs — Definition and Runtime State](simulation-kind/content-definition-types/07-npcs-definition-and-runtime-state.md) | 4.3 | design/20-contract.md:7562-7656 |
+| 7.8 | [Goals, Scenarios, and Difficulty](simulation-kind/content-definition-types/08-goals-scenarios-and-difficulty.md) | 3.8 | design/20-contract.md:7657-7741 |
+| 7.9 | [Supporting Definitions](simulation-kind/content-definition-types/09-supporting-definitions.md) | 3.2 | design/20-contract.md:7742-7841 |
+| 7.10 | [Agents — Engine-Owned Strategy, Definition, and Runtime State](simulation-kind/content-definition-types/10-agents-engine-owned-strategy-definition-and-runtime-state.md) | 4.0 | design/20-contract.md:7842-7903 |
+| 7.11 | [The Campaign Envelope and Weekly Tuning](simulation-kind/content-definition-types/11-the-campaign-envelope-and-weekly-tuning.md) | 6.9 | design/20-contract.md:7904-8015 |
+| 7.12 | [Projects and Businesses (W101)](simulation-kind/content-definition-types/12-projects-and-businesses-w101.md) | 3.6 | design/20-contract.md:8016-8083 |
+| 7.13 | [Event Chains (W102)](simulation-kind/content-definition-types/13-event-chains-w102.md) | 3.8 | design/20-contract.md:8084-8152 |
+| 7.14 | [Remaining Campaign Physics (#524)](simulation-kind/content-definition-types/14-remaining-campaign-physics-524.md) | 9.9 | design/20-contract.md:8153-8289 |
+| 7.15 | [Week Rules: Employment, Needs, Possessions and Rent (S212)](simulation-kind/content-definition-types/15-week-rules-employment-needs-possessions-and-rent-s212.md) | 5.3 | design/20-contract.md:8290-8378 |
+| 7.16 | [Week Rules: Checks, Rewards, Planning and Money (S212)](simulation-kind/content-definition-types/16-week-rules-checks-rewards-planning-and-money-s212.md) | 4.1 | design/20-contract.md:8379-8437 |
+| 8 | [Conditions and Requirements](simulation-kind/08-conditions-and-requirements.md) | 7.0 | design/20-contract.md:8438-8552 |
+| 9 | [Projection](simulation-kind/09-projection.md) | 16.8 | design/20-contract.md:8553-8867 |
+| 10 | [Reason Codes](simulation-kind/10-reason-codes.md) | 11.6 | design/20-contract.md:8868-9003 |
+| 11 | [Events](simulation-kind/11-events.md) | 1.6 | design/20-contract.md:9004-9031 |
+| 12 | [Terminal Identity](simulation-kind/12-terminal-identity.md) | 5.4 | design/20-contract.md:9032-9117 |
+| 13 | [Determinism](simulation-kind/13-determinism.md) | 0.7 | design/20-contract.md:9118-9130 |
+| 14 | [Validation](simulation-kind/14-validation.md) | 7.9 | design/20-contract.md:9131-9233 |
+| 15 | [What Was Ported, and What Was Found Along the Way](simulation-kind/15-what-was-ported-and-what-was-found-along-the-way.md) | 11.6 | design/20-contract.md:9234-9391 |
+| 16 | [Save Migration (W102)](simulation-kind/16-save-migration-w102.md) | 5.4 | design/20-contract.md:9392-9468 |
+| 17 | [Content Adoption](simulation-kind/17-content-adoption.md) | 1.2 | design/20-contract.md:9469-9484 |
 
 ## World-Graph Kind — Contract
 
@@ -86,21 +86,21 @@ Index page: [World-Graph Kind — Contract](12-world-graph-kind.md).
 
 | Section | Topic | KB | Canonical lines |
 |---|---|---|---|
-| 1 | [What This Kind Is](world-graph-kind/01-what-this-kind-is.md) | 1.6 | design/20-contract.md:9457-9481 |
-| 2 | [Why It Is a Kind](world-graph-kind/02-why-it-is-a-kind.md) | 1.4 | design/20-contract.md:9482-9504 |
-| 3 | [KindState — What Belongs Here](world-graph-kind/03-kindstate-what-belongs-here.md) | 31.9 | design/20-contract.md:9505-10071 |
-| 4 | [The Turn Is a Tick Batch](world-graph-kind/04-the-turn-is-a-tick-batch.md) | 23.6 | design/20-contract.md:10072-10458 |
-| 5 | [Batch Invariance — and the Two Seam Changes It Forced](world-graph-kind/05-batch-invariance-and-the-two-seam-changes-it-forced.md) | 2.0 | design/20-contract.md:10459-10490 |
-| 6 | [Actions — One Model, Spatial Verbs](world-graph-kind/06-actions-one-model-spatial-verbs.md) | 2.4 | design/20-contract.md:10491-10527 |
-| 7 | [Scene, Available Actions, and the Parameter Problem](world-graph-kind/07-scene-available-actions-and-the-parameter-problem.md) | 2.3 | design/20-contract.md:10528-10565 |
-| 8 | [Status, Win, Loss, and Terminal Identity](world-graph-kind/08-status-win-loss-and-terminal-identity.md) | 3.8 | design/20-contract.md:10566-10631 |
-| 9 | [Determinism Beyond the Seed](world-graph-kind/09-determinism-beyond-the-seed.md) | 11.3 | design/20-contract.md:10632-10826 |
-| 10 | [Projection](world-graph-kind/10-projection.md) | 9.0 | design/20-contract.md:10827-11069 |
-| 11 | [Reason Codes](world-graph-kind/11-reason-codes.md) | 9.8 | design/20-contract.md:11070-11207 |
-| 12 | [Events](world-graph-kind/12-events.md) | 5.7 | design/20-contract.md:11208-11282 |
-| 13 | [StateChange at Batch Grain](world-graph-kind/13-statechange-at-batch-grain.md) | 8.6 | design/20-contract.md:11283-11414 |
-| 14 | [Content, Definitions, and Packs](world-graph-kind/14-content-definitions-and-packs.md) | 36.6 | design/20-contract.md:11415-12194 |
-| 15 | [Validation](world-graph-kind/15-validation.md) | 20.8 | design/20-contract.md:12195-12728 |
-| 16 | [Replay](world-graph-kind/16-replay.md) | 0.7 | design/20-contract.md:12729-12740 |
-| 17 | [What Remains in the Game Repository](world-graph-kind/17-what-remains-in-the-game-repository.md) | 1.8 | design/20-contract.md:12741-12764 |
-| 18 | [Content Adoption](world-graph-kind/18-content-adoption.md) | 1.4 | design/20-contract.md:12765-12783 |
+| 1 | [What This Kind Is](world-graph-kind/01-what-this-kind-is.md) | 1.6 | design/20-contract.md:9516-9540 |
+| 2 | [Why It Is a Kind](world-graph-kind/02-why-it-is-a-kind.md) | 1.4 | design/20-contract.md:9541-9563 |
+| 3 | [KindState — What Belongs Here](world-graph-kind/03-kindstate-what-belongs-here.md) | 31.9 | design/20-contract.md:9564-10130 |
+| 4 | [The Turn Is a Tick Batch](world-graph-kind/04-the-turn-is-a-tick-batch.md) | 23.6 | design/20-contract.md:10131-10517 |
+| 5 | [Batch Invariance — and the Two Seam Changes It Forced](world-graph-kind/05-batch-invariance-and-the-two-seam-changes-it-forced.md) | 2.0 | design/20-contract.md:10518-10549 |
+| 6 | [Actions — One Model, Spatial Verbs](world-graph-kind/06-actions-one-model-spatial-verbs.md) | 2.4 | design/20-contract.md:10550-10586 |
+| 7 | [Scene, Available Actions, and the Parameter Problem](world-graph-kind/07-scene-available-actions-and-the-parameter-problem.md) | 2.3 | design/20-contract.md:10587-10624 |
+| 8 | [Status, Win, Loss, and Terminal Identity](world-graph-kind/08-status-win-loss-and-terminal-identity.md) | 3.8 | design/20-contract.md:10625-10690 |
+| 9 | [Determinism Beyond the Seed](world-graph-kind/09-determinism-beyond-the-seed.md) | 11.3 | design/20-contract.md:10691-10885 |
+| 10 | [Projection](world-graph-kind/10-projection.md) | 9.0 | design/20-contract.md:10886-11128 |
+| 11 | [Reason Codes](world-graph-kind/11-reason-codes.md) | 9.8 | design/20-contract.md:11129-11266 |
+| 12 | [Events](world-graph-kind/12-events.md) | 5.7 | design/20-contract.md:11267-11341 |
+| 13 | [StateChange at Batch Grain](world-graph-kind/13-statechange-at-batch-grain.md) | 8.6 | design/20-contract.md:11342-11473 |
+| 14 | [Content, Definitions, and Packs](world-graph-kind/14-content-definitions-and-packs.md) | 36.6 | design/20-contract.md:11474-12253 |
+| 15 | [Validation](world-graph-kind/15-validation.md) | 20.8 | design/20-contract.md:12254-12787 |
+| 16 | [Replay](world-graph-kind/16-replay.md) | 0.7 | design/20-contract.md:12788-12799 |
+| 17 | [What Remains in the Game Repository](world-graph-kind/17-what-remains-in-the-game-repository.md) | 1.8 | design/20-contract.md:12800-12823 |
+| 18 | [Content Adoption](world-graph-kind/18-content-adoption.md) | 1.4 | design/20-contract.md:12824-12842 |

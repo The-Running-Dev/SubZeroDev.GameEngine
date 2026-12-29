@@ -33,6 +33,28 @@ event's answer means it is decided as the week ends. `remainingTimeUnits`, `cash
 `locationId`, `options` and `destinations` all follow the preview. What a draw did is known only from
 the week's own result.
 
+**What answering an event brings (S214).** An answer's outcome is applied as the week ends, after
+every entry and bill, so the option and the planned entry carry effects and never resulting figures:
+
+```typescript
+interface AnswerPreview {
+  takenCents?: Cents;                  // what the event already took as it fired
+  sure: AnswerEffect[];                // however the answer comes out
+  results: { result?: "success" | "failure"; effects: AnswerEffect[] }[];
+}
+interface AnswerEffect {
+  kind: "loss" | "recovery" | "gain" | "need";
+  target: string;                      // `player.finances.cashCents`, or the need
+  operation: "add" | "subtract" | "multiply" | "set"; value: number;
+}
+```
+
+`results` is empty where the answer can come out only one way. Otherwise it has each way, with what it
+adds to `sure`: both sides of a check, and every outcome that conditions or weights leave open. It
+never says which. A `recovery` is already held to its limit (§7.6) and is exact. A `loss` takes no
+more than the cash held as the week ends. The price of choosing is `moneyCostCents`, and is not
+repeated. Cash and needs are covered; an answer's other rewards and follow-ups are not announced.
+
 **The rest of the map (S213).** `planning.destinations` has every location but the one the plan ends
 at, nearest first, with those no way leads to last. A route is the cheapest in time, then in stops,
 then the first the map lists, under `travel`'s own rules: each place left lists `travel`, and
@@ -110,6 +132,7 @@ interface SimulationPlanning {          // `SimulationView.planning`: what the p
              reasonCode?: string; messageKey?: LocKey; unmet?: LocKey[];
              successChance?: number;    // under `checks: "roll"`; the roll itself is never projected
              timeCost: number; moneyCostCents: Cents;
+             answer?: AnswerPreview;    // S214, an answer to an event; a planned entry has it too
              offeredAt?: { locationId: string; reachableNow: boolean;   // where this place does not list it
                            reasonCode?: string; messageKey?: LocKey }[] }[];
   destinations: PlanningDestination[];  // S213, as are the next two

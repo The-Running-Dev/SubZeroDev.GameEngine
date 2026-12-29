@@ -99,7 +99,8 @@ import { SIMULATION_EVENTS } from "./events.js";
 import { collectModifiers, combineModifiers, insertStatusEffect } from "./modifiers.js";
 import { governingMaintenanceRule } from "./resolvers.js";
 import {
-  applyNeedDeltas, awardCredential, endEmployment, grantRewards, isUsable, offerOpportunity, passed, reachTier, rollCheck, syncOverdueBalance, takeJob,
+  actsThenAsks, applyNeedDeltas, awardCredential, endEmployment, eventRewardApplies, grantRewards, isUsable, offerOpportunity, passed, reachTier, recoverable,
+  rollCheck, syncOverdueBalance, takeJob,
   type CheckDegree,
 } from "./rules.js";
 import { enrolledThisWeek, passedThresholds, uncommittedFlag } from "./startOfWeek.js";
@@ -213,7 +214,7 @@ function stillOpen(expiresAtWeek: number, currentWeek: number): boolean {
  * than reject an action. Drawing pools are therefore narrowed to drawable weights first, and
  * an all-unweighted pool simply means nothing is drawn that week.
  */
-function drawable(weight: number | undefined): boolean {
+export function drawable(weight: number | undefined): boolean {
   return weight !== undefined && Number.isInteger(weight) && weight > 0;
 }
 
@@ -1461,9 +1462,7 @@ function applyEventOutcome(
   }
 
   if (campaign && (once || campaign.rewards === "all")) {
-    const applied = campaign.rewards === "all"
-      ? outcome.rewards ?? []
-      : (outcome.rewards ?? []).filter((r) => r.type === "money" || r.type === "relationship" || r.type === "skill");
+    const applied = (outcome.rewards ?? []).filter((r) => eventRewardApplies(r.type, campaign));
     const granted = grantRewards(next, campaign, applied, { sourceId: def.id, reason: "reward_granted" });
     next = granted.state;
     changes.push(...granted.changes);
@@ -1548,6 +1547,62 @@ function selectOutcome(
   return eligible[0]!.outcome;
 }
 
+/** What an event did as it fired, and the cash that took. */
+function withTaken(before: SimulationKindState, after: SimulationKindState): { state: SimulationKindState; takenCents: Cents } {
+  return { state: after, takenCents: Math.max(0, before.player.finances.cashCents - after.player.finances.cashCents) };
+}
+
+/** §2.3 — `id`, or where a waiting response has it already, `id` with the first free ordinal. */
+function freeResponseId(id: string, taken: ReadonlySet<string>): Pick<PendingEventResponse, "id" | "repeat"> {
+  if (!taken.has(id)) return { id };
+  let repeat = 1;
+  while (taken.has(`${id}-${repeat}`)) repeat += 1;
+  return { id: `${id}-${repeat}`, repeat };
+}
+
+/** §2.3 — a save made before firings were told apart may hold several responses under one id. In
+ *  the order they fired, the first keeps it and each other gets its own. Under `corrections`. */
+function tellApart(responses: readonly PendingEventResponse[]): readonly PendingEventResponse[] {
+  const taken = new Set(responses.map((p) => p.id));
+  if (taken.size === responses.length) return responses;
+  const seen = new Set<string>();
+  return responses.map((p) => {
+    if (!seen.has(p.id)) {
+      seen.add(p.id);
+      return p;
+    }
+    const own = freeResponseId(p.id, taken);
+    taken.add(own.id);
+    return { ...p, ...own };
+  });
+}
+
+/** Brings the waiting responses of an older save up to date (§2.3, §7.6): each gets its own id, and
+ *  one saved before its event acted as it fired has it act now, so the game is seen and played with
+ *  the loss already settled. Returns the same state where there is nothing to do. */
+export function actOnSavedResponses(
+  state: SimulationKindState,
+  campaign: SimulationCampaign,
+): { state: SimulationKindState; changes: StateChange[]; messages: OutcomeMessage[] } {
+  const changes: StateChange[] = [];
+  const messages: OutcomeMessage[] = [];
+  if (campaign.corrections !== "apply" || (state.resolution ?? null) !== null) return { state, changes, messages };
+  const responses = tellApart(state.pendingEventResponses);
+  let next = responses === state.pendingEventResponses ? state : { ...state, pendingEventResponses: [...responses] };
+  responses.forEach((pending, index) => {
+    const def = campaign.events.find((e) => e.id === pending.eventId);
+    if (pending.takenCents !== undefined || def === undefined || !actsThenAsks(def, campaign)) return;
+    // Below zero, so nothing it schedules can share an id with a firing of this week's end.
+    const firing = -1 - index;
+    const acted = withTaken(next, applyEventOutcome(next, def, def.automaticOutcome, messages, firing, changes, campaign.eventChains ?? [], campaign));
+    next = {
+      ...acted.state,
+      pendingEventResponses: acted.state.pendingEventResponses.map((p) => (p.id === pending.id ? { ...p, takenCents: acted.takenCents } : p)),
+    };
+  });
+  return { state: next, changes, messages };
+}
+
 /**
  * Fires one event: books its cooldown and uniqueness, shifts world strangeness, and then
  * either queues a `PendingEventResponse` (an event with `choices`, §2.3's deferred model) or
@@ -1571,8 +1626,13 @@ function fireEvent(
   eventChains: readonly EventChainDefinition[],
   strangenessPerEvent: number,
   world: EndOfWeekWorld = {},
+  takenBefore?: Cents,
+  /** Set for the answer to a repeat of the event, which rolls apart from the first's. */
+  repeat?: number,
 ): SimulationKindState {
   const week = state.calendar.currentWeek;
+  const settle = (on: SimulationKindState, outcome: EventOutcome): SimulationKindState =>
+    applyEventOutcome(on, def, outcome, messages, firing, changes, eventChains, world.campaign);
 
   // **An answered choice is not a second firing.** The event already rolled last week —
   // booking its cooldown and shifting strangeness again here would count one occurrence
@@ -1583,12 +1643,13 @@ function fireEvent(
     if (choice === undefined) return state;
     let degree: CheckDegree | undefined;
     if (world.campaign?.checks === "roll" && choice.check && world.checkRng) {
-      degree = rollCheck(state, choice.check, world.checkRng(`player.event.${def.id}.${choice.id}`));
+      degree = rollCheck(state, choice.check, world.checkRng(`player.event.${def.id}.${choice.id}${repeat !== undefined ? `#${repeat}` : ""}`));
       changes.push({ path: `checks.${def.id}.${choice.id}`, op: "set", value: degree, reason: passed(degree) ? "check_succeeded" : "check_failed", visible: true });
     }
     const candidates = degree === undefined ? choice.outcomes : choice.outcomes.filter((o) => o.onDegree === undefined || o.onDegree.includes(degree));
     const selected = selectOutcome(candidates, state, rng);
-    return selected === undefined ? state : applyEventOutcome(state, def, selected, messages, firing, changes, eventChains, world.campaign);
+    if (selected === undefined) return state;
+    return settle(state, takenBefore === undefined ? selected : { ...selected, rewards: recoverable(selected.rewards ?? [], takenBefore) });
   }
 
   const strangenessBefore = state.world.strangenessBase;
@@ -1616,19 +1677,24 @@ function fireEvent(
   }
 
   if (def.choices !== undefined && def.choices.length > 0) {
+    // Before the goals are judged, so no ending can come between the loss and its settlement.
+    const acted = actsThenAsks(def, world.campaign) ? withTaken(next, settle(next, def.automaticOutcome)) : { state: next };
+    // Without `corrections` a repeat shares the id, as it always did, so recordings replay.
+    const taken = new Set(world.campaign?.corrections === "apply" ? acted.state.pendingEventResponses.map((p) => p.id) : []);
     const pending: PendingEventResponse = {
-      id: `pending-${def.id}-${week}`,
+      ...freeResponseId(`pending-${def.id}-${week}`, taken),
       eventId: def.id,
       rolledWeek: week,
       presentWeek: week + 1,
       availableChoiceIds: def.choices.map((c) => c.id),
+      ...("takenCents" in acted ? { takenCents: acted.takenCents } : {}),
     };
-    return { ...next, pendingEventResponses: [...next.pendingEventResponses, pending] };
+    return { ...acted.state, pendingEventResponses: [...acted.state.pendingEventResponses, pending] };
   }
 
   return def.automaticOutcome === undefined
     ? next
-    : applyEventOutcome(next, def, def.automaticOutcome, messages, firing, changes, eventChains, world.campaign);
+    : settle(next, def.automaticOutcome);
 }
 
 /**
@@ -1683,7 +1749,9 @@ function events(
     const def = find(entry.eventId);
     if (!def) continue;
     const answered = entry.payload?.["choiceId"];
-    next = fireEvent(next, def, typeof answered === "string" ? answered : undefined, rng, changes, messages, firing, eventChains, strangenessPerEvent, world);
+    const taken = entry.payload?.["takenCents"];
+    const repeat = entry.payload?.["repeat"];
+    next = fireEvent(next, def, typeof answered === "string" ? answered : undefined, rng, changes, messages, firing, eventChains, strangenessPerEvent, world, typeof taken === "number" ? taken : undefined, typeof repeat === "number" ? repeat : undefined);
     firing += 1;
   }
 
@@ -1940,6 +2008,18 @@ function weekLimit(state: SimulationKindState, limit: number | undefined): Simul
   };
 }
 
+/** A game that has ended asks nothing more. A response whose event already acted is removed: its
+ *  loss stands and the goals were judged on it (§7.6). One whose event only asks is left as it was,
+ *  because nothing had happened yet. */
+function closeSettled(state: SimulationKindState): { state: SimulationKindState; changes: StateChange[] } {
+  const closed = (state.resolution ?? null) === null ? [] : state.pendingEventResponses.filter((p) => p.takenCents !== undefined);
+  if (closed.length === 0) return { state, changes: [] };
+  return {
+    state: { ...state, pendingEventResponses: state.pendingEventResponses.filter((p) => !closed.includes(p)) },
+    changes: closed.map((p) => ({ path: `pendingEventResponses.${p.id}`, op: "set", value: p.eventId, reason: "event_response_pending", visible: false })),
+  };
+}
+
 /** Where an unlocked achievement is remembered *within a game*. Colon-separated for the
  *  same reason `attendedClass:<courseId>` is (`resolvers.ts`): it cannot collide with a
  *  campaign-authored flag id, and it stays addressable by a `Condition`, whose field paths
@@ -2193,7 +2273,7 @@ const END_OF_WEEK_SYSTEMS: readonly SystemEntry<EndOfWeekFrame>[] = [
     return plain(result, state);
   }),
   traced("failure", (frame) => plain(frame, failure(frame.state, frame.goalDefs, frame.emit))),
-  traced("week_limit", (frame) => plain(frame, weekLimit(frame.state, frame.world.weekLimit))),
+  traced("week_limit", (frame) => withChanges(frame, closeSettled(weekLimit(frame.state, frame.world.weekLimit)))),
   traced("achievements", (frame) => withChanges(frame, achievements(frame.state, frame.world.achievements ?? []))),
 ];
 

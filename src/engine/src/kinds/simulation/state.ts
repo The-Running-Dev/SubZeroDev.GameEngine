@@ -193,6 +193,11 @@ export interface PendingEventResponse {
   /** Week N+1 — when the player answers. */
   presentWeek: number;
   availableChoiceIds: string[];
+  /** The cash the event took as it fired, where it has both an `automaticOutcome` and choices
+   *  under `corrections: "apply"` (§7.6). The most its answer can give back. */
+  takenCents?: Cents;
+  /** Set where the event had already fired that week: the number its `id` ends in (§2.3). */
+  repeat?: number;
 }
 
 // ---------------------------------------------------------------------------
