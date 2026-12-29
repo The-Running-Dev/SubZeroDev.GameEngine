@@ -1640,6 +1640,12 @@ Chosen: Under `corrections`, an `automaticOutcome` beside `choices` is applied a
 Rejected: **New content fields for the immediate part and the limit**, since the existing ones already say it and a new schema would touch every consumer. **Settling a default choice as the game ends**, which decides for the player and can undo a win. **Reserving the cash until the answer**, a second kind of money for every rule to respect. **Absolute changes in the preview**, which the week's bills would falsify.
 Reversibility: cheap until released; after that `takenCents` is in saves.
 
+### 2026-12-29 — S214: a repeated event's responses are numbered, under `corrections`
+Context: An event scheduled twice for one week queued two responses with one id. Both thefts took cash, one answer removed both, and the second recovery was lost.
+Chosen: The first response of a week keeps its id and a repeat takes the next free number. A save that already shares an id is numbered the same way as it is read.
+Rejected: **The firing's ordinal in every id**, which changes the id in every recorded game to fix the rare one. **A random or time-based id**, which no replay can reproduce. **Numbering in every campaign**, which stops a recorded game that answered once for both. **Removing one entry by position**, which leaves the player and the log unable to say which was answered.
+Reversibility: cheap until released; after that the ids are in saves and action logs.
+
 ### 2026-12-29 — S215: a debt limit rests on wages paid, not on the job held
 Context: Borrowing had no limit, so one loan let a player who never works avoid eviction. The owner asked for a limit like a bank's, based on earnings.
 Chosen: An opt-in `borrowing` rule: a share of the wages paid over the last few weeks, plus an optional base, less the debt.
