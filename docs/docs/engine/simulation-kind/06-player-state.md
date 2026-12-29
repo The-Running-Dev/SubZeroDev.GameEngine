@@ -210,6 +210,8 @@ interface FinancialState {
   creditScore?: number;
 
   accounts: FinancialAccount[];
+
+  recentPayCents?: Cents[];          // S215 — oldest first, kept only under `borrowing` (§7.17)
 }
 
 interface FinancialAccount {

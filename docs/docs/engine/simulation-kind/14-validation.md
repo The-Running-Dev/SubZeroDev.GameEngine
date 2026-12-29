@@ -84,7 +84,7 @@ total, run once at registry construction, before the registry is frozen. Tiered 
   `invalid_tuning_value`, `unknown_tuning_key` and `invalid_eviction_stages` respectively, each
   with the path §7.14's table names. An omitted field is never an error: absence is the
   default (§7.14).
-- Every supplied §7.15 and §7.16 field holds a declared value: `invalid_tuning_value`, or
+- Every supplied §7.15, §7.16 and §7.17 field holds a declared value: `invalid_tuning_value`, or
   `unknown_tuning_key` for an unknown need or employment rule. A `NeedThreshold` sets exactly one
   bound. Under `rewards: "all"` an `item`, `credential`, `unlock_course`, `unlock_location` or
   `opportunity` reward names existing content (`dangling_reference`).

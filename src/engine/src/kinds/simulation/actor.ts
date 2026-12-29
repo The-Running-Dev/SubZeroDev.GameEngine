@@ -59,6 +59,9 @@ export interface FinancialState {
   creditScore?: number;
 
   accounts: FinancialAccount[];
+
+  /** §7.17. Wages paid in each of the last weeks, oldest first. Kept only under `borrowing`. */
+  recentPayCents?: Cents[];
 }
 
 // ---------------------------------------------------------------------------

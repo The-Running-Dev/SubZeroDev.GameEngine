@@ -176,6 +176,7 @@ export interface SimulationCampaignSource {
   planValidation?: SimulationCampaign["planValidation"];
   housingEffects?: SimulationCampaign["housingEffects"];
   debtInterestBasisPointsPerWeek?: SimulationCampaign["debtInterestBasisPointsPerWeek"];
+  borrowing?: SimulationCampaign["borrowing"];
   traitEffects?: SimulationCampaign["traitEffects"];
   locationGatedActions?: SimulationCampaign["locationGatedActions"];
   corrections?: SimulationCampaign["corrections"];
@@ -371,6 +372,7 @@ export function buildSimulationCampaign(source: SimulationCampaignSource): {
     ...(source.planValidation !== undefined ? { planValidation: source.planValidation } : {}),
     ...(source.housingEffects !== undefined ? { housingEffects: source.housingEffects } : {}),
     ...(source.debtInterestBasisPointsPerWeek !== undefined ? { debtInterestBasisPointsPerWeek: source.debtInterestBasisPointsPerWeek } : {}),
+    ...(source.borrowing !== undefined ? { borrowing: source.borrowing } : {}),
     ...(source.traitEffects !== undefined ? { traitEffects: source.traitEffects } : {}),
     ...(source.locationGatedActions !== undefined ? { locationGatedActions: source.locationGatedActions } : {}),
     ...(source.corrections !== undefined ? { corrections: source.corrections } : {}),

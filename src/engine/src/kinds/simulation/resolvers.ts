@@ -121,7 +121,7 @@ import type {
 } from "./content.js";
 import { simulationContent, type SimulationCampaign, type SimulationFixedTimeAction, type SimulationNeedDeltas } from "./campaign.js";
 import { evaluateSimulationCondition } from "./conditions.js";
-import { passed, rollCheck } from "./rules.js";
+import { borrowingStanding, passed, rollCheck } from "./rules.js";
 import { INVESTMENT_ACCOUNT_LABEL_KEY } from "./reasons.js";
 import type {
   JobOpening,
@@ -1057,6 +1057,8 @@ export const borrowMoneyResolver: ActionResolver = {
     const amount = amountCentsParam(action);
     if (amount === undefined) return requirementUnmetError();
     if (wouldOverflow(state.player.finances.cashCents + amount, state.player.finances.debtCents + amount)) return requirementUnmetError();
+    const standing = borrowingStanding(state.player.finances, campaign.borrowing);
+    if (standing !== undefined && amount > standing.availableCents) return invalid("credit_limit_reached", "simulation.reason.credit_limit_reached");
     const cost = fixedTimeCost(ctx, "borrow_money");
     if (availableTimeUnits(state) < cost) return insufficientTimeError();
     return { valid: true, errors: [], warnings: [], calculatedTimeCost: cost, calculatedMoneyCostCents: NO_MONEY_COST };
