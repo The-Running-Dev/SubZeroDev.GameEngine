@@ -16,15 +16,15 @@ import type { LocKey } from "../../core/localization/types.js";
 import { simulationContent, type SimulationCampaign } from "./campaign.js";
 import type { ComparisonOperator } from "../../core/condition/types.js";
 import { evaluateSimulationCondition, resolveField } from "./conditions.js";
-import type { CheckDefinition, Requirement, RequirementType } from "./content.js";
-import { attendanceFlagKey, attendancePercent, type CourseFailureRule, courseWeek, failedCourseRules } from "./endOfWeek.js";
+import type { CheckDefinition, ConditionalOutcome, EventOutcome, Requirement, RequirementType } from "./content.js";
+import { attendanceFlagKey, attendancePercent, type CourseFailureRule, courseWeek, drawable, failedCourseRules } from "./endOfWeek.js";
 import type { ActionType, GameAction } from "./plan.js";
 import { type ActionValidation, RESOLVER_TABLE, STUDY_UNITS_PER_SESSION, fixedTimeCost, governingMaintenanceRule, repairCostCents, totalMoveCost, workTimeCost } from "./resolvers.js";
 import { resolveAction } from "./resolve.js";
-import { checkChance, isUsable } from "./rules.js";
+import { type CheckDegree, checkChance, eventRewardApplies, isUsable, passed, recoverable } from "./rules.js";
 import { enrolledThisWeek, uncommittedFlag } from "./startOfWeek.js";
 import type { SimulationFixedTimeAction } from "./campaign.js";
-import { unaddressedPendingResponses, type Cents, type SimulationKindState } from "./state.js";
+import { unaddressedPendingResponses, type Cents, type Modifier, type SimulationKindState } from "./state.js";
 
 export interface PlannedEntry {
   index: number;
@@ -49,6 +49,36 @@ export interface PlannedEntry {
   conditionalChanges: StateChange[];
   /** The week's time left once it has run, with every draw failed. */
   remainingTimeUnits: number;
+  /** Set for an answer to an event: what it brings as the week ends. */
+  answer?: AnswerPreview;
+}
+
+/** What answering an event brings (§7.6). It is applied as the week ends, after every entry and the
+ *  week's bills, so these are effects and not changes: nothing here states a resulting figure. The
+ *  price of choosing is `moneyCostCents` and `timeCost`, and is never repeated here. */
+export interface AnswerPreview {
+  /** The cash the event already took as it fired, where it took any before asking. */
+  takenCents?: Cents;
+  /** What happens however the answer comes out. */
+  sure: AnswerEffect[];
+  /** Where the answer can come out more than one way: what each adds to `sure`. Never which. */
+  results: AnswerResult[];
+}
+
+export interface AnswerResult {
+  /** Set where a check decides. Two entries can share one, where something else decides as well. */
+  result?: "success" | "failure";
+  effects: AnswerEffect[];
+}
+
+export interface AnswerEffect {
+  /** `"recovery"` gives back part of `takenCents`, exactly. A `"loss"` takes no more than the cash
+   *  held as the week ends. */
+  kind: "loss" | "recovery" | "gain" | "need";
+  /** `player.finances.cashCents`, or the need. */
+  target: string;
+  operation: Modifier["operation"];
+  value: number;
 }
 
 /** One way a draw can fall. Neither is a prediction: the view holds no roll. */
@@ -70,6 +100,8 @@ export interface PlanningOption {
   successChance?: number;
   timeCost: number;
   moneyCostCents: Cents;
+  /** Set for an answer to an event: what it brings as the week ends. */
+  answer?: AnswerPreview;
   /** Set where this place does not list the action: every place a route leads to that does, nearest
    *  first, whether or not the week still allows the way. */
   offeredAt?: OfferingPlace[];
@@ -334,6 +366,62 @@ function chanceOf(action: GameAction, state: SimulationKindState, content: Simul
   return check ? { successChance: checkChance(state, check) } : {};
 }
 
+/** What an event outcome does to cash and needs, as the week's end will apply it. */
+function answerEffects(outcome: EventOutcome, content: SimulationCampaign, takenCents: Cents | undefined): AnswerEffect[] {
+  const rewards = takenCents === undefined ? outcome.rewards ?? [] : recoverable(outcome.rewards ?? [], takenCents);
+  const cash = rewards.flatMap((reward): AnswerEffect[] => {
+    if (reward.type !== "money" || typeof reward.value !== "number" || reward.value === 0 || !eventRewardApplies("money", content)) return [];
+    const kind = reward.value < 0 ? "loss" : takenCents === undefined ? "gain" : "recovery";
+    return [{ kind, target: "player.finances.cashCents", operation: reward.value < 0 ? "subtract" : "add", value: Math.abs(reward.value) }];
+  });
+  const needs = outcome.effects.filter((m) => m.target.startsWith("player.needs."))
+    .map(({ target, operation, value }): AnswerEffect => ({ kind: "need", target, operation, value }));
+  return [...cash, ...needs];
+}
+
+/** The outcomes `selectOutcome` could settle on, `undefined` being none. A condition is read only as
+ *  the week ends, so it may hold or not. */
+function possibleOutcomes(outcomes: readonly ConditionalOutcome[]): (EventOutcome | undefined)[] {
+  const weighted = outcomes.filter((o) => drawable(o.weight));
+  if (weighted.some((o) => !o.condition)) return weighted.map((o) => o.outcome);
+  // With none drawn by weight, the first whose condition holds is taken.
+  const rest = outcomes.filter((o) => !weighted.includes(o));
+  const last = rest.findIndex((o) => !o.condition);
+  const taken = last >= 0 ? rest.slice(0, last + 1) : rest;
+  return [...weighted, ...taken].map((o): EventOutcome | undefined => o.outcome).concat(last >= 0 ? [] : [undefined]);
+}
+
+/** Reads the answer's outcomes and picks none: which one applies can rest on the roll, the weights
+ *  or on how the week leaves things, and each that could is listed. */
+function answerPreview(action: GameAction, state: SimulationKindState, content: SimulationCampaign): { answer?: AnswerPreview } {
+  if (action.type !== "respond_to_event") return {};
+  const pending = state.pendingEventResponses.find((p) => p.id === action.targetId);
+  const event = content.events.find((e) => e.id === pending?.eventId);
+  const choice = event?.choices?.find((c) => c.id === action.parameters["choiceId"]);
+  if (!pending || !event || !choice) return {};
+
+  const { takenCents } = pending;
+  const { successChance } = chanceOf(action, state, content);
+  const degrees: (CheckDegree | undefined)[] = successChance === undefined ? [undefined] : [
+    ...(successChance > 0 ? ["success" as const, ...(choice.check?.criticalSuccessMargin !== undefined ? ["critical" as const] : [])] : []),
+    ...(successChance < 100 ? ["failure" as const, ...(choice.check?.criticalFailureMargin !== undefined ? ["critical_failure" as const] : [])] : []),
+  ];
+  const results = degrees.flatMap((degree) => {
+    const label: Pick<AnswerResult, "result"> = degree === undefined ? {} : { result: passed(degree) ? "success" : "failure" };
+    const outcomes = possibleOutcomes(choice.outcomes.filter((o) => degree === undefined || !o.onDegree || o.onDegree.includes(degree)));
+    return outcomes.map((o) => ({ ...label, effects: o ? answerEffects(o, content, takenCents) : [] }));
+  }).filter((r, i, all) => all.findIndex((o) => JSON.stringify(o) === JSON.stringify(r)) === i);
+
+  const sure = inAll(results.map((r) => r.effects));
+  return {
+    answer: {
+      ...(takenCents !== undefined ? { takenCents } : {}),
+      sure,
+      results: results.length > 1 ? results.map((r) => ({ ...r, effects: without(r.effects, sure) })) : [],
+    },
+  };
+}
+
 /** Whether an action is possible only where the location lists it. */
 const needsPlace = (type: ActionType, content: SimulationCampaign): boolean =>
   !ANYWHERE.has(type) || content.locationGatedActions?.includes(type as "eat" | "rest") === true;
@@ -441,7 +529,7 @@ export function planResult(
     const type = action.type;
     const validation = readable(() => RESOLVER_TABLE[type].canExecute(working, action, planCtx), UNREADABLE);
     const price = listPrice(action, working, content, planCtx);
-    const drawn = chanceOf(action, working, content);
+    const drawn = { ...chanceOf(action, working, content), ...answerPreview(action, working, content) };
     if (!validation.valid) {
       const error = validation.errors[0]!;
       return { ...base, ok: false, reasonCode: error.code, messageKey: refKey(engineRef, error.code, error.messageKey), ...price, ...drawn, remainingTimeUnits: timeLeft(working) };
@@ -471,7 +559,7 @@ export function planResult(
 const MOST_BRANCHES = 32;
 
 /** The changes every list holds, in the first one's order. A change held twice is matched twice. */
-function inAll(lists: readonly (readonly StateChange[])[]): StateChange[] {
+function inAll<T>(lists: readonly (readonly T[])[]): T[] {
   const rest = lists.slice(1).map((list) => list.map((c) => JSON.stringify(c)));
   return (lists[0] ?? []).filter((change) => {
     const at = rest.map((list) => list.indexOf(JSON.stringify(change)));
@@ -481,7 +569,7 @@ function inAll(lists: readonly (readonly StateChange[])[]): StateChange[] {
   });
 }
 
-function without(list: readonly StateChange[], taken: readonly StateChange[]): StateChange[] {
+function without<T>(list: readonly T[], taken: readonly T[]): T[] {
   const left = taken.map((c) => JSON.stringify(c));
   return list.filter((change) => {
     const at = left.indexOf(JSON.stringify(change));
@@ -560,6 +648,7 @@ function optionsAt(
       ...(candidate.choiceId !== undefined ? { choiceId: candidate.choiceId } : {}),
       ...(unmet.length > 0 ? { unmet } : {}),
       ...chanceOf(action, working, content),
+      ...answerPreview(action, working, content),
     };
     // `plan.add`'s own gate (W94.1): nothing but an answer can be added while one is due.
     if (answersDue && candidate.type !== "respond_to_event") {

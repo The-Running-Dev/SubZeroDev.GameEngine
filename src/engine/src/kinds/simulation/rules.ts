@@ -9,10 +9,10 @@ import type { RngHandle } from "../../core/determinism/types.js";
 import type { StateChange } from "../../core/kernel/reasons.js";
 import { JOB_TIER_RANK, type ActorState, type Credential, type Employment, type InventoryItem, type NeedKey, type NeedState, type RelationshipState } from "./actor.js";
 import type { SimulationCampaign, SimulationNeedDeltas } from "./campaign.js";
-import type { CheckDefinition, CourseDefinition, JobDefinition, Reward } from "./content.js";
+import type { CheckDefinition, CourseDefinition, EventDefinition, EventOutcome, JobDefinition, Reward } from "./content.js";
 import { derivedValueResolver } from "./derived.js";
 import { insertStatusEffect } from "./modifiers.js";
-import type { Modifier, SimulationKindState } from "./state.js";
+import type { Cents, Modifier, SimulationKindState } from "./state.js";
 
 export interface Ruled {
   state: SimulationKindState;
@@ -326,6 +326,30 @@ export function grantRewards(
     const next = grantReward(acc.state, campaign, reward, source);
     return { state: next.state, changes: [...acc.changes, ...next.changes] };
   }, { state, changes: [] });
+}
+
+/** Whether an event acts as it fires and is then answered (§7.6). Without `corrections` the
+ *  `automaticOutcome` of an event with choices is never applied, as it never was. */
+export function actsThenAsks(event: EventDefinition, campaign: SimulationCampaign | undefined): event is EventDefinition & { automaticOutcome: EventOutcome } {
+  return campaign?.corrections === "apply" && event.automaticOutcome !== undefined && (event.choices?.length ?? 0) > 0;
+}
+
+/** The rewards of such an event's answer, each payment held to what is still there to give back. */
+export function recoverable(rewards: readonly Reward[], takenCents: Cents): Reward[] {
+  let left = takenCents;
+  return rewards.map((reward) => {
+    if (reward.type !== "money" || typeof reward.value !== "number" || reward.value <= 0) return reward;
+    const keep = reward.parameters?.["keepCents"];
+    const value = Math.min(reward.value, Math.max(0, left - (typeof keep === "number" ? keep : 0)));
+    left -= value;
+    return { ...reward, value };
+  });
+}
+
+/** Whether a campaign applies event rewards of this type at all (§7.15, §7.16). */
+export function eventRewardApplies(type: Reward["type"], campaign: SimulationCampaign): boolean {
+  return campaign.rewards === "all"
+    || (campaign.eventEffects === "once" && (type === "money" || type === "relationship" || type === "skill"));
 }
 
 /** Puts the named opportunity on offer, unless it already stands. */

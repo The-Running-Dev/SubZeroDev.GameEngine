@@ -1634,6 +1634,18 @@ Chosen: An entry's `changes` hold only what every roll shares, found by running 
 Rejected: **Marking every change after a draw conditional**, which loses what is certain. **Forbidding conditions on the plan**, a breaking rule to avoid a correct preview. **Listing only places reachable now**, which hides where an action is. **A second list for either**, which a client would have to join.
 Reversibility: cheap until released.
 
+### 2026-12-29 — S214: an event with choices may act as it fires
+Context: A theft written as a choice took its money a week later, from whatever cash was held then. A player could spend it first, lose later earnings, or end the game before it applied. The view showed the choice as free.
+Chosen: Under `corrections`, an `automaticOutcome` beside `choices` is applied as the event fires and the cash it took is recorded on the response. An answer can only give part of that back. The view states an answer's effects apart from its fee.
+Rejected: **New content fields for the immediate part and the limit**, since the existing ones already say it and a new schema would touch every consumer. **Settling a default choice as the game ends**, which decides for the player and can undo a win. **Reserving the cash until the answer**, a second kind of money for every rule to respect. **Absolute changes in the preview**, which the week's bills would falsify.
+Reversibility: cheap until released; after that `takenCents` is in saves.
+
+### 2026-12-29 — S214: a repeated event's responses are numbered, under `corrections`
+Context: An event scheduled twice for one week queued two responses with one id. Both thefts took cash, one answer removed both, and the second recovery was lost.
+Chosen: The first response of a week keeps its id and a repeat takes the next free number. A save that already shares an id is numbered the same way as it is read.
+Rejected: **The firing's ordinal in every id**, which changes the id in every recorded game to fix the rare one. **A random or time-based id**, which no replay can reproduce. **Numbering in every campaign**, which stops a recorded game that answered once for both. **Removing one entry by position**, which leaves the player and the log unable to say which was answered.
+Reversibility: cheap until released; after that the ids are in saves and action logs.
+
 ### 2026-12-28 — S213: a rival is seated as the player
 Context: The first release of the game requires a rival that plays by the player's rules (contract §7.17).
 Chosen: A copy of the state puts the rival at `state.player` with its own week, and the player's resolvers and week systems run on it unchanged. Behaviour is opt-in under `rivalRules`. No `kindVersion` moves.

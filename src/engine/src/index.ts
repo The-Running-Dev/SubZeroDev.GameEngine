@@ -111,7 +111,7 @@ export type { ConsumableRule } from "./kinds/simulation/content.js";
 export type { EventChainDefinition } from "./kinds/simulation/content.js";
 export type { SimulationKindState, EventChainState, ChainScope } from "./kinds/simulation/state.js";
 export type { SimulationView, PublicWorldState, VisibleRival } from "./kinds/simulation/view.js";
-export type { SimulationPlanning, PlannedEntry, PlannedOutcome, PlanningOption, OfferingPlace, PlanningDestination, JobStanding, RequirementStanding, CourseStanding, WeekForecast } from "./kinds/simulation/planning.js";
+export type { SimulationPlanning, PlannedEntry, PlannedOutcome, AnswerPreview, AnswerResult, AnswerEffect, PlanningOption, OfferingPlace, PlanningDestination, JobStanding, RequirementStanding, CourseStanding, WeekForecast } from "./kinds/simulation/planning.js";
 export type { SimulationOutcome } from "./kinds/simulation/outcome.js";
 export type { ActionType, GameAction, WeeklyActionPlan } from "./kinds/simulation/plan.js";
 export type { SimulationProfileData, SimulationProfileChainRecord } from "./kinds/simulation/profile.js";

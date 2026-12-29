@@ -4,15 +4,17 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: ab326a5585ad86bdd5a899e33ec811e43b7ac13bfebdc7c0d9c2c28eeaff92ce -->
+<!-- design-digest: 6b5b83c19e8b7cb45405ce49382a4667ddb6b339bc743ff4b80661e0ead49d0d -->
 
-<!-- design-digest: ab326a5585ad86bdd5a899e33ec811e43b7ac13bfebdc7c0d9c2c28eeaff92ce -->
+<!-- design-digest: 6b5b83c19e8b7cb45405ce49382a4667ddb6b339bc743ff4b80661e0ead49d0d -->
 
-<!-- design-digest: ab326a5585ad86bdd5a899e33ec811e43b7ac13bfebdc7c0d9c2c28eeaff92ce -->
+<!-- design-digest: 6b5b83c19e8b7cb45405ce49382a4667ddb6b339bc743ff4b80661e0ead49d0d -->
 
-<!-- design-digest: ab326a5585ad86bdd5a899e33ec811e43b7ac13bfebdc7c0d9c2c28eeaff92ce -->
+<!-- design-digest: 6b5b83c19e8b7cb45405ce49382a4667ddb6b339bc743ff4b80661e0ead49d0d -->
 
-<!-- design-digest: ab326a5585ad86bdd5a899e33ec811e43b7ac13bfebdc7c0d9c2c28eeaff92ce -->
+<!-- design-digest: 6b5b83c19e8b7cb45405ce49382a4667ddb6b339bc743ff4b80661e0ead49d0d -->
+
+<!-- design-digest: 6b5b83c19e8b7cb45405ce49382a4667ddb6b339bc743ff4b80661e0ead49d0d -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
