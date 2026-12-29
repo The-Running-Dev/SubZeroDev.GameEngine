@@ -7,6 +7,7 @@
  * by the worst roll, so the view reveals no outcome the player has not seen yet.
  */
 
+import type { ActorState } from "./actor.js";
 import type { ResolutionEmitter } from "../../core/observability/types.js";
 import type { RngHandle } from "../../core/determinism/types.js";
 import { resolveWeekEnd, type WeekEndDraws } from "./weekEnd.js";
@@ -138,9 +139,19 @@ export interface PlanningDestination {
   options: PlanningOption[];
 }
 
+/** A limited post, home or course seat others hold all of, under `rivalRules: "full"`. */
+export interface TakenPlace {
+  kind: "job" | "home" | "course";
+  targetId: string;
+  /** The actors holding it. */
+  by: string[];
+  reasonCode: "position_filled";
+  messageKey: LocKey;
+}
+
 export interface JobStanding {
   jobId: string;
-  /** Whether the job is among the current openings. */
+  /** Whether the job is among the current openings and has a place free. */
   open: boolean;
   /** Pay and hours a new hire starts on. */
   weeklyPayCents: Cents;
@@ -237,6 +248,8 @@ export interface SimulationPlanning {
   /** Every job the campaign has, open or not. */
   jobs: JobStanding[];
   courses: CourseStanding[];
+  /** Said before the player plans for one of them. Absent where nothing is taken. */
+  taken?: TakenPlace[];
   /** What may still be borrowed once the plan has run (§7.17). Absent where nothing limits it. */
   borrowing?: BorrowingStanding;
   /** Absent only where content holds a condition the week's end cannot read. */
@@ -858,6 +871,28 @@ function courseStandings(state: SimulationKindState, content: SimulationCampaign
   });
 }
 
+function takenPlaces(state: SimulationKindState, content: SimulationCampaign): TakenPlace[] {
+  if (content.rivalRules !== "full") return [];
+  const { player } = state;
+  const places = (kind: TakenPlace["kind"], targetId: string, limit: number | undefined, mine: boolean,
+    holds: (actor: ActorState) => boolean): TakenPlace[] => {
+    if (limit === undefined || mine) return [];
+    const by = state.world.agents.filter((a) => holds(a.actor)).map((a) => a.id);
+    return by.length < limit ? []
+      : [{ kind, targetId, by, reasonCode: "position_filled", messageKey: "simulation.reason.position_filled" }];
+  };
+  const inCourse = (actor: ActorState, courseId: string): boolean =>
+    actor.education.enrollments.some((e) => e.courseId === courseId && e.status === "active");
+  return [
+    ...content.jobs.flatMap((job) => places("job", job.id, job.positionsAvailable,
+      player.career.currentEmployment?.jobId === job.id, (a) => a.career.currentEmployment?.jobId === job.id)),
+    ...content.housing.flatMap((home) => places("home", home.id, home.unitsAvailable,
+      player.housing.definitionId === home.id, (a) => a.housing.definitionId === home.id)),
+    ...content.courses.flatMap((course) => places("course", course.id, course.seatsAvailable,
+      inCourse(player, course.id), (a) => inCourse(a, course.id))),
+  ];
+}
+
 export function planningFor(source: SimulationKindState, actorId: string, ctx: ProjectionContext): SimulationPlanning {
   const state = seated(source, actorId);
   const content = simulationContent(ctx.campaign.content);
@@ -881,6 +916,8 @@ export function planningFor(source: SimulationKindState, actorId: string, ctx: P
         })),
       };
 
+  const taken = takenPlaces(working, content);
+  const takenJobs = new Set(taken.filter((t) => t.kind === "job").map((t) => t.targetId));
   const week = { weekStartEmployment: state.player.career.currentEmployment ?? null, acceptedOffers };
   const borrowing = borrowingStanding(working.player.finances, content.borrowing);
   const ahead = readable(() => forecast(working, changes, content, week, drew), undefined);
@@ -894,12 +931,13 @@ export function planningFor(source: SimulationKindState, actorId: string, ctx: P
     destinations,
     jobs: content.jobs.map((job) => ({
       jobId: job.id,
-      open: working.world.jobMarket.openings.some((o) => o.jobId === job.id),
+      open: !takenJobs.has(job.id) && working.world.jobMarket.openings.some((o) => o.jobId === job.id),
       weeklyPayCents: job.compensation.baseWeeklyPayCents,
       weeklyTimeUnits: job.schedule.weeklyTimeCost,
       requirements: job.requirements.map((r) => requirementStanding(r, working)),
     })),
     courses: courseStandings(working, content, ahead),
+    ...(taken.length > 0 ? { taken } : {}),
     ...(borrowing !== undefined ? { borrowing } : {}),
     ...(ahead !== undefined ? { forecast: ahead.forecast } : {}),
   };

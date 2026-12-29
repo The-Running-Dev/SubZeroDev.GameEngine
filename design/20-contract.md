@@ -8490,6 +8490,12 @@ Under `"full"`:
   `position_filled`. Where one week's hires or contested promotions exceed a job's positions,
   the larger success margin keeps the post, ties go to a roll seeded per job, and each loser's
   week is run again without it. The player resolves first for seats and homes.
+- **Saying so.** A promotion kept back only because the post is taken is reported as
+  `player.career.promotion.<jobId>.outcome = position_filled`, once per occupation: the player flag
+  `post_taken:<jobId>` holds it until the post is free. `SimulationView.planning.taken` lists each
+  limited job, home and course seat others hold all of, as `{ kind, targetId, by, reasonCode,
+  messageKey }`, before anything is planned, and such a job is not `open` in `planning.jobs`.
+  Absent where nothing is taken.
 - **Contested promotions** are evaluated. Without `rivalRules` a contested path is skipped.
 - **Winning.** In a classic scenario a rival that meets its goals ends the game with
   `rival_won` and `winnerId`, unless the player met or failed theirs that week.

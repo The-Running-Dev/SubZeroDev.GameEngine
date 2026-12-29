@@ -16,7 +16,8 @@ import type { SimulationCampaign } from "./campaign.js";
 import type { GameAction } from "./plan.js";
 import { planningFor } from "./planning.js";
 import { resolveAction } from "./resolve.js";
-import { RESOLVER_TABLE } from "./resolvers.js";
+import { postTakenFlag } from "./endOfWeek.js";
+import { positionFilled, RESOLVER_TABLE } from "./resolvers.js";
 import { foldCounters } from "./rules.js";
 import type { AgentState, RivalLife, SimulationKindState, SimulationResolution } from "./state.js";
 import { projectPublicWorldState } from "./view.js";
@@ -242,7 +243,8 @@ export function endRivalWeek(
   const changes = [...player.changes];
   const messages = [...player.messages];
   for (const jobId of lost) {
-    if (changes.some((c) => c.reason === "position_filled")) break;
+    // Already said, where the week's run reported this post itself.
+    if (changes.some((c) => c.reason === "position_filled" && c.path.split(".").includes(jobId))) continue;
     changes.push({ path: `player.career.contests.${jobId}`, op: "set", value: "position_filled", reason: "position_filled", visible: true });
     messages.push({ key: "simulation.reason.position_filled", visible: true });
   }
@@ -256,6 +258,14 @@ export function endRivalWeek(
     next = withAgent(next, unseat(agent, seated));
     rivalChanges.push(...publicNews(agent, seated));
     if (seated.resolution?.resolution === "goals_met") winnerId ??= agent.id;
+  }
+
+  // A post that is free again is reported anew the next time it is taken.
+  const stale = content.jobs.filter((job) => next.player.flags[postTakenFlag(job.id)] === true
+    && !positionFilled(next, content, job.id)).map((job) => postTakenFlag(job.id));
+  if (stale.length > 0) {
+    const flags = Object.fromEntries(Object.entries(next.player.flags).filter(([key]) => !stale.includes(key)));
+    next = { ...next, player: { ...next.player, flags } };
   }
 
   // §7.18 — in `classic`, a rival that finished first ends the game. The player's own goals,

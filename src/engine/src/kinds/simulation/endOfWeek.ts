@@ -621,6 +621,9 @@ function advanceEmployment(
   };
 }
 
+/** Set on an actor once it has been told a post is taken, until the post is free again. */
+export const postTakenFlag = (jobId: string): string => `post_taken:${jobId}`;
+
 /** The first promotion path the held job's judged week qualifies for. Conditions read the
  *  state as the week ended, before judgement; `startedWeek` and `performance` are the judged job's. */
 function promote(
@@ -640,12 +643,23 @@ function promote(
 
   let tiered = judged.player;
   let next: Employment = current;
+  /** Posts this week's promotion was kept from, not reported while they stayed taken. */
+  const blocked: string[] = [];
   for (const path of job.promotionPaths) {
     if (path.contested && campaign?.rivalRules !== "full") continue;
-    if (world.denied?.has(path.toJobId)) continue;
     if (state.calendar.currentWeek - employment.startedWeek < path.minimumWeeksInRole) continue;
     if (performance < path.minimumPerformance) continue;
     if (!path.requirements.every((r) => evaluateSimulationCondition(r.condition, state))) continue;
+    // §7.18 — a post someone else holds is reported once, not every week it stays taken.
+    if (world.denied?.has(path.toJobId)) {
+      const possible = campaign?.checks !== "roll" || path.baseChance > 0;
+      if (possible && state.player.flags[postTakenFlag(path.toJobId)] !== true) {
+        blocked.push(path.toJobId);
+        changes.push({ path: `player.career.promotion.${path.toJobId}.outcome`, op: "set", value: "position_filled", reason: "position_filled", visible: true });
+        messages.push({ key: "simulation.reason.position_filled", visible: true });
+      }
+      continue;
+    }
     const target = findJob(jobs, path.toJobId);
     if (!target) continue;
     // §7.16 — `baseChance` is a percentage; a missed roll means no promotion this week.
@@ -680,6 +694,10 @@ function promote(
       ...(campaign?.employmentRules ? { warnings: 0, attendanceRatio: 100 } : {}),
     };
     break;
+  }
+
+  if (blocked.length > 0) {
+    tiered = { ...tiered, flags: { ...tiered.flags, ...Object.fromEntries(blocked.map((id) => [postTakenFlag(id), true])) } };
   }
 
   return {
