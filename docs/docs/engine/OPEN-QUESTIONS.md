@@ -1118,7 +1118,7 @@ what is left is this transport question on its own.
   shows it from the first view's `activeEffects` of `sourceKind` `"trait"`. **Revisit when** a kind
   has a start change the view cannot show.
 - **Release 0.22.0 has consumer work outstanding.** ServiceContract regenerates against the
-  candidate. Platform's golden transcript lacks 25 `simulation.reason.*` keys and is refreshed as
+  candidate. Platform's golden transcript lacks 26 `simulation.reason.*` keys and is refreshed as
   its engine and contract pins move together, which is untested. At `af920c7`, the head of
   [#839](https://github.com/The-Running-Dev/SubZeroDev.GameEngine/pull/839), Platform's isolation
   job and Keycloak tests and both consumers' container builds were not run, and consumer database
