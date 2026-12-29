@@ -27,12 +27,14 @@ export interface Temperament {
   settles: boolean;
   /** Exercise sessions in a week that needs them. */
   exercise: number;
+  /** Moves to a better home when the money is made and the happiness is not. */
+  movesUp: boolean;
 }
 
 /** Saves before it studies, stops climbing once it has what the goals ask, and keeps well. */
-const STEADY: Temperament = { reserveCents: 100_000, restBelow: 45, margin: 15, settles: true, exercise: 3 };
+const STEADY: Temperament = { reserveCents: 100_000, restBelow: 45, margin: 15, settles: true, exercise: 3, movesUp: false };
 /** Studies on thinner savings, keeps reaching for the next post and runs closer to the edge. */
-const CLIMBER: Temperament = { reserveCents: 70_000, restBelow: 30, margin: 10, settles: false, exercise: 3 };
+const CLIMBER: Temperament = { reserveCents: 70_000, restBelow: 30, margin: 10, settles: false, exercise: 3, movesUp: true };
 
 /** What the goals ask for, as far as their conditions say it. */
 interface Targets {
@@ -288,6 +290,24 @@ function chooser(temper: Temperament, turn: RivalTurn): () => GameAction | undef
     return needs.energy > 20 && done("exercise") < temper.exercise ? go("exercise", undefined, 0) : undefined;
   }
 
+  /** With the money made and the happiness short, a home that lifts it each week: the best one
+   *  whose charge a week's wage covers, moved into with the goal's money still in hand. */
+  function moveUp(): GameAction | undefined {
+    if (!temper.movesUp || !job || done("move_housing") > 0) return undefined;
+    if (actor.housing.overdueRentCents > 0 || needs.happiness >= (targets.floors["happiness"] ?? 0)) return undefined;
+    const lift = (id: string) => content.housing.find((h) => h.id === id)?.happinessModifier ?? 0;
+    const home = content.housing
+      .filter((h) => h.happinessModifier > lift(actor.housing.definitionId)
+        && h.weeklyCostCents + (h.utilitiesCents ?? 0) + (h.transportCents ?? 0) <= weekly(job)
+        && cash >= h.upfrontCostCents + (h.depositCents ?? 0)
+        && towardGoal - h.upfrontCostCents - (h.depositCents ?? 0) >= targets.cashCents)
+      .sort((a, b) => b.happinessModifier - a.happinessModifier || a.weeklyCostCents - b.weeklyCostCents
+        || a.id.localeCompare(b.id, "en-US-POSIX"))
+      .find((h) => option("move_housing", h.id) || options.some((o) =>
+        o.actionType === "move_housing" && o.targetId === h.id && o.reasonCode === "wrong_location"));
+    return home && go("move_housing", home.id, 0);
+  }
+
   // The week's wage comes before anything that spends the week's time, except a change of
   // hours: the office is too far from the job to visit after it, so that week's shift is missed.
   const changingHours = studying && job !== undefined && !roomFor(job);
@@ -295,7 +315,7 @@ function chooser(temper: Temperament, turn: RivalTurn): () => GameAction | undef
   const climbing = job !== undefined && !tiered && cash >= temper.reserveCents / 4
     && content.jobs.some((c) => rank(c) > rank(job) && !partTimeHours(c) && skilledFor(c));
   return () => answer() ?? payRent() ?? read() ?? sleep(temper.restBelow) ?? (changingHours || climbing ? seek() : undefined) ?? work()
-    ?? (needs.satiety > 0 ? learn() : undefined) ?? provision() ?? seek() ?? learn() ?? wellbeing() ?? sleep(70)
+    ?? (needs.satiety > 0 ? learn() : undefined) ?? moveUp() ?? provision() ?? seek() ?? learn() ?? wellbeing() ?? sleep(70)
     // A week ends at home, a step from everywhere the next one starts.
     ?? travel("rest");
 }

@@ -658,7 +658,7 @@ export interface RivalTurn {
   currentWeek: number;
   remainingTimeUnits: number;
   goals: readonly GoalDefinition[];
-  content: Pick<SimulationCampaign, "jobs" | "courses" | "items" | "locations" | "events">;
+  content: Pick<SimulationCampaign, "jobs" | "courses" | "items" | "locations" | "events" | "housing">;
   pendingEventResponses: readonly PendingEventResponse[];
 }
 

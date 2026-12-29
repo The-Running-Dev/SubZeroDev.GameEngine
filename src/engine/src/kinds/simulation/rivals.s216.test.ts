@@ -296,3 +296,29 @@ describe("S216 — milestones", () => {
     expect([...winners].sort()).toEqual(["player", "rival"]);
   });
 });
+
+describe("S216 — a rival moves up", () => {
+  const unhappy: Edit = (source) => {
+    const goal = source.goals.find((g) => g.id === source.scenarios[0]!.goalIds[0])!;
+    goal.conditions = { all: [
+      { field: "player.finances.cashCents", operator: "greater_or_equal", value: 1000 },
+      { field: "player.needs.happiness", operator: "greater_or_equal", value: 101 },
+    ] };
+    (source.housing as unknown[]).push({ ...structuredClone(source.housing[0]!), id: "housing-flat", happinessModifier: 10, unitsAvailable: 1 });
+    (source.locations[0]!.actionTypes as string[]).push("move_housing");
+    source.scenarios[0]!.rivals![0]!.strategyId = "climber";
+  };
+  const afterAWeekWith = (cashCents: number) => {
+    const game = play(rival, fullRules, unhappy).weeks(2);
+    const saved = structuredClone(game.state);
+    rivalActor(saved).finances.cashCents = cashCents;
+    return rivalActor(game.load(saved).weeks(1).state).housing.definitionId;
+  };
+
+  it("to a home that lifts its happiness, once the goal's money survives the move", () => {
+    expect(rivalActor(play(rival, fullRules, unhappy).weeks(2).state).career.currentEmployment).toBeDefined();
+    expect(afterAWeekWith(100_000)).toBe("housing-flat");
+    expect(afterAWeekWith(0)).toBe("housing-default");
+  });
+});
+
