@@ -2063,6 +2063,8 @@ export interface WeekFigures {
   readonly shortfallCents: Cents;
   readonly lateFeeCents: Cents;
   readonly consumption: ReturnType<typeof nextConsumption>;
+  /** What `education` judged a finishing course's stress limit by. */
+  readonly courseStress: number;
 }
 
 interface EndOfWeekFrame {
@@ -2134,7 +2136,10 @@ const END_OF_WEEK_SYSTEMS: readonly SystemEntry<EndOfWeekFrame>[] = [
       ...(result.paidFor !== undefined ? { paidFor: result.paidFor } : {}),
     };
   }),
-  traced("education", (frame) => withChanges(frame, education(frame.state, frame.courses, frame.world.campaign))),
+  traced("education", (frame) => ({
+    ...withChanges(frame, education(frame.state, frame.courses, frame.world.campaign)),
+    figures: { ...frame.figures, courseStress: frame.state.player.needs.stress },
+  })),
   traced("finance_income", (frame) => withChanges(frame, financeIncome(
     frame.state, frame.jobs, frame.paidFor, frame.world.campaign?.employmentRules?.payRequiresAttendance === true,
   ))),
@@ -2206,7 +2211,7 @@ export function runEndOfWeek(
   items: readonly ItemDefinition[] = [],
   world: EndOfWeekWorld = {},
 ): { state: SimulationKindState; changes: StateChange[]; messages: OutcomeMessage[]; figures: WeekFigures } {
-  const figures: WeekFigures = { housingChargeCents: 0, shortfallCents: 0, lateFeeCents: 0, consumption: [] };
+  const figures: WeekFigures = { housingChargeCents: 0, shortfallCents: 0, lateFeeCents: 0, consumption: [], courseStress: 0 };
   const final = runSystems<EndOfWeekFrame>(
     { state, changes: [], messages: [], missedCents: 0, figures, emit, goalDefs, goalFailurePrecedence, jobs, courses, items, world },
     END_OF_WEEK_SYSTEMS,

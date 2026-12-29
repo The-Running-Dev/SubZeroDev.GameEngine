@@ -3315,16 +3315,24 @@ Depends on: S212
 Acceptance:
   - S213.1 Every other location is listed with its cheapest route, and planning that route costs what
     was shown.
-  - S213.2 A destination's options equal the options shown once the route is planned.
+  - S213.2 An available destination's options equal the options shown once the route is planned,
+    also where a condition reads the plan itself.
   - S213.3 A destination out of reach gives a reason, and the time short where it is time. Nothing
     there is available.
-  - S213.4 An option this place does not list names the reachable places that do.
+  - S213.4 An option this place does not list names every place a route leads to that does, and says
+    whether each can be reached now, with the destination's own reason.
   - S213.5 Every job lists its requirements with the current and needed values, posted or not.
   - S213.6 No requirement reveals a value the view withholds.
   - S213.7 An active course shows the weeks left, the class and study this week needs, and the rules
     it is at risk of failing.
   - S213.8 A course is called certain to fail exactly when no way of attending the rest passes it.
   - S213.9 Each planned entry shows its visible changes and the time left after it.
+  - S213.10 A change is stated as fact only if every roll leaves it so. An entry that draws shows both
+    results apart, and the week does exactly one of them.
+  - S213.11 An entry after a draw keeps apart what rests on that draw.
+  - S213.12 Looking at the plan spends no roll and changes no state.
+  - S213.13 A course with no miss to spare is at risk while classes remain, one that completes this
+    week is not, and `weekOutcome` is what the week then does.
 Out of scope: A multi-stop travel action; how many of an item a requirement still needs; what an
               event choice leads to; naming the event behind a change.
 

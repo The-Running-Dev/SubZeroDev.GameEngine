@@ -40,10 +40,21 @@ export interface PlannedEntry {
   successChance?: number;
   /** Set where `ok`. `"conditional"` follows an entry that draws, so the draw may change it. */
   certainty?: "guaranteed" | "conditional";
-  /** What it changes that the player may see, in order. Empty where refused. */
+  /** What it changes however any roll falls. This and the two below hold only what the player may
+   *  see, in order, and nothing where refused. */
   changes: StateChange[];
-  /** The week's time left once it has run. */
+  /** Set where the entry draws as it runs: what each result would add to `changes`. */
+  outcomes?: PlannedOutcome[];
+  /** What it changes only because the preview takes every earlier draw as failed. */
+  conditionalChanges: StateChange[];
+  /** The week's time left once it has run, with every draw failed. */
   remainingTimeUnits: number;
+}
+
+/** One way a draw can fall. Neither is a prediction: the view holds no roll. */
+export interface PlannedOutcome {
+  result: "success" | "failure";
+  changes: StateChange[];
 }
 
 export interface PlanningOption {
@@ -59,8 +70,17 @@ export interface PlanningOption {
   successChance?: number;
   timeCost: number;
   moneyCostCents: Cents;
-  /** Set where this place does not list the action: the reachable places that do, nearest first. */
-  offeredAt?: string[];
+  /** Set where this place does not list the action: every place a route leads to that does, nearest
+   *  first, whether or not the week still allows the way. */
+  offeredAt?: OfferingPlace[];
+}
+
+export interface OfferingPlace {
+  locationId: string;
+  /** Whether the plan can take the way there now. The reason is its destination's own. */
+  reachableNow: boolean;
+  reasonCode?: string;
+  messageKey?: LocKey;
 }
 
 /** Somewhere else the player could be, and what they could do there. */
@@ -74,7 +94,7 @@ export interface PlanningDestination {
   /** The whole route's cost. Absent where no way leads here. */
   timeCost?: number;
   moneyCostCents: Cents;
-  /** How much more time the route needs than the week has left. */
+  /** How much more time the route needs than the plan leaves. */
   shortfallTimeUnits?: number;
   /** What this place lists, `travel` aside, as it would stand on arriving. */
   options: PlanningOption[];
@@ -112,6 +132,8 @@ export interface CourseStanding {
   minimumAttendancePercent: number;
   missedSessions: number;
   maximumMissedSessions: number;
+  /** How many more classes can be missed after this week. */
+  missesLeft: number;
   studyUnits: number;
   /** What the whole course asks for. */
   requiredStudyUnits: number;
@@ -119,6 +141,8 @@ export interface CourseStanding {
   /** What keeping pace asks for by the end of this week, and the `study` actions still short of it. */
   studyUnitsDue: number;
   studySessionsNeeded: number;
+  /** What this week's end does to the course: a last week completes or fails it. */
+  weekOutcome: "continues" | "completes" | "fails";
   /** `"certain"` where attending every class left would still fail it. */
   risk: "none" | "at_risk" | "certain";
   /** The rules behind `risk`. */
@@ -196,10 +220,14 @@ const UNTARGETED: readonly ActionType[] = [
 /** The worst roll there is, so only what cannot fail succeeds: the view must show no outcome
  *  that has not happened. */
 const WORST_ROLL = 100;
+/** Its opposite, used only to say what a success would bring. */
+const BEST_ROLL = 1;
 
-function withoutChance(ctx: KindContext): KindContext {
-  return { ...ctx, derive: (streamId) => ({ ...ctx.derive(streamId), nextPercent: () => WORST_ROLL }) };
+function withRoll(ctx: KindContext, roll: number): KindContext {
+  return { ...ctx, derive: (streamId) => ({ ...ctx.derive(streamId), nextPercent: () => roll }) };
 }
+
+const withoutChance = (ctx: KindContext): KindContext => withRoll(ctx, WORST_ROLL);
 
 /** Content can hold a condition that throws when read, such as a mistyped field. Playing never
  *  reads it until an action does, so looking at a plan must not fail on it either. */
@@ -371,6 +399,22 @@ function seated(state: SimulationKindState, actorId: string): SimulationKindStat
 const timeLeft = ({ calendar }: SimulationKindState): number =>
   calendar.totalTimeUnits - calendar.committedTimeUnits - calendar.spentTimeUnits;
 
+type EntryEffects = Pick<PlannedEntry, "changes" | "outcomes" | "conditionalChanges">;
+
+export interface PlanResult {
+  state: SimulationKindState;
+  entries: Omit<PlannedEntry, keyof EntryEffects>[];
+  acceptedOffers: Record<string, string>;
+  changes: StateChange[];
+  /** The same changes, entry by entry. */
+  changesOf: StateChange[][];
+  drew: boolean;
+}
+
+/** An application or an answer is drawn as a week ends, after every entry, so none rests on it. */
+const drawsNow = (type: ActionType, chance: number | undefined): boolean =>
+  (type === "maintain_item" || type === "negotiate_job_terms") && isDraw(chance);
+
 /** The plan run onto a copy: what each entry would do, and where it would leave the actor.
  *  Both the view and `plan.add` under `planValidation: "strict"` read this. */
 export function planResult(
@@ -378,39 +422,37 @@ export function planResult(
   actorId: string,
   ctx: KindContext,
   engineRef: (key: LocKey) => LocKey = (key) => key,
-): { state: SimulationKindState; entries: PlannedEntry[]; acceptedOffers: Record<string, string>; changes: StateChange[]; drew: boolean } {
+): PlanResult {
   const state = seated(source, actorId);
   const content = simulationContent(ctx.campaign.content);
   const planCtx = withoutChance(ctx);
   let working = state;
   let afterDraw = false;
-  const changes: StateChange[] = [];
+  const changesOf: StateChange[][] = [];
   const acceptedOffers: Record<string, string> = {};
 
-  const unchanged = () => ({ changes: [], remainingTimeUnits: timeLeft(working) });
-  const entries: PlannedEntry[] = (state.plan?.actions ?? []).map((action, index) => {
+  const entries: PlanResult["entries"] = (state.plan?.actions ?? []).map((action, index) => {
+    changesOf[index] = [];
     const base = { index, actionType: action.type, ...(action.targetId !== undefined ? { targetId: action.targetId } : {}) };
     if (action.type === "custom") {
       const code = "action_not_available";
-      return { ...base, ok: false, reasonCode: code, messageKey: engineRef(`core.reason.${code}`), timeCost: 0, moneyCostCents: 0, ...unchanged() };
+      return { ...base, ok: false, reasonCode: code, messageKey: engineRef(`core.reason.${code}`), timeCost: 0, moneyCostCents: 0, remainingTimeUnits: timeLeft(working) };
     }
     const type = action.type;
     const validation = readable(() => RESOLVER_TABLE[type].canExecute(working, action, planCtx), UNREADABLE);
     const price = listPrice(action, working, content, planCtx);
     const drawn = chanceOf(action, working, content);
-    // An application or an answer is drawn as a week ends, after every entry, so none rests on it.
-    const drawsNow = (type === "maintain_item" || type === "negotiate_job_terms") && isDraw(drawn.successChance);
     if (!validation.valid) {
       const error = validation.errors[0]!;
-      return { ...base, ok: false, reasonCode: error.code, messageKey: refKey(engineRef, error.code, error.messageKey), ...price, ...drawn, ...unchanged() };
+      return { ...base, ok: false, reasonCode: error.code, messageKey: refKey(engineRef, error.code, error.messageKey), ...price, ...drawn, remainingTimeUnits: timeLeft(working) };
     }
     const resolved = resolveAction(working, action, planCtx);
     working = resolved.state;
-    changes.push(...resolved.changes);
+    changesOf[index] = resolved.changes;
     if (resolved.acceptedJobId !== undefined) acceptedOffers[action.actorId] = resolved.acceptedJobId;
     // §7.16 — what follows a draw rests on how it came out.
     const certainty = afterDraw ? "conditional" as const : "guaranteed" as const;
-    afterDraw ||= drawsNow;
+    afterDraw ||= drawsNow(type, drawn.successChance);
     return {
       ...base,
       ...drawn,
@@ -418,12 +460,83 @@ export function planResult(
       ok: true,
       timeCost: validation.calculatedTimeCost ?? price.timeCost,
       moneyCostCents: validation.calculatedMoneyCostCents ?? price.moneyCostCents,
-      changes: resolved.changes.filter((c) => c.visible),
       remainingTimeUnits: timeLeft(working),
     };
   });
 
-  return { state: working, entries, acceptedOffers, changes, drew: afterDraw };
+  return { state: working, entries, acceptedOffers, changes: changesOf.flat(), changesOf, drew: afterDraw };
+}
+
+/** Beyond this many ways for the rolls to have fallen, nothing later is called guaranteed. */
+const MOST_BRANCHES = 32;
+
+/** The changes every list holds, in the first one's order. A change held twice is matched twice. */
+function inAll(lists: readonly (readonly StateChange[])[]): StateChange[] {
+  const rest = lists.slice(1).map((list) => list.map((c) => JSON.stringify(c)));
+  return (lists[0] ?? []).filter((change) => {
+    const at = rest.map((list) => list.indexOf(JSON.stringify(change)));
+    if (at.includes(-1)) return false;
+    rest.forEach((list, i) => list.splice(at[i]!, 1));
+    return true;
+  });
+}
+
+function without(list: readonly StateChange[], taken: readonly StateChange[]): StateChange[] {
+  const left = taken.map((c) => JSON.stringify(c));
+  return list.filter((change) => {
+    const at = left.indexOf(JSON.stringify(change));
+    if (at >= 0) left.splice(at, 1);
+    return at < 0;
+  });
+}
+
+/** Sorts what each entry changes by what it rests on. The plan is run once for every way its draws
+ *  can fall, by the resolvers and with no real roll: what all of them share is guaranteed. */
+function entryEffects(source: SimulationKindState, actorId: string, ctx: KindContext, plan: PlanResult): EntryEffects[] {
+  const shown = (changes: readonly StateChange[]) => changes.filter((c) => c.visible);
+  if (!plan.drew) return plan.changesOf.map((changes) => ({ changes: shown(changes), conditionalChanges: [] }));
+
+  const start = seated(source, actorId);
+  const content = simulationContent(ctx.campaign.content);
+  const run = (state: SimulationKindState, action: GameAction): { state: SimulationKindState; changes: StateChange[] }[] => {
+    const { type } = action;
+    if (type === "custom") return [{ state, changes: [] }];
+    const failing = withRoll(ctx, WORST_ROLL);
+    if (!readable(() => RESOLVER_TABLE[type].canExecute(state, action, failing), UNREADABLE).valid) return [{ state, changes: [] }];
+    const rolls = drawsNow(type, chanceOf(action, state, content).successChance) ? [WORST_ROLL, BEST_ROLL] : [WORST_ROLL];
+    return rolls.map((roll) => resolveAction(state, action, withRoll(ctx, roll)));
+  };
+
+  let failed = start;
+  let others: SimulationKindState[] = [];
+  let tooMany = false;
+  return (start.plan?.actions ?? []).map((action, index): EntryEffects => {
+    const here = run(failed, action);
+    const elsewhere = others.flatMap((state) => run(state, action));
+    failed = here[0]!.state;
+    const distinct = new Map([...here, ...elsewhere].map(({ state }) => [JSON.stringify(state), state]));
+    distinct.delete(JSON.stringify(failed));
+    others = [...distinct.values()];
+
+    const either = inAll(here.map((r) => r.changes));
+    const always = tooMany ? [] : inAll([either, ...elsewhere.map((r) => r.changes)]);
+    if (others.length >= MOST_BRANCHES) {
+      tooMany = true;
+      others = [];
+    }
+    if (!plan.entries[index]!.ok) return { changes: [], conditionalChanges: [] };
+    const [failure, success] = here;
+    return {
+      changes: shown(always),
+      ...(success ? {
+        outcomes: [
+          { result: "success" as const, changes: shown(without(success.changes, either)) },
+          { result: "failure" as const, changes: shown(without(failure!.changes, either)) },
+        ],
+      } : {}),
+      conditionalChanges: shown(without(either, always)),
+    };
+  });
 }
 
 /** What could be added next, asked of the resolvers at the state given. */
@@ -499,28 +612,43 @@ function routesFrom(start: string, content: SimulationCampaign): Map<string, Rou
 const shorter = (a: Route, b: Route): boolean =>
   a.timeCost < b.timeCost || (a.timeCost === b.timeCost && a.path.length < b.path.length);
 
+type Refusal = ReturnType<typeof refusal>;
+
+/** Each route is planned, not imagined: its `travel` entries join the plan with the ids `plan.add`
+ *  would give them and the whole plan is run again, so what reads the plan reads the real one. */
 function destinationsFrom(
-  working: SimulationKindState,
+  source: SimulationKindState,
+  actorId: string,
+  planned: SimulationKindState,
   content: SimulationCampaign,
   ctx: ProjectionContext,
   answersDue: boolean,
   routes: ReadonlyMap<string, Route>,
-  remainingTimeUnits: number,
 ): PlanningDestination[] {
-  const stranded = content.locations.map((l) => l.id).filter((id) => id !== working.player.currentLocationId && !routes.has(id));
-  return [...routes.keys(), ...stranded].map((locationId) => {
-    const route = routes.get(locationId);
-    const place = content.locations.find((l) => l.id === locationId)!;
-    const arrived: SimulationKindState = {
-      ...working,
-      calendar: { ...working.calendar, spentTimeUnits: working.calendar.spentTimeUnits + (route?.timeCost ?? 0) },
-      player: { ...working.player, currentLocationId: locationId },
-    };
-    const short = Math.max(0, (route?.timeCost ?? 0) - remainingTimeUnits);
+  const start = planned.player.currentLocationId;
+  const own = seated(source, actorId);
+  const plan = own.plan ?? { week: own.calendar.currentWeek, actions: [] };
+  const remainingTimeUnits = timeLeft(planned);
+  // The stop before is always settled first, and its plan is the one the last leg is added to.
+  const reached = new Map<string, { state: SimulationKindState; refused?: Refusal }>([[start, { state: planned }]]);
+
+  const arrive = (locationId: string, { path, timeCost }: Route): { state: SimulationKindState; refused?: Refusal } => {
+    const legs = path.map((targetId, i): GameAction => ({ id: `action-${ctx.seq + i}`, type: "travel", actorId, targetId, parameters: {} }));
+    const before = reached.get(path.at(-2) ?? start)!;
+    const error = before.refused ? undefined : RESOLVER_TABLE.travel.canExecute(before.state, legs.at(-1)!, ctx).errors[0];
     const refused = answersDue ? refusal(ctx, "event_response_pending")
-      : !route ? refusal(ctx, "wrong_location")
-        : short > 0 ? refusal(ctx, "insufficient_time")
-          : undefined;
+      : error ? { reasonCode: error.code, messageKey: refKey(ctx.engineRef, error.code, error.messageKey) }
+        : before.refused;
+    const { state } = planResult({ ...own, plan: { ...plan, actions: [...plan.actions, ...legs] } }, "player", ctx);
+    return refused
+      // As it would stand there, for the prices: the plan cannot get there.
+      ? { refused, state: standing(state, locationId, planned.calendar.spentTimeUnits + timeCost) }
+      : { state };
+  };
+
+  const describe = (locationId: string, { state, refused }: { state: SimulationKindState; refused?: Refusal }, route?: Route): PlanningDestination => {
+    const place = content.locations.find((l) => l.id === locationId)!;
+    const short = (route?.timeCost ?? 0) - remainingTimeUnits;
     return {
       locationId,
       available: refused === undefined,
@@ -530,11 +658,27 @@ function destinationsFrom(
       moneyCostCents: 0,
       ...(short > 0 ? { shortfallTimeUnits: short } : {}),
       // Nothing can be done in a place that cannot be got to, whatever its own resolver says.
-      options: optionsAt(arrived, content, ctx, answersDue, (c) => c.type !== "travel" && place.actionTypes.includes(c.type))
+      options: optionsAt(state, content, ctx, answersDue, (c) => c.type !== "travel" && place.actionTypes.includes(c.type))
         .map((option) => (refused && option.available ? { ...option, available: false, ...refused } : option)),
     };
-  });
+  };
+
+  const stranded = content.locations.filter((l) => l.id !== start && !routes.has(l.id));
+  return [
+    ...[...routes].map(([locationId, route]) => {
+      const arrival = arrive(locationId, route);
+      reached.set(locationId, arrival);
+      return describe(locationId, arrival, route);
+    }),
+    ...stranded.map(({ id }) => describe(id, {
+      state: standing(planned, id, planned.calendar.spentTimeUnits),
+      refused: refusal(ctx, answersDue ? "event_response_pending" : "wrong_location"),
+    })),
+  ];
 }
+
+const standing = (state: SimulationKindState, currentLocationId: string, spentTimeUnits: number): SimulationKindState =>
+  ({ ...state, calendar: { ...state.calendar, spentTimeUnits }, player: { ...state.player, currentLocationId } });
 
 /** The fields a requirement may show: the view's own, less the ones it withholds. */
 const SHOWN = ["player.needs.", "player.skills.", "player.reputation.", "player.attributes.", "player.finances.",
@@ -552,7 +696,9 @@ function requirementStanding(requirement: Requirement, state: SimulationKindStat
     : standing;
 }
 
-function courseStandings(state: SimulationKindState, content: SimulationCampaign): CourseStanding[] {
+/** `ahead` is the week's end run on the plan. Without one, the last week is judged on the plan alone. */
+function courseStandings(state: SimulationKindState, content: SimulationCampaign, ahead: WeekAhead | undefined): CourseStanding[] {
+  const stress = ahead?.courseStress ?? state.player.needs.stress;
   return state.player.education.enrollments.filter((e) => e.status === "active").flatMap((enrollment) => {
     const course = content.courses.find((c) => c.id === enrollment.courseId);
     if (!course) return [];
@@ -572,11 +718,14 @@ function courseStandings(state: SimulationKindState, content: SimulationCampaign
       studyUnits: enrollment.studyUnits,
     };
     const lost = failedCourseRules(course, best, 0, 0);
-    // The rules a finished course is judged by, held to the weeks done so far. No miss left to
-    // spare counts, since the next one fails the course.
-    const slipping = failedCourseRules(course, after, studyUnitsDue, state.player.needs.stress);
-    const noneToSpare = after.missedSessions > 0 && after.missedSessions === maximumMissedSessions;
-    const risks = lost.length > 0 ? lost : [...slipping, ...(noneToSpare ? ["missed_sessions" as const] : [])];
+    // The rules a finished course is judged by, held to the weeks done so far.
+    const slipping = failedCourseRules(course, after, studyUnitsDue, stress);
+    const last = after.weeksCompleted > enrollment.weeksCompleted && after.weeksCompleted >= course.durationWeeks;
+    const missesLeft = Math.max(0, maximumMissedSessions - after.missedSessions);
+    // With classes to come and no miss to spare, the next one fails the course.
+    const risks = lost.length > 0 ? lost
+      : !last && missesLeft === 0 ? [...new Set([...slipping, "missed_sessions" as const])]
+        : slipping;
     return [{
       courseId: course.id,
       weeksLeft,
@@ -587,11 +736,13 @@ function courseStandings(state: SimulationKindState, content: SimulationCampaign
       minimumAttendancePercent: minimumAttendanceRatio,
       missedSessions: after.missedSessions,
       maximumMissedSessions,
+      missesLeft,
       studyUnits: after.studyUnits,
       requiredStudyUnits: minimumStudyUnitsPerWeek * course.durationWeeks,
       studyUnitsPerWeek: minimumStudyUnitsPerWeek,
       studyUnitsDue,
       studySessionsNeeded: Math.ceil(Math.max(0, studyUnitsDue - after.studyUnits) / (content.studyUnitsPerSession ?? STUDY_UNITS_PER_SESSION)),
+      weekOutcome: !last ? "continues" as const : slipping.length > 0 ? "fails" as const : "completes" as const,
       risk: lost.length > 0 ? "certain" as const : risks.length > 0 ? "at_risk" as const : "none" as const,
       risks,
     }];
@@ -601,28 +752,36 @@ function courseStandings(state: SimulationKindState, content: SimulationCampaign
 export function planningFor(source: SimulationKindState, actorId: string, ctx: ProjectionContext): SimulationPlanning {
   const state = seated(source, actorId);
   const content = simulationContent(ctx.campaign.content);
-  const { state: working, entries, acceptedOffers, changes, drew } = planResult(source, actorId, ctx, ctx.engineRef);
+  const plan = planResult(source, actorId, ctx, ctx.engineRef);
+  const { state: working, acceptedOffers, changes, drew } = plan;
+  const effects = entryEffects(source, actorId, ctx, plan);
 
   const answersDue = unaddressedPendingResponses(state).length > 0;
-  const remainingTimeUnits = timeLeft(working);
   const routes = routesFrom(working.player.currentLocationId, content);
   const listing = (type: ActionType, locationId: string): boolean =>
     content.locations.find((l) => l.id === locationId)?.actionTypes.includes(type) === true;
-  const elsewhere = (type: ActionType): { offeredAt?: string[] } =>
+  const destinations = destinationsFrom(source, actorId, working, content, ctx, answersDue, routes);
+  const elsewhere = (type: ActionType): { offeredAt?: OfferingPlace[] } =>
     type === "travel" || !needsPlace(type, content) || listing(type, working.player.currentLocationId)
       ? {}
-      : { offeredAt: [...routes.keys()].filter((id) => listing(type, id)) };
+      : {
+        offeredAt: destinations.filter((d) => d.route.length > 0 && listing(type, d.locationId)).map((d) => ({
+          locationId: d.locationId,
+          reachableNow: d.available,
+          ...(d.available ? {} : { reasonCode: d.reasonCode!, messageKey: d.messageKey! }),
+        })),
+      };
 
   const week = { weekStartEmployment: state.player.career.currentEmployment ?? null, acceptedOffers };
   const ahead = readable(() => forecast(working, changes, content, week, drew), undefined);
   return {
-    entries,
+    entries: plan.entries.map((entry, i) => ({ ...entry, ...effects[i]! })),
     plannedTimeUnits: working.calendar.spentTimeUnits - state.calendar.spentTimeUnits,
-    remainingTimeUnits,
+    remainingTimeUnits: timeLeft(working),
     locationId: working.player.currentLocationId,
     cashCents: working.player.finances.cashCents,
     options: optionsAt(working, content, ctx, answersDue).map((option) => ({ ...option, ...elsewhere(option.actionType) })),
-    destinations: destinationsFrom(working, content, ctx, answersDue, routes, remainingTimeUnits),
+    destinations,
     jobs: content.jobs.map((job) => ({
       jobId: job.id,
       open: working.world.jobMarket.openings.some((o) => o.jobId === job.id),
@@ -630,8 +789,8 @@ export function planningFor(source: SimulationKindState, actorId: string, ctx: P
       weeklyTimeUnits: job.schedule.weeklyTimeCost,
       requirements: job.requirements.map((r) => requirementStanding(r, working)),
     })),
-    courses: courseStandings(working, content),
-    ...(ahead !== undefined ? { forecast: ahead } : {}),
+    courses: courseStandings(working, content, ahead),
+    ...(ahead !== undefined ? { forecast: ahead.forecast } : {}),
   };
 }
 
@@ -639,6 +798,12 @@ const SILENT: ResolutionEmitter = { emit: () => {} };
 
 /** Whether a chance leaves anything to chance. */
 const isDraw = (chance: number | undefined): boolean => chance !== undefined && chance > 0 && chance < 100;
+
+interface WeekAhead {
+  forecast: WeekForecast;
+  /** The stress the week's end judges a finishing course by. */
+  courseStress: number;
+}
 
 /** The week's end as far as it follows from the plan: the week itself, run on the preview with
  *  every check failing and no random event, opportunity or rival. Every figure is one the week
@@ -649,7 +814,7 @@ function forecast(
   content: SimulationCampaign,
   week: Pick<WeekEndDraws, "weekStartEmployment" | "acceptedOffers">,
   drewInPlan: boolean,
-): WeekForecast {
+): WeekAhead {
   let drew = drewInPlan;
   const checkRng = (): RngHandle => ({ nextPercent: () => { drew = true; return WORST_ROLL; } }) as unknown as RngHandle;
   const { state: next, changes, figures } = resolveWeekEnd(state, planned, content, SILENT, { ...week, checkRng });
@@ -657,7 +822,7 @@ function forecast(
     .filter((c) => reasons.includes(c.reason) && c.path.startsWith("player."))
     .reduce((sum, c) => sum + (c.value as number), 0);
   const { finances, housing } = next.player;
-  return {
+  const forecast: WeekForecast = {
     wageCents: total("wage_payment"),
     housingChargeCents: figures.housingChargeCents,
     shortfallCents: figures.shortfallCents,
@@ -683,4 +848,5 @@ function forecast(
       ...(state.world.agents.length > 0 ? ["rivals" as const] : []),
     ],
   };
+  return { forecast, courseStress: figures.courseStress };
 }

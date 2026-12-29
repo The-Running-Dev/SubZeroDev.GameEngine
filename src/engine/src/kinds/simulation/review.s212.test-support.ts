@@ -122,5 +122,6 @@ export async function planningOf(edits: Edit[], actions: Record<string, string |
 /** The context the projection gives `planningFor`, for a game already under way. */
 export const projection = (game: ReturnType<typeof play>): ProjectionContext => ({
   campaign: game.registry.campaigns.get("s212")!, engineRef: (key: string) => key,
+  seq: game.state.actionLog.length,
   derive: () => ({ nextPercent: () => 1 }),
 }) as never;

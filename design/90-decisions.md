@@ -1627,3 +1627,9 @@ Context: The game's acceptance cases ask for travel totals, a preview of each pl
 Chosen: Three lists on `planning`, and `offeredAt` on an option. Additive, for every campaign, with no state or save change. Course risk is a verdict with its rules named, since a course never rolls.
 Rejected: **A multi-stop travel action**, since the game's design settled on one `travel` per stop. **A failure percentage**, which would be invented. **Values for every requirement**, which would reveal luck and counters.
 Reversibility: cheap until released; after that the field names are public.
+
+### 2026-12-29 — S213: the plan view separates fact from assumption
+Context: Review of S213 found four places where the view could mislead. A failed check read as certain, a destination's options ignored the route's own entries, a course's last miss was judged wrongly at both ends, and `offeredAt` did not say whether a place could be reached.
+Chosen: An entry's `changes` hold only what every roll shares, found by running the plan for each way its draws can fall. `outcomes` and `conditionalChanges` hold the rest. A route is added to the plan and the plan run again. A course has `weekOutcome` and `missesLeft`. `offeredAt` stays about the map and carries `reachableNow`.
+Rejected: **Marking every change after a draw conditional**, which loses what is certain. **Forbidding conditions on the plan**, a breaking rule to avoid a correct preview. **Listing only places reachable now**, which hides where an action is. **A second list for either**, which a client would have to join.
+Reversibility: cheap until released.
