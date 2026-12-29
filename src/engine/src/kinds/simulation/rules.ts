@@ -7,8 +7,8 @@
 
 import type { RngHandle } from "../../core/determinism/types.js";
 import type { StateChange } from "../../core/kernel/reasons.js";
-import { JOB_TIER_RANK, type ActorState, type Credential, type Employment, type InventoryItem, type NeedKey, type NeedState, type RelationshipState } from "./actor.js";
-import type { SimulationCampaign, SimulationNeedDeltas } from "./campaign.js";
+import { JOB_TIER_RANK, type ActorState, type Credential, type Employment, type FinancialState, type InventoryItem, type NeedKey, type NeedState, type RelationshipState } from "./actor.js";
+import type { BorrowingRules, SimulationCampaign, SimulationNeedDeltas } from "./campaign.js";
 import type { CheckDefinition, CourseDefinition, EventDefinition, EventOutcome, JobDefinition, Reward } from "./content.js";
 import { derivedValueResolver } from "./derived.js";
 import { insertStatusEffect } from "./modifiers.js";
@@ -161,6 +161,31 @@ export const passed = (degree: CheckDegree): boolean => degree === "success" || 
 /** Cash moves by `delta`; a loss stops at zero and never deepens a debt already there. */
 export function adjustCash(cash: number, delta: number): number {
   return delta >= 0 ? cash + delta : Math.max(Math.min(cash, 0), cash + delta);
+}
+
+/** §7.17 — what a lender allows, or `undefined` where the campaign sets no limit. */
+export interface BorrowingStanding {
+  limitCents: Cents;
+  /** What may still be borrowed: never below zero, however far the debt has passed the limit. */
+  availableCents: Cents;
+  /** The wages the limit rests on, oldest first. */
+  recentPayCents: Cents[];
+}
+
+export function borrowingStanding(finances: FinancialState, rules: BorrowingRules | undefined): BorrowingStanding | undefined {
+  if (rules === undefined) return undefined;
+  const recentPayCents = (finances.recentPayCents ?? []).slice(-rules.payWeeks);
+  const pay = recentPayCents.reduce((sum, week) => sum + week, 0);
+  const limitCents = (rules.baseCents ?? 0) + Math.floor((pay * rules.percentOfPay) / 100);
+  return { limitCents, availableCents: Math.max(0, limitCents - finances.debtCents), recentPayCents };
+}
+
+/** §7.17 — a week's wages join the record a lender reads, a week without any as 0. */
+export function recordPay(state: SimulationKindState, paidCents: Cents, rules: BorrowingRules | undefined): SimulationKindState {
+  if (rules === undefined) return state;
+  const { finances } = state.player;
+  const recentPayCents = [...(finances.recentPayCents ?? []), paidCents].slice(-rules.payWeeks);
+  return { ...state, player: { ...state.player, finances: { ...finances, recentPayCents } } };
 }
 
 /** Affinity with `npcId` moves by `delta`, opening the relationship if there is none. */

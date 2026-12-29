@@ -1639,3 +1639,9 @@ Context: A theft written as a choice took its money a week later, from whatever 
 Chosen: Under `corrections`, an `automaticOutcome` beside `choices` is applied as the event fires and the cash it took is recorded on the response. An answer can only give part of that back. The view states an answer's effects apart from its fee.
 Rejected: **New content fields for the immediate part and the limit**, since the existing ones already say it and a new schema would touch every consumer. **Settling a default choice as the game ends**, which decides for the player and can undo a win. **Reserving the cash until the answer**, a second kind of money for every rule to respect. **Absolute changes in the preview**, which the week's bills would falsify.
 Reversibility: cheap until released; after that `takenCents` is in saves.
+
+### 2026-12-29 — S215: a debt limit rests on wages paid, not on the job held
+Context: Borrowing had no limit, so one loan let a player who never works avoid eviction. The owner asked for a limit like a bank's, based on earnings.
+Chosen: An opt-in `borrowing` rule: a share of the wages paid over the last few weeks, plus an optional base, less the debt.
+Rejected: **A flat cap**, which ignores earnings. **A multiple of the current wage**, which lends in full to someone who takes a job and never works. **Calling in a debt that passes the limit**, a second way to lose that no screen announces. **Counting overdue rent**, since covering rent is what a loan is for.
+Reversibility: cheap until released; after that the field and `recentPayCents` are in campaigns and saves.

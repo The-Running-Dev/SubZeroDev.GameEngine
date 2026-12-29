@@ -6752,6 +6752,8 @@ interface FinancialState {
   creditScore?: number;
 
   accounts: FinancialAccount[];
+
+  recentPayCents?: Cents[];          // S215 — oldest first, kept only under `borrowing` (§7.17)
 }
 
 interface FinancialAccount {
@@ -8417,6 +8419,31 @@ interface JobDefinition { hiringCheck?: CheckDefinition }
 - **`locationGatedActions`**: a listed type is refused with `wrong_location` unless the current
   location's `actionTypes` has it.
 
+### 7.17 A Limit on Borrowing (S215)
+
+```typescript
+interface SimulationCampaign { borrowing?: BorrowingRules }
+interface BorrowingRules {
+  payWeeks: number;       // a positive integer
+  percentOfPay: number;   // a non-negative integer
+  baseCents?: number;     // a non-negative integer; absent is 0
+}
+```
+
+The player may owe up to `baseCents` plus `percentOfPay` percent, rounded down, of the wages paid
+over the last `payWeeks` weeks. `borrow_money` for more than that limit less `debtCents` is refused
+with `credit_limit_reached`.
+
+- Wages are what `finance_income` paid, overtime included. Severance, rewards and business income are
+  not. A week that paid nothing counts as 0, so a new job gives no credit until it pays, and the
+  limit falls away within `payWeeks` of the last wage.
+- The record is `player.finances.recentPayCents`. A save made before the field was set starts
+  without one.
+- Interest, running costs left owing, or falling pay may take the debt past the limit. Nothing is
+  called in and no cost is refused; nothing more is lent until the debt is under it.
+- Overdue rent does not count against the limit.
+- Without the field, borrowing is unlimited, and nothing is recorded or shown.
+
 ---
 
 ## 8. Conditions and Requirements
@@ -8666,6 +8693,8 @@ interface SimulationPlanning {          // `SimulationView.planning`: what the p
   destinations: PlanningDestination[];  // S213, as are the next two
   jobs: JobStanding[];
   courses: CourseStanding[];
+  borrowing?: { limitCents: Cents; availableCents: Cents; recentPayCents: Cents[] };
+                                        // S215, once the plan has run; only under `borrowing` (§7.17)
   forecast?: { wageCents: Cents; housingChargeCents: Cents; shortfallCents: Cents; interestCents: Cents;
               consumption: { group: string; definitionId?: string }[];
               severanceCents: Cents; runningCostCents: Cents; lateFeeCents: Cents;
@@ -8864,6 +8893,7 @@ author, and a client rendering a history.
 | `action_not_planned` | `plan.remove` names an index the plan does not have | registered |
 | `insufficient_time` | A planned action exceeds available time units | registered (W53) |
 | `insufficient_funds` | A planned action's cost exceeds available money | registered (W54) |
+| `credit_limit_reached` | `borrow_money` asks for more than recent pay supports (§7.17) | registered (S215) |
 | `wrong_location` | An action's type is not in the current location's `actionTypes` (§7.9), or a `travel` target is not in `connections` | registered (W53) |
 | `plan_empty` | `end_week` with nothing planned, where the campaign forbids it (`SimulationCampaign.emptyPlanPolicy: "forbid"`, §7.11) | registered (W100) |
 | `week_limit_reached` | The scenario's week cap is exhausted | specified, not yet dispatched |
@@ -9190,7 +9220,7 @@ total, run once at registry construction, before the registry is frozen. Tiered 
   `invalid_tuning_value`, `unknown_tuning_key` and `invalid_eviction_stages` respectively, each
   with the path §7.14's table names. An omitted field is never an error: absence is the
   default (§7.14).
-- Every supplied §7.15 and §7.16 field holds a declared value: `invalid_tuning_value`, or
+- Every supplied §7.15, §7.16 and §7.17 field holds a declared value: `invalid_tuning_value`, or
   `unknown_tuning_key` for an unknown need or employment rule. A `NeedThreshold` sets exactly one
   bound. Under `rewards: "all"` an `item`, `credential`, `unlock_course`, `unlock_location` or
   `opportunity` reward names existing content (`dangling_reference`).

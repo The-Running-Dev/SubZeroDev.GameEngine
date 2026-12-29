@@ -531,6 +531,19 @@ function validateWeekRules(content: SimulationCampaign): ValidationError[] {
   const interest: unknown = content.debtInterestBasisPointsPerWeek;
   if (interest !== undefined && !satisfies(interest, "nonnegative_integer")) bad("debtInterestBasisPointsPerWeek");
 
+  const borrowing: unknown = content.borrowing;
+  if (borrowing !== undefined) {
+    if (!isPlainObject(borrowing)) bad("borrowing");
+    else {
+      for (const key of Object.keys(borrowing)) {
+        if (key !== "payWeeks" && key !== "percentOfPay" && key !== "baseCents") errors.push(error("unknown_tuning_key", `borrowing.${key}`));
+      }
+      if (!satisfies(borrowing.payWeeks, "nonnegative_integer") || borrowing.payWeeks === 0) bad("borrowing.payWeeks");
+      if (!satisfies(borrowing.percentOfPay, "nonnegative_integer")) bad("borrowing.percentOfPay");
+      if (borrowing.baseCents !== undefined && !satisfies(borrowing.baseCents, "nonnegative_integer")) bad("borrowing.baseCents");
+    }
+  }
+
   const gated: unknown = content.locationGatedActions;
   if (gated !== undefined && (!Array.isArray(gated) || !gated.every((entry) => LOCATION_GATED.has(entry)))) bad("locationGatedActions");
 

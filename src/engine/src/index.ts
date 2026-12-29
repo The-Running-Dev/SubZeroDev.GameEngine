@@ -106,11 +106,12 @@ export type { ActionSubmission, AdoptionSubmission, ReplayFixture, ResultSubmiss
 export type { WorldGraphCampaign, WorldGraphCampaignSource } from "./kinds/world-graph/content.js";
 export type { WorldGraphKindState, WorldGraphView } from "./kinds/world-graph/state.js";
 export type { WorldGraphOutcome } from "./kinds/world-graph/outcome.js";
-export type { SimulationCampaign, EmploymentRules, NeedThreshold } from "./kinds/simulation/campaign.js";
+export type { SimulationCampaign, BorrowingRules, EmploymentRules, NeedThreshold } from "./kinds/simulation/campaign.js";
 export type { ConsumableRule } from "./kinds/simulation/content.js";
 export type { EventChainDefinition } from "./kinds/simulation/content.js";
 export type { SimulationKindState, EventChainState, ChainScope } from "./kinds/simulation/state.js";
 export type { SimulationView, PublicWorldState } from "./kinds/simulation/view.js";
+export type { BorrowingStanding } from "./kinds/simulation/rules.js";
 export type { SimulationPlanning, PlannedEntry, PlannedOutcome, AnswerPreview, AnswerResult, AnswerEffect, PlanningOption, OfferingPlace, PlanningDestination, JobStanding, RequirementStanding, CourseStanding, WeekForecast } from "./kinds/simulation/planning.js";
 export type { SimulationOutcome } from "./kinds/simulation/outcome.js";
 export type { ActionType, GameAction, WeeklyActionPlan } from "./kinds/simulation/plan.js";

@@ -21,7 +21,7 @@ import { attendanceFlagKey, attendancePercent, type CourseFailureRule, courseWee
 import type { ActionType, GameAction } from "./plan.js";
 import { type ActionValidation, RESOLVER_TABLE, STUDY_UNITS_PER_SESSION, fixedTimeCost, governingMaintenanceRule, repairCostCents, totalMoveCost, workTimeCost } from "./resolvers.js";
 import { resolveAction } from "./resolve.js";
-import { actsThenAsks, type CheckDegree, checkChance, eventRewardApplies, isUsable, passed, recoverable } from "./rules.js";
+import { actsThenAsks, borrowingStanding, type BorrowingStanding, type CheckDegree, checkChance, eventRewardApplies, isUsable, passed, recoverable } from "./rules.js";
 import { enrolledThisWeek, uncommittedFlag } from "./startOfWeek.js";
 import type { SimulationFixedTimeAction } from "./campaign.js";
 import { unaddressedPendingResponses, type Cents, type Modifier, type SimulationKindState } from "./state.js";
@@ -231,6 +231,8 @@ export interface SimulationPlanning {
   /** Every job the campaign has, open or not. */
   jobs: JobStanding[];
   courses: CourseStanding[];
+  /** What may still be borrowed once the plan has run (§7.17). Absent where nothing limits it. */
+  borrowing?: BorrowingStanding;
   /** Absent only where content holds a condition the week's end cannot read. */
   forecast?: WeekForecast;
 }
@@ -866,6 +868,7 @@ export function planningFor(source: SimulationKindState, actorId: string, ctx: P
       };
 
   const week = { weekStartEmployment: state.player.career.currentEmployment ?? null, acceptedOffers };
+  const borrowing = borrowingStanding(working.player.finances, content.borrowing);
   const ahead = readable(() => forecast(working, changes, content, week, drew), undefined);
   return {
     entries: plan.entries.map((entry, i) => ({ ...entry, ...effects[i]! })),
@@ -883,6 +886,7 @@ export function planningFor(source: SimulationKindState, actorId: string, ctx: P
       requirements: job.requirements.map((r) => requirementStanding(r, working)),
     })),
     courses: courseStandings(working, content, ahead),
+    ...(borrowing !== undefined ? { borrowing } : {}),
     ...(ahead !== undefined ? { forecast: ahead.forecast } : {}),
   };
 }

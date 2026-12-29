@@ -138,6 +138,8 @@ interface SimulationPlanning {          // `SimulationView.planning`: what the p
   destinations: PlanningDestination[];  // S213, as are the next two
   jobs: JobStanding[];
   courses: CourseStanding[];
+  borrowing?: { limitCents: Cents; availableCents: Cents; recentPayCents: Cents[] };
+                                        // S215, once the plan has run; only under `borrowing` (§7.17)
   forecast?: { wageCents: Cents; housingChargeCents: Cents; shortfallCents: Cents; interestCents: Cents;
               consumption: { group: string; definitionId?: string }[];
               severanceCents: Cents; runningCostCents: Cents; lateFeeCents: Cents;

@@ -99,7 +99,7 @@ import { SIMULATION_EVENTS } from "./events.js";
 import { collectModifiers, combineModifiers, insertStatusEffect } from "./modifiers.js";
 import { governingMaintenanceRule } from "./resolvers.js";
 import {
-  actsThenAsks, applyNeedDeltas, awardCredential, endEmployment, eventRewardApplies, grantRewards, isUsable, offerOpportunity, passed, reachTier, recoverable,
+  actsThenAsks, applyNeedDeltas, awardCredential, endEmployment, eventRewardApplies, grantRewards, isUsable, offerOpportunity, passed, reachTier, recordPay, recoverable,
   rollCheck, syncOverdueBalance, takeJob,
   type CheckDegree,
 } from "./rules.js";
@@ -2170,9 +2170,13 @@ const END_OF_WEEK_SYSTEMS: readonly SystemEntry<EndOfWeekFrame>[] = [
     ...withChanges(frame, education(frame.state, frame.courses, frame.world.campaign)),
     figures: { ...frame.figures, courseStress: frame.state.player.needs.stress },
   })),
-  traced("finance_income", (frame) => withChanges(frame, financeIncome(
-    frame.state, frame.jobs, frame.paidFor, frame.world.campaign?.employmentRules?.payRequiresAttendance === true,
-  ))),
+  traced("finance_income", (frame) => {
+    const paid = financeIncome(
+      frame.state, frame.jobs, frame.paidFor, frame.world.campaign?.employmentRules?.payRequiresAttendance === true,
+    );
+    const wages = paid.changes.reduce((sum, change) => sum + (change.value as number), 0);
+    return withChanges(frame, { ...paid, state: recordPay(paid.state, wages, frame.world.campaign?.borrowing) });
+  }),
   traced("business", (frame) => withChanges(frame, business(frame.state, frame.world.businesses ?? []))),
   traced("inventory", (frame) => ({
     ...withChanges(frame, inventory(frame.state, frame.items, frame.world.campaign?.rentShortfall)),

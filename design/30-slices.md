@@ -13,7 +13,7 @@ slug: todo
 # TODO
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->94<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->95<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -3357,6 +3357,24 @@ Acceptance:
   - S214.8 A campaign without `corrections` plays and saves as before.
 Out of scope: Settling a choice the player never got to make; announcing an answer's rewards other
               than cash and needs.
+
+## S215 — Lend Only What Recent Pay Supports
+
+Status: done
+Delivers: A player can owe a share of what they have lately been paid, sees how much is left before
+          asking, and cannot live on loans without working.
+Touches: the simulation kind's borrowing, saved finances and view; the campaign schema
+Depends on: S214
+Acceptance:
+  - S215.1 A player with no pay is refused, with a reason of its own, unless the campaign lends a base.
+  - S215.2 A new job gives no credit until it has paid.
+  - S215.3 Only the last weeks count, and a week without pay counts as nothing.
+  - S215.4 Borrowing and repaying in one plan are judged in order, and the view follows them.
+  - S215.5 A debt past the limit is not called in, and nothing more is lent until it is under it.
+  - S215.6 The base is added to the share of pay.
+  - S215.7 A campaign without the rule plays, saves and shows what it did.
+  - S215.8 A malformed rule is refused when the campaign loads.
+Out of scope: Credit scores, repayment schedules and lenders of different kinds.
 
 ## Landed
 
