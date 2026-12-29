@@ -33,6 +33,8 @@ raise lifts pay above the held job's `baseWeeklyPayCents` plus `ceilingBasisPoin
   the ceiling. At the ceiling the request is `raise_ceiling_reached`; below it, where the raise
   rounds down to 0, it is `raise_too_small`. Neither costs anything. Pay already above the ceiling is
   left alone. The arithmetic is exact.
+- A request turned down puts `raise_refused` among the week's messages, and a promotion whose pay is
+  below what raises had brought puts `promotion_pay_lower`.
 - The chance in a hundred is `charisma × charismaPercent + performance × performancePercent`, over
   100, rounded and held to 5–95. `successChance` is that number.
 - The roll is named for the week, not the plan entry, so adding, removing or reordering entries does

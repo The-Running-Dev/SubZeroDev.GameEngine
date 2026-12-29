@@ -99,7 +99,7 @@ import { SIMULATION_EVENTS } from "./events.js";
 import { collectModifiers, combineModifiers, insertStatusEffect } from "./modifiers.js";
 import { governingMaintenanceRule } from "./resolvers.js";
 import {
-  actsThenAsks, applyNeedDeltas, awardCredential, checkChance, endEmployment, eventRewardApplies, grantRewards, isUsable, leaveStanding, offerOpportunity, passed, reachTier, recordPay, recoverable,
+  actsThenAsks, applyNeedDeltas, awardCredential, checkChance, endEmployment, eventRewardApplies, grantRewards, isUsable, leaveStanding, offerOpportunity, passed, reachTier, recordPay, recoverable, savingsOpen, standingChanges,
   rollCheck, syncOverdueBalance, takeJob,
   type CheckDegree,
 } from "./rules.js";
@@ -507,6 +507,8 @@ function resolveApplications(
       const prefix = ref.id === "player" ? "player" : `world.agents.${ref.id}.actor`;
       const taken = takeJob(updatedActor, hired, jobs, week, prefix, ref.id === "player", campaign?.corrections === "apply", campaign?.performanceRules === "factors");
       updatedActor = taken.actor;
+      const back = updatedActor.career.currentEmployment!;
+      if (ref.id === "player" && (back.warnings > 0 || back.performance < 50)) messages.push({ key: "simulation.reason.job_standing_kept", visible: true });
       // Without `employmentRules`, a hire is recorded as it always was: the tier alone.
       const offered = offers.some((o) => o.actorId === ref.id);
       changes.push(...(campaign?.employmentRules || offered ? taken.changes : taken.changes.filter((c) => c.reason !== "job_started")));
@@ -600,14 +602,20 @@ function promote(
 
   let tiered = judged.player;
   let next: Employment = current;
+  const scored = campaign?.performanceRules === "factors";
+  let heldBack: string | undefined;
   for (const path of job.promotionPaths) {
     if (path.contested && campaign?.rivalRules !== "full") continue;
     if (world.denied?.has(path.toJobId)) continue;
     if (state.calendar.currentWeek - employment.startedWeek < path.minimumWeeksInRole) continue;
-    if (performance < path.minimumPerformance) continue;
+    if (performance < path.minimumPerformance && !scored) continue;
     if (!path.requirements.every((r) => evaluateSimulationCondition(r.condition, state))) continue;
     const target = findJob(jobs, path.toJobId);
     if (!target) continue;
+    if (performance < path.minimumPerformance) {
+      heldBack ??= target.id;
+      continue;
+    }
     // §7.16 — `baseChance` is a percentage; a missed roll means no promotion this week.
     if (campaign?.checks === "roll" && world.checkRng) {
       // Certain and impossible promotions draw nothing; a certain one clears its chance by the whole of it.
@@ -621,7 +629,7 @@ function promote(
     }
     const corrected = campaign?.corrections === "apply";
     const reached = corrected ? reachTier(state.player, target, "player", true) : { actor: state.player, changes: [] };
-    tiered = campaign?.performanceRules === "factors"
+    tiered = scored
       ? { ...reached.actor, career: leaveStanding({ ...reached.actor.career, currentEmployment: current }) }
       : reached.actor;
     if (corrected) {
@@ -630,6 +638,13 @@ function promote(
         ...reached.changes,
       );
       messages.push({ key: "simulation.reason.job_promoted", visible: true });
+    }
+    // §7.21 — the score that earned the post comes along; warnings left in it on an earlier stay are still there.
+    const kept = scored ? state.player.career.formerStandings?.find((s) => s.jobId === target.id) : undefined;
+    const pay = target.compensation.baseWeeklyPayCents;
+    if (campaign?.raises && pay < next.weeklyPayCents) {
+      changes.push({ path: "player.career.currentEmployment.weeklyPayCents", op: "set", value: pay, previous: next.weeklyPayCents, reason: "promotion_pay_lower", visible: true });
+      messages.push({ key: "simulation.reason.promotion_pay_lower", visible: true });
     }
     next = {
       ...next,
@@ -642,7 +657,16 @@ function promote(
       ...(campaign?.employmentRules ? { warnings: 0, attendanceRatio: 100 } : {}),
     };
     if (campaign?.employmentRules) delete next.warningCauses;
+    if (kept?.warnings) {
+      next = { ...next, warnings: kept.warnings, ...(kept.warningCauses ? { warningCauses: kept.warningCauses } : {}) };
+      changes.push(...standingChanges({ warnings: kept.warnings }, "player", true));
+      messages.push({ key: "simulation.reason.job_standing_kept", visible: true });
+    }
     break;
+  }
+  if (heldBack !== undefined && next === current) {
+    changes.push({ path: `player.career.promotion.${heldBack}.outcome`, op: "set", value: "held_back", reason: "promotion_held_back", visible: true });
+    messages.push({ key: "simulation.reason.promotion_held_back", visible: true });
   }
 
   return {
@@ -2210,7 +2234,12 @@ const END_OF_WEEK_SYSTEMS: readonly SystemEntry<EndOfWeekFrame>[] = [
       frame.state, frame.jobs, frame.paidFor, frame.world.campaign?.employmentRules?.payRequiresAttendance === true,
     );
     const wages = paid.changes.reduce((sum, change) => sum + (change.value as number), 0);
-    return withChanges(frame, { ...paid, state: recordPay(paid.state, wages, frame.world.campaign?.borrowing) });
+    const { campaign } = frame.world;
+    const next = withChanges(frame, { ...paid, state: recordPay(paid.state, wages, campaign?.borrowing) });
+    // §7.21 — a job that pays by the week worked says so when it pays nothing.
+    const due = frame.paidFor !== undefined ? frame.paidFor : frame.state.player.career.currentEmployment;
+    const unpaid = campaign?.performanceRules === "factors" && wages === 0 && due !== null && due !== undefined && due.weeklyPayCents > 0;
+    return unpaid ? { ...next, messages: [...next.messages, { key: "simulation.reason.wage_lost", visible: true }] } : next;
   }),
   traced("business", (frame) => withChanges(frame, business(frame.state, frame.world.businesses ?? []))),
   traced("inventory", (frame) => ({
@@ -2226,8 +2255,13 @@ const END_OF_WEEK_SYSTEMS: readonly SystemEntry<EndOfWeekFrame>[] = [
     const levied = withChanges(frame, financeReconcile(frame.state, frame.missedCents, frame.world.lateFeeBasisPoints, frame.world.evictionStages));
     const owed = frame.world.campaign?.corrections === "apply" ? withChanges(levied, syncOverdueBalance(levied.state)) : levied;
     const overdue = levied.state.player.housing.overdueRentCents - frame.state.player.housing.overdueRentCents;
+    // §7.19 — a bill never draws on savings, so say so when they were there.
+    const { campaign } = frame.world;
+    const short = frame.missedCents > 0 || frame.changes.some((c) => c.reason === "running_cost_owed");
+    const spared = short && campaign !== undefined && savingsOpen(campaign) && frame.state.player.finances.savingsCents > 0;
     return {
       ...withChanges(owed, debtInterest(owed.state, frame.world.campaign?.debtInterestBasisPointsPerWeek)),
+      ...(spared ? { messages: [...frame.messages, { key: "simulation.reason.savings_not_used", visible: true }] } : {}),
       figures: { ...frame.figures, lateFeeCents: overdue - frame.missedCents },
     };
   }),

@@ -1,7 +1,7 @@
 /** S217 — savings come back out, count towards a goal, and are never drawn on for the player. */
 import { describe, expect, it } from "vitest";
 import type { SimulationPlanning } from "./planning.js";
-import { type Edit, play } from "./review.s212.test-support.js";
+import { bike, type Edit, owns, play } from "./review.s212.test-support.js";
 
 const total = "player.finances.cashAndSavingsCents";
 const CASH = 10_000;
@@ -115,5 +115,20 @@ describe("S217 — savings", () => {
     game.plan("deposit_savings", { amountCents: 4000 });
     game.endWeek();
     expect(money(game)).toEqual({ cashCents: 0, savingsCents: 4000 });
+  });
+
+  it("S217.9 a bill left unpaid beside savings says that savings are not used, in a last week too", () => {
+    const said = (edits: Edit[], saved: number) => {
+      const game = play([bank, rent(CASH), ...edits]);
+      if (saved > 0) game.plan("deposit_savings", { amountCents: saved });
+      return game.endWeek().messages.map((m) => m.key);
+    };
+    const line = "simulation.reason.savings_not_used";
+    expect(said([], 6000)).toContain(line);
+    expect(said([(s) => { s.scenarios[0]!.weekLimit = 1; }], 6000)).toContain(line);
+    expect(said([], 0)).not.toContain(line);
+    expect(said([rent(CASH + 1)], 0)).not.toContain(line);
+    expect(said([rent(1000)], 6000)).not.toContain(line);
+    expect(said([rent(0), bike({ weeklyCostCents: CASH }), owns], 6000)).toContain(line);
   });
 });

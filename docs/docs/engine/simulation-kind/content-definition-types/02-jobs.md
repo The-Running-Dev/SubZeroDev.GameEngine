@@ -78,7 +78,7 @@ interface TerminationRule {
   warningsBeforeTermination: number;
   severanceWeeks?: number;
   messageKey: LocKey;             // what a dismissal says
-  warningMessageKey?: LocKey;     // S219 — what a warning says; absent is the engine's own line
+  warningMessageKey?: LocKey;     // S219 — what a warning says; required where §7.21 warns
 }
 ```
 

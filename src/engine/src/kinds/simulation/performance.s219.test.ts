@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { SimulationPlanning } from "./planning.js";
 import { type Edit, play, setup } from "./review.s212.test-support.js";
 import type { SimulationCampaignSource } from "./source.js";
+import { stableLifeSource } from "../../campaigns/stable-life.js";
+
+const SOURCE_GOAL = stableLifeSource.goals[0]!;
 
 type Factors = SimulationCampaignSource["jobs"][number]["performance"]["factors"];
 const ATTENDANCE: Factors[number] = { source: "attendance", key: "attendanceRatio", weight: 1 };
@@ -225,7 +228,7 @@ describe("S219 — performance", () => {
     const game = play([factors([ATTENDANCE], 45, (s) => {
       s.attendanceTracking = { windowWeeks: 4 };
       s.jobs[0]!.terminationRules = [{
-        code: "attendance_too_low", warningsBeforeTermination: 5, messageKey: "s212.title",
+        code: "attendance_too_low", warningsBeforeTermination: 5, messageKey: "s212.title", warningMessageKey: "s212.title",
         condition: { field: "player.career.currentEmployment.attendanceRatio", operator: "less_than", value: 80 },
       }];
     })]).hire();
@@ -242,5 +245,94 @@ describe("S219 — performance", () => {
     expect(last).toMatchObject({ dismissed: true, warnings: weeks.length - 1 });
     expect(last.causes.map((c) => c.code)).toContain("performance_too_low");
     expect(game.kind.player.career.history.at(-1)!.endReason).toBe("performance_too_low");
+  });
+
+  const said = (result: ReturnType<Game["endWeek"]>) => result.messages.map((m) => m.key.replace("simulation.reason.", ""));
+  const attended: Edit = (s) => {
+    s.employmentRules = { allowJobChange: true, enforceTermination: true, payRequiresAttendance: true };
+  };
+
+  it("S219.16 every bad week names its causes, in a last week and beside a rival too", () => {
+    const endings: Record<string, Edit> = {
+      ordinary: () => {},
+      "last week": (s) => { s.scenarios[0]!.weekLimit = 5; },
+      rivals: (s) => { s.rivalRules = "full"; },
+    };
+    for (const [name, ending] of Object.entries(endings)) {
+      const game = play([factors([ATTENDANCE], 45), attended, ending]).hire();
+      expect(game.kind.calendar.currentWeek, name).toBe(3);
+      expect(said(week(game, false).result), name).toEqual(expect.arrayContaining(["performance_warning", "wage_lost"]));
+      expect(said(week(game, false).result), name).toEqual(expect.arrayContaining(["performance_warning", "wage_lost"]));
+      const last = game.endWeek();
+      expect(said(last), name).toEqual(expect.arrayContaining(["performance_too_low", "wage_lost"]));
+      expect(game.state.status, name).toBe(name === "last week" ? "ended" : "active");
+    }
+  });
+
+  it("S219.17 a game lost in the week of a warning still says why", () => {
+    const game = play([factors([ATTENDANCE], 45), attended, (s) => {
+      s.goals = [{ ...SOURCE_GOAL, conditions: { field: "player.finances.cashCents", operator: "greater_than", value: 1e12 },
+        failureConditions: { field: "player.career.currentEmployment.warnings", operator: "greater_or_equal", value: 1 } }];
+      s.scenarios[0]!.goalIds = [SOURCE_GOAL.id];
+    }]).hire();
+    const last = game.endWeek();
+    expect(game.state.status).toBe("ended");
+    expect(said(last)).toEqual(expect.arrayContaining(["performance_warning", "wage_lost"]));
+  });
+
+  it("S219.18 a week worked, or without pay due, does not say pay was lost", () => {
+    const game = play([factors([ATTENDANCE], 45), attended]);
+    expect(said(game.endWeek())).not.toContain("wage_lost");
+    game.hire();
+    expect(said(week(game, true).result)).not.toContain("wage_lost");
+  });
+
+  it("S219.19 a promotion a poor score holds back says so, once it is the only thing in the way", () => {
+    const path = (minimumWeeksInRole: number, requirements: never[] = []): Edit => (s) => {
+      s.jobs[0]!.promotionPaths = [{ toJobId: "job-accountant", minimumWeeksInRole, minimumPerformance: 60, requirements, contested: false, baseChance: 100 }];
+    };
+    const early = play([factors([ATTENDANCE], 0, path(9))]).hire();
+    expect(said(week(early, false).result)).not.toContain("promotion_held_back");
+    const game = play([factors([ATTENDANCE], 0, path(1))]).hire();
+    week(game, false);
+    const { result } = week(game, false);
+    expect(said(result)).toContain("promotion_held_back");
+    expect(result.changes).toContainEqual(expect.objectContaining({ path: "player.career.promotion.job-accountant.outcome", reason: "promotion_held_back" }));
+    expect(game.job).toBe("job-cashier");
+  });
+
+  it("S219.20 being hired back or promoted into a job left with warnings brings them back, and says so", () => {
+    const list: Edit = (s) => {
+      s.jobs[1]!.performance = { ...s.jobs[1]!.performance, factors: [ATTENDANCE], minimumAcceptable: 45, warningsBeforeTermination: 9 };
+      s.jobs[1]!.terminationRules = [];
+      s.jobs[1]!.promotionPaths = [];
+      s.jobs[0]!.promotionPaths = [{ toJobId: "job-accountant", minimumWeeksInRole: 3, minimumPerformance: 60, requirements: [], contested: false, baseChance: 100 }];
+    };
+    const game = play([factors([ATTENDANCE], 0, list)]);
+    move(game, "job-accountant");
+    for (let i = 0; i < 4; i++) game.endWeek();
+    game.apply("job-cashier");
+    for (let i = 0; i < 6 && game.job !== "job-cashier"; i++) game.endWeek();
+    const { warnings } = game.kind.player.career.formerStandings!.find((s) => s.jobId === "job-accountant")!;
+    expect(warnings).toBeGreaterThan(0);
+    let last = game.endWeek();
+    for (let i = 0; i < 12 && game.job === "job-cashier"; i++) { game.plan("work"); last = game.endWeek(); }
+    expect(game.job).toBe("job-accountant");
+    expect(held(game)).toMatchObject({ warnings, warningCauses: ["performance_too_low"], attendanceRatio: 100 });
+    expect(held(game)!.performance).toBeGreaterThanOrEqual(60);
+    expect(said(last)).toEqual(expect.arrayContaining(["job_promoted", "job_standing_kept"]));
+    // One good week is enough to be rid of them.
+    game.plan("work");
+    game.endWeek();
+    expect(held(game)).toMatchObject({ warnings: 0 });
+  });
+
+  it("S219.21 a warning rule without words of its own is refused, since the engine cannot name the cause", () => {
+    expect(() => setup(factors([ATTENDANCE], 45, (s) => {
+      s.jobs[0]!.terminationRules = [{
+        code: "attendance_too_low", warningsBeforeTermination: 1, messageKey: "s212.title",
+        condition: { field: "player.career.currentEmployment.attendanceRatio", operator: "less_than", value: 60 },
+      }];
+    }))).toThrow("terminationRules.0.warningMessageKey");
   });
 });

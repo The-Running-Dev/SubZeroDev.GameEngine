@@ -7307,7 +7307,7 @@ interface TerminationRule {
   warningsBeforeTermination: number;
   severanceWeeks?: number;
   messageKey: LocKey;             // what a dismissal says
-  warningMessageKey?: LocKey;     // S219 — what a warning says; absent is the engine's own line
+  warningMessageKey?: LocKey;     // S219 — what a warning says; required where §7.21 warns
 }
 ```
 
@@ -8541,6 +8541,8 @@ it at a location; where none does, the view gains nothing and offers nothing new
   cash. `shortCents` is by how much, after the week's wage, and `savingsCover` whether savings hold
   that. Withdrawing `shortCents` within the plan clears it. What the forecast cannot anticipate
   (`uncertain`) can still leave cash short.
+- A week whose bills find too little cash while there are savings puts `savings_not_used` among its
+  messages.
 
 ### 7.20 Raises With a Wait and a Ceiling (S218)
 
@@ -8569,6 +8571,8 @@ raise lifts pay above the held job's `baseWeeklyPayCents` plus `ceilingBasisPoin
   the ceiling. At the ceiling the request is `raise_ceiling_reached`; below it, where the raise
   rounds down to 0, it is `raise_too_small`. Neither costs anything. Pay already above the ceiling is
   left alone. The arithmetic is exact.
+- A request turned down puts `raise_refused` among the week's messages, and a promotion whose pay is
+  below what raises had brought puts `promotion_pay_lower`.
 - The chance in a hundred is `charisma × charismaPercent + performance × performancePercent`, over
   100, rounded and held to 5–95. `successChance` is that number.
 - The roll is named for the week, not the plan entry, so adding, removing or reordering entries does
@@ -8602,10 +8606,17 @@ moves `Employment.performance` towards what they come to. A job with none keeps 
   and causes in `career.formerStandings`, and being hired back into it takes them up again. After a
   dismissal only the score is kept: the warnings are spent, and an attendance ratio already past its
   limit would dismiss again whatever the player did. A job never held starts at 50 and clean.
+  A promotion into a job held before brings back its warnings and causes, but keeps the score that
+  earned it and starts attendance at 100, since the player did not choose the move and one good week
+  then clears them. What comes back is told as `job_standing_kept`.
 - **Recovery.** A week that ends below the minimum but higher than it began adds no warning and
   clears none. A week with nothing broken clears them all.
 - **Causes.** `Employment.warningCauses` holds the codes of the last warning. Each warning also puts
-  its cause's `warningMessageKey`, or the engine's own line, among the week's messages.
+  its cause's `warningMessageKey` among the week's messages. Under both rules a `terminationRules`
+  entry without one is refused, because the engine's own line cannot say what the warning is for.
+- **Said in words.** The week's messages also name pay lost to hours not worked (`wage_lost`) and a
+  promotion that only the score held back (`promotion_held_back`). Every system runs in the last week
+  and in the week a game is lost, so those weeks say as much as any other.
 - The stored score is what a promotion's `minimumPerformance`, a condition and a raise read.
 
 ```typescript
@@ -9094,6 +9105,12 @@ author, and a client rendering a history.
 | `raise_too_soon` | `negotiate_job_terms` before the wait is over (§7.20) | registered (S218) |
 | `raise_ceiling_reached` | `negotiate_job_terms` where the job can pay no more (§7.20) | registered (S218) |
 | `raise_too_small` | `negotiate_job_terms` below the ceiling where a raise rounds down to 0 (§7.20) | registered (S218) |
+| `raise_refused` | A raise asked for and not won (§7.20) | registered (S218) |
+| `promotion_pay_lower` | A promotion paying less than raises had brought (§7.20) | registered (S218) |
+| `savings_not_used` | A bill cash could not cover while there were savings (§7.19) | registered (S217) |
+| `wage_lost` | A held job that paid nothing for hours not worked (§7.21) | registered (S219) |
+| `promotion_held_back` | A promotion only the score stood in the way of (§7.21) | registered (S219) |
+| `job_standing_kept` | A job held before, with the score or warnings it was left with (§7.21) | registered (S219) |
 | `wrong_location` | An action's type is not in the current location's `actionTypes` (§7.9), or a `travel` target is not in `connections` | registered (W53) |
 | `plan_empty` | `end_week` with nothing planned, where the campaign forbids it (`SimulationCampaign.emptyPlanPolicy: "forbid"`, §7.11) | registered (W100) |
 | `week_limit_reached` | The scenario's week cap is exhausted | specified, not yet dispatched |

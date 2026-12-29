@@ -710,7 +710,8 @@ export const negotiateJobTermsResolver: ActionResolver = {
       success: succeeded,
       degree: succeeded ? "success" : "failure",
       reason: succeeded ? "check_succeeded" : "check_failed",
-      changes, generatedEvents: [], generatedOpportunities: [], messages: [],
+      changes, generatedEvents: [], generatedOpportunities: [],
+      messages: raises && !succeeded ? [{ key: "simulation.reason.raise_refused", visible: true }] : [],
     };
   },
   apply: (state, outcome): SimulationKindState => {

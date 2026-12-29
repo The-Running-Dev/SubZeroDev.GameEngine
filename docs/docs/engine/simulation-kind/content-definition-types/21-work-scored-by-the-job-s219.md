@@ -30,10 +30,17 @@ moves `Employment.performance` towards what they come to. A job with none keeps 
   and causes in `career.formerStandings`, and being hired back into it takes them up again. After a
   dismissal only the score is kept: the warnings are spent, and an attendance ratio already past its
   limit would dismiss again whatever the player did. A job never held starts at 50 and clean.
+  A promotion into a job held before brings back its warnings and causes, but keeps the score that
+  earned it and starts attendance at 100, since the player did not choose the move and one good week
+  then clears them. What comes back is told as `job_standing_kept`.
 - **Recovery.** A week that ends below the minimum but higher than it began adds no warning and
   clears none. A week with nothing broken clears them all.
 - **Causes.** `Employment.warningCauses` holds the codes of the last warning. Each warning also puts
-  its cause's `warningMessageKey`, or the engine's own line, among the week's messages.
+  its cause's `warningMessageKey` among the week's messages. Under both rules a `terminationRules`
+  entry without one is refused, because the engine's own line cannot say what the warning is for.
+- **Said in words.** The week's messages also name pay lost to hours not worked (`wage_lost`) and a
+  promotion that only the score held back (`promotion_held_back`). Every system runs in the last week
+  and in the week a game is lost, so those weeks say as much as any other.
 - The stored score is what a promotion's `minimumPerformance`, a condition and a raise read.
 
 ```typescript

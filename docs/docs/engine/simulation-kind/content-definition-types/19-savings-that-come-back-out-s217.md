@@ -21,3 +21,5 @@ it at a location; where none does, the view gains nothing and offers nothing new
   cash. `shortCents` is by how much, after the week's wage, and `savingsCover` whether savings hold
   that. Withdrawing `shortCents` within the plan clears it. What the forecast cannot anticipate
   (`uncertain`) can still leave cash short.
+- A week whose bills find too little cash while there are savings puts `savings_not_used` among its
+  messages.

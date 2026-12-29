@@ -3426,6 +3426,7 @@ Acceptance:
   - S217.6 The warning says whether savings would be enough.
   - S217.7 Running costs count towards it, owed or overdrawn.
   - S217.8 A theft takes cash and never savings.
+  - S217.9 A bill left unpaid beside savings says that savings are not used.
 Out of scope: Interest; automatic transfers.
 
 ## S218 — A Raise Has a Wait and a Ceiling
@@ -3448,6 +3449,8 @@ Acceptance:
   - S218.10 Without the rule nothing is recorded, shown or refused.
   - S218.11 A raise that rounds to nothing is refused as that, and the ceiling is named only at it.
   - S218.12 A ceiling no wage record could hold is refused.
+  - S218.13 A request turned down says so.
+  - S218.14 A promotion that pays less than the raises had brought says so.
 Out of scope: Negotiating a first wage; other terms than pay.
 
 ## S219 — Work Is Scored by the Job
@@ -3473,6 +3476,12 @@ Acceptance:
   - S219.13 Someone dismissed and hired back starts from the score they left with and can recover.
   - S219.14 A promotion keeps the old job's standing, and without the rule none is kept.
   - S219.15 The view shows how near each dismissal is before the week that brings it.
+  - S219.16 Warnings, dismissal and lost pay name their causes, in a last week and beside a rival too.
+  - S219.17 A game lost in the week of a warning still says why.
+  - S219.18 A week worked, or without pay due, does not say pay was lost.
+  - S219.19 A promotion only a poor score holds back says so.
+  - S219.20 A promotion into a job left with warnings brings them back, and says so.
+  - S219.21 A warning rule without words of its own is refused.
 Out of scope: Scoring housing; coworkers' opinions as a rule of their own.
 
 ## S220 — One Game, Whichever Way It Is Played

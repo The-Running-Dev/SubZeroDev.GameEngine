@@ -172,4 +172,36 @@ describe("S218 — raises", () => {
     expect(pay(game)).toBe(BASE * 11);
     expect(game.engine.deserialize(game.engine.serialize(game.state)).ok).toBe(true);
   });
+
+  it("S218.13 a request turned down says so, and one that is won does not", () => {
+    const never: Edit = (s) => { s.scenarios[0]!.weekLimit = 3; };
+    const said = (rules: Partial<typeof RULES>, seed: string, ...edits: Edit[]) => {
+      const game = play([office(rules), ...edits], seed).hire();
+      expect(ask(game)).toBe("accepted");
+      const before = pay(game);
+      const messages = game.endWeek().messages.map((m) => m.key);
+      return { won: pay(game) > before, told: messages.includes("simulation.reason.raise_refused") };
+    };
+    const results = [sure, { charismaPercent: 0, performancePercent: 0 }].flatMap((rules) =>
+      ["a", "b", "c", "d"].flatMap((seed) => [said(rules, seed), said(rules, seed, never)]));
+    for (const { won, told } of results) expect(told).toBe(!won);
+    expect(new Set(results.map((r) => r.won)).size).toBe(2);
+  });
+
+  it("S218.14 a promotion that pays less than the raises had brought says so", () => {
+    const promoted = (wage: number) => {
+      const game = play([office({ ...sure, waitWeeks: 1 }), (s) => {
+        s.jobs[1]!.compensation = { baseWeeklyPayCents: wage };
+        s.jobs[0]!.promotionPaths = [{ toJobId: "job-accountant", minimumWeeksInRole: 6, minimumPerformance: 0, requirements: [], contested: false, baseChance: 100 }];
+      }]).hire();
+      for (let i = 0; i < 12; i++) {
+        ask(game);
+        const { messages } = game.endWeek();
+        if (game.job === "job-accountant") return { pay: pay(game), told: messages.some((m) => m.key.endsWith("promotion_pay_lower")) };
+      }
+      throw new Error("never promoted");
+    };
+    expect(promoted(BASE + 100)).toEqual({ pay: BASE + 100, told: true });
+    expect(promoted(BASE * 2)).toEqual({ pay: BASE * 2, told: false });
+  });
 });

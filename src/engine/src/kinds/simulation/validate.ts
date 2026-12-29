@@ -611,6 +611,12 @@ function validateWeekRules(content: SimulationCampaign): ValidationError[] {
       const { factors, minimumAcceptable, warningsBeforeTermination } = job.performance;
       if (typeof minimumAcceptable !== "number" || !Number.isFinite(minimumAcceptable)) bad(`${path}.minimumAcceptable`);
       if (warningsBeforeTermination !== undefined && !count(warningsBeforeTermination)) bad(`${path}.warningsBeforeTermination`);
+      if (content.employmentRules?.enforceTermination === true) {
+        // The engine's own line says only that there was a warning, never what for.
+        job.terminationRules.forEach((rule, index) => {
+          if (rule.warningMessageKey === undefined) bad(`jobs.${job.id}.terminationRules.${index}.warningMessageKey`);
+        });
+      }
       if (!Array.isArray(factors)) { bad(`${path}.factors`); continue; }
       // The mean adds up `weight` × 100 for each, and has to stay exact.
       const sizes = factors.reduce((sum: number, f: unknown) => sum + (isPlainObject(f) && typeof f.weight === "number" ? Math.abs(f.weight) : 0), 0);

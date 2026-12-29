@@ -1728,3 +1728,9 @@ Context: Review found that leaving a job and being hired back cleared its warnin
 Chosen: The career keeps one standing per job left, and being hired back takes it up. After a dismissal only the score stays.
 Rejected: **Reading `career.history`**, which holds no warnings and no entry for a promotion, so it could bring back an older stay. **Keeping the warnings after a dismissal**, when an attendance rule would dismiss again in the first week however well it was worked. **Refusing to hire someone back**, a new rule for everyone to stop one route.
 Reversibility: cheap until released; after that `formerStandings` is in saves.
+
+### 2026-12-29 — S217-S219: what goes wrong is said in the week's messages
+Context: Review found losses that a player could see only as a changed number, or not at all: a raise turned down, pay lost, a bill unpaid beside savings, a promotion held back by the score.
+Chosen: Each puts a reason of its own among the messages, under the rule that brought it, so campaigns without the rules read as before. A warning rule must bring its own words.
+Rejected: **Leaving it to clients**, which would each have to work the cause out again. **A default line for warnings**, which cannot name an authored rule's cause. **Attendance and score brought back by a promotion**, which could dismiss a player for a move they did not choose.
+Reversibility: cheap until released; after that the reasons are in clients' text.

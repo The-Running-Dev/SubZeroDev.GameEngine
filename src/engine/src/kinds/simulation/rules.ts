@@ -99,6 +99,16 @@ export function endEmployment<A extends ActorState>(actor: A, jobs: readonly Job
   };
 }
 
+/** What a kept standing brings back that a stranger to the job would not start with. */
+export function standingChanges(standing: Partial<JobStanding>, pathPrefix: string, visible: boolean): StateChange[] {
+  const { performance = 50, warnings = 0 } = standing;
+  const at = `${pathPrefix}.career.currentEmployment`;
+  return [
+    ...(performance !== 50 ? [{ path: `${at}.performance`, op: "set" as const, value: performance, reason: "job_standing_kept", visible }] : []),
+    ...(warnings > 0 ? [{ path: `${at}.warnings`, op: "set" as const, value: warnings, reason: "job_standing_kept", visible }] : []),
+  ];
+}
+
 /** Takes `job`, closing whatever was held. */
 export function takeJob<A extends ActorState>(
   actor: A,
@@ -126,6 +136,7 @@ export function takeJob<A extends ActorState>(
         path: `${pathPrefix}.career.currentEmployment.jobId`, op: "set", value: job.id,
         ...(previous !== undefined ? { previous } : {}), reason: "job_started", visible,
       },
+      ...(standing ? standingChanges(standing, pathPrefix, visible) : []),
       ...tier.changes,
     ],
   };
