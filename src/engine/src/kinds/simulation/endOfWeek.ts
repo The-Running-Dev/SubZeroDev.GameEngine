@@ -559,7 +559,12 @@ function advanceEmployment(
     ? clamp(employment.performance + workBonus, 0, 100)
     : clamp(Math.round(employment.performance + driftRate * (job.performance.weeklyDriftToward - employment.performance)), 0, 100);
 
-  let next: Employment = { ...employment, performance };
+  // §7.18 — a held week builds no tenure, in the job or in all, and raises no performance.
+  const held = world.held === true;
+  const tenure = state.player.career.totalWeeksEmployed + (held ? 0 : 1);
+  let next: Employment = held
+    ? { ...employment, performance: Math.min(employment.performance, performance), startedWeek: employment.startedWeek + 1 }
+    : { ...employment, performance };
   const changes: StateChange[] = [];
 
   if (attendanceConfig !== undefined) {
@@ -590,11 +595,11 @@ function advanceEmployment(
     }
     const fired = broken.find((rule) => warnings > rule.warningsBeforeTermination);
     if (fired) {
-      const held: SimulationKindState = {
+      const dismissed: SimulationKindState = {
         ...current,
-        player: { ...current.player, career: { ...current.player.career, currentEmployment: next, totalWeeksEmployed: state.player.career.totalWeeksEmployed + 1 } },
+        player: { ...current.player, career: { ...current.player.career, currentEmployment: next, totalWeeksEmployed: tenure } },
       };
-      let player = endEmployment(held.player, jobs, state.calendar.currentWeek, fired.code);
+      let player = endEmployment(dismissed.player, jobs, state.calendar.currentWeek, fired.code);
       changes.push({ path: "player.career.currentEmployment.jobId", op: "set", value: "", previous: job.id, reason: "job_terminated", visible: true });
       messages.push({ key: fired.messageKey, visible: true });
       const severance = (fired.severanceWeeks ?? 0) * (world.weekStartEmployment ?? next).weeklyPayCents;
@@ -603,7 +608,7 @@ function advanceEmployment(
         player = { ...player, finances: { ...player.finances, cashCents: before + severance } };
         changes.push({ path: "player.finances.cashCents", op: "increment", value: severance, previous: before, reason: "severance_paid", visible: true });
       }
-      return { state: { ...held, player }, changes, messages };
+      return { state: { ...dismissed, player }, changes, messages };
     }
     if (broken.length > 0) messages.push({ key: "simulation.reason.termination_warning", visible: true });
   }
@@ -613,7 +618,7 @@ function advanceEmployment(
       ...state,
       player: {
         ...state.player,
-        career: { ...state.player.career, currentEmployment: next, totalWeeksEmployed: state.player.career.totalWeeksEmployed + 1 },
+        career: { ...state.player.career, currentEmployment: next, totalWeeksEmployed: tenure },
       },
     },
     changes,
@@ -1942,6 +1947,7 @@ function goals(
   goalDefs: readonly GoalDefinition[],
   precedence: GoalFailurePrecedence,
   emit: ResolutionEmitter,
+  heldBack = false,
 ): SimulationKindState {
   const nextGoals: GoalState[] = state.goals.map((goal) => {
     if (goal.status !== "active") return goal;
@@ -1956,6 +1962,9 @@ function goals(
     if (failed && precedence === "failure_wins") {
       return { ...goal, satisfiedThisWeek: false, consecutiveWeeksSatisfied: 0 };
     }
+
+    // §7.18 — a held week does not count towards a run; above, it breaks one as any week does.
+    if (heldBack) return goal;
 
     const consecutiveWeeksSatisfied = goal.consecutiveWeeksSatisfied + 1;
     const firstSatisfiedWeek = goal.firstSatisfiedWeek ?? state.calendar.currentWeek;
@@ -2314,9 +2323,7 @@ const END_OF_WEEK_SYSTEMS: readonly SystemEntry<EndOfWeekFrame>[] = [
   }),
   traced("headline", (frame) => withChanges(frame, headline(frame.state, frame.world.headlines ?? []))),
   traced("goals", (frame) => {
-    // §7.18 — a held week neither counts towards a goal nor breaks its run.
-    if (frame.world.held === true) return plain(frame, frame.state);
-    const next = goals(frame.state, frame.goalDefs, frame.goalFailurePrecedence, frame.emit);
+    const next = goals(frame.state, frame.goalDefs, frame.goalFailurePrecedence, frame.emit, frame.world.held);
     const campaign = frame.world.campaign;
     if (campaign?.rewards !== "all") return plain(frame, next);
     // §7.16 — a goal completed this week grants its rewards.

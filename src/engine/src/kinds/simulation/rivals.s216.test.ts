@@ -897,3 +897,55 @@ describe("S216 review — a rival held by an answer it cannot give is awarded no
     expect(agentOf(game).actor.education.completedCourseIds).toEqual([course.id]);
   });
 });
+
+describe("S216 review — a held week withholds gains and applies losses", () => {
+  const rich: Edit = (source) => {
+    answerable(source);
+    const goal = source.goals.find((g) => g.id === source.scenarios[0]!.goalIds[0])!;
+    goal.conditions = { field: "player.finances.debtCents", operator: "equals", value: 0 };
+    goal.requiredDurationWeeks = 3;
+    delete goal.failureConditions;
+  };
+  const held = (edit: (agent: SimulationKindState["world"]["agents"][number]) => void, ...edits: Edit[]) => {
+    const game = play(rival, fullRules, rich, ...edits);
+    const saved = structuredClone(game.state);
+    const agent = simulation(saved).world.agents[0]!;
+    agent.life!.pendingEventResponses = [{ id: "pending-0", eventId: "event-ask", rolledWeek: 0, presentWeek: 1, availableChoiceIds: ["dear"] }];
+    edit(agent);
+    // The goal is the player's too: a debt keeps the player from finishing first.
+    simulation(saved).player.finances.debtCents = 100_000;
+    return game.load(saved);
+  };
+  const agentOf = (game: ReturnType<typeof play>) => game.kind.world.agents[0]!;
+
+  it("resets a goal's run where its condition is false at the week's end", () => {
+    const game = held((agent) => { agent.goals[0]!.consecutiveWeeksSatisfied = 2; agent.actor.finances.debtCents = 1; }).weeks(1);
+    expect(agentOf(game).goals[0]).toMatchObject({ status: "active", satisfiedThisWeek: false, consecutiveWeeksSatisfied: 0 });
+  });
+
+  it("builds no tenure, in the job or in all, and no performance", () => {
+    const up: Edit = (source) => {
+      ladder({ "feeder-a": ["job-a"] }, { "job-a": 1 })(source);
+      const feeder = source.jobs.find((j) => j.id === "feeder-a") as unknown as { promotionPaths: Path[]; performance: { weeklyDriftToward: number } };
+      feeder.promotionPaths[0]!.minimumWeeksInRole = 3;
+      feeder.performance = { ...feeder.performance, weeklyDriftToward: 100 };
+    };
+    const game = held((agent) => {
+      agent.actor.career.currentEmployment = {
+        jobId: "feeder-a", startedWeek: 1, weeklyPayCents: 20_000, performance: 60, weeksAtCurrentPay: 0, warnings: 0,
+      } as never;
+      agent.actor.finances.debtCents = 1; // keeps the goal from ending the game first
+    }, up);
+    const total = agentOf(game).actor.career.totalWeeksEmployed;
+    game.weeks(6);
+    expect(agentOf(game).actor.career.totalWeeksEmployed).toBe(total);
+    expect(agentOf(game).actor.career.currentEmployment!.performance).toBeLessThanOrEqual(60);
+    const freed = structuredClone(game.state);
+    simulation(freed).world.agents[0]!.life!.pendingEventResponses[0]!.availableChoiceIds = ["pay"];
+    simulation(freed).world.agents[0]!.actor.finances.cashCents = 1_000_000;
+    game.load(freed).weeks(1);
+    expect(agentOf(game).actor.career.currentEmployment!.jobId).toBe("feeder-a");
+    game.weeks(3);
+    expect(agentOf(game).actor.career.currentEmployment!.jobId).toBe("job-a");
+  });
+});

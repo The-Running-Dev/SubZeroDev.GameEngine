@@ -32,10 +32,13 @@ Under `"full"`:
   last listed. Answers count towards `planningDepth` and are never cut off by it. A rival with no
   legal answer takes no further action that week; the response stays pending, the week ends, and
   it is asked again the next.
-- **A held week awards nothing.** A rival whose week ends with such a response still pending
-  completes no goal and breaks no run of weeks, is paid no wage, is not hired or promoted (so it
-  takes no limited post; an application stays pending), and passes no course (it waits to be judged). Rent, needs, missed classes, warnings,
-  dismissal and failure conditions apply. A response that arrives as the week ends holds nothing.
+- **A held week withholds gains and applies losses.** For a rival whose week ends with such a
+  response still pending: a goal's run does not count up, and resets where its condition is false,
+  as in any week; no goal completes; no wage is paid; it is not hired or promoted (so it takes no
+  limited post, and an application stays pending); no course is passed (it waits to be judged);
+  job tenure, in the job and in all, does not grow (`startedWeek` moves with the week) and
+  performance does not rise. Rent, needs, missed classes, warnings, dismissal and failure
+  conditions apply. A response that arrives as the week ends holds nothing.
 - **Scarcity.** A job, course seat or home a rival holds is refused to the player with
   `position_filled`. Where one week's hires or contested promotions exceed a job's positions,
   the larger success margin keeps the post, ties go to a roll seeded per job, and each loser's
