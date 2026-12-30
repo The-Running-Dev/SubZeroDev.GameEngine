@@ -369,8 +369,9 @@ journey, validation, and replay guard. `0.21.0` is the latest published
 `@the-running-dev/game-engine`; it ships a `game-engine` command whose `mcp` subcommand serves the
 engine's MCP tools over stdio from a local data directory.
 
-The source is at <!-- fact:package-version -->0.22.0<!-- /fact -->, the candidate for the next release, which is not published. A clean consumer test installs the packed artifact rather than trusting this checkout; its newest record
-shows these consumers passing: <!-- fact:consumers -->consumer-smoke, service-contract, platform-game-service, platform-game-service-isolation, adventures<!-- /fact -->. Story adventures
+The source is at <!-- fact:package-version -->0.22.0<!-- /fact -->, the candidate for the next release, which is not published and is not consumer-certified until its own consumer matrix has passed. A clean consumer test installs
+the packed artifact rather than trusting this checkout. The newest retained matrix record is `0.21.0`'s, and it shows these consumers passing
+against `0.21.0`: <!-- fact:consumers -->consumer-smoke, service-contract, platform-game-service, platform-game-service-isolation, adventures<!-- /fact -->. Story adventures
 now live at <a href="https://adventures.subzerodev.com/"><code>adventures.subzerodev.com</code></a>;
 this repository retains the deterministic engine, its fixtures, authoring tools, and contracts.
 
