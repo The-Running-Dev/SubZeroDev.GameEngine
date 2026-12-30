@@ -8533,9 +8533,10 @@ home before the shift when both fit in the week, and set out for home only when 
 after the journey. `RivalTurn.content` carries `housing` for that, and `RivalTurn.takenHomes` the
 homes with no unit left.
 Where the campaign has `raises`, both ask for one once they hold the credential and are not
-studying; `RivalTurn.content` carries `raises` for that. Where savings can be withdrawn, both put
-by what they hold above their reserve plus $600 once they hold the credential, and take it all out
-when cash is under half the reserve. `rivalInformationAccess` is not consumed.
+studying; `RivalTurn.content` carries `raises` for that. Where savings can be withdrawn and no goal
+counts only the cash in hand, both keep their reserve and put by the rest, once that is over $600 and
+they hold the credential. They take it all out when cash is under half the reserve.
+`rivalInformationAccess` is not consumed.
 No `kindVersion` moves: `life` is optional and a game without rivals keeps its shape.
 
 ---

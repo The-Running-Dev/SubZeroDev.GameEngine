@@ -39,6 +39,8 @@ const CLIMBER: Temperament = { reserveCents: 70_000, restBelow: 30, margin: 10, 
 /** What the goals ask for, as far as their conditions say it. */
 interface Targets {
   cashCents: number;
+  /** A goal counts only the cash in hand, so savings would hold it back. */
+  inHand: boolean;
   tier: JobTier;
   credentials: readonly string[];
   floors: Record<string, number>;
@@ -51,7 +53,7 @@ function leaves(condition: Condition): Condition[] {
 }
 
 function targetsOf(turn: RivalTurn): Targets {
-  const targets: Targets = { cashCents: 0, tier: "entry", credentials: [], floors: {} };
+  const targets: Targets = { cashCents: 0, inHand: false, tier: "entry", credentials: [], floors: {} };
   const tiers: JobTier[] = [];
   for (const leaf of turn.goals.flatMap((g) => leaves(g.conditions))) {
     if ("exists" in leaf) {
@@ -66,6 +68,7 @@ function targetsOf(turn: RivalTurn): Targets {
     if (field === "player.career.highestTierAchieved" && typeof value === "string") tiers.push(value as JobTier);
     if (typeof value !== "number" || !operator.startsWith("greater")) continue;
     if (field === "player.finances.cashCents" || field === CASH_AND_SAVINGS) targets.cashCents = Math.max(targets.cashCents, value);
+    if (field === "player.finances.cashCents") targets.inHand = true;
     if (field.startsWith("player.needs.")) targets.floors[field.slice("player.needs.".length)] = value;
   }
   // "Any of skilled or better" asks for the least of them.
@@ -337,7 +340,7 @@ function chooser(temper: Temperament, turn: RivalTurn): () => GameAction | undef
 
   /** With nothing left to pay for, what it does not need in hand goes out of a thief's reach. */
   function bankIt(): GameAction | undefined {
-    if (!content.locations.some((l) => l.actionTypes.includes("withdraw_savings")) || !credentialed || done("deposit_savings") > 0) return undefined;
+    if (targets.inHand || !content.locations.some((l) => l.actionTypes.includes("withdraw_savings")) || !credentialed || done("deposit_savings") > 0) return undefined;
     return cash > temper.reserveCents + 60_000 ? amount("deposit_savings", cash - temper.reserveCents) : undefined;
   }
 

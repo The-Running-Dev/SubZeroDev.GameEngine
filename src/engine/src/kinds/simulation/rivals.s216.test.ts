@@ -393,7 +393,7 @@ describe("S216 — a rival sets out for a home only when it can sign", () => {
 });
 
 describe("S216 — a rival saves and asks for raises", () => {
-  const next = (cashCents: number, savingsCents: number, offered: string, raises = true) => {
+  const next = (cashCents: number, savingsCents: number, offered: string, raises = true, goal = "player.finances.cashAndSavingsCents") => {
     const game = play(rival, fullRules).weeks(1);
     const actor = structuredClone(rivalActor(game.state));
     const job = buildSimulationCampaign(structuredClone(stableLifeSource)).content.jobs[0]!;
@@ -408,7 +408,7 @@ describe("S216 — a rival saves and asks for raises", () => {
       options: [{ actionType: offered, available: true }],
       currentWeek: 2,
       remainingTimeUnits: 20,
-      goals: [],
+      goals: [{ conditions: { all: [{ field: goal, operator: "greater_or_equal", value: 500_000 }] } }],
       content: {
         jobs: [job], courses: [], items: [], events: [], housing: [],
         locations: [{ id: actor.currentLocationId, actionTypes: [offered, "withdraw_savings", "rest"], connections: [], travelTimeUnits: 1 }],
@@ -427,6 +427,10 @@ describe("S216 — a rival saves and asks for raises", () => {
 
   it("puts by what it does not need in hand", () => {
     expect(next(200_000, 0, "deposit_savings")).toEqual(["deposit_savings", { amountCents: 130_000 }]);
+  });
+
+  it("puts nothing by where a goal counts only the cash in hand", () => {
+    expect(next(200_000, 0, "deposit_savings", true, "player.finances.cashCents")).toBeUndefined();
   });
 
   it("takes its savings out when cash runs short", () => {
