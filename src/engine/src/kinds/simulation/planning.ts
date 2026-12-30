@@ -280,7 +280,7 @@ function withRoll(ctx: KindContext, roll: number): KindContext {
   return { ...ctx, derive: (streamId) => ({ ...ctx.derive(streamId), nextPercent: () => roll }) };
 }
 
-const withoutChance = (ctx: KindContext): KindContext => withRoll(ctx, WORST_ROLL);
+export const withoutChance = (ctx: KindContext): KindContext => withRoll(ctx, WORST_ROLL);
 
 /** Content can hold a condition that throws when read, such as a mistyped field. Playing never
  *  reads it until an action does, so looking at a plan must not fail on it either. */

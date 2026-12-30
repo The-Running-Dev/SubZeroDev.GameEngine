@@ -743,3 +743,31 @@ describe("S216 review — a rival's saved week is checked like the player's", ()
     expect(broken((life) => { life["resolution"] = { resolution: "failed" }; })).toBe(false);
   });
 });
+
+describe("S216 review — a rival plans without knowing how this week's rolls fall", () => {
+  const registry = AGENT_STRATEGIES as unknown as Record<string, (typeof AGENT_STRATEGIES)[string]>;
+  const shown: number[] = [];
+  /** Asks for more, then looks at what it is paid before deciding anything else. */
+  registry["s216-probe"] = {
+    id: "s216-probe",
+    selectActions(_view, _agent, turn) {
+      shown.push(turn!.actor.career.currentEmployment!.weeklyPayCents);
+      return turn!.taken.length === 0 ? [{ id: "", type: "negotiate_job_terms", actorId: "rival", parameters: {} }] : [];
+    },
+  };
+
+  it("is shown a raise it has asked for only once the week has ended", () => {
+    const negotiable: Edit = (source) => {
+      (source.locations[0]!.actionTypes as string[]).push("negotiate_job_terms");
+      source.scenarios[0]!.rivals![0]!.strategyId = "s216-probe";
+    };
+    const game = play(rival, fullRules, negotiable);
+    const saved = employed(game.state, "job-cashier", "job-cashier");
+    simulation(saved).player.career = game.kind.player.career;
+    rivalActor(saved).attributes.charisma = 100;
+    shown.length = 0;
+    game.load(saved).weeks(1);
+    expect(rivalActor(game.state).career.currentEmployment!.weeklyPayCents).toBeGreaterThan(20_000);
+    expect(shown).toEqual([20_000, 20_000]);
+  });
+});

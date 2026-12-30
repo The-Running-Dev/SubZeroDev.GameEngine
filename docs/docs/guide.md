@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 5942372b9a286d25e0c7cb1ae593eee4d86f5e5a2c43bd65f2dcf2d6ca835cda -->
+<!-- design-digest: aa96085b3773940ce2bddd52f97d69e3eaa7d56c414a9a1760b02b30150eeb8c -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -1143,7 +1143,8 @@ The full state, content-definition, and reason-code catalogue is in
 [Simulation Kind](/docs/engine/simulation-kind).
 
 **A campaign can make a rival live the whole week.** With `rivalRules: "full"` each rival has its
-own time, events and goals, takes its actions one at a time under the player's rules, competes for
+own time, events and goals, plans its week under the player's rules without knowing how its rolls
+will fall, competes for
 jobs, course seats and homes, and can win a classic scenario. Like the player, it can do nothing
 else while an event waits for an answer. The player sees only its public
 progress. See [week rules](/docs/engine/simulation-kind/content-definition-types).
