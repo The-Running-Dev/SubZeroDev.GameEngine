@@ -204,4 +204,54 @@ describe("S220 — savings, raises and scored work in a rival's hands", () => {
     expect(plans.get(true)).toEqual(plans.get(false));
     expect(plans.get(true)!.size).toBe(1);
   });
+
+  it("S220.11 a rival held up by an answer it cannot give is judged on its job, keeps its savings and does not win", () => {
+    const dear: Edit = (s) => {
+      s.jobs[0]!.performance = { ...s.jobs[0]!.performance, minimumAcceptable: 45, warningsBeforeTermination: 1 };
+      s.goals.find((g) => g.id === s.scenarios[0]!.goalIds[0])!.requiredDurationWeeks = 2;
+      (s as unknown as { events: unknown[] }).events = [{
+        id: "event-ask", category: "s220", weight: 0, tags: [],
+        title: { key: "s220.ask", text: "Ask" }, description: { key: "s220.ask.d", text: "Ask" },
+        conditions: { field: "player.needs.energy", operator: "greater_or_equal", value: 0 },
+        choices: [{ id: "pay", labelKey: "s212.title", moneyCostCents: 50_000, outcomes: [{ outcome: { effects: [], messages: [] } }] }],
+      }];
+    };
+    const start = (pending: boolean) => {
+      const game = play([everything, dear]);
+      const state = structuredClone(game.state);
+      const rival = (state.kindState as Game["kind"]).world.agents[0]!;
+      Object.assign(rival.actor.finances, { cashCents: 40_000, savingsCents: GOAL });
+      rival.actor.career.currentEmployment = {
+        jobId: "job-cashier", employerId: "employer-1", startedWeek: 0, performance: 50, attendanceRatio: 100,
+        warnings: 1, weeklyPayCents: 20_000, weeksAtCurrentPay: 3, warningCauses: ["performance_too_low"],
+      };
+      Object.assign(rival.goals[0]!, { satisfiedThisWeek: true, consecutiveWeeksSatisfied: 1, firstSatisfiedWeek: 1 });
+      if (pending) rival.life!.pendingEventResponses = [{ id: "pending-0", eventId: "event-ask", rolledWeek: 0, presentWeek: 1, availableChoiceIds: ["pay"] }];
+      game.load(state);
+      return game;
+    };
+    const free = start(false);
+    endWeek(free);
+    expect(free.kind.world.agents[0]!.goals[0]!.status).toBe("completed");
+
+    const game = start(true);
+    expect(endWeek(game).ok).toBe(true);
+    const held = () => game.kind.world.agents[0]!;
+    // It missed the week's work, so it is dismissed for it, unpaid, and its bills are charged.
+    expect(held().actor.career.currentEmployment).toBeUndefined();
+    expect(held().actor.finances.cashCents).toBeLessThan(40_000);
+    expect(held().actor.finances.savingsCents).toBe(GOAL);
+    expect(held().actor.career.raiseRequestedWeek).toBeUndefined();
+    expect(held().life!.resolution).toBeNull();
+    expect(held().goals[0]!.status).toBe("active");
+    expect(game.state.status).toBe("active");
+
+    // With the money in hand it answers, and its goal goes on from there.
+    const funded = structuredClone(game.state);
+    rivalOf(funded).finances.cashCents = 60_000;
+    game.load(funded);
+    for (let i = 0; i < 3 && game.state.status === "active"; i++) endWeek(game);
+    expect(held().life!.pendingEventResponses).toEqual([]);
+    expect(held().goals[0]!.status).toBe("completed");
+  });
 });

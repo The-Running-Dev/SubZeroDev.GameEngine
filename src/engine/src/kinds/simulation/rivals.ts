@@ -214,6 +214,8 @@ export function endRivalWeek(
         changes: planned,
         draws: (): WeekEndDraws => ({
           ...week,
+          // Judged on what waits now, before the week's own events arrive.
+          held: seated.pendingEventResponses.length > 0,
           rng: own.derive({ kind: "system", system: "end_of_week", seq: ctx.seq }),
           checkRng: (key: string) => own.derive({ kind: "system", system: `simulation.check.${key}`, seq: ctx.seq }),
           rival: true,
