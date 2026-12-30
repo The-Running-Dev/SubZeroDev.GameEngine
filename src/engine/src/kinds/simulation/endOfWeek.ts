@@ -552,7 +552,7 @@ function advanceEmployment(
   const campaign = world.campaign;
   const messages: OutcomeMessage[] = [];
 
-  const judged = judgeWeek(state, employment, job, campaign, attendanceConfig, driftRate, workBonus);
+  const judged = judgeWeek(state, employment, job, campaign, attendanceConfig, driftRate, workBonus, world.held);
   const next = judged.employment;
   const changes: StateChange[] = [];
   const moved = (key: "attendanceRatio" | "performance" | "warnings", reason: string): void => {
@@ -563,7 +563,7 @@ function advanceEmployment(
   if (judged.target !== undefined) moved("performance", "performance_changed");
   moved("warnings", "termination_warning");
 
-  const career = { ...state.player.career, currentEmployment: next, totalWeeksEmployed: state.player.career.totalWeeksEmployed + 1 };
+  const career = { ...state.player.career, currentEmployment: next, totalWeeksEmployed: state.player.career.totalWeeksEmployed + (world.held === true ? 0 : 1) };
   const held: SimulationKindState = { ...state, player: { ...state.player, career } };
   if (judged.dismissal) {
     const { code, messageKey, severanceWeeks } = judged.dismissal;
@@ -703,6 +703,11 @@ function employment(
   // §7.15/§7.16 — the held job is judged first; job changes (an accepted offer, then
   // applications) follow; a promotion is considered only if no change was chosen.
   const held = state.player.career.currentEmployment;
+  const { raiseRequestedWeek } = state.player.career;
+  // §7.20 — a held week is no part of the wait for the next raise.
+  if (world.held === true && raiseRequestedWeek !== undefined) {
+    state = { ...state, player: { ...state.player, career: { ...state.player.career, raiseRequestedWeek: raiseRequestedWeek + 1 } } };
+  }
   const judged = advanceEmployment(state, jobs, attendanceConfig, world.performanceDriftRate, world.performanceWorkBonus, world);
   const changes: StateChange[] = [];
   const messages: OutcomeMessage[] = [];
@@ -1923,6 +1928,7 @@ function goals(
   goalDefs: readonly GoalDefinition[],
   precedence: GoalFailurePrecedence,
   emit: ResolutionEmitter,
+  heldBack = false,
 ): SimulationKindState {
   const nextGoals: GoalState[] = state.goals.map((goal) => {
     if (goal.status !== "active") return goal;
@@ -1937,6 +1943,9 @@ function goals(
     if (failed && precedence === "failure_wins") {
       return { ...goal, satisfiedThisWeek: false, consecutiveWeeksSatisfied: 0 };
     }
+
+    // §7.18 — a held week does not count towards a run; above, it breaks one as any week does.
+    if (heldBack) return goal;
 
     const consecutiveWeeksSatisfied = goal.consecutiveWeeksSatisfied + 1;
     const firstSatisfiedWeek = goal.firstSatisfiedWeek ?? state.calendar.currentWeek;
@@ -2305,9 +2314,7 @@ const END_OF_WEEK_SYSTEMS: readonly SystemEntry<EndOfWeekFrame>[] = [
   }),
   traced("headline", (frame) => withChanges(frame, headline(frame.state, frame.world.headlines ?? []))),
   traced("goals", (frame) => {
-    // §7.18 — a held week neither counts towards a goal nor breaks its run.
-    if (frame.world.held === true) return plain(frame, frame.state);
-    const next = goals(frame.state, frame.goalDefs, frame.goalFailurePrecedence, frame.emit);
+    const next = goals(frame.state, frame.goalDefs, frame.goalFailurePrecedence, frame.emit, frame.world.held);
     const campaign = frame.world.campaign;
     if (campaign?.rewards !== "all") return plain(frame, next);
     // §7.16 — a goal completed this week grants its rewards.

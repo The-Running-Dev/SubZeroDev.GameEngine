@@ -254,4 +254,39 @@ describe("S220 — savings, raises and scored work in a rival's hands", () => {
     expect(held().life!.pendingEventResponses).toEqual([]);
     expect(held().goals[0]!.status).toBe("completed");
   });
+
+  it("S220.12 a week a rival is held up brings no raise nearer, clears no warning and raises no score", () => {
+    const ask: Edit = (s) => {
+      s.jobs[0]!.performance = { ...s.jobs[0]!.performance, minimumAcceptable: 10, factors: [{ source: "need", key: "energy", weight: 1 }] };
+      (s as unknown as { events: unknown[] }).events = [{
+        id: "event-ask", category: "s220", weight: 0, tags: [],
+        title: { key: "s220.ask", text: "Ask" }, description: { key: "s220.ask.d", text: "Ask" },
+        conditions: { field: "player.needs.energy", operator: "greater_or_equal", value: 0 },
+        choices: [{ id: "pay", labelKey: "s212.title", moneyCostCents: 50_000, outcomes: [{ outcome: { effects: [], messages: [] } }] }],
+      }];
+    };
+    const after = (pending: boolean) => {
+      const game = play([everything, ask]);
+      const state = structuredClone(game.state);
+      const rival = (state.kindState as Game["kind"]).world.agents[0]!;
+      rival.actor.finances.cashCents = 40_000;
+      rival.actor.needs.energy = 100;
+      rival.actor.career.raiseRequestedWeek = 1;
+      rival.actor.career.currentEmployment = {
+        jobId: "job-cashier", employerId: "employer-1", startedWeek: 1, performance: 50, attendanceRatio: 100,
+        warnings: 1, weeklyPayCents: 20_000, weeksAtCurrentPay: 0, warningCauses: ["performance_too_low"],
+      };
+      if (pending) rival.life!.pendingEventResponses = [{ id: "pending-0", eventId: "event-ask", rolledWeek: 0, presentWeek: 1, availableChoiceIds: ["pay"] }];
+      game.load(state);
+      expect(endWeek(game).ok).toBe(true);
+      game.load(structuredClone(game.state));
+      return rivalOf(game.state).career;
+    };
+    expect(after(false)).toMatchObject({ raiseRequestedWeek: 1, currentEmployment: { startedWeek: 1, warnings: 0 } });
+    expect(after(false).currentEmployment!.performance).toBeGreaterThan(50);
+    expect(after(true)).toMatchObject({
+      raiseRequestedWeek: 2,
+      currentEmployment: { startedWeek: 2, performance: 50, warnings: 1, warningCauses: ["performance_too_low"] },
+    });
+  });
 });

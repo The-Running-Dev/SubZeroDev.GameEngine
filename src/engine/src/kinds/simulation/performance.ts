@@ -88,6 +88,7 @@ export function judgeWeek(
   attendanceConfig: AttendanceTrackingConfig | undefined,
   driftRate: number = PERFORMANCE_DRIFT_RATE,
   workBonus: number = PERFORMANCE_WORK_BONUS,
+  withheld = false,
 ): WeekJudgement {
   const worked = state.player.flags["workedThisWeek"] === true;
   const weekly = worked ? 100 : 0;
@@ -97,11 +98,13 @@ export function judgeWeek(
   const factors = countedFactors(job, campaign)
     .map((f): FactorStanding => ({ ...f, value: factorValue(state, f, attendanceConfig === undefined ? weekly : attendanceRatio) }));
   const target = factors.length > 0 ? factorScore(factors) : undefined;
-  const performance = target !== undefined ? towards(held.performance, target, driftRate)
+  const moved = target !== undefined ? towards(held.performance, target, driftRate)
     : worked ? clamp100(held.performance + workBonus)
       : clamp100(Math.round(held.performance + driftRate * (job.performance.weeklyDriftToward - held.performance)));
+  // §7.18 — a held week raises no score and builds no time in the job.
+  const performance = withheld ? Math.min(held.performance, moved) : moved;
 
-  const employment: Employment = { ...held, performance, attendanceRatio };
+  const employment: Employment = { ...held, performance, attendanceRatio, ...(withheld ? { startedWeek: held.startedWeek + 1 } : {}) };
   const judged: WeekJudgement = { employment, ...(target !== undefined ? { target } : {}), factors, causes: [], recovering: false, limits: [] };
   if (campaign?.employmentRules?.enforceTermination !== true) return judged;
 
@@ -123,10 +126,11 @@ export function judgeWeek(
   ];
   const limits = reasons.filter((reason) => reason.broken);
 
-  // §7.21 — a week that improves on a low score adds no warning, and clears none.
-  const warnings = limits.length > 0 ? held.warnings + 1 : recovering ? held.warnings : 0;
+  // §7.21 — a week that improves on a low score adds no warning, and clears none. Nor does a held one (§7.18).
+  const kept = recovering || withheld;
+  const warnings = limits.length > 0 ? held.warnings + 1 : kept ? held.warnings : 0;
   const { warningCauses, ...rest } = employment;
-  const codes = limits.length > 0 ? limits.map((l) => l.code) : recovering ? warningCauses : undefined;
+  const codes = limits.length > 0 ? limits.map((l) => l.code) : kept ? warningCauses : undefined;
   // §7.21 — the first week in a post warns before it dismisses, even where the job allows no
   // warnings: a promotion cannot be declined. Warnings brought back into the post still count.
   const spared = campaign.performanceRules === "factors" && held.warnings === 0 && state.calendar.currentWeek <= held.startedWeek + 1;
