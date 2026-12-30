@@ -3421,6 +3421,10 @@ Acceptance:
   - S217.7 Running costs count towards it, owed or overdrawn.
   - S217.8 A theft takes cash and never savings.
   - S217.9 A bill left unpaid beside savings says that savings are not used.
+  - S217.10 An overdrawn balance is part of what the forecast says to withdraw.
+  - S217.11 Withdrawing exactly that clears the warning, and a cent less does not.
+  - S217.12 A running cost that overdraws says so too, and savings stay put.
+  - S217.13 What is charged and owed is unchanged.
 Out of scope: Interest; automatic transfers.
 
 ## S218 — A Raise Has a Wait and a Ceiling

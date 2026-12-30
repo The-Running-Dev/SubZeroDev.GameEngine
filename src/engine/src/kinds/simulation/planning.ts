@@ -18,7 +18,7 @@ import { simulationContent, type SimulationCampaign } from "./campaign.js";
 import type { ComparisonOperator } from "../../core/condition/types.js";
 import { evaluateSimulationCondition, resolveField } from "./conditions.js";
 import type { CheckDefinition, ConditionalOutcome, EventOutcome, Requirement, RequirementType } from "./content.js";
-import { attendanceFlagKey, attendancePercent, type CourseFailureRule, courseWeek, drawable, failedCourseRules } from "./endOfWeek.js";
+import { attendanceFlagKey, attendancePercent, type CourseFailureRule, courseWeek, drawable, failedCourseRules, runningCostShortCents } from "./endOfWeek.js";
 import type { ActionType, GameAction } from "./plan.js";
 import { type ActionValidation, RESOLVER_TABLE, STUDY_UNITS_PER_SESSION, fixedTimeCost, governingMaintenanceRule, repairCostCents, totalMoveCost, workTimeCost } from "./resolvers.js";
 import { countedFactors, type DismissalLimit, type FactorStanding, judgeWeek, raiseChance, raiseStanding, type RaiseStanding, type WarningCause } from "./performance.js";
@@ -230,7 +230,7 @@ export interface WeekForecast {
 
 /** Bills never draw on savings, so this is what to withdraw before the week ends. */
 export interface CashWarning {
-  /** What the housing charge and running costs ask for beyond the cash there will be. */
+  /** What to withdraw to meet the housing charge and running costs, an overdrawn balance first. */
   shortCents: Cents;
   savingsCents: Cents;
   /** Whether savings hold that much. */
@@ -1046,10 +1046,10 @@ function forecast(
   const total = (...reasons: string[]): Cents => changes
     .filter((c) => reasons.includes(c.reason) && c.path.startsWith("player."))
     .reduce((sum, c) => sum + (c.value as number), 0);
-  // A charge that took more than there was. Under `"arrears"` it takes only that, and the rest is owed.
-  const overdrawn = changes.filter((c) => c.reason === "item_cost_charged")
-    .reduce((sum, c) => sum + Math.max(0, (c.value as number) - Math.max(0, c.previous as number)), 0);
-  const shortCents = figures.shortfallCents + total("running_cost_owed") + overdrawn;
+  const runningCostCents = total("item_cost_charged", "running_cost_owed");
+  // What it takes to meet every bill, an overdrawn balance included: nothing is paid from below zero.
+  const unmet = figures.shortfallCents > 0 || runningCostShortCents(changes) > 0;
+  const shortCents = unmet ? figures.housingChargeCents + runningCostCents - figures.billCashCents : 0;
   const { savingsCents } = state.player.finances;
   const { finances, housing } = next.player;
   const forecast: WeekForecast = {
@@ -1059,7 +1059,7 @@ function forecast(
     interestCents: total("debt_interest"),
     consumption: figures.consumption.map((c) => ({ group: c.group, ...(c.definition ? { definitionId: c.definition.id } : {}) })),
     severanceCents: total("severance_paid"),
-    runningCostCents: total("item_cost_charged", "running_cost_owed"),
+    runningCostCents,
     lateFeeCents: figures.lateFeeCents,
     cashCents: finances.cashCents,
     debtCents: finances.debtCents,

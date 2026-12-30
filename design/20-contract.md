@@ -8573,11 +8573,12 @@ it at a location; where none does, the view gains nothing and offers nothing new
   read and never stored. A goal that should not count borrowed money names `debtCents` itself.
 - `planning.savingsCents` is what the plan leaves saved.
 - **`forecast.cashWarning`** is set where the week's housing charge and running costs find too little
-  cash. `shortCents` is by how much, after the week's wage, and `savingsCover` whether savings hold
-  that. Withdrawing `shortCents` within the plan clears it. What the forecast cannot anticipate
+  cash. `shortCents` is what it takes to meet them after the week's wage, an overdrawn balance
+  included, and `savingsCover` whether savings hold that. Withdrawing `shortCents` within the plan
+  clears it. What the forecast cannot anticipate
   (`uncertain`) can still leave cash short.
 - A week whose bills find too little cash while there are savings puts `savings_not_used` among its
-  messages.
+  messages, whether what is missing is owed or overdraws.
 
 ### 7.20 Raises With a Wait and a Ceiling (S218)
 

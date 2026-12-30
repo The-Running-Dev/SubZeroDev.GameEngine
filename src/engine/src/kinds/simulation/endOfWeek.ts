@@ -1183,6 +1183,14 @@ function inventory(source: SimulationKindState, items: readonly ItemDefinition[]
   };
 }
 
+/** What the week's running costs asked for beyond the cash there was: owed under `"arrears"`,
+ *  taken all the same otherwise. */
+export function runningCostShortCents(changes: readonly StateChange[]): Cents {
+  return changes.reduce((sum, c) => sum
+    + (c.reason === "running_cost_owed" ? c.value as number : 0)
+    + (c.reason === "item_cost_charged" ? Math.max(0, (c.value as number) - Math.max(0, c.previous as number)) : 0), 0);
+}
+
 /** Real logic (W53; revised W55, W113) — levies rent plus utilities plus effective transport
  *  (W113 — `HousingState.weeklyCostCents + utilitiesCents + effectiveTransportCents`, the
  *  latter zeroed while a usable `"vehicle"`-tagged item is owned) as one combined charge
@@ -2180,6 +2188,8 @@ export interface EndOfWeekWorld {
 /** What the week charged and used, as the systems computed it. Not all of it is a change: under
  *  `"arrears"` a charge cash could not cover moves no cash. */
 export interface WeekFigures {
+  /** The cash the week's bills are paid from: after the week's income, before any of them. */
+  readonly billCashCents: Cents;
   readonly housingChargeCents: Cents;
   readonly shortfallCents: Cents;
   readonly lateFeeCents: Cents;
@@ -2277,7 +2287,7 @@ const END_OF_WEEK_SYSTEMS: readonly SystemEntry<EndOfWeekFrame>[] = [
   traced("business", (frame) => withChanges(frame, business(frame.state, frame.world.businesses ?? []))),
   traced("inventory", (frame) => ({
     ...withChanges(frame, inventory(frame.state, frame.items, frame.world.campaign?.rentShortfall)),
-    figures: { ...frame.figures, consumption: nextConsumption(frame.state, frame.items) },
+    figures: { ...frame.figures, billCashCents: frame.state.player.finances.cashCents, consumption: nextConsumption(frame.state, frame.items) },
   })),
   traced("housing", (frame) => {
     const result = housing(frame.state, frame.items, frame.world.campaign?.rentShortfall);
@@ -2290,7 +2300,7 @@ const END_OF_WEEK_SYSTEMS: readonly SystemEntry<EndOfWeekFrame>[] = [
     const overdue = levied.state.player.housing.overdueRentCents - frame.state.player.housing.overdueRentCents;
     // §7.19 — a bill never draws on savings, so say so when they were there.
     const { campaign } = frame.world;
-    const short = frame.missedCents > 0 || frame.changes.some((c) => c.reason === "running_cost_owed");
+    const short = frame.missedCents > 0 || runningCostShortCents(frame.changes) > 0;
     const spared = short && campaign !== undefined && savingsOpen(campaign) && frame.state.player.finances.savingsCents > 0;
     return {
       ...withChanges(owed, debtInterest(owed.state, frame.world.campaign?.debtInterestBasisPointsPerWeek)),
@@ -2347,7 +2357,7 @@ export function runEndOfWeek(
   items: readonly ItemDefinition[] = [],
   world: EndOfWeekWorld = {},
 ): { state: SimulationKindState; changes: StateChange[]; messages: OutcomeMessage[]; figures: WeekFigures } {
-  const figures: WeekFigures = { housingChargeCents: 0, shortfallCents: 0, lateFeeCents: 0, consumption: [], courseStress: 0 };
+  const figures: WeekFigures = { billCashCents: 0, housingChargeCents: 0, shortfallCents: 0, lateFeeCents: 0, consumption: [], courseStress: 0 };
   const final = runSystems<EndOfWeekFrame>(
     { state, changes: [], messages: [], missedCents: 0, figures, emit, goalDefs, goalFailurePrecedence, jobs, courses, items, world },
     END_OF_WEEK_SYSTEMS,
