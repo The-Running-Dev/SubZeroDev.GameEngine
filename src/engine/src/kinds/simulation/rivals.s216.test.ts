@@ -871,6 +871,17 @@ describe("S216 review — a rival held by an answer it cannot give is awarded no
     expect(jobOf(release(held).weeks(1))).toBe("job-cashier");
   });
 
+  it("leaves the one place to the player, and pays the held rival no wage", () => {
+    const up = ladder({ "feeder-a": ["job-a"] }, { "job-a": 1 });
+    const game = nearly(["dear"], up);
+    const saved = employed(game.state, "feeder-a", "feeder-a");
+    const cash = simulation(saved).world.agents[0]!.actor.finances.cashCents;
+    game.load(saved).weeks(1);
+    expect(game.kind.player.career.currentEmployment!.jobId).toBe("job-a");
+    expect(agentOf(game).actor.career.currentEmployment!.jobId).toBe("feeder-a");
+    expect(agentOf(game).actor.finances.cashCents).toBeLessThan(cash);
+  });
+
   it("holds back a course's completion and credential until it is free", () => {
     const game = nearly(["dear"]);
     const saved = structuredClone(game.state);

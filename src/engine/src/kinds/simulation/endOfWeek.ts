@@ -2273,7 +2273,8 @@ const END_OF_WEEK_SYSTEMS: readonly SystemEntry<EndOfWeekFrame>[] = [
   })),
   traced("finance_income", (frame) => {
     const paid = financeIncome(
-      frame.state, frame.jobs, frame.paidFor, frame.world.campaign?.employmentRules?.payRequiresAttendance === true,
+      // Held, no wage is paid (§7.18).
+      frame.state, frame.jobs, frame.world.held === true ? null : frame.paidFor, frame.world.campaign?.employmentRules?.payRequiresAttendance === true,
     );
     const wages = paid.changes.reduce((sum, change) => sum + (change.value as number), 0);
     return withChanges(frame, { ...paid, state: recordPay(paid.state, wages, frame.world.campaign?.borrowing) });
