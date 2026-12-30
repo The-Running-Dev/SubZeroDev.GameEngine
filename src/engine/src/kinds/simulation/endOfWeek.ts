@@ -75,6 +75,7 @@
 
 import type { ResolutionEmitter } from "../../core/observability/types.js";
 import type { RngHandle } from "../../core/determinism/types.js";
+import { authoredRef, isAuthored } from "../../core/kernel/aliases.js";
 import type { OutcomeMessage, StateChange } from "../../core/kernel/reasons.js";
 import type { ActorState, CourseEnrollment, Employment, EvictionStage, InventoryItem, JobApplication, NeedKey, RelationshipState } from "./actor.js";
 import type { AttendanceTrackingConfig, RelationshipDriftRule, SimulationCampaign, SimulationNeedDeltas } from "./campaign.js";
@@ -570,7 +571,7 @@ function advanceEmployment(
     const leaving = campaign?.performanceRules === "factors" ? { ...held.player, career: leaveStanding(career, true) } : held.player;
     let player = endEmployment(leaving, jobs, state.calendar.currentWeek, code);
     changes.push({ path: "player.career.currentEmployment.jobId", op: "set", value: "", previous: job.id, reason: "job_terminated", visible: true });
-    messages.push({ key: messageKey, visible: true });
+    messages.push(isAuthored(judged.dismissal) ? authoredRef({ key: messageKey, visible: true }) : { key: messageKey, visible: true });
     const severance = severanceWeeks * (world.weekStartEmployment ?? next).weeklyPayCents;
     if (severance > 0) {
       const before = player.finances.cashCents;
@@ -579,7 +580,13 @@ function advanceEmployment(
     }
     return { state: { ...held, player }, changes, messages };
   }
-  for (const key of new Set(judged.causes.map((cause) => cause.messageKey))) messages.push({ key, visible: true });
+  // Said once each. The same key from the campaign and from the engine is two lines (20-contract §7).
+  for (const [i, cause] of judged.causes.entries()) {
+    const authored = isAuthored(cause);
+    if (judged.causes.slice(0, i).some((c) => c.messageKey === cause.messageKey && isAuthored(c) === authored)) continue;
+    const message: OutcomeMessage = { key: cause.messageKey, visible: true };
+    messages.push(authored ? authoredRef(message) : message);
+  }
   return { state: held, changes, messages };
 }
 

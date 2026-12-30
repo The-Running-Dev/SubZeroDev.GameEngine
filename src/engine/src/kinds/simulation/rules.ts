@@ -12,7 +12,7 @@ import type { BorrowingRules, SimulationCampaign, SimulationNeedDeltas } from ".
 import type { CheckDefinition, CourseDefinition, EventDefinition, EventOutcome, JobDefinition, Reward } from "./content.js";
 import { derivedValueResolver } from "./derived.js";
 import { insertStatusEffect } from "./modifiers.js";
-import type { Cents, Modifier, SimulationKindState } from "./state.js";
+import type { Cents, Modifier, SimulationKindState, StatusEffect } from "./state.js";
 
 export interface Ruled {
   state: SimulationKindState;
@@ -428,6 +428,10 @@ export function grantReward(state: SimulationKindState, campaign: SimulationCamp
     }
   }
 }
+
+/** One `grantReward` made for a `"modifier"`, whose description is the engine's own line. */
+export const isRewardEffect = (effect: StatusEffect): boolean =>
+  effect.sourceKind === "system" && effect.id.startsWith(`reward:${effect.sourceId}:${effect.appliedWeek}`);
 
 export function grantRewards(
   state: SimulationKindState,

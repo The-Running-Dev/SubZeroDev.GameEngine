@@ -95,10 +95,13 @@ export function authoredRef<T extends object>(value: T): T {
   return value;
 }
 
+/** Whether a producer marked `value` as carrying an authored key. */
+export const isAuthored = (value: object): boolean => authoredValues.has(value);
+
 /** An `errors`/`warnings`/`messages` item is engine-owned iff the running catalog owns its key
  *  and no producer marked it authored. */
 export function isEngineOwned(value: object, key: LocKey, aliases: ResponseAliases): boolean {
-  return aliases.catalog.has(key) && !authoredValues.has(value);
+  return aliases.catalog.has(key) && !isAuthored(value);
 }
 
 // ── The engine link (06 §4): the session layer uses the engine's own map, never a second

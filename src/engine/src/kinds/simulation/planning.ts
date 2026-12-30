@@ -12,6 +12,7 @@ import type { ResolutionEmitter } from "../../core/observability/types.js";
 import type { RngHandle } from "../../core/determinism/types.js";
 import { resolveWeekEnd, type WeekEndDraws } from "./weekEnd.js";
 import type { StateChange } from "../../core/kernel/reasons.js";
+import { isAuthored } from "../../core/kernel/aliases.js";
 import type { KindContext, ProjectionContext } from "../../core/kernel/types.js";
 import type { LocKey } from "../../core/localization/types.js";
 import { simulationContent, type SimulationCampaign } from "./campaign.js";
@@ -22,7 +23,6 @@ import { attendanceFlagKey, attendancePercent, type CourseFailureRule, courseWee
 import type { ActionType, GameAction } from "./plan.js";
 import { type ActionValidation, RESOLVER_TABLE, STUDY_UNITS_PER_SESSION, fixedTimeCost, governingMaintenanceRule, repairCostCents, totalMoveCost, workTimeCost } from "./resolvers.js";
 import { countedFactors, type DismissalLimit, type FactorStanding, judgeWeek, raiseChance, raiseStanding, type RaiseStanding, type WarningCause } from "./performance.js";
-import { SIMULATION_REASON_MESSAGES } from "./reasons.js";
 import { resolveAction } from "./resolve.js";
 import { borrowingStanding, type BorrowingStanding, chanceMayChange, eventRewardApplies, foldCounters, isUsable, passed, passingRolls, possibleDegrees, recoverable, savingsOpen } from "./rules.js";
 import { enrolledThisWeek, uncommittedFlag } from "./startOfWeek.js";
@@ -393,8 +393,9 @@ function refKey(engineRef: (key: LocKey) => LocKey, code: string, messageKey: Lo
   return messageKey === `simulation.reason.${code}` || messageKey === `core.reason.${code}` ? engineRef(messageKey) : messageKey;
 }
 
-/** The same for a key that does not say whose it is. */
-const ownKey = (ctx: ProjectionContext, key: LocKey): LocKey => (SIMULATION_REASON_MESSAGES.has(key) ? ctx.engineRef(key) : key);
+/** The same where the producer has marked what is the campaign's. */
+const referred = <T extends { messageKey: LocKey }>(ctx: ProjectionContext, items: readonly T[]): T[] =>
+  items.map((item) => (isAuthored(item) ? item : { ...item, messageKey: ctx.engineRef(item.messageKey) }));
 
 function targetRequirements(action: GameAction, state: SimulationKindState, content: SimulationCampaign): readonly Requirement[] {
   const id = action.targetId;
@@ -1008,12 +1009,12 @@ export function planningFor(source: SimulationKindState, actorId: string, ctx: P
       requirements: job.requirements.map((r) => requirementStanding(r, working)),
     })),
     courses: courseStandings(working, content, ahead),
-    ...(taken.length > 0 ? { taken } : {}),
+    ...(taken.length > 0 ? { taken: referred(ctx, taken) } : {}),
     ...(borrowing !== undefined ? { borrowing } : {}),
     ...(savingsOpen(content) ? { savingsCents: working.player.finances.savingsCents } : {}),
     ...(raise !== undefined ? { raise } : {}),
     ...(performance !== undefined ? {
-      performance: { ...performance, causes: performance.causes.map((c) => ({ ...c, messageKey: ownKey(ctx, c.messageKey) })) },
+      performance: { ...performance, causes: referred(ctx, performance.causes), limits: referred(ctx, performance.limits) },
     } : {}),
     ...(ahead !== undefined ? { forecast: ahead.forecast } : {}),
   };

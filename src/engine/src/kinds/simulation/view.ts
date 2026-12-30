@@ -41,7 +41,7 @@ import type {
 } from "./state.js";
 import { demandBand, unaddressedPendingResponses } from "./state.js";
 import { ACTION_TYPES } from "./plan.js";
-import { savingsOpen } from "./rules.js";
+import { isRewardEffect, savingsOpen } from "./rules.js";
 import type { SimulationKindState } from "./state.js";
 import { resolveEffectiveAttributes, resolveEffectiveNeeds, resolveEffectiveReputation, resolveEffectiveSkills } from "./derived.js";
 
@@ -213,13 +213,14 @@ function visibleRelationships(relationships: SimulationKindState["player"]["rela
   }));
 }
 
-function visibleEffects(effects: readonly StatusEffect[]): VisibleStatusEffect[] {
+function visibleEffects(effects: readonly StatusEffect[], ctx: ProjectionContext): VisibleStatusEffect[] {
   return effects
     .filter((e) => e.visible)
     .map((e) => ({
       id: e.id,
       sourceKind: e.sourceKind,
-      descriptionKey: e.descriptionKey,
+      // A reward's lasting effect is described by the engine; every other one by the campaign.
+      descriptionKey: isRewardEffect(e) ? ctx.engineRef(e.descriptionKey) : e.descriptionKey,
       ...(e.expiresAtWeek !== undefined ? { expiresAtWeek: e.expiresAtWeek } : {}),
     }));
 }
@@ -369,7 +370,7 @@ export function project(
     traits: state.player.traits,
     reputation: resolveEffectiveReputation(state),
 
-    activeEffects: visibleEffects(state.activeEffects),
+    activeEffects: visibleEffects(state.activeEffects, ctx),
     activeOpportunities: visibleOpportunities(state.activeOpportunities),
     pendingEventResponses: state.pendingEventResponses,
 

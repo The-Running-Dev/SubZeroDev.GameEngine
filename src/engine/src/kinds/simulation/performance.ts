@@ -3,6 +3,7 @@
  *
  * The week's end and the planning view both read these, so what a player is shown is what is done.
  */
+import { authoredRef } from "../../core/kernel/aliases.js";
 import type { LocKey } from "../../core/localization/types.js";
 import type { ReasonCode } from "../../core/kernel/reasons.js";
 import type { CareerState, Employment } from "./actor.js";
@@ -26,7 +27,8 @@ export interface FactorStanding extends PerformanceFactor {
   value: number;
 }
 
-/** Why a job warned. */
+/** Why a job warned. Like a dismissal and its limit, `judgeWeek` marks one authored where the
+ *  words are the campaign's (20-contract §7), since its key may be one the engine also has. */
 export interface WarningCause {
   code: ReasonCode;
   messageKey: LocKey;
@@ -114,16 +116,17 @@ export function judgeWeek(
   const recovering = low && performance > held.performance;
   const reasons = [
     ...job.terminationRules.map((rule) => ({
-      broken: evaluateSimulationCondition(rule.condition, current),
+      broken: evaluateSimulationCondition(rule.condition, current), authored: true, ownWarning: rule.warningMessageKey !== undefined,
       code: rule.code, messageKey: rule.messageKey, severanceWeeks: rule.severanceWeeks ?? 0, limit: rule.warningsBeforeTermination,
       warningKey: rule.warningMessageKey ?? "simulation.reason.termination_warning",
     })),
     ...(target !== undefined ? [{
-      broken: low && !recovering,
+      broken: low && !recovering, authored: false, ownWarning: false,
       code: PERFORMANCE_TOO_LOW, messageKey: `simulation.reason.${PERFORMANCE_TOO_LOW}`, severanceWeeks: 0,
       limit: job.performance.warningsBeforeTermination ?? PERFORMANCE_WARNINGS, warningKey: "simulation.reason.performance_warning",
     }] : []),
   ];
+  const mark = <T extends object>(value: T, authored: boolean): T => (authored ? authoredRef(value) : value);
   const limits = reasons.filter((reason) => reason.broken);
 
   // §7.21 — a week that improves on a low score adds no warning, and clears none. Nor does a held one (§7.18).
@@ -138,10 +141,10 @@ export function judgeWeek(
   return {
     ...judged,
     employment: { ...rest, warnings, ...(campaign.performanceRules === "factors" && warnings > 0 && codes ? { warningCauses: codes } : {}) },
-    causes: limits.map(({ code, warningKey }) => ({ code, messageKey: warningKey })),
+    causes: limits.map(({ code, warningKey, ownWarning }) => mark({ code, messageKey: warningKey }, ownWarning)),
     recovering,
-    limits: reasons.map(({ code, messageKey, limit }) => ({ code, messageKey, warningsLeft: Math.max(0, limit - warnings) })),
-    ...(fired ? { dismissal: { code: fired.code, messageKey: fired.messageKey, severanceWeeks: fired.severanceWeeks } } : {}),
+    limits: reasons.map(({ code, messageKey, limit, authored }) => mark({ code, messageKey, warningsLeft: Math.max(0, limit - warnings) }, authored)),
+    ...(fired ? { dismissal: mark({ code: fired.code, messageKey: fired.messageKey, severanceWeeks: fired.severanceWeeks }, fired.authored) } : {}),
   };
 }
 
