@@ -5905,7 +5905,7 @@ The schema is SC's, pinned:
 
 | | |
 |---|---|
-| Source | `The-Running-Dev/SubZeroDev.ServiceContract`, `schemas/content-contract/v2/campaign.json`, commit `af3a6765858f5b6a6b1c6e427fdb54eff5841356` |
+| Source | `The-Running-Dev/SubZeroDev.ServiceContract`, `schemas/content-contract/v2/campaign.json`, commit `c9981a3ba66b100bb3fbbf946aca74b7d2e4f50a` |
 | `$id` | `https://contracts.subzerodev.dev/content-contract/v2/campaign.json` |
 | Versions | portable format 2 · content contract 0.6.0 · engine 0.22.0-dev.995de0e |
 | SHA-256 | `3086c7ea0ef61626650324828d906e954d13485c4b221792b2e3fe6834288b7f` |
