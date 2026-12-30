@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 86346aaa4d802139f6943572ed5fb3468c1d0fad836f807da5b159f8198d1db9 -->
+<!-- design-digest: 7b052bda996b4f8714b6c7f6f17e4e21a5b0c7125f056f7f19dab7c0c0689ee8 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -57,7 +57,7 @@ The split is strict:
   every client renders.
 - A **kind** owns one category's turn model, its own state shape, what an action means, scene
   rendering, projection, campaign validation, event names, reason codes, migration, and terminal
-  identity. A kind is engine code, reviewed and compiled in — v1 ships three.
+  identity. A kind is engine code, reviewed and compiled in — v1 ships three and may add a fourth.
 - A **campaign** is validated data for exactly one kind, authored by anyone (including AI) and
   validated identically regardless of who produced it — the engine performs no recompile to load
   one.

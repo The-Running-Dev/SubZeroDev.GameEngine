@@ -86,6 +86,10 @@ A **campaign** is a *kind plus its data*. Three kinds ship in v1:
 | `story-graph` | Branching narrative: nodes, choices, typed variables, requirements, consequences | Bulgaria: Make-Your-Own-Adventure |
 | `world-graph` | Navigable, tick-driven simulation: space, autonomous inhabitants, and deterministic batches | Sun Trap |
 
+v1 may also have a fourth kind, for a deterministic market simulation (the owner's decision
+of 2026-12-30). It is not designed or built. Its design must still pass the kind test in
+[`02-architecture.md`](02-architecture.md) §1a.
+
 The Game Engine is the platform; **Life in the Fast Lane is a campaign on it** —
 specifically, the flagship campaign of the `simulation` kind, already specified in
 full under `games/`.
@@ -165,7 +169,7 @@ of input, not a player choice, and no client can submit one.
   [`neaas-platform-vision.md`](https://github.com/The-Running-Dev/SubZeroDev.Platform) — but it is **deferred**. The
   engine is a pure library first. (This is the source specification's own §33.1
   scope-creep risk, applied to itself.)
-- New game *kinds* authored by third parties. A kind is engine code; v1 ships three.
+- New game *kinds* authored by third parties. A kind is engine code; v1 ships three and may add a fourth (§2).
   Adding a kind is a deliberate engine feature, not a content upload.
 - Graphics. Text first, exactly as the source specification insists.
 
