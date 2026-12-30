@@ -46,7 +46,7 @@ take one more key, and no other type takes any:
 | `work_on_project` | a project instance, or one a `start_project` in the pending plan will create | — |
 | `start_business` | a business in the campaign | — |
 | `operate_business` | a business instance, or one a `start_business` in the pending plan will create | `close` (boolean) |
-| `borrow_money`, `repay_debt`, `deposit_savings`, `invest` | — | `amountCents` (integer) |
+| `borrow_money`, `repay_debt`, `deposit_savings`, `withdraw_savings`, `invest` | — | `amountCents` (integer) |
 | `work`, `work_overtime`, `search_for_work`, `negotiate_job_terms`, `eat`, `rest`, `exercise`, `pay_bills`, `custom` | — | — |
 
 `plan.remove` takes only `index`; `plan.clear` and `end_week` take none. A key outside this
@@ -103,7 +103,7 @@ type ActionType =
   | "attend_class" | "study" | "enroll_course" | "withdraw_course"
   | "shop" | "eat" | "rest" | "exercise" | "socialize" | "travel"
   | "maintain_item" | "repair_item" | "sell_item"
-  | "pay_bills" | "borrow_money" | "repay_debt" | "deposit_savings" | "invest"
+  | "pay_bills" | "borrow_money" | "repay_debt" | "deposit_savings" | "withdraw_savings" | "invest"
   | "move_housing"
   | "start_project" | "work_on_project"
   | "start_business" | "operate_business"

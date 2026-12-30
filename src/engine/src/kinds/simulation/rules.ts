@@ -7,7 +7,7 @@
 
 import type { RngHandle } from "../../core/determinism/types.js";
 import type { StateChange } from "../../core/kernel/reasons.js";
-import { JOB_TIER_RANK, type ActorState, type Credential, type Employment, type FinancialState, type InventoryItem, type NeedKey, type NeedState, type RelationshipState } from "./actor.js";
+import { JOB_TIER_RANK, type ActorState, type CareerState, type Credential, type Employment, type FinancialState, type InventoryItem, type JobStanding, type NeedKey, type NeedState, type RelationshipState } from "./actor.js";
 import type { BorrowingRules, SimulationCampaign, SimulationNeedDeltas } from "./campaign.js";
 import type { CheckDefinition, CourseDefinition, EventDefinition, EventOutcome, JobDefinition, Reward } from "./content.js";
 import { derivedValueResolver } from "./derived.js";
@@ -50,7 +50,8 @@ export function reachTier<A extends ActorState>(actor: A, job: JobDefinition, pa
   };
 }
 
-export function newEmployment(job: JobDefinition, week: number): Employment {
+/** `standing` is what `leaveStanding` kept, for someone hired back. */
+export function newEmployment(job: JobDefinition, week: number, standing?: JobStanding): Employment {
   return {
     jobId: job.id,
     employerId: job.employerId,
@@ -60,7 +61,19 @@ export function newEmployment(job: JobDefinition, week: number): Employment {
     warnings: 0,
     weeklyPayCents: job.compensation.baseWeeklyPayCents,
     weeksAtCurrentPay: 0,
+    ...standing,
   };
+}
+
+/** §7.21 — keeps how the held job stood, so that leaving it and coming back clears nothing.
+ *  A dismissal has spent the warnings, and leaves only the score. */
+export function leaveStanding(career: CareerState, dismissed = false): CareerState {
+  const held = career.currentEmployment;
+  if (!held) return career;
+  const { jobId, performance, attendanceRatio, warnings, warningCauses } = held;
+  const standing: JobStanding = dismissed ? { jobId, performance }
+    : { jobId, performance, attendanceRatio, warnings, ...(warningCauses ? { warningCauses } : {}) };
+  return { ...career, formerStandings: [...(career.formerStandings ?? []).filter((s) => s.jobId !== jobId), standing] };
 }
 
 /** Closes the held job into `career.history`. The caller decides what replaces it. */
@@ -86,6 +99,17 @@ export function endEmployment<A extends ActorState>(actor: A, jobs: readonly Job
   };
 }
 
+/** What a kept standing brings back that a stranger to the job would not start with. */
+function standingChanges(standing: Partial<JobStanding>, pathPrefix: string, visible: boolean): StateChange[] {
+  const { performance = 50, attendanceRatio = 100, warnings = 0 } = standing;
+  const at = `${pathPrefix}.career.currentEmployment`;
+  return [
+    ...(performance !== 50 ? [{ path: `${at}.performance`, op: "set" as const, value: performance, reason: "job_standing_kept", visible }] : []),
+    ...(attendanceRatio !== 100 ? [{ path: `${at}.attendanceRatio`, op: "set" as const, value: attendanceRatio, reason: "job_standing_kept", visible }] : []),
+    ...(warnings > 0 ? [{ path: `${at}.warnings`, op: "set" as const, value: warnings, reason: "job_standing_kept", visible }] : []),
+  ];
+}
+
 /** Takes `job`, closing whatever was held. */
 export function takeJob<A extends ActorState>(
   actor: A,
@@ -95,10 +119,13 @@ export function takeJob<A extends ActorState>(
   pathPrefix: string,
   visible: boolean,
   recordTier: boolean,
+  keepStanding = false,
 ): { actor: A; changes: StateChange[] } {
   const previous = actor.career.currentEmployment?.jobId;
-  const closed = endEmployment(actor, jobs, week, "job_ended");
-  const hired: A = { ...closed, career: { ...closed.career, currentEmployment: newEmployment(job, week) } };
+  const left: A = keepStanding ? { ...actor, career: leaveStanding(actor.career) } : actor;
+  const closed = endEmployment(left, jobs, week, "job_ended");
+  const standing = closed.career.formerStandings?.find((s) => s.jobId === job.id);
+  const hired: A = { ...closed, career: { ...closed.career, currentEmployment: newEmployment(job, week, standing) } };
   const tier = recordTier ? reachTier(hired, job, pathPrefix, visible) : { actor: hired, changes: [] };
   return {
     actor: tier.actor,
@@ -110,6 +137,7 @@ export function takeJob<A extends ActorState>(
         path: `${pathPrefix}.career.currentEmployment.jobId`, op: "set", value: job.id,
         ...(previous !== undefined ? { previous } : {}), reason: "job_started", visible,
       },
+      ...(standing ? standingChanges(standing, pathPrefix, visible) : []),
       ...tier.changes,
     ],
   };
@@ -128,22 +156,25 @@ function chanceBounds(check: CheckDefinition): [number, number] {
   return [Math.min(check.minimumChance ?? 5, most), most];
 }
 
+/** What an actor has of something a check or a job reads, with every active effect. An item is 1 or 0. */
+export function actorValue(state: SimulationKindState, source: string, key: string): number {
+  const effective = (path: `player.${string}`, base: number): number => derivedValueResolver.resolve(path as never, base, state.activeEffects);
+  const player = state.player;
+  switch (source) {
+    case "skill": return effective(`player.skills.${key}`, player.skills[key] ?? 0);
+    case "attribute": return effective(`player.attributes.${key}`, (player.attributes as unknown as Record<string, number>)[key] ?? 0);
+    case "need": return effective(`player.needs.${key}`, (player.needs as unknown as Record<string, number>)[key] ?? 0);
+    case "reputation": return effective(`player.reputation.${key}`, player.reputation[key] ?? 0);
+    case "relationship": return player.relationships.find((r) => r.npcId === key)?.affinity ?? 0;
+    case "item": return player.inventory.some((i) => i.definitionId === key && isUsable(i)) ? 1 : 0;
+    default: return 0;
+  }
+}
+
 /** 50 + the named skill or attribute − difficulty + the weighted modifiers, held to the
  *  definition's own bounds (default 5–95). */
 export function checkChance(state: SimulationKindState, check: CheckDefinition): number {
-  const effective = (path: `player.${string}`, base: number): number => derivedValueResolver.resolve(path as never, base, state.activeEffects);
-  const player = state.player;
-  const valueOf = (source: string, key: string): number => {
-    switch (source) {
-      case "skill": return effective(`player.skills.${key}`, player.skills[key] ?? 0);
-      case "attribute": return effective(`player.attributes.${key}`, (player.attributes as unknown as Record<string, number>)[key] ?? 0);
-      case "need": return effective(`player.needs.${key}`, (player.needs as unknown as Record<string, number>)[key] ?? 0);
-      case "reputation": return effective(`player.reputation.${key}`, player.reputation[key] ?? 0);
-      case "relationship": return player.relationships.find((r) => r.npcId === key)?.affinity ?? 0;
-      case "item": return player.inventory.some((i) => i.definitionId === key && isUsable(i)) ? 1 : 0;
-      default: return 0;
-    }
-  };
+  const valueOf = (source: string, key: string): number => actorValue(state, source, key);
   const value = check.skill !== undefined ? valueOf("skill", check.skill)
     : check.attribute !== undefined ? valueOf("attribute", check.attribute) : 0;
   const weighted = (check.modifiers ?? []).reduce((sum, m) => sum + m.weight * valueOf(m.source, m.key), 0);
@@ -201,6 +232,9 @@ export function rollCheck(state: SimulationKindState, check: CheckDefinition, rn
 }
 
 export const passed = (degree: CheckDegree): boolean => degree === "success" || degree === "critical";
+
+/** §7.19 — whether some place lets savings out again. Where none does, nothing new is shown. */
+export const savingsOpen = (content: SimulationCampaign): boolean => content.locations.some((l) => l.actionTypes.includes("withdraw_savings"));
 
 /** Cash moves by `delta`; a loss stops at zero and never deepens a debt already there. */
 export function adjustCash(cash: number, delta: number): number {

@@ -21,8 +21,10 @@ import type { CheckDefinition, ConditionalOutcome, EventOutcome, Requirement, Re
 import { attendanceFlagKey, attendancePercent, type CourseFailureRule, courseWeek, drawable, failedCourseRules } from "./endOfWeek.js";
 import type { ActionType, GameAction } from "./plan.js";
 import { type ActionValidation, RESOLVER_TABLE, STUDY_UNITS_PER_SESSION, fixedTimeCost, governingMaintenanceRule, repairCostCents, totalMoveCost, workTimeCost } from "./resolvers.js";
+import { countedFactors, type DismissalLimit, type FactorStanding, judgeWeek, raiseChance, raiseStanding, type RaiseStanding, type WarningCause } from "./performance.js";
+import { SIMULATION_REASON_MESSAGES } from "./reasons.js";
 import { resolveAction } from "./resolve.js";
-import { borrowingStanding, type BorrowingStanding, chanceMayChange, eventRewardApplies, isUsable, passed, passingRolls, possibleDegrees, recoverable } from "./rules.js";
+import { borrowingStanding, type BorrowingStanding, chanceMayChange, eventRewardApplies, foldCounters, isUsable, passed, passingRolls, possibleDegrees, recoverable, savingsOpen } from "./rules.js";
 import { enrolledThisWeek, uncommittedFlag } from "./startOfWeek.js";
 import type { SimulationFixedTimeAction } from "./campaign.js";
 import { unaddressedPendingResponses, type Cents, type Modifier, type SimulationKindState } from "./state.js";
@@ -222,6 +224,40 @@ export interface WeekForecast {
   dismissed: boolean;
   /** What the figures above cannot anticipate. */
   uncertain: ForecastUncertainty[];
+  /** §7.19. Set where the week's bills will find too little cash. Only where savings can be drawn on. */
+  cashWarning?: CashWarning;
+}
+
+/** Bills never draw on savings, so this is what to withdraw before the week ends. */
+export interface CashWarning {
+  /** What the housing charge and running costs ask for beyond the cash there will be. */
+  shortCents: Cents;
+  savingsCents: Cents;
+  /** Whether savings hold that much. */
+  savingsCover: boolean;
+}
+
+/** §7.21 — the held job as this week will judge it if it ends on this plan. */
+export interface PerformanceStanding {
+  jobId: string;
+  performance: number;
+  /** Where the week leaves it, and the score its factors draw it towards. */
+  nextPerformance: number;
+  target: number;
+  minimumAcceptable: number;
+  factors: FactorStanding[];
+  warnings: number;
+  /** What the warnings already given were for. */
+  warningCauses: string[];
+  nextWarnings: number;
+  /** What the week would warn for. */
+  causes: WarningCause[];
+  /** Still below the minimum, but better: the week adds no warning. */
+  recovering: boolean;
+  /** Whether the week ends in dismissal. */
+  dismissed: boolean;
+  /** Each reason the job can dismiss for, and how near it is once the week is over. */
+  limits: DismissalLimit[];
 }
 
 export interface ForecastWear {
@@ -252,6 +288,12 @@ export interface SimulationPlanning {
   taken?: TakenPlace[];
   /** What may still be borrowed once the plan has run (§7.17). Absent where nothing limits it. */
   borrowing?: BorrowingStanding;
+  /** What is in savings once the plan has run (§7.19). Absent where nothing takes it out again. */
+  savingsCents?: Cents;
+  /** What a raise would come to once the plan has run (§7.20). Absent without `raises` or a job. */
+  raise?: RaiseStanding;
+  /** Absent without `performanceRules` or a job with factors (§7.21). */
+  performance?: PerformanceStanding;
   /** Absent only where content holds a condition the week's end cannot read. */
   forecast?: WeekForecast;
 }
@@ -262,12 +304,12 @@ const ANYWHERE: ReadonlySet<ActionType> = new Set<ActionType>([
 ]);
 
 /** Actions that move an amount the player chooses. The option asks about the smallest one. */
-const AMOUNT_ACTIONS: ReadonlySet<ActionType> = new Set<ActionType>(["borrow_money", "repay_debt", "deposit_savings", "invest"]);
+const AMOUNT_ACTIONS: ReadonlySet<ActionType> = new Set<ActionType>(["borrow_money", "repay_debt", "deposit_savings", "withdraw_savings", "invest"]);
 
 /** Actions with no target, offered once each. */
 const UNTARGETED: readonly ActionType[] = [
   "work", "work_overtime", "search_for_work", "negotiate_job_terms", "eat", "rest", "exercise",
-  "pay_bills", "borrow_money", "repay_debt", "deposit_savings", "invest",
+  "pay_bills", "borrow_money", "repay_debt", "deposit_savings", "withdraw_savings", "invest",
 ];
 
 /** The worst roll there is, so only what cannot fail succeeds: the view must show no outcome
@@ -351,6 +393,9 @@ function refKey(engineRef: (key: LocKey) => LocKey, code: string, messageKey: Lo
   return messageKey === `simulation.reason.${code}` || messageKey === `core.reason.${code}` ? engineRef(messageKey) : messageKey;
 }
 
+/** The same for a key that does not say whose it is. */
+const ownKey = (ctx: ProjectionContext, key: LocKey): LocKey => (SIMULATION_REASON_MESSAGES.has(key) ? ctx.engineRef(key) : key);
+
 function targetRequirements(action: GameAction, state: SimulationKindState, content: SimulationCampaign): readonly Requirement[] {
   const id = action.targetId;
   switch (action.type) {
@@ -391,7 +436,9 @@ const SETTLED_LATER: ReadonlySet<ActionType> = new Set<ActionType>(["apply_for_j
 
 /** The odds an option would face as things stand (§7.16), never its roll. */
 function chanceOf(action: GameAction, state: SimulationKindState, content: SimulationCampaign): Pick<PlanningOption, "successChance" | "chanceMayChange"> {
-  // `negotiate_job_terms` draws whether or not checks are on: it succeeds on a roll below charisma.
+  // `negotiate_job_terms` draws whether or not checks are on: without `raises` it succeeds on a roll
+  // below charisma.
+  if (action.type === "negotiate_job_terms" && content.raises) return { successChance: raiseChance(state, content.raises) };
   if (action.type === "negotiate_job_terms") return { successChance: Math.max(0, Math.min(100, Math.ceil(state.player.attributes.charisma) - 1)) };
   const check = checkOf(action, state, content);
   if (!check) return {};
@@ -871,6 +918,28 @@ function courseStandings(state: SimulationKindState, content: SimulationCampaign
   });
 }
 
+function performanceStanding(state: SimulationKindState, planned: readonly StateChange[], content: SimulationCampaign): PerformanceStanding | undefined {
+  const held = state.player.career.currentEmployment;
+  const job = content.jobs.find((j) => j.id === held?.jobId);
+  if (!held || !job || countedFactors(job, content).length === 0) return undefined;
+  const judged = judgeWeek(foldCounters(state, planned), held, job, content, content.attendanceTracking, content.performanceDriftRate, content.performanceWorkBonus);
+  return {
+    jobId: job.id,
+    performance: held.performance,
+    nextPerformance: judged.employment.performance,
+    target: judged.target!,
+    minimumAcceptable: job.performance.minimumAcceptable,
+    factors: judged.factors,
+    warnings: held.warnings,
+    warningCauses: held.warningCauses ?? [],
+    nextWarnings: judged.employment.warnings,
+    causes: judged.causes,
+    recovering: judged.recovering,
+    dismissed: judged.dismissal !== undefined,
+    limits: judged.limits,
+  };
+}
+
 function takenPlaces(state: SimulationKindState, content: SimulationCampaign): TakenPlace[] {
   if (content.rivalRules !== "full") return [];
   const { player } = state;
@@ -920,6 +989,8 @@ export function planningFor(source: SimulationKindState, actorId: string, ctx: P
   const takenJobs = new Set(taken.filter((t) => t.kind === "job").map((t) => t.targetId));
   const week = { weekStartEmployment: state.player.career.currentEmployment ?? null, acceptedOffers };
   const borrowing = borrowingStanding(working.player.finances, content.borrowing);
+  const raise = raiseStanding(working.player.career, working.calendar.currentWeek, content);
+  const performance = readable(() => performanceStanding(working, changes, content), undefined);
   const ahead = readable(() => forecast(working, changes, content, week, drew), undefined);
   return {
     entries: plan.entries.map((entry, i) => ({ ...entry, ...effects[i]! })),
@@ -939,6 +1010,11 @@ export function planningFor(source: SimulationKindState, actorId: string, ctx: P
     courses: courseStandings(working, content, ahead),
     ...(taken.length > 0 ? { taken } : {}),
     ...(borrowing !== undefined ? { borrowing } : {}),
+    ...(savingsOpen(content) ? { savingsCents: working.player.finances.savingsCents } : {}),
+    ...(raise !== undefined ? { raise } : {}),
+    ...(performance !== undefined ? {
+      performance: { ...performance, causes: performance.causes.map((c) => ({ ...c, messageKey: ownKey(ctx, c.messageKey) })) },
+    } : {}),
     ...(ahead !== undefined ? { forecast: ahead.forecast } : {}),
   };
 }
@@ -970,6 +1046,11 @@ function forecast(
   const total = (...reasons: string[]): Cents => changes
     .filter((c) => reasons.includes(c.reason) && c.path.startsWith("player."))
     .reduce((sum, c) => sum + (c.value as number), 0);
+  // A charge that took more than there was. Under `"arrears"` it takes only that, and the rest is owed.
+  const overdrawn = changes.filter((c) => c.reason === "item_cost_charged")
+    .reduce((sum, c) => sum + Math.max(0, (c.value as number) - Math.max(0, c.previous as number)), 0);
+  const shortCents = figures.shortfallCents + total("running_cost_owed") + overdrawn;
+  const { savingsCents } = state.player.finances;
   const { finances, housing } = next.player;
   const forecast: WeekForecast = {
     wageCents: total("wage_payment"),
@@ -996,6 +1077,7 @@ function forecast(
       ...(drew ? ["checks" as const] : []),
       ...(state.world.agents.length > 0 ? ["rivals" as const] : []),
     ],
+    ...(shortCents > 0 && savingsOpen(content) ? { cashWarning: { shortCents, savingsCents, savingsCover: savingsCents >= shortCents } } : {}),
   };
   return { forecast, courseStress: figures.courseStress };
 }

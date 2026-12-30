@@ -37,7 +37,8 @@ Under `"full"`:
   as in any week; no goal completes; no wage is paid; it is not hired or promoted (so it takes no
   limited post, and an application stays pending); no course is passed (it waits to be judged);
   job tenure, in the job and in all, does not grow (`startedWeek` moves with the week) and
-  performance does not rise. Rent, needs, missed classes, warnings, dismissal and failure
+  performance does not rise. It clears no warning, and the wait for the next raise (§7.20) does
+  not run. Rent, needs, missed classes, warnings, dismissal and failure
   conditions apply. A response that arrives as the week ends holds nothing.
 - **Scarcity.** A job, course seat or home a rival holds is refused to the player with
   `position_filled`. Where one week's hires or contested promotions exceed a job's positions,
@@ -62,14 +63,22 @@ Under `"full"`:
   player's own outcome.
 
 `difficultyId?: string` selects the difficulty that applies (`dangling_reference` when it does
-not resolve). `locationUnlocks?: "enforced"` makes `travel` enforce `unlockedBy`.
+not resolve). Under `"full"` an advantage's `value` is from −1,000,000 to 1,000,000. `planningDepth`
+is a positive safe integer. `locationUnlocks?: "enforced"` makes `travel` enforce `unlockedBy`.
 
 The `steady` and `climber` strategies name no campaign id. They read targets from goal
 conditions and what a thing does from its definition. Both also move to a home whose
 `happinessModifier` is at least 10 higher, once they hold the goals' credential, are not studying,
-happiness is under the goals' floor plus 40, the job's weekly pay is 1.2 times the home's weekly
-charge and money is left after the move: $1,000 for `steady`, $400 for `climber`. They sign from
-home before the shift when both fit in the week, and set out for home only when the move still fits
+happiness is under the goals' floor plus 40, what the job pays them, raises included, is at least
+1.2 times the home's weekly charge and money is left after the move: $1,000 for `steady`, $400 for
+`climber`. A post of the same tier draws them only when it pays more than that. They sign from home before the shift when both fit in the week, and set out for home only when the move still fits
 after the journey. `RivalTurn.content` carries `housing` for that, and `RivalTurn.takenHomes` the
-homes with no unit left. `rivalInformationAccess` is not consumed.
+homes with no unit left.
+Where the campaign has `raises`, both ask for one once they hold the credential and are not
+studying; `RivalTurn.content` carries `raises` for that. Where savings can be withdrawn and no goal
+counts only the cash in hand, both keep their reserve and put by the rest, once that is over $600 and
+they hold the credential. They take it all out when cash is under half the reserve.
+`rivalInformationAccess` is not consumed.
 No `kindVersion` moves: `life` is optional and a game without rivals keeps its shape.
+
+---

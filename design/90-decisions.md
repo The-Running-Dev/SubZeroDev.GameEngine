@@ -1472,6 +1472,13 @@ what is left is this transport question on its own.
   `StateChange`, which ServiceContract also describes. **Revisit** at the next contract change the
   two share, or when an acceptance case needs it.
 
+### Found by S218
+
+- **A wage in the hundreds of trillions of cents makes a save that will not load.** Nothing bounds
+  the sum of cash and pay, so twenty weeks at 10^15 cents pass the largest safe integer, which
+  `deserialize` refuses. It needs no raise and predates them. **Revisit when** balances get a common
+  bound, or a campaign pays on that scale.
+
 ## 3. Judgement Calls to Revisit (Settled for the MVP)
 
 Decided deliberately, each with a documented "revisit when." Listed here only as a pointer
@@ -1703,3 +1710,39 @@ Context: The first release of the game requires a rival that plays by the player
 Chosen: A copy of the state puts the rival at `state.player` with its own week, and the player's resolvers and week systems run on it unchanged. Behaviour is opt-in under `rivalRules`. No `kindVersion` moves.
 Rejected: **A second set of rival resolvers**, which would drift from the player's. **An actor parameter through every system**, a change to most of the kind for the same result. **Raising the kind version**, with no shape change to a game without rivals.
 Reversibility: cheap until released; after that `rivalRules`, `AgentState.life` and the view field are public.
+
+### 2026-12-29 — S217: savings are safe because nothing but the player touches them
+Context: Savings could be put in and never taken out, and nothing read them. The owner decided they are safe from theft, earn nothing, count towards the goal and are never drawn on for a bill.
+Chosen: `withdraw_savings`, a condition field for cash plus savings, and a forecast warning that names the shortfall. The goal's own debt clause keeps borrowed savings from winning.
+Rejected: **Drawing on savings when a bill falls short**, which the owner ruled out. **Subtracting debt inside the new field**, a second meaning for a sum, when a goal can say it. **Storing the total**, a figure two actions would have to keep right.
+Reversibility: cheap until released; after that the action is in logs and the field in campaigns.
+
+### 2026-12-29 — S218: the wait for a raise belongs to the person, and the ceiling to the job
+Context: A raise could be asked for every week and compounded without end. The owner set one request in eight weeks, at most 15% above the job's normal wage, on performance and charisma, with no way round either through changing jobs.
+Chosen: The week of the last request is kept on the career, not the employment. Every way into a job already sets its base pay, so a ceiling measured from that base needs no record of past raises. The roll is named for the week.
+Rejected: **A counter on the employment**, which a new job clears. **Carrying a raise into the next job**, which makes the ceiling depend on a history. **A cooldown on changing jobs**, a new rule for everyone to stop one route.
+Reversibility: cheap until released; after that `raises` and `raiseRequestedWeek` are in campaigns and saves.
+
+### 2026-12-29 — S219: a job's factors are a target, and a week that improves is not warned
+Context: Performance followed attendance alone, and the contract's `factors` and `minimumAcceptable` were never read. The owner asked for attendance, skill, energy and stress, with visible warnings, dismissal and a real way back.
+Chosen: The factors' weighted mean is where the score is heading, so a player sees what to change and any improvement counts. Warnings reuse the job's existing count. A score still too low but rising adds none.
+Rejected: **Adding and subtracting points each week**, which ends at 0 or 100 whatever the player does. **A second warning count for performance**, two ladders for one job. **Clearing warnings on any improvement**, which one good week in three would exploit. **Scoring every declared source**, since `housing` has no formula and `luck` is hidden.
+Reversibility: cheap until released; after that the rule and `warningCauses` are in campaigns and saves.
+
+### 2026-12-29 — S219: a job remembers how someone left it
+Context: Review found that leaving a job and being hired back cleared its warnings and set its score to 50, a way round dismissal.
+Chosen: The career keeps one standing per job left, and being hired back takes it up. After a dismissal only the score stays.
+Rejected: **Reading `career.history`**, which holds no warnings and no entry for a promotion, so it could bring back an older stay. **Keeping the warnings after a dismissal**, when an attendance rule would dismiss again in the first week however well it was worked. **Refusing to hire someone back**, a new rule for everyone to stop one route.
+Reversibility: cheap until released; after that `formerStandings` is in saves.
+
+### 2026-12-29 — S217-S219: what goes wrong is said in the week's messages
+Context: Review found losses that a player could see only as a changed number, or not at all: a raise turned down, pay lost, a bill unpaid beside savings, a promotion held back by the score.
+Chosen: Each puts a reason of its own among the messages, under the rule that brought it, so campaigns without the rules read as before. A warning rule must bring its own words.
+Rejected: **Leaving it to clients**, which would each have to work the cause out again. **A default line for warnings**, which cannot name an authored rule's cause. **Attendance and score brought back by a promotion**, which could dismiss a player for a move they did not choose.
+Reversibility: cheap until released; after that the reasons are in clients' text.
+
+### 2026-12-29 — S219: a promotion starts clean, and a first week warns before it dismisses
+Context: A promotion cannot be declined. One into a job left with warnings, or that allows none, could dismiss in its first week whatever the player did.
+Chosen: A promotion clears the warnings of an earlier stay, and a first week begun with none only warns. It needs no new state, and the warnings left are the true ones.
+Rejected: **Protection until the first good week**, built first: a player who failed every week kept the post and its pay for good, and a rival out of it. **Bringing the old warnings back**, which needs that protection. The cost is that stepping down and earning the promotion again clears them.
+Reversibility: cheap.

@@ -53,10 +53,12 @@ interface JobPerformanceRules {
   factors: PerformanceFactor[];
   weeklyDriftToward: number;      // performance regresses toward this baseline
   minimumAcceptable: number;
+  warningsBeforeTermination?: number;   // S219 — for a score below `minimumAcceptable`; absent is 2 (§7.21)
 }
 
 interface PerformanceFactor {
-  source: "skill" | "attribute" | "need" | "relationship" | "item" | "housing";
+  source: "skill" | "attribute" | "need" | "relationship" | "item" | "housing"
+        | "attendance";           // S219 (§7.21)
   key: string;
   weight: number;                 // may be negative, e.g. stress
 }
@@ -75,7 +77,8 @@ interface TerminationRule {
   condition: Condition;
   warningsBeforeTermination: number;
   severanceWeeks?: number;
-  messageKey: LocKey;
+  messageKey: LocKey;             // what a dismissal says
+  warningMessageKey?: LocKey;     // S219 — what a warning says; required where §7.21 warns
 }
 ```
 

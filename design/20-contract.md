@@ -6347,7 +6347,7 @@ take one more key, and no other type takes any:
 | `work_on_project` | a project instance, or one a `start_project` in the pending plan will create | — |
 | `start_business` | a business in the campaign | — |
 | `operate_business` | a business instance, or one a `start_business` in the pending plan will create | `close` (boolean) |
-| `borrow_money`, `repay_debt`, `deposit_savings`, `invest` | — | `amountCents` (integer) |
+| `borrow_money`, `repay_debt`, `deposit_savings`, `withdraw_savings`, `invest` | — | `amountCents` (integer) |
 | `work`, `work_overtime`, `search_for_work`, `negotiate_job_terms`, `eat`, `rest`, `exercise`, `pay_bills`, `custom` | — | — |
 
 `plan.remove` takes only `index`; `plan.clear` and `end_week` take none. A key outside this
@@ -6404,7 +6404,7 @@ type ActionType =
   | "attend_class" | "study" | "enroll_course" | "withdraw_course"
   | "shop" | "eat" | "rest" | "exercise" | "socialize" | "travel"
   | "maintain_item" | "repair_item" | "sell_item"
-  | "pay_bills" | "borrow_money" | "repay_debt" | "deposit_savings" | "invest"
+  | "pay_bills" | "borrow_money" | "repay_debt" | "deposit_savings" | "withdraw_savings" | "invest"
   | "move_housing"
   | "start_project" | "work_on_project"
   | "start_business" | "operate_business"
@@ -6889,6 +6889,16 @@ interface CareerState {
   pendingApplications: JobApplication[];
 
   highestTierAchieved: JobTier;
+  raiseRequestedWeek?: number;      // S218 — in any job; kept only under `raises` (§7.20)
+  formerStandings?: JobStanding[];  // S219 — one per job left; kept only under `performanceRules` (§7.21)
+}
+
+interface JobStanding {
+  jobId: string;
+  performance: number;
+  attendanceRatio?: number;         // these three are absent after a dismissal
+  warnings?: number;
+  warningCauses?: ReasonCode[];
 }
 
 interface Employment {
@@ -6903,6 +6913,7 @@ interface Employment {
 
   weeklyPayCents: Cents;
   weeksAtCurrentPay: number;
+  warningCauses?: ReasonCode[];     // S219 — what `warnings` stands for, under `performanceRules` (§7.21)
 }
 
 interface EmploymentRecord {
@@ -7271,10 +7282,12 @@ interface JobPerformanceRules {
   factors: PerformanceFactor[];
   weeklyDriftToward: number;      // performance regresses toward this baseline
   minimumAcceptable: number;
+  warningsBeforeTermination?: number;   // S219 — for a score below `minimumAcceptable`; absent is 2 (§7.21)
 }
 
 interface PerformanceFactor {
-  source: "skill" | "attribute" | "need" | "relationship" | "item" | "housing";
+  source: "skill" | "attribute" | "need" | "relationship" | "item" | "housing"
+        | "attendance";           // S219 (§7.21)
   key: string;
   weight: number;                 // may be negative, e.g. stress
 }
@@ -7293,7 +7306,8 @@ interface TerminationRule {
   condition: Condition;
   warningsBeforeTermination: number;
   severanceWeeks?: number;
-  messageKey: LocKey;
+  messageKey: LocKey;             // what a dismissal says
+  warningMessageKey?: LocKey;     // S219 — what a warning says; required where §7.21 warns
 }
 ```
 
@@ -8167,7 +8181,7 @@ builder does not materialize them into campaign content, and a saved state gains
 type SimulationFixedTimeAction =
   | "search_for_work" | "apply_for_job" | "negotiate_job_terms" | "work_overtime"
   | "study" | "move_housing" | "borrow_money" | "repay_debt"
-  | "deposit_savings" | "invest" | "shop" | "repair_item" | "sell_item"
+  | "deposit_savings" | "withdraw_savings" | "invest" | "shop" | "repair_item" | "sell_item"
   | "socialize" | "exercise" | "start_project" | "start_business"
   | "eat" | "rest" | "enroll_course" | "attend_class" | "withdraw_course"
   | "pay_bills" | "accept_opportunity" | "decline_opportunity"
@@ -8217,7 +8231,7 @@ literal or shared-constant resolver paths, not every `ActionType`.
 | `evictionStages` | `none`, `warning`, `penalty`, `formal_notice`, `hearing_scheduled`, `evicted` |
 | `performanceDriftRate`, `performanceWorkBonus` | 0.2 of the gap to the job's `weeklyDriftToward` when no work, rounded once; +8 when worked |
 | `strangenessPerEvent` | +5, clamped to 0–100 per fired event |
-| `actionTimeCosts` | `search_for_work: 2`; `apply_for_job: 1`; `negotiate_job_terms: 1`; `work_overtime: 4`; `study: 2`; `move_housing: 4`; `borrow_money: 1`; `repay_debt: 1`; `deposit_savings: 1`; `invest: 1`; `shop: 1`; `repair_item: 2`; `sell_item: 1`; `socialize: 2`; `exercise: 2`; `start_project: 1`; `start_business: 1`; `eat: 0`; `rest: 0`; `enroll_course: 0`; `attend_class: 0`; `withdraw_course: 0`; `pay_bills: 0`; `accept_opportunity: 0`; `decline_opportunity: 0`; `operate_business: 0` |
+| `actionTimeCosts` | `search_for_work: 2`; `apply_for_job: 1`; `negotiate_job_terms: 1`; `work_overtime: 4`; `study: 2`; `move_housing: 4`; `borrow_money: 1`; `repay_debt: 1`; `deposit_savings: 1`; `withdraw_savings: 1`; `invest: 1`; `shop: 1`; `repair_item: 2`; `sell_item: 1`; `socialize: 2`; `exercise: 2`; `start_project: 1`; `start_business: 1`; `eat: 0`; `rest: 0`; `enroll_course: 0`; `attend_class: 0`; `withdraw_course: 0`; `pay_bills: 0`; `accept_opportunity: 0`; `decline_opportunity: 0`; `operate_business: 0` |
 | `eatNeedDeltas` | satiety +25 |
 | `restNeedDeltas` | energy +20, stress −5 |
 | `exerciseNeedDeltas` | energy −10, happiness +3, health +5, satiety −5, stress −5 |
@@ -8501,7 +8515,8 @@ Under `"full"`:
   as in any week; no goal completes; no wage is paid; it is not hired or promoted (so it takes no
   limited post, and an application stays pending); no course is passed (it waits to be judged);
   job tenure, in the job and in all, does not grow (`startedWeek` moves with the week) and
-  performance does not rise. Rent, needs, missed classes, warnings, dismissal and failure
+  performance does not rise. It clears no warning, and the wait for the next raise (§7.20) does
+  not run. Rent, needs, missed classes, warnings, dismissal and failure
   conditions apply. A response that arrives as the week ends holds nothing.
 - **Scarcity.** A job, course seat or home a rival holds is refused to the player with
   `position_filled`. Where one week's hires or contested promotions exceed a job's positions,
@@ -8526,17 +8541,139 @@ Under `"full"`:
   player's own outcome.
 
 `difficultyId?: string` selects the difficulty that applies (`dangling_reference` when it does
-not resolve). `locationUnlocks?: "enforced"` makes `travel` enforce `unlockedBy`.
+not resolve). Under `"full"` an advantage's `value` is from −1,000,000 to 1,000,000. `planningDepth`
+is a positive safe integer. `locationUnlocks?: "enforced"` makes `travel` enforce `unlockedBy`.
 
 The `steady` and `climber` strategies name no campaign id. They read targets from goal
 conditions and what a thing does from its definition. Both also move to a home whose
 `happinessModifier` is at least 10 higher, once they hold the goals' credential, are not studying,
-happiness is under the goals' floor plus 40, the job's weekly pay is 1.2 times the home's weekly
-charge and money is left after the move: $1,000 for `steady`, $400 for `climber`. They sign from
-home before the shift when both fit in the week, and set out for home only when the move still fits
+happiness is under the goals' floor plus 40, what the job pays them, raises included, is at least
+1.2 times the home's weekly charge and money is left after the move: $1,000 for `steady`, $400 for
+`climber`. A post of the same tier draws them only when it pays more than that. They sign from home before the shift when both fit in the week, and set out for home only when the move still fits
 after the journey. `RivalTurn.content` carries `housing` for that, and `RivalTurn.takenHomes` the
-homes with no unit left. `rivalInformationAccess` is not consumed.
+homes with no unit left.
+Where the campaign has `raises`, both ask for one once they hold the credential and are not
+studying; `RivalTurn.content` carries `raises` for that. Where savings can be withdrawn and no goal
+counts only the cash in hand, both keep their reserve and put by the rest, once that is over $600 and
+they hold the credential. They take it all out when cash is under half the reserve.
+`rivalInformationAccess` is not consumed.
 No `kindVersion` moves: `life` is optional and a game without rivals keeps its shape.
+
+---
+
+### 7.19 Savings That Come Back Out (S217)
+
+`withdraw_savings` moves `amountCents` from `savingsCents` to `cashCents`, where the location lists
+it, for its time cost. More than is saved is `insufficient_savings`. A campaign opts in by listing
+it at a location; where none does, the view gains nothing and offers nothing new.
+
+- **Only the player moves savings.** Rent, running costs, late fees, interest, thefts and every
+  other event reach `cashCents` and debt alone. Savings earn no interest.
+- **`player.finances.cashAndSavingsCents`** is a condition field: cash plus savings, computed when
+  read and never stored. A goal that should not count borrowed money names `debtCents` itself.
+- `planning.savingsCents` is what the plan leaves saved.
+- **`forecast.cashWarning`** is set where the week's housing charge and running costs find too little
+  cash. `shortCents` is by how much, after the week's wage, and `savingsCover` whether savings hold
+  that. Withdrawing `shortCents` within the plan clears it. What the forecast cannot anticipate
+  (`uncertain`) can still leave cash short.
+- A week whose bills find too little cash while there are savings puts `savings_not_used` among its
+  messages.
+
+### 7.20 Raises With a Wait and a Ceiling (S218)
+
+```typescript
+interface SimulationCampaign { raises?: RaiseRules }
+interface RaiseRules {
+  waitWeeks: number;            // a positive safe integer
+  ceilingBasisPoints: number;   // these three, non-negative safe integers
+  charismaPercent: number;
+  performancePercent: number;
+}
+interface RaiseStanding {       // `planning.raise`
+  weeklyPayCents: Cents; baseWeeklyPayCents: Cents; ceilingWeeklyPayCents: Cents;
+  raiseCents: Cents;            // what a success adds
+  nextRequestWeek: number;      // the first week a request is heard
+}
+```
+
+Under the rule `negotiate_job_terms` can be asked once in `waitWeeks` weeks, won or lost, and no
+raise lifts pay above the held job's `baseWeeklyPayCents` plus `ceilingBasisPoints` of it.
+
+- **The wait belongs to the actor.** `career.raiseRequestedWeek` survives a new job, a promotion,
+  dismissal and being hired back. Each of those sets pay to the new job's base, so the ceiling is
+  always that job's own, and no route to a job starts above it.
+- A success adds `negotiateRaiseBasisPoints` of the current pay, rounded down, or what is left under
+  the ceiling. At the ceiling the request is `raise_ceiling_reached`; below it, where the raise
+  rounds down to 0, it is `raise_too_small`. Neither costs anything. Pay already above the ceiling is
+  left alone. The arithmetic is exact.
+- A request turned down puts `raise_refused` among the week's messages, and a promotion whose pay is
+  below what raises had brought puts `promotion_pay_lower`.
+- The chance in a hundred is `charisma × charismaPercent + performance × performancePercent`, over
+  100, rounded and held to 5–95. `successChance` is that number.
+- The roll is named for the week, not the plan entry, so adding, removing or reordering entries does
+  not change it. A rival's is its own (§7.18).
+- Without the rule the action is as it was: any number of times, on charisma alone.
+
+A campaign with the rule is refused where a job's `baseWeeklyPayCents`, or that wage at the ceiling,
+is not a non-negative safe integer.
+
+### 7.21 Work Scored by the Job (S219)
+
+`SimulationCampaign.performanceRules?: "factors"`. For a job with `performance.factors`, each week
+moves `Employment.performance` towards what they come to. A job with none keeps §7.14's movement.
+
+- **Factors.** The target is their mean, weighted by the size of `weight`. Each is 0–100, and one
+  with a negative weight counts as 100 less its value, so stress is written with one. `"attendance"`
+  (key `attendanceRatio`) is the ratio §7.11 keeps, or 100 for a week worked and 0 for one not where
+  the campaign keeps none. An `"item"` is 100 or 0. `"housing"` and `luck` are refused, as is a
+  weight that is 0 or not whole, and a job whose weights' sizes times 100 add up past the largest
+  safe integer.
+- **Movement.** `performanceDriftRate` of the gap a week, rounded, and at least one point while any
+  gap is left. `performanceWorkBonus` and `weeklyDriftToward` do not apply.
+- **Warnings.** Under `employmentRules.enforceTermination`, a score below `minimumAcceptable` is a
+  broken rule like those in `terminationRules`, with code `performance_too_low` and
+  `warningsBeforeTermination`. All causes share `Employment.warnings`, one a week at most.
+  A reason dismisses in a week it is broken and the count, that week's included, is past its own
+  limit, whatever the earlier warnings were for. So two warnings for missed work leave none for a
+  low score whose limit is 2. `limits` gives the warnings left for each reason once the week is over;
+  at 0 the next one for it dismisses.
+- **Coming back.** Leaving a job, or being promoted out of it, keeps its score, attendance, warnings
+  and causes in `career.formerStandings`, and being hired back into it takes them up again. After a
+  dismissal only the score is kept: the warnings are spent, and an attendance ratio already past its
+  limit would dismiss again whatever the player did. A job never held starts at 50 and clean.
+  What comes back is told as `job_standing_kept`. A promotion into a job held before keeps the score
+  that earned it and starts otherwise clean, since the player did not choose the move.
+- **The first week.** Nobody chooses a promotion, so none leads to a dismissal in its first week. A
+  first week in a post, begun with no warnings, warns for a broken rule even where the rule allows
+  none, and dismisses from the second week on. It is the same for someone who applied. Warnings
+  brought back by being hired again leave no such week.
+- **Recovery.** A week that ends below the minimum but higher than it began adds no warning and
+  clears none. A week with nothing broken clears them all.
+- **Causes.** `Employment.warningCauses` holds the codes of the last warning. Each warning also puts
+  its cause's `warningMessageKey` among the week's messages. Under both rules a `terminationRules`
+  entry without one is refused, because the engine's own line cannot say what the warning is for.
+- **Said in words.** The week's messages also name pay lost to hours not worked (`wage_lost`) and a
+  promotion with a chance that only the score held back (`promotion_held_back`). Every system runs in the last week
+  and in the week a game is lost, so those weeks say as much as any other.
+- The stored score is what a promotion's `minimumPerformance`, a condition and a raise read.
+
+```typescript
+interface PerformanceStanding {   // `planning.performance`: this week as it will be judged on this plan
+  jobId: string;
+  performance: number; nextPerformance: number;
+  target: number;                 // the score its factors draw it towards
+  minimumAcceptable: number;
+  factors: { source: string; key: string; weight: number; value: number }[];
+  warnings: number; warningCauses: ReasonCode[];
+  nextWarnings: number; causes: { code: ReasonCode; messageKey: LocKey }[];
+  recovering: boolean; dismissed: boolean;
+  limits: { code: ReasonCode; messageKey: LocKey; warningsLeft: number }[];   // after this week
+}
+```
+
+A save made before a campaign set either rule loads as it is: the new fields are optional, and no
+`kindVersion` moves. The scene's template may also name `{location}`, the current location's name
+(S220).
 
 ## 8. Conditions and Requirements
 
@@ -8799,6 +8936,9 @@ interface SimulationPlanning {          // `SimulationView.planning`: what the p
   courses: CourseStanding[];
   borrowing?: { limitCents: Cents; availableCents: Cents; recentPayCents: Cents[] };
                                         // S215, once the plan has run; only under `borrowing` (§7.17)
+  savingsCents?: Cents;                 // S217, once the plan has run (§7.19)
+  raise?: RaiseStanding;                // S218, under `raises` and in a job (§7.20)
+  performance?: PerformanceStanding;    // S219, under `performanceRules` and in a job with factors (§7.21)
   forecast?: { wageCents: Cents; housingChargeCents: Cents; shortfallCents: Cents; interestCents: Cents;
               consumption: { group: string; definitionId?: string }[];
               severanceCents: Cents; runningCostCents: Cents; lateFeeCents: Cents;
@@ -8808,7 +8948,8 @@ interface SimulationPlanning {          // `SimulationView.planning`: what the p
               wear: { instanceId: string; condition: number;   // items whose condition the week changes
                       unusable: boolean;   // zero condition (§6.10)
                       broken: boolean }[];   // the stored flag, which wear never sets
-              uncertain: ("events" | "opportunities" | "checks" | "rivals")[] };
+              uncertain: ("events" | "opportunities" | "checks" | "rivals")[];
+              cashWarning?: { shortCents: Cents; savingsCents: Cents; savingsCover: boolean } };   // S217 (§7.19)
 }
 
 interface PlanningDestination {
@@ -8998,6 +9139,16 @@ author, and a client rendering a history.
 | `insufficient_time` | A planned action exceeds available time units | registered (W53) |
 | `insufficient_funds` | A planned action's cost exceeds available money | registered (W54) |
 | `credit_limit_reached` | `borrow_money` asks for more than recent pay supports (§7.17) | registered (S215) |
+| `insufficient_savings` | `withdraw_savings` asks for more than is saved (§7.19) | registered (S217) |
+| `raise_too_soon` | `negotiate_job_terms` before the wait is over (§7.20) | registered (S218) |
+| `raise_ceiling_reached` | `negotiate_job_terms` where the job can pay no more (§7.20) | registered (S218) |
+| `raise_too_small` | `negotiate_job_terms` below the ceiling where a raise rounds down to 0 (§7.20) | registered (S218) |
+| `raise_refused` | A raise asked for and not won (§7.20) | registered (S218) |
+| `promotion_pay_lower` | A promotion paying less than raises had brought (§7.20) | registered (S218) |
+| `savings_not_used` | A bill cash could not cover while there were savings (§7.19) | registered (S217) |
+| `wage_lost` | A held job that paid nothing for hours not worked (§7.21) | registered (S219) |
+| `promotion_held_back` | A promotion only the score stood in the way of (§7.21) | registered (S219) |
+| `job_standing_kept` | A job held before, with the score or warnings it was left with (§7.21) | registered (S219) |
 | `wrong_location` | An action's type is not in the current location's `actionTypes` (§7.9), or a `travel` target is not in `connections` | registered (W53) |
 | `plan_empty` | `end_week` with nothing planned, where the campaign forbids it (`SimulationCampaign.emptyPlanPolicy: "forbid"`, §7.11) | registered (W100) |
 | `week_limit_reached` | The scenario's week cap is exhausted | specified, not yet dispatched |
@@ -9051,6 +9202,9 @@ namespace exempt from §12's completeness rule.
 | `action_enroll_course`, `action_attend_class`, `action_study`, `action_withdraw_course` | the education resolvers (W54) |
 | `action_eat`, `action_rest`, `action_move_housing` | the needs and housing resolvers |
 | `action_pay_bills`, `action_borrow_money`, `action_repay_debt`, `action_deposit_savings`, `action_invest` | the finance resolvers (W55) |
+| `action_withdraw_savings` | `withdraw_savings` (S217) |
+| `raise_requested` | `negotiate_job_terms` under `raises`, won or lost (S218) |
+| `performance_changed` | `employment` under `performanceRules` (S219). `performance_warning` and `performance_too_low` are its messages for a warning and a dismissal |
 | `action_shop`, `action_maintain_item`, `action_repair_item`, `action_sell_item`, `action_travel`, `action_socialize`, `action_exercise` | the possessions, places and people resolvers (W56) |
 | `action_respond_to_event`, `action_accept_opportunity`, `action_decline_opportunity` | the events and opportunities resolvers (W57) |
 | `need_drift` | the `needs` end-of-week system (§3) |
@@ -9324,7 +9478,7 @@ total, run once at registry construction, before the registry is frozen. Tiered 
   `invalid_tuning_value`, `unknown_tuning_key` and `invalid_eviction_stages` respectively, each
   with the path §7.14's table names. An omitted field is never an error: absence is the
   default (§7.14).
-- Every supplied §7.15, §7.16 and §7.17 field holds a declared value: `invalid_tuning_value`, or
+- Every supplied §7.15 to §7.21 field holds a declared value: `invalid_tuning_value`, or
   `unknown_tuning_key` for an unknown need or employment rule. A `NeedThreshold` sets exactly one
   bound. Under `rewards: "all"` an `item`, `credential`, `unlock_course`, `unlock_location` or
   `opportunity` reward names existing content (`dangling_reference`).

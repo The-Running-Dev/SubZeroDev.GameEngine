@@ -10,6 +10,7 @@
 
 import type { Condition } from "../../core/condition/types.js";
 import { JOB_TIER_RANK, type CredentialLevel, type JobTier } from "./actor.js";
+import { CASH_AND_SAVINGS } from "./conditions.js";
 import type { AgentStrategy, JobDefinition, RivalTurn } from "./content.js";
 import type { ActionType, GameAction } from "./plan.js";
 import type { PlanningOption } from "./planning.js";
@@ -26,21 +27,20 @@ export interface Temperament {
   settles: boolean;
   /** Exercise sessions in a week that needs them. */
   exercise: number;
-  /** What it takes to move to a better home: the wage covers the weekly charge `wage` times,
-   *  happiness is under the goals' floor plus `slack`, and `cashCents` is left after the move. */
+  /** What it takes to move to a better home. */
   home: { wage: number; slack: number; cashCents: number };
 }
 
-/** Saves before it studies, stops climbing once it has what the goals ask, keeps well, and keeps
- *  a cushion when it moves home. */
+/** Saves before it studies, stops climbing once it has what the goals ask, and keeps well. */
 const STEADY: Temperament = { reserveCents: 100_000, restBelow: 45, margin: 15, settles: true, exercise: 3, home: { wage: 1.2, slack: 40, cashCents: 100_000 } };
-/** Studies on thinner savings, keeps reaching for the next post, runs closer to the edge and
- *  moves home with less behind it. */
+/** Studies on thinner savings, keeps reaching for the next post and runs closer to the edge. */
 const CLIMBER: Temperament = { reserveCents: 70_000, restBelow: 30, margin: 10, settles: false, exercise: 3, home: { wage: 1.2, slack: 40, cashCents: 40_000 } };
 
 /** What the goals ask for, as far as their conditions say it. */
 interface Targets {
   cashCents: number;
+  /** A goal counts only the cash in hand, so savings would hold it back. */
+  inHand: boolean;
   tier: JobTier;
   credentials: readonly string[];
   floors: Record<string, number>;
@@ -53,7 +53,7 @@ function leaves(condition: Condition): Condition[] {
 }
 
 function targetsOf(turn: RivalTurn): Targets {
-  const targets: Targets = { cashCents: 0, tier: "entry", credentials: [], floors: {} };
+  const targets: Targets = { cashCents: 0, inHand: false, tier: "entry", credentials: [], floors: {} };
   const tiers: JobTier[] = [];
   for (const leaf of turn.goals.flatMap((g) => leaves(g.conditions))) {
     if ("exists" in leaf) {
@@ -67,7 +67,8 @@ function targetsOf(turn: RivalTurn): Targets {
     const { field, operator, value } = leaf;
     if (field === "player.career.highestTierAchieved" && typeof value === "string") tiers.push(value as JobTier);
     if (typeof value !== "number" || !operator.startsWith("greater")) continue;
-    if (field === "player.finances.cashCents") targets.cashCents = Math.max(targets.cashCents, value);
+    if (field === "player.finances.cashCents" || field === CASH_AND_SAVINGS) targets.cashCents = Math.max(targets.cashCents, value);
+    if (field === "player.finances.cashCents") targets.inHand = true;
     if (field.startsWith("player.needs.")) targets.floors[field.slice("player.needs.".length)] = value;
   }
   // "Any of skilled or better" asks for the least of them.
@@ -86,7 +87,7 @@ function chooser(temper: Temperament, turn: RivalTurn): () => GameAction | undef
   const targets = targetsOf(turn);
   const cash = actor.finances.cashCents;
   // What counts towards a money goal, which is more than the cash in hand once money can be put by.
-  const towardGoal = actor.finances.cashCents;
+  const towardGoal = actor.finances.cashCents + actor.finances.savingsCents;
   const needs = actor.needs;
   const done = (type: ActionType, targetId?: string): number =>
     turn.taken.filter((a) => a.type === type && (targetId === undefined || a.targetId === targetId)).length;
@@ -136,6 +137,8 @@ function chooser(temper: Temperament, turn: RivalTurn): () => GameAction | undef
   const owned = (definitionId: string): number =>
     actor.inventory.filter((i) => i.definitionId === definitionId).reduce((sum, i) => sum + i.quantity, 0);
   const weekly = (j: JobDefinition) => j.compensation.baseWeeklyPayCents;
+  /** What the held post pays now, raises included. */
+  const paid = actor.career.currentEmployment?.weeklyPayCents ?? 0;
   const skillSum = (path: string): number => content.jobs.filter((j) => j.careerPathId === path)
     .reduce((sum, j) => sum + (j.hiringCheck?.skill ? actor.skills[j.hiringCheck.skill] ?? 0 : 0), 0);
 
@@ -199,7 +202,7 @@ function chooser(temper: Temperament, turn: RivalTurn): () => GameAction | undef
         return candidate.careerPathId === job.careerPathId && candidate.schedule.weeklyTimeCost < job.schedule.weeklyTimeCost;
       }
       if (rank(candidate) > rank(job)) return skilledFor(candidate) && !(temper.settles && rank(candidate) > JOB_TIER_RANK[targets.tier]);
-      return candidate.careerPathId === job.careerPathId && rank(candidate) === rank(job) && weekly(candidate) > weekly(job);
+      return candidate.careerPathId === job.careerPathId && rank(candidate) === rank(job) && weekly(candidate) > paid;
     }).filter((candidate) => shortOfTime || !partTimeHours(candidate))
       .sort((a, b) =>
         rank(b) - rank(a)
@@ -302,7 +305,7 @@ function chooser(temper: Temperament, turn: RivalTurn): () => GameAction | undef
     const upfront = (h: typeof content.housing[number]) => h.upfrontCostCents + (h.depositCents ?? 0);
     const home = content.housing
       .filter((h) => !turn.takenHomes.includes(h.id) && h.happinessModifier >= lift(actor.housing.definitionId) + 10
-        && (h.weeklyCostCents + (h.utilitiesCents ?? 0) + (h.transportCents ?? 0)) * wage <= weekly(job)
+        && (h.weeklyCostCents + (h.utilitiesCents ?? 0) + (h.transportCents ?? 0)) * wage <= paid
         && cash >= upfront(h)
         && towardGoal - upfront(h) >= cashCents)
       .sort((a, b) => b.happinessModifier - a.happinessModifier || a.weeklyCostCents - b.weeklyCostCents
@@ -320,14 +323,37 @@ function chooser(temper: Temperament, turn: RivalTurn): () => GameAction | undef
     return go("move_housing", home.id, cost);
   }
 
+  /** Asked at work, whenever the employer will hear it. */
+  function askRaise(): GameAction | undefined {
+    const here = content.raises && !enrolled && credentialed && done("negotiate_job_terms") === 0 ? option("negotiate_job_terms") : undefined;
+    return here && act(here);
+  }
+
+  const amount = (type: ActionType, amountCents: number): GameAction | undefined => {
+    const next = go(type, undefined, 0);
+    return next && next.type === type ? { ...next, parameters: { amountCents } } : next;
+  };
+
+  /** Savings come out when the cash in hand is running short. */
+  function draw(): GameAction | undefined {
+    const held = actor.finances.savingsCents;
+    return held > 0 && cash < temper.reserveCents / 2 && done("withdraw_savings") === 0 ? amount("withdraw_savings", held) : undefined;
+  }
+
+  /** With nothing left to pay for, what it does not need in hand goes out of a thief's reach. */
+  function bankIt(): GameAction | undefined {
+    if (targets.inHand || !content.locations.some((l) => l.actionTypes.includes("withdraw_savings")) || !credentialed || done("deposit_savings") > 0) return undefined;
+    return cash > temper.reserveCents + 60_000 ? amount("deposit_savings", cash - temper.reserveCents) : undefined;
+  }
+
   // The week's wage comes before anything that spends the week's time, except a change of
   // hours: the office is too far from the job to visit after it, so that week's shift is missed.
   const changingHours = studying && job !== undefined && !roomFor(job);
   // Nor does a step up wait for a free afternoon, once there is something saved to live on.
   const climbing = job !== undefined && !tiered && cash >= temper.reserveCents / 4
     && content.jobs.some((c) => rank(c) > rank(job) && !partTimeHours(c) && skilledFor(c));
-  return () => answer() ?? payRent() ?? read() ?? sleep(temper.restBelow) ?? (changingHours || climbing ? seek() : undefined) ?? moveUp(true) ?? work()
-    ?? (needs.satiety > 0 ? learn() : undefined) ?? moveUp() ?? provision() ?? seek() ?? learn() ?? wellbeing() ?? sleep(70)
+  return () => answer() ?? payRent() ?? draw() ?? read() ?? sleep(temper.restBelow) ?? (changingHours || climbing ? seek() : undefined) ?? moveUp(true) ?? work() ?? askRaise()
+    ?? (needs.satiety > 0 ? learn() : undefined) ?? moveUp() ?? provision() ?? seek() ?? learn() ?? wellbeing() ?? bankIt() ?? sleep(70)
     // A week ends at home, a step from everywhere the next one starts.
     ?? travel("rest");
 }

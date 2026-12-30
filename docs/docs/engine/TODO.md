@@ -7,7 +7,7 @@ slug: todo
 <!-- Generated from design/30-slices.md by build/ConvertTo-HumanDocumentation.ps1. Do not edit directly. -->
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->96<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->100<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -3400,7 +3400,110 @@ Acceptance:
   - S216.3 The same seed and inputs replay identically, and a saved game continues exactly.
   - S216.4 A position a rival holds is refused to the player.
   - S216.5 The view carries a rival's public progress and nothing private.
+  - S216.6 A planning depth no save can hold, and an advantage out of range, are refused.
 Out of scope: `rivalInformationAccess`; rival businesses and projects beyond S101.
+
+## S217 — Savings Come Back Out
+
+Status: done
+Delivers: A player can put money by, take it out again and win with it, and is told before a bill
+          finds too little cash (contract §7.19).
+Touches: the simulation kind's finances, conditions and view
+Depends on: S216
+Acceptance:
+  - S217.1 Money put by comes back out whole, for the action's time.
+  - S217.2 More than is saved is refused with a reason of its own, and nothing new is shown where no
+    place lets savings out.
+  - S217.3 Cash and savings together meet a goal that asks for both.
+  - S217.4 A debt the goal rules out still prevents the win.
+  - S217.5 A bill never draws on savings. The forecast names the shortfall, and withdrawing it clears it.
+  - S217.6 The warning says whether savings would be enough.
+  - S217.7 Running costs count towards it, owed or overdrawn.
+  - S217.8 A theft takes cash and never savings.
+  - S217.9 A bill left unpaid beside savings says that savings are not used.
+Out of scope: Interest; automatic transfers.
+
+## S218 — A Raise Has a Wait and a Ceiling
+
+Status: done
+Delivers: A player can ask for a raise every few weeks, on performance and charisma, up to a share
+          above the job's own wage (contract §7.20).
+Touches: the simulation kind's career and view; the campaign schema
+Depends on: S217
+Acceptance:
+  - S218.1 One request is heard in the wait, won or lost.
+  - S218.2 A second in the same plan is refused before the week ends.
+  - S218.3 Raises stop exactly at the ceiling and are then refused.
+  - S218.4 Neither a new job nor being hired back clears the wait or lifts the ceiling.
+  - S218.5 The wait outlasts being out of work.
+  - S218.6 The chance shown is the two figures weighed, from 5 to 95.
+  - S218.7 The plan shows both results, and that the wait starts either way.
+  - S218.8 Replanning the request does not change how it comes out.
+  - S218.9 The ceiling is exact for any wage a job can name.
+  - S218.10 Without the rule nothing is recorded, shown or refused.
+  - S218.11 A raise that rounds to nothing is refused as that, and the ceiling is named only at it.
+  - S218.12 A ceiling no wage record could hold is refused.
+  - S218.13 A request turned down says so.
+  - S218.14 A promotion that pays less than the raises had brought says so.
+Out of scope: Negotiating a first wage; other terms than pay.
+
+## S219 — Work Is Scored by the Job
+
+Status: done
+Delivers: How well a player does at work follows attendance, skill, energy and stress; poor work is
+          warned for, by name, and can be recovered from (contract §7.21).
+Touches: the simulation kind's employment and view; the campaign schema
+Depends on: S218
+Acceptance:
+  - S219.1 Each factor counts by its weight, and a negative one by how low it is.
+  - S219.2 The same work done tired and stressed is worth less.
+  - S219.3 A gap to the target is always closed in the end.
+  - S219.4 A score below the minimum warns, says why, and ends in dismissal.
+  - S219.5 Passing the minimum clears the warnings.
+  - S219.6 A week that improves but is still short adds no warning and clears none.
+  - S219.7 A job's own rule warns in its own words.
+  - S219.8 A poor score holds back a promotion a good one earns.
+  - S219.9 A job without factors, and a campaign without the rule, move as they did.
+  - S219.10 A factor that cannot be scored is refused.
+  - S219.11 Weights too large to add up exactly are refused, and the largest accepted save and load.
+  - S219.12 Leaving a job and being hired back clears neither its warnings nor its score.
+  - S219.13 Someone dismissed and hired back starts from the score they left with and can recover.
+  - S219.14 A promotion keeps the old job's standing, and without the rule none is kept.
+  - S219.15 The view shows how near each dismissal is before the week that brings it.
+  - S219.16 Warnings, dismissal and lost pay name their causes, in a last week and beside a rival too.
+  - S219.17 A game lost in the week of a warning still says why.
+  - S219.18 A week worked, or without pay due, does not say pay was lost.
+  - S219.19 A promotion only a poor score holds back says so.
+  - S219.20 A promotion into a job left with warnings starts clean, with the score that earned it.
+  - S219.21 A warning rule without words of its own is refused.
+  - S219.22 A promotion never leads to a dismissal in its first week, even where no warning is allowed.
+  - S219.23 A promoted player who goes on failing is dismissed as soon as a newcomer.
+  - S219.24 Hours that never fit the week do not hold a post for good.
+  - S219.25 A promotion with no chance is not one the score held back.
+  - S219.26 A low attendance that comes back without a warning is said too.
+Out of scope: Scoring housing; coworkers' opinions as a rule of their own.
+
+## S220 — One Game, Whichever Way It Is Played
+
+Status: done
+Delivers: A game played through the engine, the text client or the MCP tools is the same game to the
+          byte, and a scene can name where the player is.
+Touches: tests; the simulation kind's scene
+Depends on: S219
+Acceptance:
+  - S220.1 The three agree on every view, refusal and saved byte.
+  - S220.2 A save with the new fields plays on as if never saved.
+  - S220.3 The scene names the place where the campaign's template asks for it.
+  - S220.4 A rival's save with the new fields loads and plays on as if never saved.
+  - S220.5 A save is refused where one of those fields is malformed on a rival.
+  - S220.6 A goal on cash and savings is read from the rival, not from the player.
+  - S220.7 What a rival's own job and savings tell it does not reach the player.
+  - S220.8 A promotion lost and another taken instead leaves one job, one record and one place each.
+  - S220.9 Neither side takes out savings to pay for an answer it cannot give.
+  - S220.10 A rival plans the same week whether its raise is granted or refused.
+  - S220.11 A rival held up by an answer it cannot give is judged on its job, keeps its savings and does not win.
+  - S220.12 A week a rival is held up brings no raise nearer, clears no warning and raises no score.
+Out of scope: The game's own text client, which the game's repository owns.
 
 ## Landed
 

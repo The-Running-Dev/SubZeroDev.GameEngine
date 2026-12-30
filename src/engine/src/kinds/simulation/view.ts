@@ -41,6 +41,7 @@ import type {
 } from "./state.js";
 import { demandBand, unaddressedPendingResponses } from "./state.js";
 import { ACTION_TYPES } from "./plan.js";
+import { savingsOpen } from "./rules.js";
 import type { SimulationKindState } from "./state.js";
 import { resolveEffectiveAttributes, resolveEffectiveNeeds, resolveEffectiveReputation, resolveEffectiveSkills } from "./derived.js";
 
@@ -377,7 +378,8 @@ export function project(
     plan: {
       week: state.plan?.week ?? state.calendar.currentWeek,
       actions: state.plan?.actions ?? [],
-      availableActionTypes: unaddressedPendingResponses(state).length > 0 ? RESPOND_TO_EVENT_ONLY : PLAN_ACTION_TYPES,
+      availableActionTypes: unaddressedPendingResponses(state).length > 0 ? RESPOND_TO_EVENT_ONLY
+        : savingsOpen(content) ? PLAN_ACTION_TYPES : PLAN_ACTION_TYPES.filter((t) => t !== "withdraw_savings"),
     },
 
     planning: planningFor(state, "player", ctx),
