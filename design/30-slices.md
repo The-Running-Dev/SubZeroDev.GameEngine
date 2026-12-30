@@ -3500,6 +3500,10 @@ Acceptance:
   - S220.1 The three agree on every view, refusal and saved byte.
   - S220.2 A save with the new fields plays on as if never saved.
   - S220.3 The scene names the place where the campaign's template asks for it.
+  - S220.4 A rival's save with the new fields loads and plays on as if never saved.
+  - S220.5 A save is refused where one of those fields is malformed on a rival.
+  - S220.6 A goal on cash and savings is read from the rival, not from the player.
+  - S220.7 What a rival's own job and savings tell it does not reach the player.
 Out of scope: The game's own text client, which the game's repository owns.
 
 ## Landed
