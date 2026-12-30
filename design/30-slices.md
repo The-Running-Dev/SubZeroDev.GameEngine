@@ -3427,6 +3427,10 @@ Acceptance:
   - S217.7 Running costs count towards it, owed or overdrawn.
   - S217.8 A theft takes cash and never savings.
   - S217.9 A bill left unpaid beside savings says that savings are not used.
+  - S217.10 An overdrawn balance is part of what the forecast says to withdraw.
+  - S217.11 Withdrawing exactly that clears the warning, and a cent less does not.
+  - S217.12 A running cost that overdraws says so too, and savings stay put.
+  - S217.13 What is charged and owed is unchanged.
 Out of scope: Interest; automatic transfers.
 
 ## S218 — A Raise Has a Wait and a Ceiling
@@ -3487,6 +3491,11 @@ Acceptance:
   - S219.24 Hours that never fit the week do not hold a post for good.
   - S219.25 A promotion with no chance is not one the score held back.
   - S219.26 A low attendance that comes back without a warning is said too.
+  - S219.27 With no key in common, every line of the performance view keeps its key.
+  - S219.28 The engine's warning and dismissal lines take their aliases, and a campaign's own do not.
+  - S219.29 A campaign that wrote its own words under a key the engine has since taken keeps them.
+  - S219.30 The text client and the MCP tools say the same, and no save or log holds an alias.
+  - S219.31 A place taken and a reward's lasting effect are described under their aliases too.
 Out of scope: Scoring housing; coworkers' opinions as a rule of their own.
 
 ## S220 — One Game, Whichever Way It Is Played

@@ -257,6 +257,8 @@ catalog's text. Where an authored key equals an engine key, which only a restore
 | Story-graph scene `reasonKey`, and its requirement-failure error | `requirementFailKey` if the choice sets one, else `core.reason.requirement_unmet` | per value: authored, else engine |
 | World-graph action labels and scene text | `world-graph.action.*`, `world-graph.scene.*` | engine |
 | Simulation's fixed investment account | `simulation.finance.investment.*` | engine |
+| Simulation's job warnings, dismissals and `planning.performance` limits | a termination rule's `messageKey` and `warningMessageKey` as authored; `performance_too_low`, `performance_warning` and a missing `warningMessageKey`'s `termination_warning` as `simulation.reason.*` | per value: authored, else engine |
+| Simulation's `planning.taken`, and the `descriptionKey` of a `"modifier"` reward's effect | `simulation.reason.*` | engine |
 | World-graph `building_broken` and `scenario_resolved` alerts' `titleKey` / `messageKey` | `world-graph.alert.*` | engine |
 | Any `LocKey` read from content or `kindState` — `titleKey`, `nameKey`, an `incident_active` alert's `titleKey` / `messageKey`, `descriptionKey`, `displayNameKey` | as authored | authored |
 | `OutcomeMessage.key` | per producer, by the rows above | per producer |

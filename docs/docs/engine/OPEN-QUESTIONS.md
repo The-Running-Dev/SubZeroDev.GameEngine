@@ -1138,6 +1138,14 @@ what is left is this transport question on its own.
   `deserialize` refuses. It needs no raise and predates them. **Revisit when** balances get a common
   bound, or a campaign pays on that scale.
 
+### Found by S219
+
+- **A requirement's or an event's own words can still be read as the engine's.** Where an archived
+  campaign wrote a string under a key the engine has since taken, a simulation requirement's
+  `messageKey` and an outcome's `messages` are not marked authored on their way to the response, so
+  they are answered with the engine's text (20-contract §7). Job warnings and dismissals are marked.
+  Validation refuses such a key in a new campaign. **Revisit when** a held epoch has one.
+
 ## 3. Judgement Calls to Revisit (Settled for the MVP)
 
 Decided deliberately, each with a documented "revisit when." Listed here only as a pointer

@@ -1500,6 +1500,8 @@ catalog's text. Where an authored key equals an engine key, which only a restore
 | Story-graph scene `reasonKey`, and its requirement-failure error | `requirementFailKey` if the choice sets one, else `core.reason.requirement_unmet` | per value: authored, else engine |
 | World-graph action labels and scene text | `world-graph.action.*`, `world-graph.scene.*` | engine |
 | Simulation's fixed investment account | `simulation.finance.investment.*` | engine |
+| Simulation's job warnings, dismissals and `planning.performance` limits | a termination rule's `messageKey` and `warningMessageKey` as authored; `performance_too_low`, `performance_warning` and a missing `warningMessageKey`'s `termination_warning` as `simulation.reason.*` | per value: authored, else engine |
+| Simulation's `planning.taken`, and the `descriptionKey` of a `"modifier"` reward's effect | `simulation.reason.*` | engine |
 | World-graph `building_broken` and `scenario_resolved` alerts' `titleKey` / `messageKey` | `world-graph.alert.*` | engine |
 | Any `LocKey` read from content or `kindState` — `titleKey`, `nameKey`, an `incident_active` alert's `titleKey` / `messageKey`, `descriptionKey`, `displayNameKey` | as authored | authored |
 | `OutcomeMessage.key` | per producer, by the rows above | per producer |
@@ -8573,11 +8575,12 @@ it at a location; where none does, the view gains nothing and offers nothing new
   read and never stored. A goal that should not count borrowed money names `debtCents` itself.
 - `planning.savingsCents` is what the plan leaves saved.
 - **`forecast.cashWarning`** is set where the week's housing charge and running costs find too little
-  cash. `shortCents` is by how much, after the week's wage, and `savingsCover` whether savings hold
-  that. Withdrawing `shortCents` within the plan clears it. What the forecast cannot anticipate
+  cash. `shortCents` is what it takes to meet them after the week's wage, an overdrawn balance
+  included, and `savingsCover` whether savings hold that. Withdrawing `shortCents` within the plan
+  clears it. What the forecast cannot anticipate
   (`uncertain`) can still leave cash short.
 - A week whose bills find too little cash while there are savings puts `savings_not_used` among its
-  messages.
+  messages, whether what is missing is owed or overdraws.
 
 ### 7.20 Raises With a Wait and a Ceiling (S218)
 

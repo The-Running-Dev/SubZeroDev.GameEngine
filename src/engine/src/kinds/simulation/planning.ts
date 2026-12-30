@@ -12,17 +12,17 @@ import type { ResolutionEmitter } from "../../core/observability/types.js";
 import type { RngHandle } from "../../core/determinism/types.js";
 import { resolveWeekEnd, type WeekEndDraws } from "./weekEnd.js";
 import type { StateChange } from "../../core/kernel/reasons.js";
+import { isAuthored } from "../../core/kernel/aliases.js";
 import type { KindContext, ProjectionContext } from "../../core/kernel/types.js";
 import type { LocKey } from "../../core/localization/types.js";
 import { simulationContent, type SimulationCampaign } from "./campaign.js";
 import type { ComparisonOperator } from "../../core/condition/types.js";
 import { evaluateSimulationCondition, resolveField } from "./conditions.js";
 import type { CheckDefinition, ConditionalOutcome, EventOutcome, Requirement, RequirementType } from "./content.js";
-import { attendanceFlagKey, attendancePercent, type CourseFailureRule, courseWeek, drawable, failedCourseRules } from "./endOfWeek.js";
+import { attendanceFlagKey, attendancePercent, type CourseFailureRule, courseWeek, drawable, failedCourseRules, runningCostShortCents } from "./endOfWeek.js";
 import type { ActionType, GameAction } from "./plan.js";
 import { type ActionValidation, RESOLVER_TABLE, STUDY_UNITS_PER_SESSION, fixedTimeCost, governingMaintenanceRule, repairCostCents, totalMoveCost, workTimeCost } from "./resolvers.js";
 import { countedFactors, type DismissalLimit, type FactorStanding, judgeWeek, raiseChance, raiseStanding, type RaiseStanding, type WarningCause } from "./performance.js";
-import { SIMULATION_REASON_MESSAGES } from "./reasons.js";
 import { resolveAction } from "./resolve.js";
 import { borrowingStanding, type BorrowingStanding, chanceMayChange, eventRewardApplies, foldCounters, isUsable, passed, passingRolls, possibleDegrees, recoverable, savingsOpen } from "./rules.js";
 import { enrolledThisWeek, uncommittedFlag } from "./startOfWeek.js";
@@ -230,7 +230,7 @@ export interface WeekForecast {
 
 /** Bills never draw on savings, so this is what to withdraw before the week ends. */
 export interface CashWarning {
-  /** What the housing charge and running costs ask for beyond the cash there will be. */
+  /** What to withdraw to meet the housing charge and running costs, an overdrawn balance first. */
   shortCents: Cents;
   savingsCents: Cents;
   /** Whether savings hold that much. */
@@ -393,8 +393,9 @@ function refKey(engineRef: (key: LocKey) => LocKey, code: string, messageKey: Lo
   return messageKey === `simulation.reason.${code}` || messageKey === `core.reason.${code}` ? engineRef(messageKey) : messageKey;
 }
 
-/** The same for a key that does not say whose it is. */
-const ownKey = (ctx: ProjectionContext, key: LocKey): LocKey => (SIMULATION_REASON_MESSAGES.has(key) ? ctx.engineRef(key) : key);
+/** The same where the producer has marked what is the campaign's. */
+const referred = <T extends { messageKey: LocKey }>(ctx: ProjectionContext, items: readonly T[]): T[] =>
+  items.map((item) => (isAuthored(item) ? item : { ...item, messageKey: ctx.engineRef(item.messageKey) }));
 
 function targetRequirements(action: GameAction, state: SimulationKindState, content: SimulationCampaign): readonly Requirement[] {
   const id = action.targetId;
@@ -1008,12 +1009,12 @@ export function planningFor(source: SimulationKindState, actorId: string, ctx: P
       requirements: job.requirements.map((r) => requirementStanding(r, working)),
     })),
     courses: courseStandings(working, content, ahead),
-    ...(taken.length > 0 ? { taken } : {}),
+    ...(taken.length > 0 ? { taken: referred(ctx, taken) } : {}),
     ...(borrowing !== undefined ? { borrowing } : {}),
     ...(savingsOpen(content) ? { savingsCents: working.player.finances.savingsCents } : {}),
     ...(raise !== undefined ? { raise } : {}),
     ...(performance !== undefined ? {
-      performance: { ...performance, causes: performance.causes.map((c) => ({ ...c, messageKey: ownKey(ctx, c.messageKey) })) },
+      performance: { ...performance, causes: referred(ctx, performance.causes), limits: referred(ctx, performance.limits) },
     } : {}),
     ...(ahead !== undefined ? { forecast: ahead.forecast } : {}),
   };
@@ -1046,10 +1047,10 @@ function forecast(
   const total = (...reasons: string[]): Cents => changes
     .filter((c) => reasons.includes(c.reason) && c.path.startsWith("player."))
     .reduce((sum, c) => sum + (c.value as number), 0);
-  // A charge that took more than there was. Under `"arrears"` it takes only that, and the rest is owed.
-  const overdrawn = changes.filter((c) => c.reason === "item_cost_charged")
-    .reduce((sum, c) => sum + Math.max(0, (c.value as number) - Math.max(0, c.previous as number)), 0);
-  const shortCents = figures.shortfallCents + total("running_cost_owed") + overdrawn;
+  const runningCostCents = total("item_cost_charged", "running_cost_owed");
+  // What it takes to meet every bill, an overdrawn balance included: nothing is paid from below zero.
+  const unmet = figures.shortfallCents > 0 || runningCostShortCents(changes) > 0;
+  const shortCents = unmet ? figures.housingChargeCents + runningCostCents - figures.billCashCents : 0;
   const { savingsCents } = state.player.finances;
   const { finances, housing } = next.player;
   const forecast: WeekForecast = {
@@ -1059,7 +1060,7 @@ function forecast(
     interestCents: total("debt_interest"),
     consumption: figures.consumption.map((c) => ({ group: c.group, ...(c.definition ? { definitionId: c.definition.id } : {}) })),
     severanceCents: total("severance_paid"),
-    runningCostCents: total("item_cost_charged", "running_cost_owed"),
+    runningCostCents,
     lateFeeCents: figures.lateFeeCents,
     cashCents: finances.cashCents,
     debtCents: finances.debtCents,

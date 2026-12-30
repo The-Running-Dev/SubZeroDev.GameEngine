@@ -75,6 +75,7 @@
 
 import type { ResolutionEmitter } from "../../core/observability/types.js";
 import type { RngHandle } from "../../core/determinism/types.js";
+import { authoredRef, isAuthored } from "../../core/kernel/aliases.js";
 import type { OutcomeMessage, StateChange } from "../../core/kernel/reasons.js";
 import type { ActorState, CourseEnrollment, Employment, EvictionStage, InventoryItem, JobApplication, NeedKey, RelationshipState } from "./actor.js";
 import type { AttendanceTrackingConfig, RelationshipDriftRule, SimulationCampaign, SimulationNeedDeltas } from "./campaign.js";
@@ -570,7 +571,7 @@ function advanceEmployment(
     const leaving = campaign?.performanceRules === "factors" ? { ...held.player, career: leaveStanding(career, true) } : held.player;
     let player = endEmployment(leaving, jobs, state.calendar.currentWeek, code);
     changes.push({ path: "player.career.currentEmployment.jobId", op: "set", value: "", previous: job.id, reason: "job_terminated", visible: true });
-    messages.push({ key: messageKey, visible: true });
+    messages.push(isAuthored(judged.dismissal) ? authoredRef({ key: messageKey, visible: true }) : { key: messageKey, visible: true });
     const severance = severanceWeeks * (world.weekStartEmployment ?? next).weeklyPayCents;
     if (severance > 0) {
       const before = player.finances.cashCents;
@@ -579,7 +580,13 @@ function advanceEmployment(
     }
     return { state: { ...held, player }, changes, messages };
   }
-  for (const key of new Set(judged.causes.map((cause) => cause.messageKey))) messages.push({ key, visible: true });
+  // Said once each. The same key from the campaign and from the engine is two lines (20-contract §7).
+  for (const [i, cause] of judged.causes.entries()) {
+    const authored = isAuthored(cause);
+    if (judged.causes.slice(0, i).some((c) => c.messageKey === cause.messageKey && isAuthored(c) === authored)) continue;
+    const message: OutcomeMessage = { key: cause.messageKey, visible: true };
+    messages.push(authored ? authoredRef(message) : message);
+  }
   return { state: held, changes, messages };
 }
 
@@ -1181,6 +1188,14 @@ function inventory(source: SimulationKindState, items: readonly ItemDefinition[]
     },
     changes,
   };
+}
+
+/** What the week's running costs asked for beyond the cash there was: owed under `"arrears"`,
+ *  taken all the same otherwise. */
+export function runningCostShortCents(changes: readonly StateChange[]): Cents {
+  return changes.reduce((sum, c) => sum
+    + (c.reason === "running_cost_owed" ? c.value as number : 0)
+    + (c.reason === "item_cost_charged" ? Math.max(0, (c.value as number) - Math.max(0, c.previous as number)) : 0), 0);
 }
 
 /** Real logic (W53; revised W55, W113) — levies rent plus utilities plus effective transport
@@ -2180,6 +2195,8 @@ export interface EndOfWeekWorld {
 /** What the week charged and used, as the systems computed it. Not all of it is a change: under
  *  `"arrears"` a charge cash could not cover moves no cash. */
 export interface WeekFigures {
+  /** The cash the week's bills are paid from: after the week's income, before any of them. */
+  readonly billCashCents: Cents;
   readonly housingChargeCents: Cents;
   readonly shortfallCents: Cents;
   readonly lateFeeCents: Cents;
@@ -2277,7 +2294,7 @@ const END_OF_WEEK_SYSTEMS: readonly SystemEntry<EndOfWeekFrame>[] = [
   traced("business", (frame) => withChanges(frame, business(frame.state, frame.world.businesses ?? []))),
   traced("inventory", (frame) => ({
     ...withChanges(frame, inventory(frame.state, frame.items, frame.world.campaign?.rentShortfall)),
-    figures: { ...frame.figures, consumption: nextConsumption(frame.state, frame.items) },
+    figures: { ...frame.figures, billCashCents: frame.state.player.finances.cashCents, consumption: nextConsumption(frame.state, frame.items) },
   })),
   traced("housing", (frame) => {
     const result = housing(frame.state, frame.items, frame.world.campaign?.rentShortfall);
@@ -2290,7 +2307,7 @@ const END_OF_WEEK_SYSTEMS: readonly SystemEntry<EndOfWeekFrame>[] = [
     const overdue = levied.state.player.housing.overdueRentCents - frame.state.player.housing.overdueRentCents;
     // §7.19 — a bill never draws on savings, so say so when they were there.
     const { campaign } = frame.world;
-    const short = frame.missedCents > 0 || frame.changes.some((c) => c.reason === "running_cost_owed");
+    const short = frame.missedCents > 0 || runningCostShortCents(frame.changes) > 0;
     const spared = short && campaign !== undefined && savingsOpen(campaign) && frame.state.player.finances.savingsCents > 0;
     return {
       ...withChanges(owed, debtInterest(owed.state, frame.world.campaign?.debtInterestBasisPointsPerWeek)),
@@ -2347,7 +2364,7 @@ export function runEndOfWeek(
   items: readonly ItemDefinition[] = [],
   world: EndOfWeekWorld = {},
 ): { state: SimulationKindState; changes: StateChange[]; messages: OutcomeMessage[]; figures: WeekFigures } {
-  const figures: WeekFigures = { housingChargeCents: 0, shortfallCents: 0, lateFeeCents: 0, consumption: [], courseStress: 0 };
+  const figures: WeekFigures = { billCashCents: 0, housingChargeCents: 0, shortfallCents: 0, lateFeeCents: 0, consumption: [], courseStress: 0 };
   const final = runSystems<EndOfWeekFrame>(
     { state, changes: [], messages: [], missedCents: 0, figures, emit, goalDefs, goalFailurePrecedence, jobs, courses, items, world },
     END_OF_WEEK_SYSTEMS,

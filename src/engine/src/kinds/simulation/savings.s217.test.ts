@@ -131,4 +131,70 @@ describe("S217 — savings", () => {
     expect(said([rent(1000)], 6000)).not.toContain(line);
     expect(said([rent(0), bike({ weeklyCostCents: CASH }), owns], 6000)).toContain(line);
   });
+
+  const LINE = "simulation.reason.savings_not_used";
+  /** A week that starts on `cashCents` with `savingsCents` put by, a home at `home` and an item at `item` a week. */
+  const bills = (mode: "arrears" | "overdraw", cashCents: number, savingsCents: number, home: number, item: number) => {
+    const game = play([bank, rent(home), (s) => {
+      s.rentShortfall = mode;
+      s.housing[0]!.utilitiesCents = 0;
+      s.housing[0]!.transportCents = 0;
+    }, ...(item > 0 ? [bike({ weeklyCostCents: item }), owns] : [])]);
+    const saved = structuredClone(game.state);
+    Object.assign((saved.kindState as Game["kind"]).player.finances, { cashCents, savingsCents });
+    game.load(saved);
+    return game;
+  };
+  const warning = (game: Game) => planningOf(game).forecast!.cashWarning;
+  const CHARGES = [["housing alone", 1000, 0], ["an item alone", 0, 1000], ["both", 700, 300]] as const;
+
+  describe.each(["arrears", "overdraw"] as const)("under %s", (mode) => {
+    it.each(CHARGES)("S217.10 an overdrawn balance is part of what to withdraw: %s", (_, home, item) => {
+      expect(warning(bills(mode, -200, 1200, home, item))).toEqual({ shortCents: 1200, savingsCents: 1200, savingsCover: true });
+      expect(warning(bills(mode, -200, 1199, home, item))).toEqual({ shortCents: 1200, savingsCents: 1199, savingsCover: false });
+    });
+
+    it.each(CHARGES)("S217.11 withdrawing what the forecast names clears it, and a cent less does not: %s", (_, home, item) => {
+      for (const cash of [-200, 0, 400]) {
+        const due = 1000 - cash;
+        const paid = bills(mode, cash, 5000, home, item);
+        expect(warning(paid)!.shortCents).toBe(due);
+        expect(paid.plan("withdraw_savings", { amountCents: due }).ok).toBe(true);
+        expect(warning(paid)).toBeUndefined();
+        expect(paid.endWeek().messages.map((m) => m.key)).not.toContain(LINE);
+        expect(paid.kind.player.finances).toMatchObject({ cashCents: 0, savingsCents: 5000 - due, debtCents: 0 });
+        expect(paid.kind.player.housing.overdueRentCents).toBe(0);
+
+        const short = bills(mode, cash, 5000, home, item);
+        short.plan("withdraw_savings", { amountCents: due - 1 });
+        expect(warning(short)).toMatchObject({ shortCents: 1 });
+        expect(short.endWeek().messages.map((m) => m.key)).toContain(LINE);
+      }
+    });
+
+    it.each(CHARGES)("S217.12 a week short of cash says savings are not used, and leaves them alone: %s", (_, home, item) => {
+      for (const cash of [-200, 0, 999]) {
+        const game = bills(mode, cash, 5000, home, item);
+        const said = game.endWeek().messages.filter((m) => m.key === LINE);
+        expect(said).toHaveLength(1);
+        expect(game.kind.player.finances.savingsCents).toBe(5000);
+        expect(bills(mode, cash, 0, home, item).endWeek().messages.map((m) => m.key)).not.toContain(LINE);
+      }
+      expect(bills(mode, 1000, 5000, home, item).endWeek().messages.map((m) => m.key)).not.toContain(LINE);
+    });
+  });
+
+  it("S217.13 what is charged and owed is as it was, and an overdrawn balance with no bills warns of nothing", () => {
+    const after = (mode: "arrears" | "overdraw", cash: number) => {
+      const game = bills(mode, cash, 5000, 700, 300);
+      game.endWeek();
+      const { finances, housing } = game.kind.player;
+      return [finances.cashCents, finances.debtCents, housing.overdueRentCents];
+    };
+    expect(after("arrears", -200)).toEqual([-200, 300, 770]);
+    expect(after("arrears", 400)).toEqual([0, 0, 660]);
+    expect(after("overdraw", -200)).toEqual([-1200, 0, 770]);
+    expect(after("overdraw", 400)).toEqual([-600, 0, 660]);
+    expect(warning(bills("arrears", -200, 5000, 0, 0))).toBeUndefined();
+  });
 });
