@@ -104,4 +104,79 @@ describe("S220 — savings, raises and scored work in a rival's hands", () => {
     // Its bills did go unpaid beside its savings, so there was something to keep quiet about.
     expect(owed).toBeGreaterThan(0);
   });
+
+  it("S220.8 a promotion lost and another taken instead leaves one job, one record and one place each", () => {
+    const ladder: Edit = (s) => {
+      const [low, high] = [s.jobs[0]!, s.jobs[1]!];
+      const up = (toJobId: string) => ({ toJobId, minimumWeeksInRole: 0, minimumPerformance: 0, requirements: [], baseChance: 100, contested: true });
+      const factors = low.performance;
+      s.jobs = [
+        ...s.jobs,
+        ...["job-a", "job-b"].map((id) => ({ ...structuredClone(high), id, performance: structuredClone(factors), promotionPaths: [], positionsAvailable: 1 })),
+        { ...structuredClone(low), id: "feeder", promotionPaths: [up("job-b"), up("job-a")] },
+      ];
+      s.scenarios[0]!.rivals = ["rival", "rival2"].map((agentId) => ({ ...s.scenarios[0]!.rivals![0]!, agentId }));
+    };
+    const outcomes = new Set<string>();
+    for (let n = 0; n < 12; n++) {
+      const once = () => {
+        const game = play([everything, ladder], `contest-${n}`);
+        const state = structuredClone(game.state);
+        const kind = state.kindState as Game["kind"];
+        for (const actor of [kind.player, ...kind.world.agents.map((a) => a.actor)]) {
+          actor.career.currentEmployment = {
+            jobId: "feeder", employerId: "employer-1", startedWeek: 0, performance: 60, attendanceRatio: 100, warnings: 1,
+            weeklyPayCents: 20_500, weeksAtCurrentPay: 3, warningCauses: ["performance_too_low"],
+          };
+          // Asked this week already, so no raise comes between.
+          actor.career.raiseRequestedWeek = 1;
+        }
+        game.load(state);
+        return { game, result: endWeek(game) };
+      };
+      const { game, result } = once();
+      const careers = [game.kind.player, ...game.kind.world.agents.map((a) => a.actor)].map((a) => a.career);
+      const jobs = careers.map((c) => c.currentEmployment!.jobId);
+      expect([...jobs].sort()).toEqual(["feeder", "job-a", "job-b"]);
+      for (const career of careers) {
+        const { jobId, weeklyPayCents, warnings } = career.currentEmployment!;
+        if (jobId === "feeder") {
+          expect([weeklyPayCents, career.formerStandings]).toEqual([20_500, undefined]);
+        } else {
+          expect([weeklyPayCents, warnings, career.formerStandings!.map((f) => f.jobId)]).toEqual([30_000, 0, ["feeder"]]);
+        }
+      }
+      const said = result.messages.map((m) => m.key.split(".").at(-1)!);
+      expect(said.filter((key) => key === "job_promoted")).toHaveLength(jobs[0] === "feeder" ? 0 : 1);
+      expect(said.filter((key) => key === "position_filled")).toHaveLength(jobs[0] === "feeder" ? 2 : jobs[0] === "job-a" ? 1 : 0);
+      expect(once().game.state).toEqual(game.state);
+      outcomes.add(jobs[0]!);
+    }
+    // Every way it can end for the player came up.
+    expect([...outcomes].sort()).toEqual(["feeder", "job-a", "job-b"]);
+  });
+
+  it("S220.9 neither side takes out savings to pay for an answer it cannot give", () => {
+    const dear: Edit = (s) => {
+      (s as unknown as { events: unknown[] }).events = [{
+        id: "event-ask", category: "s220", weight: 0, tags: [],
+        title: { key: "s220.ask", text: "Ask" }, description: { key: "s220.ask.d", text: "Ask" },
+        conditions: { field: "player.needs.energy", operator: "greater_or_equal", value: 0 },
+        choices: [{ id: "pay", labelKey: "s212.title", moneyCostCents: 50_000, outcomes: [{ outcome: { effects: [], messages: [] } }] }],
+      }];
+    };
+    const pending = { id: "pending-0", eventId: "event-ask", rolledWeek: 0, presentWeek: 1, availableChoiceIds: ["pay"] };
+    const game = play([everything, dear]);
+    const state = structuredClone(game.state);
+    const kind = state.kindState as Game["kind"];
+    const rival = kind.world.agents[0]!;
+    for (const actor of [kind.player, rival.actor]) Object.assign(actor.finances, { cashCents: 1_000, savingsCents: 80_000 });
+    rival.life!.pendingEventResponses = [pending];
+    game.load(structuredClone(state));
+    endWeek(game);
+    expect(rivalOf(game.state).finances.savingsCents).toBe(80_000);
+    kind.pendingEventResponses = [pending];
+    game.load(state);
+    expect(game.plan("withdraw_savings", { amountCents: 80_000 }).errors.map((e) => e.code)).toEqual(["event_response_pending"]);
+  });
 });

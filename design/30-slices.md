@@ -3504,6 +3504,8 @@ Acceptance:
   - S220.5 A save is refused where one of those fields is malformed on a rival.
   - S220.6 A goal on cash and savings is read from the rival, not from the player.
   - S220.7 What a rival's own job and savings tell it does not reach the player.
+  - S220.8 A promotion lost and another taken instead leaves one job, one record and one place each.
+  - S220.9 Neither side takes out savings to pay for an answer it cannot give.
 Out of scope: The game's own text client, which the game's repository owns.
 
 ## Landed
