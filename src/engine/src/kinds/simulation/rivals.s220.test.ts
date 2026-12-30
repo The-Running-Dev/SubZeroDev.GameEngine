@@ -179,4 +179,29 @@ describe("S220 — savings, raises and scored work in a rival's hands", () => {
     game.load(state);
     expect(game.plan("withdraw_savings", { amountCents: 80_000 }).errors.map((e) => e.code)).toEqual(["event_response_pending"]);
   });
+
+  it("S220.10 a rival plans the same week whether its raise is granted or refused", () => {
+    const plans = new Map<boolean, Set<string>>();
+    for (let n = 0; n < 24; n++) {
+      const game = play([everything, (s) => { s.events = []; }], `raise-${n}`);
+      const state = structuredClone(game.state);
+      const actor = rivalOf(state);
+      actor.career.currentEmployment = {
+        jobId: "job-cashier", employerId: "employer-1", startedWeek: 0, performance: 60, attendanceRatio: 100,
+        warnings: 0, weeklyPayCents: 20_000, weeksAtCurrentPay: 3,
+      };
+      Object.assign(actor.finances, { cashCents: 1_000, savingsCents: 80_000 });
+      game.load(state);
+      endWeek(game);
+      const after = rivalOf(game.state);
+      const granted = after.career.currentEmployment!.weeklyPayCents > 20_000;
+      expect(after.career.raiseRequestedWeek).toBe(1);
+      expect(after.finances.savingsCents).toBe(0);
+      const did = Object.entries(after.counters).filter(([key]) => key.startsWith("action_") && key !== "action_negotiate_job_terms");
+      plans.set(granted, (plans.get(granted) ?? new Set()).add(JSON.stringify(did.sort())));
+    }
+    expect([...plans.keys()].sort()).toEqual([false, true]);
+    expect(plans.get(true)).toEqual(plans.get(false));
+    expect(plans.get(true)!.size).toBe(1);
+  });
 });

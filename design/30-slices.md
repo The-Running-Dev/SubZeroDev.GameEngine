@@ -3506,6 +3506,7 @@ Acceptance:
   - S220.7 What a rival's own job and savings tell it does not reach the player.
   - S220.8 A promotion lost and another taken instead leaves one job, one record and one place each.
   - S220.9 Neither side takes out savings to pay for an answer it cannot give.
+  - S220.10 A rival plans the same week whether its raise is granted or refused.
 Out of scope: The game's own text client, which the game's repository owns.
 
 ## Landed

@@ -14,12 +14,11 @@ import type { ResolutionEmitter } from "../../core/observability/types.js";
 import { AGENT_STRATEGIES } from "./agentStrategies.js";
 import type { SimulationCampaign } from "./campaign.js";
 import type { GameAction } from "./plan.js";
-import { planningFor, type PlanningOption } from "./planning.js";
+import { planningFor, withoutChance, type PlanningOption } from "./planning.js";
 import { resolveAction } from "./resolve.js";
 import { seat } from "./seat.js";
 import { postTakenFlag } from "./endOfWeek.js";
 import { positionFilled, RESOLVER_TABLE } from "./resolvers.js";
-import { foldCounters } from "./rules.js";
 import type { AgentState, SimulationKindState, SimulationResolution } from "./state.js";
 import { projectPublicWorldState } from "./view.js";
 import { resolveWeekEnd, type WeekEndDraws } from "./weekEnd.js";
@@ -27,7 +26,8 @@ import { resolveWeekEnd, type WeekEndDraws } from "./weekEnd.js";
 const SILENT: ResolutionEmitter = { emit: () => {} };
 
 /** What each rival's plan left for its week's end to judge (§7.15, §7.16). */
-export type RivalWeeks = ReadonlyMap<string, Pick<WeekEndDraws, "weekStartEmployment" | "acceptedOffers">>;
+type RivalWeek = Pick<WeekEndDraws, "weekStartEmployment" | "acceptedOffers"> & { changes: readonly StateChange[] };
+export type RivalWeeks = ReadonlyMap<string, RivalWeek>;
 
 /** What a seated week left behind, read back into the agent. The shared world is not: a
  *  rival changes nothing there that the player would see. */
@@ -80,20 +80,25 @@ function fallbackAnswer(state: SimulationKindState, options: readonly PlanningOp
   };
 }
 
-/** One rival's plan: it is asked for an action, the action resolves, and it is asked again
- *  with what its own client would now show. */
+/** One rival's week. It plans as the player does: it is asked for an action, and asked again
+ *  with what its own client would then show, where nothing left to chance has happened. Only
+ *  the finished plan is resolved with its draws, in order, and an entry the draws have made
+ *  impossible is skipped (§7.16). */
 function playTurn(
   state: SimulationKindState,
   agent: AgentState,
   content: SimulationCampaign,
   ctx: KindContext,
   accepted: Record<string, string>,
+  changes: StateChange[],
 ): AgentState {
   const strategy = AGENT_STRATEGIES[agent.strategyId];
   if (!strategy || !agent.life || agent.life.resolution !== null) return agent;
   const own = rivalContext(ctx, agent.id);
   const projection: ProjectionContext = { ...own, engineRef: (key) => key };
-  let seated = seat(state, agent, agent.life);
+  const start = seat(state, agent, agent.life);
+  const preview = withoutChance(own);
+  let seated = start;
   const taken: GameAction[] = [];
 
   // What is waiting for an answer is answered before the week can end, whatever the planning
@@ -112,20 +117,27 @@ function playTurn(
       pendingEventResponses: seated.pendingEventResponses,
     })[0];
     if (seated.pendingEventResponses.length > 0
-      && !(chosen?.type === "respond_to_event" && RESOLVER_TABLE.respond_to_event.canExecute(seated, { ...chosen, actorId: "player" }, own).valid)) {
+      && !(chosen?.type === "respond_to_event" && RESOLVER_TABLE.respond_to_event.canExecute(seated, { ...chosen, actorId: "player" }, preview).valid)) {
       chosen = fallbackAnswer(seated, shown.options);
     }
     if (!chosen || chosen.type === "custom") break;
     // Seated, the rival is the player to every rule.
     const action: GameAction = { ...chosen, id: `rival-${agent.id}-${seated.calendar.currentWeek}-${taken.length}`, actorId: "player" };
-    if (!RESOLVER_TABLE[chosen.type].canExecute(seated, action, own).valid) break;
-    const resolved = resolveAction(seated, action, own);
-    seated = foldCounters(resolved.state, resolved.changes);
-    if (resolved.acceptedJobId !== undefined) accepted["player"] = resolved.acceptedJobId;
+    if (!RESOLVER_TABLE[chosen.type].canExecute(seated, action, preview).valid) break;
+    seated = resolveAction(seated, action, preview).state;
     taken.push(action);
   }
 
-  return unseat(agent, seated);
+  let working = start;
+  for (const action of taken) {
+    if (action.type === "custom" || !RESOLVER_TABLE[action.type].canExecute(working, action, own).valid) continue;
+    const resolved = resolveAction(working, action, own);
+    working = resolved.state;
+    changes.push(...resolved.changes);
+    if (resolved.acceptedJobId !== undefined) accepted["player"] = resolved.acceptedJobId;
+  }
+
+  return unseat(agent, working);
 }
 
 export function playRivalTurns(
@@ -133,11 +145,12 @@ export function playRivalTurns(
   content: SimulationCampaign,
   ctx: KindContext,
 ): { state: SimulationKindState; weeks: RivalWeeks } {
-  const weeks = new Map<string, Pick<WeekEndDraws, "weekStartEmployment" | "acceptedOffers">>();
+  const weeks = new Map<string, RivalWeek>();
   const next = state.world.agents.reduce((current, agent) => {
     const accepted: Record<string, string> = {};
-    weeks.set(agent.id, { weekStartEmployment: agent.actor.career.currentEmployment ?? null, acceptedOffers: accepted });
-    return withAgent(current, playTurn(current, agent, content, ctx, accepted));
+    const changes: StateChange[] = [];
+    weeks.set(agent.id, { weekStartEmployment: agent.actor.career.currentEmployment ?? null, acceptedOffers: accepted, changes });
+    return withAgent(current, playTurn(current, agent, content, ctx, accepted, changes));
   }, state);
   return { state: next, weeks };
 }
@@ -194,13 +207,13 @@ export function endRivalWeek(
     ...playing.map((agent) => {
       const own = rivalContext(ctx, agent.id);
       const seated = seat(state, agent, agent.life!);
+      const { changes: planned, ...week } = turns.get(agent.id) ?? { changes: [] };
       return {
         id: agent.id,
         source: { ...seated, world: { ...seated.world, agents: [] } },
-        // Its plan's counters were folded as each action resolved.
-        changes: [] as readonly StateChange[],
+        changes: planned,
         draws: (): WeekEndDraws => ({
-          ...turns.get(agent.id),
+          ...week,
           rng: own.derive({ kind: "system", system: "end_of_week", seq: ctx.seq }),
           checkRng: (key: string) => own.derive({ kind: "system", system: `simulation.check.${key}`, seq: ctx.seq }),
           rival: true,

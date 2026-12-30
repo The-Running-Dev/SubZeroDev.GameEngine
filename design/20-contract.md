@@ -8502,6 +8502,9 @@ Under `"full"`:
 - **Turn.** At `end_week` each rival is asked for one action at a time, at most
   `RivalConfig.planningDepth` (a positive integer, absent is 14). `AgentStrategy.selectActions`
   takes the turn as an optional third argument.
+- **No hindsight.** The rival chooses on the preview the player plans with (§7.16), where nothing
+  left to chance has happened. The finished plan is then resolved with its draws, in order, and an
+  entry they have made impossible is skipped.
 - **Answers first.** While a response is pending the rival does nothing else, as the player cannot.
   Where its strategy offers no legal answer it is given the cheapest in money, then time, then the
   last listed. Answers count towards `planningDepth` and are never cut off by it. A rival with no
