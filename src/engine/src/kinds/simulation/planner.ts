@@ -318,14 +318,37 @@ function chooser(temper: Temperament, turn: RivalTurn): () => GameAction | undef
     return go("move_housing", home.id, cost);
   }
 
+  /** Asked at work, whenever the employer will hear it. */
+  function askRaise(): GameAction | undefined {
+    const here = content.raises && !enrolled && credentialed && done("negotiate_job_terms") === 0 ? option("negotiate_job_terms") : undefined;
+    return here && act(here);
+  }
+
+  const amount = (type: ActionType, amountCents: number): GameAction | undefined => {
+    const next = go(type, undefined, 0);
+    return next && next.type === type ? { ...next, parameters: { amountCents } } : next;
+  };
+
+  /** Savings come out when the cash in hand is running short. */
+  function draw(): GameAction | undefined {
+    const held = actor.finances.savingsCents;
+    return held > 0 && cash < temper.reserveCents / 2 && done("withdraw_savings") === 0 ? amount("withdraw_savings", held) : undefined;
+  }
+
+  /** With nothing left to pay for, what it does not need in hand goes out of a thief's reach. */
+  function bankIt(): GameAction | undefined {
+    if (!content.locations.some((l) => l.actionTypes.includes("withdraw_savings")) || !credentialed || done("deposit_savings") > 0) return undefined;
+    return cash > temper.reserveCents + 60_000 ? amount("deposit_savings", cash - temper.reserveCents) : undefined;
+  }
+
   // The week's wage comes before anything that spends the week's time, except a change of
   // hours: the office is too far from the job to visit after it, so that week's shift is missed.
   const changingHours = studying && job !== undefined && !roomFor(job);
   // Nor does a step up wait for a free afternoon, once there is something saved to live on.
   const climbing = job !== undefined && !tiered && cash >= temper.reserveCents / 4
     && content.jobs.some((c) => rank(c) > rank(job) && !partTimeHours(c) && skilledFor(c));
-  return () => answer() ?? payRent() ?? read() ?? sleep(temper.restBelow) ?? (changingHours || climbing ? seek() : undefined) ?? moveUp(true) ?? work()
-    ?? (needs.satiety > 0 ? learn() : undefined) ?? moveUp() ?? provision() ?? seek() ?? learn() ?? wellbeing() ?? sleep(70)
+  return () => answer() ?? payRent() ?? draw() ?? read() ?? sleep(temper.restBelow) ?? (changingHours || climbing ? seek() : undefined) ?? moveUp(true) ?? work() ?? askRaise()
+    ?? (needs.satiety > 0 ? learn() : undefined) ?? moveUp() ?? provision() ?? seek() ?? learn() ?? wellbeing() ?? bankIt() ?? sleep(70)
     // A week ends at home, a step from everywhere the next one starts.
     ?? travel("rest");
 }

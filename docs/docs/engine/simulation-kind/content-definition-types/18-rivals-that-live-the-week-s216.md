@@ -53,7 +53,11 @@ happiness is under the goals' floor plus 40, the job's weekly pay is 1.2 times t
 charge and money is left after the move: $1,000 for `steady`, $400 for `climber`. They sign from
 home before the shift when both fit in the week, and set out for home only when the move still fits
 after the journey. `RivalTurn.content` carries `housing` for that, and `RivalTurn.takenHomes` the
-homes with no unit left. `rivalInformationAccess` is not consumed.
+homes with no unit left.
+Where the campaign has `raises`, both ask for one once they hold the credential and are not
+studying; `RivalTurn.content` carries `raises` for that. Where savings can be withdrawn, both put
+by what they hold above their reserve plus $600 once they hold the credential, and take it all out
+when cash is under half the reserve. `rivalInformationAccess` is not consumed.
 No `kindVersion` moves: `life` is optional and a game without rivals keeps its shape.
 
 ---

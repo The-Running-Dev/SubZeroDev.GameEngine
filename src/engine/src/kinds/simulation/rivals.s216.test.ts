@@ -392,6 +392,48 @@ describe("S216 — a rival sets out for a home only when it can sign", () => {
   });
 });
 
+describe("S216 — a rival saves and asks for raises", () => {
+  const next = (cashCents: number, savingsCents: number, offered: string, raises = true) => {
+    const game = play(rival, fullRules).weeks(1);
+    const actor = structuredClone(rivalActor(game.state));
+    const job = buildSimulationCampaign(structuredClone(stableLifeSource)).content.jobs[0]!;
+    actor.career.currentEmployment = { ...actor.career.currentEmployment!, jobId: job.id };
+    actor.education.enrollments = [];
+    actor.finances.cashCents = cashCents;
+    actor.finances.savingsCents = savingsCents;
+    const turn = {
+      actor,
+      takenHomes: [],
+      taken: [{ id: "work", type: "work", actorId: "rival", parameters: {} }],
+      options: [{ actionType: offered, available: true }],
+      currentWeek: 2,
+      remainingTimeUnits: 20,
+      goals: [],
+      content: {
+        jobs: [job], courses: [], items: [], events: [], housing: [],
+        locations: [{ id: actor.currentLocationId, actionTypes: [offered, "withdraw_savings", "rest"], connections: [], travelTimeUnits: 1 }],
+        ...(raises ? { raises: {} } : {}),
+      },
+      pendingEventResponses: [],
+    };
+    const [action] = AGENT_STRATEGIES["climber"]!.selectActions(undefined as never, undefined as never, turn as never);
+    return action && [action.type, action.parameters];
+  };
+
+  it("asks for a raise where the campaign has them", () => {
+    expect(next(50_000, 0, "negotiate_job_terms")).toEqual(["negotiate_job_terms", {}]);
+    expect(next(50_000, 0, "negotiate_job_terms", false)).toBeUndefined();
+  });
+
+  it("puts by what it does not need in hand", () => {
+    expect(next(200_000, 0, "deposit_savings")).toEqual(["deposit_savings", { amountCents: 130_000 }]);
+  });
+
+  it("takes its savings out when cash runs short", () => {
+    expect(next(10_000, 90_000, "withdraw_savings")).toEqual(["withdraw_savings", { amountCents: 90_000 }]);
+  });
+});
+
 describe("S216 — a place the rival holds is said, not skipped", () => {
   const step: Edit = (source) => {
     const cashier = source.jobs.find((j) => j.id === "job-cashier")!;

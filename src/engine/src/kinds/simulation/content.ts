@@ -660,7 +660,7 @@ export interface RivalTurn {
   currentWeek: number;
   remainingTimeUnits: number;
   goals: readonly GoalDefinition[];
-  content: Pick<SimulationCampaign, "jobs" | "courses" | "items" | "locations" | "events" | "housing">;
+  content: Pick<SimulationCampaign, "jobs" | "courses" | "items" | "locations" | "events" | "housing" | "raises">;
   pendingEventResponses: readonly PendingEventResponse[];
 }
 
