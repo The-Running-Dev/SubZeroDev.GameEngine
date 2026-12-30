@@ -771,3 +771,118 @@ describe("S216 review — a rival plans without knowing how this week's rolls fa
     expect(shown).toEqual([20_000, 20_000]);
   });
 });
+
+describe("S216 review — a rival held by an answer it cannot give is awarded nothing", () => {
+  const lasting: Edit = (source) => {
+    answerable(source);
+    const goal = source.goals.find((g) => g.id === source.scenarios[0]!.goalIds[0])!;
+    goal.conditions = { field: "player.needs.health", operator: "greater_or_equal", value: 0 };
+    goal.requiredDurationWeeks = 5;
+    delete goal.failureConditions;
+  };
+  const ask = (id: string, choiceId: string) => ({ id, eventId: "event-ask", rolledWeek: 0, presentWeek: 1, availableChoiceIds: [choiceId] });
+
+  /** The rival one qualifying week from winning, with these answers waiting on it. */
+  const nearly = (choices: string[], ...edits: Edit[]) => {
+    const game = play(rival, fullRules, lasting, ...edits);
+    const saved = structuredClone(game.state);
+    const agent = simulation(saved).world.agents[0]!;
+    agent.goals[0]!.consecutiveWeeksSatisfied = 4;
+    agent.life!.pendingEventResponses = choices.map((c, i) => ask(`pending-${i}`, c));
+    return game.load(saved);
+  };
+  const agentOf = (game: ReturnType<typeof play>) => game.kind.world.agents[0]!;
+  const release = (game: ReturnType<typeof play>) => {
+    const saved = structuredClone(game.state);
+    for (const pending of simulation(saved).world.agents[0]!.life!.pendingEventResponses) pending.availableChoiceIds = ["pay"];
+    return game.load(saved);
+  };
+
+  it("does not let it win, while the player's week goes on", () => {
+    const game = nearly(["dear"]).weeks(3);
+    expect(game.kind.calendar.currentWeek).toBe(4);
+    expect(game.state.status).toBe("active");
+    expect(game.kind.resolution).toBeNull();
+    expect(game.view.rivals![0]!.status).toBe("playing");
+  });
+
+  it("pauses the run of weeks, neither counting nor resetting it", () => {
+    expect(agentOf(nearly(["dear"]).weeks(2)).goals[0]).toMatchObject({ status: "active", consecutiveWeeksSatisfied: 4 });
+  });
+
+  it("still takes its rent and wears on its needs", () => {
+    const game = nearly(["dear"]);
+    const before = structuredClone(agentOf(game).actor);
+    game.weeks(1);
+    expect(agentOf(game).actor.finances.cashCents).toBeLessThan(before.finances.cashCents);
+    expect(agentOf(game).actor.needs).not.toEqual(before.needs);
+  });
+
+  it("lets it carry on once the answer can be given", () => {
+    const game = release(nearly(["dear"]).weeks(2)).weeks(1);
+    expect(agentOf(game).goals[0]!.status).toBe("completed");
+    expect(game.kind.resolution).toMatchObject({ resolution: "rival_won", winnerId: "rival" });
+  });
+
+  it("holds it while any one of several is unanswered, past its planning depth", () => {
+    const shallow: Edit = (source) => { source.scenarios[0]!.rivals![0]!.planningDepth = 1; };
+    const held = nearly(["pay", "pay", "dear"], shallow).weeks(1);
+    expect(agentOf(held).life!.pendingEventResponses.map((p) => p.id)).toEqual(["pending-2"]);
+    expect(held.kind.resolution).toBeNull();
+    const freed = nearly(["pay", "pay", "pay"], shallow).weeks(1);
+    expect(freed.kind.resolution).toMatchObject({ resolution: "rival_won" });
+  });
+
+  it("does the same from a save and on every replay", () => {
+    const straight = nearly(["dear"]).weeks(4).state;
+    expect(nearly(["dear"]).weeks(4).state).toEqual(straight);
+    const half = nearly(["dear"]).weeks(2);
+    const resumed = play(rival, fullRules, lasting).load(JSON.parse(JSON.stringify(half.state)) as GameState).weeks(2);
+    expect(resumed.state).toEqual(straight);
+  });
+
+  it("is not held by what only arrives as the week ends", () => {
+    const fires: Edit = (source) => { (source.events as unknown as { weight: number }[])[0]!.weight = 1; };
+    const game = nearly([], fires).weeks(1);
+    expect(agentOf(game).life!.pendingEventResponses).toHaveLength(1);
+    expect(game.kind.resolution).toMatchObject({ resolution: "rival_won" });
+  });
+
+  it("holds back a promotion and a hire until it is free", () => {
+    const up = ladder({ "feeder-a": ["job-a"] }, { "job-a": 1 });
+    const run = (change: (agent: SimulationKindState["world"]["agents"][number]) => void, choice: string) => {
+      const game = nearly([choice], up);
+      const saved = employed(game.state, "job-cashier", "feeder-a");
+      simulation(saved).player = game.kind.player;
+      change(simulation(saved).world.agents[0]!);
+      return { game: game.load(saved).weeks(1), saved };
+    };
+    const jobOf = (game: ReturnType<typeof play>) => agentOf(game).actor.career.currentEmployment?.jobId;
+    expect(jobOf(run(() => {}, "dear").game)).toBe("feeder-a");
+    expect(jobOf(run(() => {}, "pay").game)).toBe("job-a");
+
+    const applying = (agent: SimulationKindState["world"]["agents"][number]) => {
+      delete agent.actor.career.currentEmployment;
+      agent.actor.career.pendingApplications = [{ jobId: "job-cashier", submittedWeek: 1, resolvesWeek: 1 } as never];
+    };
+    const held = run(applying, "dear").game;
+    expect(jobOf(held)).toBeUndefined();
+    expect(agentOf(held).actor.career.pendingApplications).toHaveLength(1);
+    expect(jobOf(release(held).weeks(1))).toBe("job-cashier");
+  });
+
+  it("holds back a course's completion and credential until it is free", () => {
+    const game = nearly(["dear"]);
+    const saved = structuredClone(game.state);
+    const course = stableLifeSource.courses.find((c) => c.awardsCredential !== undefined && c.awardsCredential !== "none")!;
+    simulation(saved).world.agents[0]!.actor.education.enrollments = [{
+      courseId: course.id, startedWeek: 0, weeksCompleted: course.durationWeeks - 1, attendedUnits: 1_000, studyUnits: 1_000,
+      missedSessions: 0, tuitionPaidCents: 0, tuitionOutstandingCents: 0, retainedProgress: 0, status: "active",
+    }];
+    game.load(saved).weeks(1);
+    expect(agentOf(game).actor.education.enrollments[0]!.status).toBe("active");
+    expect(agentOf(game).actor.education.credentials).toEqual([]);
+    release(game).weeks(1);
+    expect(agentOf(game).actor.education.completedCourseIds).toEqual([course.id]);
+  });
+});

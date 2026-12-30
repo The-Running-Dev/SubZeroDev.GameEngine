@@ -1694,7 +1694,7 @@ Reversibility: cheap.
 
 ### 2026-12-30 — S216: a rival with no answer it can give sits the week out
 Context: Outside review of PR 838 (2026-12-30). The player cannot plan or end a week while a response is pending; the rival could do either, and nothing says what happens to a rival that can give none.
-Chosen: While one is pending the rival does nothing else. Answers are never cut off by `planningDepth`. With no legal answer it takes no further action that week, the response stays pending and the week ends.
+Chosen: While one is pending the rival does nothing else. Answers are never cut off by `planningDepth`. With no legal answer it takes no further action that week, the response stays pending and the week ends, awarding the rival nothing: no goal, hire, promotion or course pass, with goal runs paused. What the week takes, it takes.
 Rejected: **Holding the week**, which lets a rival stop the player's game. **Dropping or waiving the response**, which forgives the rival what the player owes. **Letting it act and answer later**, which lets it earn or withdraw the cost first, as the player cannot.
 Reversibility: cheap.
 
