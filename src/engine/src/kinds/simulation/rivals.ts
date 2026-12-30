@@ -14,12 +14,13 @@ import type { ResolutionEmitter } from "../../core/observability/types.js";
 import { AGENT_STRATEGIES } from "./agentStrategies.js";
 import type { SimulationCampaign } from "./campaign.js";
 import type { GameAction } from "./plan.js";
-import { planningFor } from "./planning.js";
+import { planningFor, type PlanningOption } from "./planning.js";
 import { resolveAction } from "./resolve.js";
+import { seat } from "./seat.js";
 import { postTakenFlag } from "./endOfWeek.js";
 import { positionFilled, RESOLVER_TABLE } from "./resolvers.js";
 import { foldCounters } from "./rules.js";
-import type { AgentState, RivalLife, SimulationKindState, SimulationResolution } from "./state.js";
+import type { AgentState, SimulationKindState, SimulationResolution } from "./state.js";
 import { projectPublicWorldState } from "./view.js";
 import { resolveWeekEnd, type WeekEndDraws } from "./weekEnd.js";
 
@@ -27,36 +28,6 @@ const SILENT: ResolutionEmitter = { emit: () => {} };
 
 /** What each rival's plan left for its week's end to judge (§7.15, §7.16). */
 export type RivalWeeks = ReadonlyMap<string, Pick<WeekEndDraws, "weekStartEmployment" | "acceptedOffers">>;
-
-/** The player as the others see it: somebody who may be holding what they want. */
-function asAgent(state: SimulationKindState): AgentState {
-  return { id: "player", strategyId: "", displayNameKey: "", actor: state.player, goals: [], planningDepth: 0, strategy: {}, rngSeq: 0 };
-}
-
-function seat(state: SimulationKindState, agent: AgentState, life: RivalLife): SimulationKindState {
-  return {
-    ...state,
-    calendar: { ...state.calendar, committedTimeUnits: life.committedTimeUnits, spentTimeUnits: life.spentTimeUnits },
-    player: agent.actor,
-    world: {
-      ...state.world,
-      jobMarket: { openings: life.openings },
-      eventCooldowns: life.eventCooldowns,
-      firedUniqueEvents: life.firedUniqueEvents,
-      chainStates: life.chainStates,
-      strangenessBase: life.strangenessBase,
-      headlinePool: { remainingIds: [], cyclesCompleted: 0 },
-      agents: [asAgent(state), ...state.world.agents.filter((a) => a.id !== agent.id)],
-    },
-    activeEffects: life.activeEffects,
-    activeOpportunities: life.activeOpportunities,
-    scheduledEvents: life.scheduledEvents,
-    pendingEventResponses: life.pendingEventResponses,
-    goals: agent.goals,
-    resolution: life.resolution,
-    plan: null,
-  };
-}
 
 /** What a seated week left behind, read back into the agent. The shared world is not: a
  *  rival changes nothing there that the player would see. */
@@ -96,6 +67,19 @@ function withAgent(state: SimulationKindState, agent: AgentState): SimulationKin
   return { ...state, world: { ...state.world, agents: state.world.agents.map((a) => (a.id === agent.id ? agent : a)) } };
 }
 
+/** The answer a rival is given where its strategy offers none: the cheapest it can give, and
+ *  the last listed of equals, which is where a campaign puts its free way out. */
+function fallbackAnswer(state: SimulationKindState, options: readonly PlanningOption[]): GameAction | undefined {
+  const pending = state.pendingEventResponses[0]!;
+  const best = options
+    .filter((o) => o.actionType === "respond_to_event" && o.targetId === pending.id && o.available)
+    .map((o, index) => ({ o, index }))
+    .sort((a, b) => a.o.moneyCostCents - b.o.moneyCostCents || a.o.timeCost - b.o.timeCost || b.index - a.index)[0]?.o;
+  return best && {
+    id: "", type: "respond_to_event", actorId: "player", targetId: pending.id, parameters: { choiceId: best.choiceId! },
+  };
+}
+
 /** One rival's plan: it is asked for an action, the action resolves, and it is asked again
  *  with what its own client would now show. */
 function playTurn(
@@ -112,9 +96,11 @@ function playTurn(
   let seated = seat(state, agent, agent.life);
   const taken: GameAction[] = [];
 
-  while (taken.length < agent.planningDepth) {
+  // What is waiting for an answer is answered before the week can end, whatever the planning
+  // depth, as the player must. One it has no answer for leaves it the rest of the week unplanned.
+  while (taken.length < agent.planningDepth || seated.pendingEventResponses.length > 0) {
     const shown = planningFor(seated, "player", projection);
-    const chosen = strategy.selectActions(projectPublicWorldState(seated), unseat(agent, seated), {
+    let chosen = strategy.selectActions(projectPublicWorldState(seated), unseat(agent, seated), {
       options: shown.options,
       takenHomes: (shown.taken ?? []).filter((t) => t.kind === "home").map((t) => t.targetId),
       taken,
@@ -125,6 +111,10 @@ function playTurn(
       content: { jobs: content.jobs, courses: content.courses, items: content.items, locations: content.locations, events: content.events, housing: content.housing },
       pendingEventResponses: seated.pendingEventResponses,
     })[0];
+    if (seated.pendingEventResponses.length > 0
+      && !(chosen?.type === "respond_to_event" && RESOLVER_TABLE.respond_to_event.canExecute(seated, { ...chosen, actorId: "player" }, own).valid)) {
+      chosen = fallbackAnswer(seated, shown.options);
+    }
     if (!chosen || chosen.type === "custom") break;
     // Seated, the rival is the player to every rule.
     const action: GameAction = { ...chosen, id: `rival-${agent.id}-${seated.calendar.currentWeek}-${taken.length}`, actorId: "player" };
@@ -194,7 +184,13 @@ export function endRivalWeek(
   const scenario = content.scenarios.find((s) => s.id === content.scenarioId);
   const playing = state.world.agents.filter((a) => a.life !== undefined && a.life.resolution === null);
   const actors = [
-    { id: "player", source: { ...state, world: { ...state.world, agents: [] } }, changes: resolvedChanges, draws },
+    {
+      id: "player",
+      source: { ...state, world: { ...state.world, agents: [] } },
+      changes: resolvedChanges,
+      // A stream is spent as it is drawn from, so a week run again is given it from the start.
+      draws: (): WeekEndDraws => ({ ...draws, rng: ctx.derive({ kind: "system", system: "end_of_week", seq: ctx.seq }) }),
+    },
     ...playing.map((agent) => {
       const own = rivalContext(ctx, agent.id);
       const seated = seat(state, agent, agent.life!);
@@ -203,12 +199,12 @@ export function endRivalWeek(
         source: { ...seated, world: { ...seated.world, agents: [] } },
         // Its plan's counters were folded as each action resolved.
         changes: [] as readonly StateChange[],
-        draws: {
+        draws: (): WeekEndDraws => ({
           ...turns.get(agent.id),
           rng: own.derive({ kind: "system", system: "end_of_week", seq: ctx.seq }),
           checkRng: (key: string) => own.derive({ kind: "system", system: `simulation.check.${key}`, seq: ctx.seq }),
           rival: true,
-        } satisfies WeekEndDraws,
+        }),
       };
     }),
   ];
@@ -217,26 +213,35 @@ export function endRivalWeek(
   const full = content.jobs.filter((job) => job.positionsAvailable !== undefined
     && everyone.filter((a) => a.career.currentEmployment?.jobId === job.id).length >= job.positionsAvailable);
   const denied = actors.map(({ source }) => new Set(full.filter((j) => jobOf(source) !== j.id).map((j) => j.id)));
-  const weeks = actors.map((a, i) => runWeek(a.source, a.changes, content, a.draws, denied[i]!));
+  const weeks = actors.map((a, i) => runWeek(a.source, a.changes, content, a.draws(), denied[i]!));
   const lost: string[] = [];
 
-  for (const job of [...content.jobs].sort((a, b) => a.id.localeCompare(b.id, "en-US-POSIX"))) {
-    if (job.positionsAvailable === undefined) continue;
-    const holding = weeks.map((w, i) => ({ i, now: jobOf(w.state) === job.id, before: jobOf(actors[i]!.source) === job.id }))
-      .filter((a) => a.now);
-    const newcomers = holding.filter((a) => !a.before);
-    // Holders outside this week's runs are rivals who are no longer playing.
-    const idle = state.world.agents.filter((a) => !playing.includes(a) && a.actor.career.currentEmployment?.jobId === job.id).length;
-    const free = job.positionsAvailable - idle - (holding.length - newcomers.length);
-    if (newcomers.length <= Math.max(0, free)) continue;
-    const tie = ctx.derive({ kind: "system", system: `simulation.contest.${job.id}`, seq: ctx.seq });
-    const ranked = newcomers.map((a) => ({ i: a.i, margin: weeks[a.i]!.margins.get(job.id) ?? 0, roll: tie.nextInt(1, 1_000_000) }))
-      .sort((a, b) => b.margin - a.margin || b.roll - a.roll || a.i - b.i);
-    for (const loser of ranked.slice(Math.max(0, free))) {
-      denied[loser.i]!.add(job.id);
-      const again = actors[loser.i]!;
-      weeks[loser.i] = runWeek(again.source, again.changes, content, again.draws, denied[loser.i]!);
-      if (loser.i === 0) lost.push(job.id);
+  // A loser's week can move it into a post already judged, so the posts are judged again until
+  // none is overfull. Every turn of the outer loop denies somebody a post it was not denied,
+  // so it ends.
+  const limited = [...content.jobs].sort((a, b) => a.id.localeCompare(b.id, "en-US-POSIX"))
+    .filter((job) => job.positionsAvailable !== undefined);
+  for (let again = true; again;) {
+    again = false;
+    for (const job of limited) {
+      const holding = weeks.map((w, i) => ({ i, now: jobOf(w.state) === job.id, before: jobOf(actors[i]!.source) === job.id }))
+        .filter((a) => a.now);
+      const newcomers = holding.filter((a) => !a.before);
+      // Holders outside this week's runs are rivals who are no longer playing.
+      const idle = state.world.agents.filter((a) => !playing.includes(a) && a.actor.career.currentEmployment?.jobId === job.id).length;
+      const free = job.positionsAvailable! - idle - (holding.length - newcomers.length);
+      if (newcomers.length <= Math.max(0, free)) continue;
+      const tie = ctx.derive({ kind: "system", system: `simulation.contest.${job.id}`, seq: ctx.seq });
+      const ranked = newcomers.map((a) => ({ i: a.i, margin: weeks[a.i]!.margins.get(job.id) ?? 0, roll: tie.nextInt(1, 1_000_000) }))
+        .sort((a, b) => b.margin - a.margin || b.roll - a.roll || a.i - b.i);
+      for (const loser of ranked.slice(Math.max(0, free))) {
+        if (denied[loser.i]!.has(job.id)) continue;
+        denied[loser.i]!.add(job.id);
+        const lose = actors[loser.i]!;
+        weeks[loser.i] = runWeek(lose.source, lose.changes, content, lose.draws(), denied[loser.i]!);
+        if (loser.i === 0) lost.push(job.id);
+        again = true;
+      }
     }
   }
 

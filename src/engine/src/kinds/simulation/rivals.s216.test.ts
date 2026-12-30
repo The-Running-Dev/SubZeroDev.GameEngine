@@ -11,7 +11,8 @@ import { stableLifeSource } from "../../campaigns/stable-life.js";
 import { AGENT_STRATEGIES } from "./agentStrategies.js";
 import { simulationKind } from "./kind.js";
 import { buildSimulationCampaign, type SimulationCampaignSource } from "./source.js";
-import type { SimulationKindState } from "./state.js";
+import type { SimulationKindState, StatusEffect } from "./state.js";
+import { validateSimulationState } from "./validateState.js";
 import type { SimulationView } from "./view.js";
 
 const KINDS = { simulation: simulationKind } as unknown as KindRegistry;
@@ -51,6 +52,7 @@ function play(...edits: Edit[]) {
   const engine = createEngine({ kinds: KINDS, registry: registry.value!, ids: { newGameId: () => "game", newSeed: () => seed } });
   let state: GameState = engine.createGame({ campaignId: "s216", seed }).value!;
   const game = {
+    engine,
     get state() {
       return state;
     },
@@ -463,3 +465,281 @@ describe("S216 — a place the rival holds is said, not skipped", () => {
   });
 });
 
+
+/* Outside review of PR 838, 2026-12-30: four findings, each reproduced here before its fix. */
+
+type Path = { toJobId: string; minimumWeeksInRole: number; minimumPerformance: number; requirements: []; baseChance: number; contested: boolean };
+
+const path = (toJobId: string): Path => ({ toJobId, minimumWeeksInRole: 0, minimumPerformance: 0, requirements: [], baseChance: 100, contested: true });
+
+/** Feeder posts, each a cashier with its own promotion paths, and one-place posts above them. */
+const ladder = (feeders: Record<string, string[]>, limited: Record<string, number>): Edit => (source) => {
+  const jobs = source.jobs as unknown as { id: string; promotionPaths: Path[]; positionsAvailable?: number }[];
+  const feeder = jobs.find((j) => j.id === "job-cashier")!;
+  const above = jobs.find((j) => j.id === "job-accountant")!;
+  for (const [id, to] of Object.entries(feeders)) jobs.push({ ...structuredClone(feeder), id, promotionPaths: to.map(path) });
+  for (const [id, places] of Object.entries(limited)) jobs.push({ ...structuredClone(above), id, promotionPaths: [], positionsAvailable: places });
+};
+
+/** Rivals that do nothing once employed, so only the week's end moves them. */
+const idleRivals = (...ids: string[]): Edit => (source) => {
+  source.scenarios[0]!.rivals = ids.map((agentId) => ({
+    agentId, strategyId: "aggressive", displayNameKey: "s216.title", startingBackgroundId: source.backgrounds[0]!.id,
+  }));
+};
+
+const simulation = (state: GameState) => state.kindState as SimulationKindState;
+
+/** The player and each rival, in that order, employed in the posts named. */
+const employed = (state: GameState, ...jobIds: string[]): GameState => {
+  const saved = structuredClone(state);
+  const kind = simulation(saved);
+  [kind.player, ...kind.world.agents.map((a) => a.actor)].forEach((actor, i) => {
+    actor.career.currentEmployment = {
+      jobId: jobIds[i]!, startedWeek: 1, weeklyPayCents: 20_000, performance: 60, weeksAtCurrentPay: 0, warnings: 0,
+    } as NonNullable<typeof actor.career.currentEmployment>;
+  });
+  return saved;
+};
+
+const posts = (state: GameState): (string | undefined)[] => {
+  const kind = simulation(state);
+  return [kind.player, ...kind.world.agents.map((a) => a.actor)].map((a) => a.career.currentEmployment?.jobId);
+};
+
+describe("S216 review — a contested promotion never overfills a post", () => {
+  // The loser of job-b falls back to job-a, which was judged first.
+  const two = [idleRivals("rival", "rival2"), fullRules,
+    ladder({ "feeder-a": ["job-a"], "feeder-b": ["job-b", "job-a"] }, { "job-a": 1, "job-b": 1 })] as const;
+  const start = () => employed(play(...two).state, "feeder-a", "feeder-b", "feeder-b");
+  const limited = (held: (string | undefined)[], jobId: string) => held.filter((j) => j === jobId).length;
+
+  it("with a loser falling back to a post already judged", () => {
+    for (let n = 0; n < 12; n++) {
+      seed = `fallback-${n}`;
+      const game = play(...two).load(start()).weeks(1);
+      const held = posts(game.state);
+      expect([limited(held, "job-a"), limited(held, "job-b"), held.filter((j) => j?.startsWith("feeder")).length]).toEqual([1, 1, 1]);
+    }
+    seed = "seed";
+  });
+
+  it("with several fallbacks in turn, and the same outcome every time and from a save", () => {
+    const three = [idleRivals("rival", "rival2", "rival3"), fullRules,
+      ladder({ "feeder-c": ["job-c", "job-b", "job-a"] }, { "job-a": 1, "job-b": 1, "job-c": 1 })] as const;
+    const from = () => employed(play(...three).state, "feeder-c", "feeder-c", "feeder-c", "feeder-c");
+    const once = play(...three).load(from()).weeks(1).state;
+    expect(posts(once).filter((j) => j !== "feeder-c").sort()).toEqual(["job-a", "job-b", "job-c"]);
+    expect(play(...three).load(from()).weeks(1).state).toEqual(once);
+    expect(play(...three).load(JSON.parse(JSON.stringify(from())) as GameState).weeks(1).state).toEqual(once);
+  });
+
+  it("draws the loser's week as it would have been drawn had the post been full all along", () => {
+    const events: Edit = (source) => {
+      (source as unknown as { events: unknown[] }).events = Array.from({ length: 12 }, (_, i) => ({
+        id: `event-${i}`, category: "s216", weight: 1,
+        title: { key: `s216.event-${i}`, text: "E" }, description: { key: `s216.event-${i}.d`, text: "E" },
+        conditions: { field: "player.needs.energy", operator: "greater_or_equal", value: 0 },
+        cooldownWeeks: 50, automaticOutcome: { effects: [], messages: [] }, tags: [],
+      }));
+    };
+    const one = [idleRivals("rival"), fullRules, ladder({ "feeder-a": ["job-a"] }, { "job-a": 1 }), events] as const;
+    let lost = 0;
+    for (let n = 0; n < 24; n++) {
+      seed = `redraw-${n}`;
+      const contested = play(...one).load(employed(play(...one).state, "feeder-a", "feeder-a")).weeks(1);
+      if (posts(contested.state)[0] !== "feeder-a") continue;
+      lost++;
+      const full = play(...one).load(employed(play(...one).state, "feeder-a", "job-a")).weeks(1);
+      expect(contested.kind.world.eventCooldowns).toEqual(full.kind.world.eventCooldowns);
+    }
+    seed = "seed";
+    expect(lost).toBeGreaterThan(0);
+  });
+});
+
+describe("S216 review — a rival's milestones are read from the rival", () => {
+  const goals: Edit = (source) => {
+    const goal = source.goals.find((g) => g.id === source.scenarios[0]!.goalIds[0])!;
+    goal.conditions = { all: [
+      { field: "calendar.spentTimeUnits", operator: "greater_or_equal", value: 3 },
+      { field: "world.strangenessBase", operator: "greater_or_equal", value: 30 },
+    ] };
+    delete goal.failureConditions;
+    delete goal.requiredDurationWeeks;
+  };
+  const met = (mine: [number, number], theirs: [number, number]) => {
+    const game = play(rival, fullRules, goals);
+    const saved = structuredClone(game.state);
+    const kind = simulation(saved);
+    [kind.calendar.spentTimeUnits, kind.world.strangenessBase] = mine;
+    [kind.world.agents[0]!.life!.spentTimeUnits, kind.world.agents[0]!.life!.strangenessBase] = theirs;
+    return game.load(saved).view.rivals![0]!.milestones.map((m) => m.met);
+  };
+
+  it("its time and its strangeness, not the player's", () => {
+    expect(met([0, 0], [5, 60])).toEqual([true, true]);
+    expect(met([5, 60], [0, 0])).toEqual([false, false]);
+  });
+
+  it("its own effects, as its goal is judged, and shows nothing but whether each is met", () => {
+    const happy: Edit = (source) => {
+      const goal = source.goals.find((g) => g.id === source.scenarios[0]!.goalIds[0])!;
+      goal.conditions = { field: "player.needs.happiness", operator: "greater_or_equal", value: 90 };
+      delete goal.failureConditions;
+    };
+    const game = play(rival, fullRules, happy);
+    const saved = structuredClone(game.state);
+    simulation(saved).world.agents[0]!.life!.activeEffects = [{
+      id: "effect-glad", sourceId: "effect-glad", sourceKind: "system", appliedWeek: 1, stacking: "refresh",
+      modifiers: [{ target: "player.needs.happiness", operation: "set", value: 95, sourceId: "effect-glad" }],
+      descriptionKey: "s216.title", visible: true,
+    }];
+    game.load(saved);
+    expect(game.view.rivals![0]!.milestones.map((m) => m.met)).toEqual([true]);
+    game.weeks(1);
+    const goal = game.kind.world.agents[0]!.goals[0]!;
+    expect(game.view.rivals![0]!.milestones.map((m) => m.met)).toEqual([goal.status === "completed" || goal.satisfiedThisWeek]);
+    expect(JSON.stringify(game.view.rivals)).not.toMatch(/effect-glad|cashCents|needs|attributes|currentValue/);
+  });
+});
+
+const answerable: Edit = (source) => {
+  (source as unknown as { events: unknown[] }).events = [{
+    id: "event-ask", category: "s216", weight: 0,
+    title: { key: "s216.ask", text: "Ask" }, description: { key: "s216.ask.d", text: "Ask" },
+    conditions: { field: "player.needs.energy", operator: "greater_or_equal", value: 0 }, tags: [],
+    choices: [
+      { id: "pay", labelKey: "s216.title", moneyCostCents: 1_000, outcomes: [{ outcome: { effects: [], messages: [] } }] },
+      { id: "dear", labelKey: "s216.title", moneyCostCents: 1_000_000_000, outcomes: [{ outcome: { effects: [], messages: [] } }] },
+    ],
+  }];
+};
+
+/** The rival with one action a week and the responses named waiting on it. */
+const waiting = (strategyId: string, choiceIds: string[][]) => {
+  const depth: Edit = (source) => { Object.assign(source.scenarios[0]!.rivals![0]!, { planningDepth: 1, strategyId }); };
+  const game = play(rival, fullRules, answerable, depth);
+  const saved = structuredClone(game.state);
+  simulation(saved).world.agents[0]!.life!.pendingEventResponses = choiceIds.map((availableChoiceIds, i) => ({
+    id: `pending-${i}`, eventId: "event-ask", rolledWeek: 0, presentWeek: 1, availableChoiceIds,
+  }));
+  return game.load(saved);
+};
+
+describe("S216 review — a rival answers what the player would have to", () => {
+  const rivalOf = (game: ReturnType<typeof play>) => game.kind.world.agents[0]!;
+
+  for (const strategyId of ["steady", "aggressive"]) {
+    it(`both of two, past a planning depth of one, and pays for them (${strategyId})`, () => {
+      const game = waiting(strategyId, [["pay", "dear"], ["pay"]]);
+      const before = rivalOf(game).actor.finances.cashCents;
+      game.weeks(1);
+      expect(rivalOf(game).life!.pendingEventResponses).toEqual([]);
+      expect(rivalOf(game).actor.finances.cashCents).toBeLessThanOrEqual(before - 2_000);
+    });
+  }
+
+  it("with the same consequences as the player's own answer, time cost included", () => {
+    const costly: Edit = (source) => {
+      answerable(source);
+      const event = (source.events as unknown as { choices: { timeCost?: number; outcomes: { outcome: { effects: unknown[] } }[] }[] }[])[0]!;
+      event.choices[0]!.timeCost = 2;
+      event.choices[0]!.outcomes[0]!.outcome.effects = [{ target: "player.skills.bookkeeping", operation: "add", value: 5, sourceId: "event-ask" }];
+    };
+    const game = play(rival, fullRules, costly);
+    const saved = structuredClone(game.state);
+    const kind = simulation(saved);
+    const pending = [{ id: "pending-0", eventId: "event-ask", rolledWeek: 0, presentWeek: 1, availableChoiceIds: ["pay"] }];
+    kind.pendingEventResponses = structuredClone(pending);
+    kind.world.agents[0]!.life!.pendingEventResponses = structuredClone(pending);
+    game.load(saved);
+    game.act("plan.add", { actionType: "respond_to_event", targetId: "pending-0", choiceId: "pay" });
+    expect(game.act("end_week").ok).toBe(true);
+    const given = (skills: Record<string, number>, effects: readonly StatusEffect[]) =>
+      [skills["bookkeeping"] ?? 0, effects.flatMap((e) => e.modifiers).filter((m) => m.sourceId === "event-ask")];
+    const mine = given(game.kind.player.skills, game.kind.activeEffects);
+    expect(mine).not.toEqual([0, []]);
+    expect(given(rivalOf(game).actor.skills, rivalOf(game).life!.activeEffects)).toEqual(mine);
+    expect(rivalOf(game).life!.pendingEventResponses).toEqual(game.kind.pendingEventResponses);
+  });
+
+  it("and counts a time cost it cannot meet as no answer", () => {
+    const long: Edit = (source) => {
+      answerable(source);
+      (source.events as unknown as { choices: { timeCost?: number }[] }[])[0]!.choices[0]!.timeCost = 10_000;
+    };
+    const game = play(rival, fullRules, long);
+    const saved = structuredClone(game.state);
+    simulation(saved).world.agents[0]!.life!.pendingEventResponses = [{ id: "pending-0", eventId: "event-ask", rolledWeek: 0, presentWeek: 1, availableChoiceIds: ["pay"] }];
+    game.load(saved).weeks(1);
+    expect(rivalOf(game).life!.pendingEventResponses).toHaveLength(1);
+    expect(game.kind.calendar.currentWeek).toBe(2);
+  });
+
+  it("and does nothing else while one has no answer it can give, without stopping the game", () => {
+    const game = waiting("steady", [["dear"]]);
+    game.weeks(2);
+    expect(rivalOf(game).life!.pendingEventResponses.map((p) => p.id)).toEqual(["pending-0"]);
+    expect(rivalOf(game).actor.career.pendingApplications).toEqual([]);
+    expect(rivalOf(game).actor.career.currentEmployment).toBeUndefined();
+    expect(game.kind.calendar.currentWeek).toBe(3);
+  });
+
+  it("the same from a save", () => {
+    const straight = waiting("steady", [["dear"], ["pay"]]);
+    const resumed = play(rival, fullRules, answerable).load(JSON.parse(JSON.stringify(straight.state)) as GameState);
+    const again = waiting("steady", [["dear"], ["pay"]]).load(resumed.state);
+    expect(again.weeks(2).state).toEqual(straight.weeks(2).state);
+  });
+});
+
+describe("S216 review — a rival is given the campaign's starting effects", () => {
+  it("as the player is", () => {
+    const effects: Edit = (source) => {
+      source.startingEffects = [{
+        id: "effect-start", sourceId: "effect-start", sourceKind: "system", appliedWeek: 1, stacking: "refresh",
+        modifiers: [], descriptionKey: "s216.title", visible: true,
+      }];
+    };
+    const kind = play(rival, fullRules, effects).kind;
+    expect(kind.world.agents[0]!.life!.activeEffects).toEqual(kind.activeEffects);
+  });
+});
+
+describe("S216 review — a rival's saved week is checked like the player's", () => {
+  const good = () => play(rival, fullRules).weeks(3).kind;
+  const broken = (change: (life: Record<string, unknown>) => void): boolean => {
+    const kind = JSON.parse(JSON.stringify(good())) as SimulationKindState;
+    change(kind.world.agents[0]!.life as unknown as Record<string, unknown>);
+    return validateSimulationState(kind);
+  };
+
+  it("accepts a real one, through JSON, and a save from before RivalLife", () => {
+    expect(validateSimulationState(JSON.parse(JSON.stringify(good())))).toBe(true);
+    const older = good();
+    delete older.world.agents[0]!.life;
+    expect(validateSimulationState(older)).toBe(true);
+  });
+
+  for (const field of ["activeEffects", "activeOpportunities", "scheduledEvents", "pendingEventResponses"]) {
+    it(`refuses a null or empty entry in ${field}`, () => {
+      expect(broken((life) => { life[field] = [null]; })).toBe(false);
+      expect(broken((life) => { life[field] = [{}]; })).toBe(false);
+    });
+  }
+
+  it("refuses a malformed save before anything reads it", () => {
+    const game = play(rival, fullRules).weeks(1);
+    expect(game.engine.deserialize(game.engine.serialize(game.state)).ok).toBe(true);
+    const bad = structuredClone(game.state);
+    (simulation(bad).world.agents[0]!.life as unknown as { activeEffects: unknown[] }).activeEffects = [null];
+    expect(game.engine.deserialize(game.engine.serialize(bad)).ok).toBe(false);
+  });
+
+  it("refuses a resolution that is not one", () => {
+    expect(broken((life) => { life["resolution"] = "banana"; })).toBe(false);
+    expect(broken((life) => { life["resolution"] = { resolution: "banana", goalsMet: [], goalsFailed: [], resolvedAtWeek: 1 }; })).toBe(false);
+    expect(broken((life) => { life["resolution"] = { resolution: "failed" }; })).toBe(false);
+  });
+});

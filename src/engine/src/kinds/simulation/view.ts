@@ -23,6 +23,7 @@ import type { GoalState } from "./state.js";
 import type { Modifier, SimulationResolution } from "./state.js";
 import { INVESTMENT_ACCOUNT_ID } from "./resolvers.js";
 import { planningFor, type SimulationPlanning } from "./planning.js";
+import { seat } from "./seat.js";
 import type { ProjectionAudience } from "../../core/projection/types.js";
 import type { LocKey } from "../../core/localization/types.js";
 import type { ActorIdentity, AttributeState, CredentialLevel, EducationState, CareerState, HousingState, InventoryItem, FinancialState, JobTier, NeedState } from "./actor.js";
@@ -267,7 +268,7 @@ function visibleRivals(state: SimulationKindState, content: SimulationCampaign):
   const advantages = (content.difficulties.find((d) => d.id === content.difficultyId)?.rivalStartingAdvantages ?? [])
     .map(({ target, operation, value }) => ({ target, operation, value }));
   return state.world.agents.map((agent) => {
-    const seated = { ...state, player: agent.actor, goals: agent.goals, activeEffects: agent.life?.activeEffects ?? [] };
+    const seated = agent.life ? seat(state, agent, agent.life) : { ...state, player: agent.actor, goals: agent.goals, activeEffects: [] };
     const milestones = agent.goals.flatMap((held) => {
       const condition = content.goals.find((g) => g.id === held.definitionId)?.conditions;
       if (!condition) return [];
