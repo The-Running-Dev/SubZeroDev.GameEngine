@@ -113,8 +113,10 @@ function playTurn(
   const taken: GameAction[] = [];
 
   while (taken.length < agent.planningDepth) {
+    const shown = planningFor(seated, "player", projection);
     const chosen = strategy.selectActions(projectPublicWorldState(seated), unseat(agent, seated), {
-      options: planningFor(seated, "player", projection).options,
+      options: shown.options,
+      takenHomes: (shown.taken ?? []).filter((t) => t.kind === "home").map((t) => t.targetId),
       taken,
       actor: seated.player,
       currentWeek: seated.calendar.currentWeek,

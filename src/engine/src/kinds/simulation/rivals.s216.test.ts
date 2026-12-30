@@ -8,6 +8,7 @@ import type { GameState, KindRegistry } from "../../core/kernel/types.js";
 import { buildCampaign } from "../../core/registry/build.js";
 import { buildValidatedContentRegistry } from "../../core/validation/tiered.js";
 import { stableLifeSource } from "../../campaigns/stable-life.js";
+import { AGENT_STRATEGIES } from "./agentStrategies.js";
 import { simulationKind } from "./kind.js";
 import { buildSimulationCampaign, type SimulationCampaignSource } from "./source.js";
 import type { SimulationKindState } from "./state.js";
@@ -319,6 +320,60 @@ describe("S216 — a rival moves up", () => {
     expect(rivalActor(play(rival, fullRules, unhappy).weeks(2).state).career.currentEmployment).toBeDefined();
     expect(afterAWeekWith(100_000)).toBe("housing-flat");
     expect(afterAWeekWith(0)).toBe("housing-default");
+  });
+});
+
+describe("S216 — a rival sets out for a home only when it can sign", () => {
+  const MOVE = { actionType: "move_housing", targetId: "housing-flat", timeCost: 4 } as const;
+  const AWAY = { ...MOVE, available: false, reasonCode: "wrong_location" };
+  const HERE = { ...MOVE, available: true };
+  const next = (location: string, remaining: number, takenHomes: string[], move: object, taken: string[] = ["work"]) => {
+    const game = play(rival, fullRules).weeks(1);
+    const actor = structuredClone(rivalActor(game.state));
+    const home = stableLifeSource.housing[0]!;
+    const job = buildSimulationCampaign(structuredClone(stableLifeSource)).content.jobs[0]!;
+    actor.currentLocationId = location;
+    actor.career.currentEmployment = { ...actor.career.currentEmployment!, jobId: job.id };
+    actor.finances.cashCents = 1_000_000;
+    actor.needs.happiness = 10;
+    actor.needs.satiety = 0;
+    const turn = {
+      actor,
+      takenHomes,
+      taken: taken.map((type) => ({ id: type, type, actorId: "rival", parameters: {} })),
+      options: [move, { actionType: "travel", targetId: "home", available: true }, { actionType: "work", available: true }],
+      currentWeek: 2,
+      remainingTimeUnits: remaining,
+      goals: [{ conditions: { field: "player.needs.happiness", operator: "greater_or_equal", value: 60 } }],
+      content: {
+        jobs: [{ ...job, compensation: { baseWeeklyPayCents: 1_000_000 }, schedule: { weeklyTimeCost: 6 } }],
+        courses: [], items: [], events: [],
+        locations: [
+          { id: "work", actionTypes: ["work", "rest"], connections: ["home"], travelTimeUnits: 1 },
+          { id: "home", actionTypes: ["move_housing"], connections: ["work"], travelTimeUnits: 1 },
+        ],
+        housing: [{ ...home, id: actor.housing.definitionId }, { ...home, id: "housing-flat", happinessModifier: home.happinessModifier + 10 }],
+      },
+      pendingEventResponses: [],
+    };
+    const [action] = AGENT_STRATEGIES["climber"]!.selectActions(undefined as never, undefined as never, turn as never);
+    return action && [action.type, action.targetId];
+  };
+
+  it("goes home when the move fits after the journey", () => {
+    expect(next("work", 5, [], AWAY)).toEqual(["travel", "home"]);
+  });
+
+  it("stays where it is when the move would not fit", () => {
+    expect(next("work", 4, [], AWAY)).toBeUndefined();
+  });
+
+  it("stays where it is when the home is already taken", () => {
+    expect(next("work", 20, ["housing-flat"], AWAY)).toBeUndefined();
+  });
+
+  it("signs before the shift when both fit", () => {
+    expect(next("home", 10, [], HERE, [])).toEqual(["move_housing", "housing-flat"]);
   });
 });
 
