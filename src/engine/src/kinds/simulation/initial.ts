@@ -139,16 +139,8 @@ function buildCalendar(campaign: SimulationCampaign): CalendarState {
   };
 }
 
-function buildPlayer(campaign: SimulationCampaign, scenario: ScenarioDefinition): PlayerState {
-  const backgrounds = findBackgrounds(campaign, scenario);
-  const housingDef = campaign.housing.find((h) => h.id === scenario.startingHousingId)!;
-
-  const attributes = Object.assign({}, ...backgrounds.map((b) => b.startingAttributes)) as PlayerState["attributes"];
-  const skills = Object.assign({}, ...backgrounds.map((b) => b.startingSkills)) as Record<string, number>;
-  const traits = [...new Set(backgrounds.flatMap((b) => b.startingTraits))];
-  const cashModifierCents = backgrounds.reduce((sum, b) => sum + b.startingCashModifierCents, 0);
-
-  const inventory: InventoryItem[] = scenario.startingInventory.map((entry, index) => {
+function startingInventory(campaign: SimulationCampaign, scenario: ScenarioDefinition): InventoryItem[] {
+  return scenario.startingInventory.map((entry, index) => {
     const itemDef = campaign.items.find((i) => i.id === entry.definitionId)!;
     return {
       instanceId: `item-${index}`,
@@ -161,6 +153,18 @@ function buildPlayer(campaign: SimulationCampaign, scenario: ScenarioDefinition)
       broken: false,
     };
   });
+}
+
+function buildPlayer(campaign: SimulationCampaign, scenario: ScenarioDefinition): PlayerState {
+  const backgrounds = findBackgrounds(campaign, scenario);
+  const housingDef = campaign.housing.find((h) => h.id === scenario.startingHousingId)!;
+
+  const attributes = Object.assign({}, ...backgrounds.map((b) => b.startingAttributes)) as PlayerState["attributes"];
+  const skills = Object.assign({}, ...backgrounds.map((b) => b.startingSkills)) as Record<string, number>;
+  const traits = [...new Set(backgrounds.flatMap((b) => b.startingTraits))];
+  const cashModifierCents = backgrounds.reduce((sum, b) => sum + b.startingCashModifierCents, 0);
+
+  const inventory = startingInventory(campaign, scenario);
 
   return {
     identity: {
@@ -309,7 +313,48 @@ function buildRivalActor(campaign: SimulationCampaign, scenario: ScenarioDefinit
   return applyInitialConditions(base, rival.initialConditions ?? []);
 }
 
+/** The most actions a rival plans in a week when its config names none. */
+const DEFAULT_PLANNING_DEPTH = 14;
+
+/** §7.18 — a rival that lives the whole week starts where the player does: the scenario's
+ *  cash and possessions, its background's traits, and only the advantage the difficulty
+ *  declares. */
+function buildFullRival(campaign: SimulationCampaign, scenario: ScenarioDefinition, rival: RivalConfig): AgentState {
+  const base = buildRivalActor(campaign, scenario, rival);
+  const advantages = campaign.difficulties.find((d) => d.id === campaign.difficultyId)?.rivalStartingAdvantages ?? [];
+  const actor = applyInitialConditions({
+    ...base,
+    finances: { ...base.finances, cashCents: scenario.startingCashCents + base.finances.cashCents },
+    inventory: startingInventory(campaign, scenario),
+  }, advantages);
+  return {
+    id: rival.agentId,
+    strategyId: rival.strategyId,
+    displayNameKey: rival.displayNameKey,
+    actor,
+    goals: startingGoals(campaign, scenario),
+    planningDepth: rival.planningDepth ?? DEFAULT_PLANNING_DEPTH,
+    strategy: {},
+    rngSeq: 0,
+    life: {
+      committedTimeUnits: 0,
+      spentTimeUnits: 0,
+      activeEffects: [...(campaign.startingEffects ?? []), ...traitStatusEffects(campaign, actor.traits)],
+      activeOpportunities: [],
+      scheduledEvents: [],
+      pendingEventResponses: [],
+      openings: [],
+      eventCooldowns: {},
+      firedUniqueEvents: [],
+      chainStates: [],
+      strangenessBase: 0,
+      resolution: null,
+    },
+  };
+}
+
 function buildAgents(campaign: SimulationCampaign, scenario: ScenarioDefinition): AgentState[] {
+  if (campaign.rivalRules === "full") return (scenario.rivals ?? []).map((rival) => buildFullRival(campaign, scenario, rival));
   return (scenario.rivals ?? []).map((rival) => ({
     id: rival.agentId,
     strategyId: rival.strategyId,

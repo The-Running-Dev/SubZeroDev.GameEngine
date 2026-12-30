@@ -7,7 +7,7 @@ slug: todo
 <!-- Generated from design/30-slices.md by build/ConvertTo-HumanDocumentation.ps1. Do not edit directly. -->
 
 **Status:** Delivery ledger. All <!-- fact:landed-count -->125<!-- /fact --> W-numbered units have landed or been cancelled, and each
-is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->95<!-- /fact --> slices from S121 on are `## S<n>` sections above
+is retired to one row under [Landed](#landed). The <!-- fact:live-slices -->96<!-- /fact --> slices from S121 on are `## S<n>` sections above
 *Landed*, in the agent kit's slice format; each reads `Status: todo` until the pull request that
 builds it sets `Status: done`. S121–S128 fix the reproduced defects of the 2026-10-03 repository
 review, planned in
@@ -3386,6 +3386,21 @@ Acceptance:
   - S215.13 Overtime counts. Severance, business income and event rewards do not.
   - S215.14 A campaign without the rule accepts and refuses the loans it did.
 Out of scope: Credit scores, repayment schedules and lenders of different kinds.
+
+## S216 — A Rival Races the Player
+
+Status: done
+Delivers: A player races a rival that works, studies, is promoted and can win by the player's
+          rules (contract §7.18).
+Touches: the simulation kind
+Depends on: S212
+Acceptance:
+  - S216.1 Without `rivalRules` a campaign's rivals behave and are shaped as before.
+  - S216.2 A rival's week leaves the player's unchanged where nothing is contested.
+  - S216.3 The same seed and inputs replay identically, and a saved game continues exactly.
+  - S216.4 A position a rival holds is refused to the player.
+  - S216.5 The view carries a rival's public progress and nothing private.
+Out of scope: `rivalInformationAccess`; rival businesses and projects beyond S101.
 
 ## Landed
 

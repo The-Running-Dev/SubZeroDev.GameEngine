@@ -387,6 +387,10 @@ function requirementUnmetError(): ActionValidation {
   return invalid("requirement_unmet", "core.reason.requirement_unmet");
 }
 
+function positionFilledError(): ActionValidation {
+  return invalid("position_filled", "simulation.reason.position_filled");
+}
+
 /** Applies to every resolver below that has no money cost of its own (§10's own callout
  *  in `reasons.ts`: no path here can produce `insufficient_funds` yet). */
 const NO_MONEY_COST: Cents = 0;
@@ -481,6 +485,17 @@ function actorAddressPrefix(actorId: string): string {
   return actorId === "player" ? "player" : `world.agents.${actorId}.actor`;
 }
 
+/** §7.18 — how many of the other actors the predicate holds for. Under `rivalRules: "full"`
+ *  only; `state.world.agents` is everyone but the actor seated at `state.player`. */
+function heldByOthers(state: SimulationKindState, campaign: SimulationCampaign, holds: (actor: ActorState) => boolean): number {
+  return campaign.rivalRules === "full" ? state.world.agents.filter((a) => holds(a.actor)).length : 0;
+}
+
+export function positionFilled(state: SimulationKindState, campaign: SimulationCampaign, jobId: string): boolean {
+  const positions = campaign.jobs.find((j) => j.id === jobId)?.positionsAvailable;
+  return positions !== undefined && heldByOthers(state, campaign, (a) => a.career.currentEmployment?.jobId === jobId) >= positions;
+}
+
 export const applyForJobResolver: ActionResolver = {
   canExecute: (state, action, ctx): ActionValidation => {
     const campaign = simulationCampaign(ctx);
@@ -492,6 +507,7 @@ export const applyForJobResolver: ActionResolver = {
     if (!location || !location.actionTypes.includes("apply_for_job")) return wrongLocationError();
     const opening = state.world.jobMarket.openings.find((o) => o.jobId === job.id);
     if (!opening) return requirementUnmetError();
+    if (positionFilled(state, campaign, job.id)) return positionFilledError();
     if (actor.career.pendingApplications.some((a) => a.jobId === job.id)) return requirementUnmetError();
     if (campaign.employmentRules?.allowJobChange === true && actor.career.currentEmployment?.jobId === job.id) return requirementUnmetError();
     for (const requirement of job.requirements) {
@@ -720,6 +736,8 @@ export const enrollCourseResolver: ActionResolver = pricedByCampaign("enroll_cou
     if (!course) return invalid("unknown_action", "core.reason.unknown_action");
     if (!locationAllows(state, campaign, "enroll_course")) return wrongLocationError();
     if (activeEnrollment(state, course.id)) return requirementUnmetError();
+    if (course.seatsAvailable !== undefined && heldByOthers(state, campaign, (a) =>
+      a.education.enrollments.some((e) => e.courseId === course.id && e.status === "active")) >= course.seatsAvailable) return positionFilledError();
     for (const requirement of course.requirements) {
       if (!evaluateSimulationCondition(requirement.condition, state)) {
         return invalid(requirement.failureCode, requirement.messageKey);
@@ -932,6 +950,7 @@ export const moveHousingResolver: ActionResolver = {
     if (!def) return invalid("unknown_action", "core.reason.unknown_action");
     if (!locationAllows(state, campaign, "move_housing")) return wrongLocationError();
     if (def.id === state.player.housing.definitionId) return requirementUnmetError();
+    if (def.unitsAvailable !== undefined && heldByOthers(state, campaign, (a) => a.housing.definitionId === def.id) >= def.unitsAvailable) return positionFilledError();
     if (state.player.housing.overdueRentCents > 0) return requirementUnmetError();
     for (const requirement of def.requirements) {
       if (!evaluateSimulationCondition(requirement.condition, state)) {
@@ -1539,6 +1558,8 @@ export const travelResolver: ActionResolver = {
     if (!locationAllows(state, campaign, "travel")) return wrongLocationError();
     const current = campaign.locations.find((l) => l.id === state.player.currentLocationId);
     if (!current?.connections.includes(target.id)) return wrongLocationError();
+    if (campaign.locationUnlocks === "enforced" && target.unlockedBy !== undefined
+      && !evaluateSimulationCondition(target.unlockedBy, state)) return requirementUnmetError();
     if (availableTimeUnits(state) < target.travelTimeUnits) return insufficientTimeError();
     return { valid: true, errors: [], warnings: [], calculatedTimeCost: target.travelTimeUnits, calculatedMoneyCostCents: NO_MONEY_COST };
   },
@@ -1777,6 +1798,8 @@ export const acceptOpportunityResolver: ActionResolver = pricedByCampaign("accep
     const opportunity = findOpportunity(state, action.targetId);
     if (!opportunity) return invalid("unknown_action", "core.reason.unknown_action");
     const def = simulationCampaign(ctx).opportunities.find((d) => d.id === opportunity.definitionId);
+    if ((opportunity.kind === "job_offer" || opportunity.kind === "promotion")
+      && positionFilled(state, simulationCampaign(ctx), opportunity.targetId)) return positionFilledError();
     const unmet = firstUnmetRequirement(def?.requirements, state);
     if (unmet) return invalid(unmet.failureCode, unmet.messageKey);
     return { valid: true, errors: [], warnings: [], calculatedTimeCost: 0, calculatedMoneyCostCents: NO_MONEY_COST };

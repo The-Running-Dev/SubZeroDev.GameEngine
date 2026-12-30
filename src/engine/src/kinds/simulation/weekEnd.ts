@@ -8,38 +8,9 @@ import type { OutcomeMessage, StateChange } from "../../core/kernel/reasons.js";
 import type { SimulationCampaign } from "./campaign.js";
 import { runEndOfWeek, type EndOfWeekWorld, type WeekFigures } from "./endOfWeek.js";
 import { SIMULATION_EVENTS } from "./events.js";
+import { foldCounters } from "./rules.js";
 import { jobCommitment, passedThresholds, runStartOfWeek, uncommittedFlag } from "./startOfWeek.js";
 import type { SimulationKindState } from "./state.js";
-
-/**
- * §6.2's **automatic** half of `counters`: one increment of `counters[change.reason]` per
- * emitted `StateChange`. The reason-code vocabulary is already a taxonomy of things that
- * happen, so "times evicted" and "checks failed" come free rather than needing a bespoke
- * counter each. The explicit half — a `"counter"`-type `Reward` (§7.1) — is separate and
- * unwired.
- *
- * Folding produces **no `StateChange` of its own**, deliberately: a counter that audited
- * itself would count its own audit record, and every emitted change would then emit
- * another. The count is bookkeeping *about* the audit trail, not part of it.
- *
- * Rebuilt in sorted key order per §2's sorted-iteration rule. `canonicalStringify` already
- * sorts keys, so this cannot change `serialize()` output — it is here because §2 states the
- * rule over `counters` (§6.2 calls it "the newest and the easiest to forget"), and a reader
- * should not have to know the serializer's behaviour to see the rule being kept.
- */
-function foldCounters(state: SimulationKindState, changes: readonly StateChange[]): SimulationKindState {
-  if (changes.length === 0) return state;
-
-  const tallied: Record<string, number> = { ...state.player.counters };
-  for (const change of changes) {
-    tallied[change.reason] = (tallied[change.reason] ?? 0) + 1;
-  }
-
-  const counters: Record<string, number> = {};
-  for (const key of Object.keys(tallied).sort()) counters[key] = tallied[key]!;
-
-  return { ...state, player: { ...state.player, counters } };
-}
 
 /** §7.15 — the week's commitments the player did not choose, as changes. `time_commit` has
  *  already applied them. */
@@ -64,7 +35,10 @@ function commitmentChanges(state: SimulationKindState, content: SimulationCampai
 }
 
 /** What only a played week has: the draws and what the player did to get here. */
-export type WeekEndDraws = Pick<EndOfWeekWorld, "rng" | "checkRng" | "weekStartEmployment" | "acceptedOffers">;
+export type WeekEndDraws = Pick<EndOfWeekWorld, "rng" | "checkRng" | "weekStartEmployment" | "acceptedOffers" | "held" | "denied" | "margin"> & {
+  /** §7.18 — a rival has no week limit, newspaper or profile to unlock into. */
+  rival?: boolean;
+};
 
 export function resolveWeekEnd(
   resolved: SimulationKindState,
@@ -92,16 +66,17 @@ export function resolveWeekEnd(
   // `end_week` already spent on resolvers, or adding a planned action would silently
   // reroll the week's events. `seq` keeps successive weeks on different streams.
   const scenario = content.scenarios.find((s) => s.id === content.scenarioId);
+  const { rival = false, ...drawn } = draws;
   const endOfWeekResult = runEndOfWeek(
     working, emit, content.goals, content.goalFailurePrecedence,
     content.jobs, content.courses, content.items,
     {
       events: content.events,
       opportunities: content.opportunities,
-      headlines: content.headlines,
-      achievements: content.achievements,
+      headlines: rival ? [] : content.headlines,
+      achievements: rival ? [] : content.achievements,
       businesses: content.businesses,
-      ...(scenario?.weekLimit !== undefined ? { weekLimit: scenario.weekLimit } : {}),
+      ...(!rival && scenario?.weekLimit !== undefined ? { weekLimit: scenario.weekLimit } : {}),
       ...(content.relationshipDrift !== undefined ? { relationshipDrift: content.relationshipDrift } : {}),
       ...(content.attendanceTracking !== undefined ? { attendanceTracking: content.attendanceTracking } : {}),
       ...(content.needDriftPerWeek !== undefined ? { needDriftPerWeek: content.needDriftPerWeek } : {}),
@@ -111,7 +86,7 @@ export function resolveWeekEnd(
       ...(content.performanceWorkBonus !== undefined ? { performanceWorkBonus: content.performanceWorkBonus } : {}),
       ...(content.strangenessPerEvent !== undefined ? { strangenessPerEvent: content.strangenessPerEvent } : {}),
       ...(content.eventChains !== undefined ? { eventChains: content.eventChains } : {}),
-      ...draws,
+      ...drawn,
       campaign: content,
     },
   );

@@ -99,7 +99,7 @@ import { SIMULATION_EVENTS } from "./events.js";
 import { collectModifiers, combineModifiers, insertStatusEffect } from "./modifiers.js";
 import { governingMaintenanceRule } from "./resolvers.js";
 import {
-  actsThenAsks, applyNeedDeltas, awardCredential, endEmployment, eventRewardApplies, grantRewards, isUsable, offerOpportunity, passed, reachTier, recordPay, recoverable,
+  actsThenAsks, applyNeedDeltas, awardCredential, checkChance, endEmployment, eventRewardApplies, grantRewards, isUsable, offerOpportunity, passed, reachTier, recordPay, recoverable,
   rollCheck, syncOverdueBalance, takeJob,
   type CheckDegree,
 } from "./rules.js";
@@ -432,7 +432,19 @@ function resolveApplications(
   const employmentByActor = new Map<string, JobDefinition>();
   const allowJobChange = campaign?.employmentRules?.allowJobChange === true;
   let openings = state.world.jobMarket.openings;
-  for (const { actorId, job } of offers) employmentByActor.set(actorId, job);
+  // §7.18 — a position another actor holds, or beat this one to, hires nobody.
+  for (const [jobId, applicants] of dueByJob) {
+    if (!world.denied?.has(jobId)) continue;
+    dueByJob.delete(jobId);
+    for (const applicant of applicants) {
+      if (applicant.actorId !== "player") continue;
+      changes.push({ path: `player.career.pendingApplications.${jobId}.outcome`, op: "set", value: "position_filled", reason: "position_filled", visible: true });
+      messages.push({ key: "simulation.reason.position_filled", visible: true });
+    }
+  }
+  for (const { actorId, job } of offers) {
+    if (!world.denied?.has(job.id)) employmentByActor.set(actorId, job);
+  }
 
   const jobIds = [...dueByJob.keys()].sort((a, b) => a.localeCompare(b, "en-US-POSIX"));
   for (const jobId of jobIds) {
@@ -452,7 +464,9 @@ function resolveApplications(
     if (check && world.checkRng) {
       eligible = eligible.filter((a) => {
         const seat = a.actorId === "player" ? state : { ...state, player: { ...state.player, ...actorFor(actorRefs, a.actorId) } };
-        if (passed(rollCheck(seat, check, world.checkRng!(`${a.actorId}.hiring.${jobId}`)))) return true;
+        const key = `${a.actorId}.hiring.${jobId}`;
+        world.margin?.(jobId, checkChance(seat, check) - world.checkRng!(key).nextPercent());
+        if (passed(rollCheck(seat, check, world.checkRng!(key)))) return true;
         const prefix = a.actorId === "player" ? "player" : `world.agents.${a.actorId}.actor`;
         const visible = a.actorId === "player";
         changes.push({ path: `${prefix}.career.pendingApplications.${jobId}.outcome`, op: "set", value: "rejected", reason: "hiring_check_failed", visible });
@@ -545,7 +559,12 @@ function advanceEmployment(
     ? clamp(employment.performance + workBonus, 0, 100)
     : clamp(Math.round(employment.performance + driftRate * (job.performance.weeklyDriftToward - employment.performance)), 0, 100);
 
-  let next: Employment = { ...employment, performance };
+  // §7.18 — a held week builds no tenure, in the job or in all, and raises no performance.
+  const held = world.held === true;
+  const tenure = state.player.career.totalWeeksEmployed + (held ? 0 : 1);
+  let next: Employment = held
+    ? { ...employment, performance: Math.min(employment.performance, performance), startedWeek: employment.startedWeek + 1 }
+    : { ...employment, performance };
   const changes: StateChange[] = [];
 
   if (attendanceConfig !== undefined) {
@@ -576,11 +595,11 @@ function advanceEmployment(
     }
     const fired = broken.find((rule) => warnings > rule.warningsBeforeTermination);
     if (fired) {
-      const held: SimulationKindState = {
+      const dismissed: SimulationKindState = {
         ...current,
-        player: { ...current.player, career: { ...current.player.career, currentEmployment: next, totalWeeksEmployed: state.player.career.totalWeeksEmployed + 1 } },
+        player: { ...current.player, career: { ...current.player.career, currentEmployment: next, totalWeeksEmployed: tenure } },
       };
-      let player = endEmployment(held.player, jobs, state.calendar.currentWeek, fired.code);
+      let player = endEmployment(dismissed.player, jobs, state.calendar.currentWeek, fired.code);
       changes.push({ path: "player.career.currentEmployment.jobId", op: "set", value: "", previous: job.id, reason: "job_terminated", visible: true });
       messages.push({ key: fired.messageKey, visible: true });
       const severance = (fired.severanceWeeks ?? 0) * (world.weekStartEmployment ?? next).weeklyPayCents;
@@ -589,7 +608,7 @@ function advanceEmployment(
         player = { ...player, finances: { ...player.finances, cashCents: before + severance } };
         changes.push({ path: "player.finances.cashCents", op: "increment", value: severance, previous: before, reason: "severance_paid", visible: true });
       }
-      return { state: { ...held, player }, changes, messages };
+      return { state: { ...dismissed, player }, changes, messages };
     }
     if (broken.length > 0) messages.push({ key: "simulation.reason.termination_warning", visible: true });
   }
@@ -599,13 +618,16 @@ function advanceEmployment(
       ...state,
       player: {
         ...state.player,
-        career: { ...state.player.career, currentEmployment: next, totalWeeksEmployed: state.player.career.totalWeeksEmployed + 1 },
+        career: { ...state.player.career, currentEmployment: next, totalWeeksEmployed: tenure },
       },
     },
     changes,
     messages,
   };
 }
+
+/** Set on an actor once it has been told a post is taken, until the post is free again. */
+export const postTakenFlag = (jobId: string): string => `post_taken:${jobId}`;
 
 /** The first promotion path the held job's judged week qualifies for. Conditions read the
  *  state as the week ended, before judgement; `startedWeek` and `performance` are the judged job's. */
@@ -626,20 +648,35 @@ function promote(
 
   let tiered = judged.player;
   let next: Employment = current;
+  /** Posts this week's promotion was kept from, not reported while they stayed taken. */
+  const blocked: string[] = [];
   for (const path of job.promotionPaths) {
-    if (path.contested) continue;
+    if (path.contested && campaign?.rivalRules !== "full") continue;
     if (state.calendar.currentWeek - employment.startedWeek < path.minimumWeeksInRole) continue;
     if (performance < path.minimumPerformance) continue;
     if (!path.requirements.every((r) => evaluateSimulationCondition(r.condition, state))) continue;
+    // §7.18 — a post someone else holds is reported once, not every week it stays taken.
+    if (world.denied?.has(path.toJobId)) {
+      const possible = campaign?.checks !== "roll" || path.baseChance > 0;
+      if (possible && state.player.flags[postTakenFlag(path.toJobId)] !== true) {
+        blocked.push(path.toJobId);
+        changes.push({ path: `player.career.promotion.${path.toJobId}.outcome`, op: "set", value: "position_filled", reason: "position_filled", visible: true });
+        messages.push({ key: "simulation.reason.position_filled", visible: true });
+      }
+      continue;
+    }
     const target = findJob(jobs, path.toJobId);
     if (!target) continue;
     // §7.16 — `baseChance` is a percentage; a missed roll means no promotion this week.
-    if (campaign?.checks === "roll" && path.baseChance < 100 && world.checkRng) {
-      if (path.baseChance <= 0 || world.checkRng(`player.promotion.${target.id}`).nextPercent() > path.baseChance) {
+    if (campaign?.checks === "roll" && world.checkRng) {
+      // Certain and impossible promotions draw nothing; a certain one clears its chance by the whole of it.
+      const roll = path.baseChance < 100 && path.baseChance > 0 ? world.checkRng(`player.promotion.${target.id}`).nextPercent() : 0;
+      if (path.baseChance <= 0 || roll > path.baseChance) {
         changes.push({ path: `player.career.promotion.${target.id}.outcome`, op: "set", value: "passed_over", reason: "promotion_check_failed", visible: true });
         messages.push({ key: "simulation.reason.promotion_check_failed", visible: true });
         break;
       }
+      world.margin?.(target.id, path.baseChance - roll);
     }
     const corrected = campaign?.corrections === "apply";
     const reached = corrected ? reachTier(state.player, target, "player", true) : { actor: state.player, changes: [] };
@@ -662,6 +699,10 @@ function promote(
       ...(campaign?.employmentRules ? { warnings: 0, attendanceRatio: 100 } : {}),
     };
     break;
+  }
+
+  if (blocked.length > 0) {
+    tiered = { ...tiered, flags: { ...tiered.flags, ...Object.fromEntries(blocked.map((id) => [postTakenFlag(id), true])) } };
   }
 
   return {
@@ -689,7 +730,8 @@ function employment(
   const judged = advanceEmployment(state, jobs, attendanceConfig, world.performanceDriftRate, world.performanceWorkBonus, world);
   const changes: StateChange[] = [];
   const messages: OutcomeMessage[] = [];
-  const resolved = resolveApplications(judged.state, jobs, emit, world, changes, messages);
+  // Held, an application stays pending and is taken up the first week it is not (§7.18).
+  const resolved = world.held === true ? judged.state : resolveApplications(judged.state, jobs, emit, world, changes, messages);
   changes.push(...judged.changes);
   messages.push(...judged.messages);
 
@@ -697,7 +739,7 @@ function employment(
   const after = resolved.player.career.currentEmployment;
   const changed = after?.jobId !== before?.jobId;
   let next = resolved;
-  if (!changed && after !== undefined) {
+  if (!changed && after !== undefined && world.held !== true) {
     // A promotion is decided on the career the week was worked with: this week is not yet
     // counted in `totalWeeksEmployed`, so a requirement on it is met a week after it is reached.
     const { totalWeeksEmployed } = state.player.career;
@@ -770,6 +812,7 @@ function education(
   state: SimulationKindState,
   courses: readonly CourseDefinition[],
   campaign?: SimulationCampaign,
+  held = false,
 ): { state: SimulationKindState; changes: StateChange[] } {
   let working = state;
   const changes: StateChange[] = [];
@@ -808,6 +851,12 @@ function education(
       });
       if (!failedCourseIds.includes(course.id)) failedCourseIds = [...failedCourseIds, course.id];
       changes.push({ path: `player.education.enrollments.${course.id}.status`, op: "set", value: "failed", previous: "active", reason: "education_course_failed", visible: true });
+      continue;
+    }
+
+    // Held, a course that would be passed waits to be judged (§7.18).
+    if (held) {
+      nextEnrollments.push(after);
       continue;
     }
 
@@ -1898,6 +1947,7 @@ function goals(
   goalDefs: readonly GoalDefinition[],
   precedence: GoalFailurePrecedence,
   emit: ResolutionEmitter,
+  heldBack = false,
 ): SimulationKindState {
   const nextGoals: GoalState[] = state.goals.map((goal) => {
     if (goal.status !== "active") return goal;
@@ -1912,6 +1962,9 @@ function goals(
     if (failed && precedence === "failure_wins") {
       return { ...goal, satisfiedThisWeek: false, consecutiveWeeksSatisfied: 0 };
     }
+
+    // §7.18 — a held week does not count towards a run; above, it breaks one as any week does.
+    if (heldBack) return goal;
 
     const consecutiveWeeksSatisfied = goal.consecutiveWeeksSatisfied + 1;
     const firstSatisfiedWeek = goal.firstSatisfiedWeek ?? state.calendar.currentWeek;
@@ -2091,6 +2144,13 @@ export interface EndOfWeekWorld {
   acceptedOffers?: Readonly<Record<string, string>>;
   /** A check's own stream, keyed by actor and subject (§7.16). */
   checkRng?: (key: string) => RngHandle;
+  /** §7.18 — this actor ends the week still owing an answer it could not give. Nothing is
+   *  awarded to it; what the week takes, it takes. */
+  held?: boolean;
+  /** §7.18 — jobs this actor cannot take up this week. */
+  denied?: ReadonlySet<string>;
+  /** §7.18 — how far this actor's roll for a job cleared its chance. */
+  margin?: (jobId: string, margin: number) => void;
   events?: readonly EventDefinition[];
   opportunities?: readonly OpportunityDefinition[];
   headlines?: readonly HeadlineDefinition[];
@@ -2217,12 +2277,13 @@ const END_OF_WEEK_SYSTEMS: readonly SystemEntry<EndOfWeekFrame>[] = [
     };
   }),
   traced("education", (frame) => ({
-    ...withChanges(frame, education(frame.state, frame.courses, frame.world.campaign)),
+    ...withChanges(frame, education(frame.state, frame.courses, frame.world.campaign, frame.world.held)),
     figures: { ...frame.figures, courseStress: frame.state.player.needs.stress },
   })),
   traced("finance_income", (frame) => {
     const paid = financeIncome(
-      frame.state, frame.jobs, frame.paidFor, frame.world.campaign?.employmentRules?.payRequiresAttendance === true,
+      // Held, no wage is paid (§7.18).
+      frame.state, frame.jobs, frame.world.held === true ? null : frame.paidFor, frame.world.campaign?.employmentRules?.payRequiresAttendance === true,
     );
     const wages = paid.changes.reduce((sum, change) => sum + (change.value as number), 0);
     return withChanges(frame, { ...paid, state: recordPay(paid.state, wages, frame.world.campaign?.borrowing) });
@@ -2262,7 +2323,7 @@ const END_OF_WEEK_SYSTEMS: readonly SystemEntry<EndOfWeekFrame>[] = [
   }),
   traced("headline", (frame) => withChanges(frame, headline(frame.state, frame.world.headlines ?? []))),
   traced("goals", (frame) => {
-    const next = goals(frame.state, frame.goalDefs, frame.goalFailurePrecedence, frame.emit);
+    const next = goals(frame.state, frame.goalDefs, frame.goalFailurePrecedence, frame.emit, frame.world.held);
     const campaign = frame.world.campaign;
     if (campaign?.rewards !== "all") return plain(frame, next);
     // §7.16 — a goal completed this week grants its rewards.

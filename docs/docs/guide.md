@@ -4,7 +4,7 @@ sidebar_position: 1
 sidebar_label: Developer Guide
 ---
 
-<!-- design-digest: 86346aaa4d802139f6943572ed5fb3468c1d0fad836f807da5b159f8198d1db9 -->
+<!-- design-digest: 001f32c0758ec5ae6cc6786c664afe5bbc4f7457259106404f0fa146236a5769 -->
 
 > Generated from `design/` by `/make-human-docs`. Do not edit by hand — edit the
 > design docs and regenerate. `/reconcile` reports when this has gone stale.
@@ -1141,6 +1141,13 @@ holding a duplicate reward.
 
 The full state, content-definition, and reason-code catalogue is in
 [Simulation Kind](/docs/engine/simulation-kind).
+
+**A campaign can make a rival live the whole week.** With `rivalRules: "full"` each rival has its
+own time, events and goals, plans its week under the player's rules without knowing how its rolls
+will fall, competes for
+jobs, course seats and homes, and can win a classic scenario. Like the player, it can do nothing
+else while an event waits for an answer. The player sees only its public
+progress. See [week rules](/docs/engine/simulation-kind/content-definition-types).
 
 ### Week rules a campaign opts into
 

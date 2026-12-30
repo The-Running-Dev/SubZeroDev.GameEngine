@@ -215,6 +215,15 @@ export interface SimulationCampaign {
   rewards?: "all";
   /** §7.16. `"strict"` has `plan.add` refuse what the post-plan state would refuse. */
   planValidation?: "strict";
+  /** §7.18 — `"full"`: a rival lives the whole week through the player's own rules, finite
+   *  positions, seats and homes are shared, and contested promotion paths are rolled. Absent
+   *  leaves a rival the application-only seam. */
+  rivalRules?: "full";
+  /** §7.18 — the `difficulties` entry in play. Its `rivalStartingAdvantages` are the only
+   *  advantage a rival gets. */
+  difficultyId?: string;
+  /** §7.18 — `"enforced"`: travel to a location whose `unlockedBy` does not hold is refused. */
+  locationUnlocks?: "enforced";
   /** §7.16. `"weekly"` applies the home's need modifiers each week. */
   housingEffects?: "weekly";
   /** §7.16. Weekly interest on `debtCents`, in basis points. */

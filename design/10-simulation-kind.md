@@ -110,6 +110,8 @@
 
 ### 7.17 A Limit on Borrowing (S215)
 
+### 7.18 Rivals That Live the Week (S216)
+
 ## 8. Conditions and Requirements
 
 ### 8.1 Requirements

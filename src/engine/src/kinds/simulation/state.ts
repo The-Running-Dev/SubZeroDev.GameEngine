@@ -243,7 +243,10 @@ export interface GoalState {
  * `outcome.ts` imports it back the same direction every other state type travels.
  */
 export interface SimulationResolution {
-  resolution: "goals_met" | "failed" | "week_limit_reached";
+  /** `"rival_won"`: in `classic` mode a rival finished first (§7.18). */
+  resolution: "goals_met" | "failed" | "week_limit_reached" | "rival_won";
+  /** The `AgentState.id` behind `"rival_won"`. */
+  winnerId?: string;
   /** Completed `GoalDefinition` ids, sorted. */
   goalsMet: readonly string[];
   /** Failed `GoalDefinition` ids, sorted. */
@@ -347,6 +350,27 @@ export interface AgentState {
    *  once per draw its `AgentStrategy.selectActions` (`content.ts` §7.10) takes, if it takes
    *  any. */
   rngSeq: number;
+
+  /** §7.18 — the rest of what one actor's week runs on, under `rivalRules: "full"`. */
+  life?: RivalLife;
+}
+
+/** The parts of `SimulationKindState` that belong to the person living the week rather than
+ *  to the world, held for each rival so its week can never move the player's. */
+export interface RivalLife {
+  committedTimeUnits: number;
+  spentTimeUnits: number;
+  activeEffects: StatusEffect[];
+  activeOpportunities: Opportunity[];
+  scheduledEvents: ScheduledEvent[];
+  pendingEventResponses: PendingEventResponse[];
+  openings: JobOpening[];
+  eventCooldowns: Record<string, number>;
+  firedUniqueEvents: string[];
+  chainStates: EventChainState[];
+  strangenessBase: number;
+  /** `null` while the rival is still playing. */
+  resolution: SimulationResolution | null;
 }
 
 // ---------------------------------------------------------------------------

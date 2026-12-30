@@ -196,4 +196,6 @@
 
 ## S215 — Lend Only What Recent Pay Supports
 
+## S216 — A Rival Races the Player
+
 ## Landed

@@ -487,6 +487,8 @@ const SWITCHES: readonly (readonly [keyof SimulationCampaign, string])[] = [
   ["planValidation", "strict"],
   ["housingEffects", "weekly"],
   ["traitEffects", "apply"],
+  ["rivalRules", "full"],
+  ["locationUnlocks", "enforced"],
   ["corrections", "apply"],
 ];
 
@@ -513,6 +515,17 @@ function validateWeekRules(content: SimulationCampaign): ValidationError[] {
   for (const field of new Set(SWITCHES.map(([name]) => name))) {
     const value: unknown = content[field];
     if (value !== undefined && !SWITCHES.some(([name, accepted]) => name === field && accepted === value)) bad(field);
+  }
+
+  const difficulty: unknown = content.difficultyId;
+  if (difficulty !== undefined && !content.difficulties.some((d) => d.id === difficulty)) {
+    errors.push(error("dangling_reference", String(difficulty)));
+  }
+  for (const scenario of content.scenarios) {
+    for (const rival of scenario.rivals ?? []) {
+      const depth: unknown = rival.planningDepth;
+      if (depth !== undefined && !satisfies(depth, "positive_integer")) bad(`scenarios.${scenario.id}.rivals.${rival.agentId}.planningDepth`);
+    }
   }
 
   const rules: unknown = content.employmentRules;
