@@ -20,11 +20,13 @@ import type { ProjectionContext } from "../../core/kernel/types.js";
 import { evaluateSimulationCondition, resolveField } from "./conditions.js";
 import { simulationContent, type SimulationCampaign } from "./campaign.js";
 import type { GoalState } from "./state.js";
+import type { Modifier, SimulationResolution } from "./state.js";
 import { INVESTMENT_ACCOUNT_ID } from "./resolvers.js";
 import { planningFor, type SimulationPlanning } from "./planning.js";
+import { seat } from "./seat.js";
 import type { ProjectionAudience } from "../../core/projection/types.js";
 import type { LocKey } from "../../core/localization/types.js";
-import type { ActorIdentity, AttributeState, EducationState, CareerState, HousingState, InventoryItem, FinancialState, NeedState } from "./actor.js";
+import type { ActorIdentity, AttributeState, CredentialLevel, EducationState, CareerState, HousingState, InventoryItem, FinancialState, JobTier, NeedState } from "./actor.js";
 import type { ActionType, GameAction } from "./plan.js";
 import type {
   Cents,
@@ -39,6 +41,7 @@ import type {
 } from "./state.js";
 import { demandBand, unaddressedPendingResponses } from "./state.js";
 import { ACTION_TYPES } from "./plan.js";
+import { savingsOpen } from "./rules.js";
 import type { SimulationKindState } from "./state.js";
 import { resolveEffectiveAttributes, resolveEffectiveNeeds, resolveEffectiveReputation, resolveEffectiveSkills } from "./derived.js";
 
@@ -75,6 +78,26 @@ export interface VisibleGoal {
   consecutiveWeeksSatisfied: number;
   requiredDurationWeeks?: number;
   progressNotes: GoalProgressNote[];
+}
+
+/** What anyone can know of a rival: its work, its learning and how far along it is. Never
+ *  its money, needs, plan or strategy. */
+export interface VisibleRival {
+  id: string;
+  displayNameKey: LocKey;
+  status: "playing" | "won" | "out";
+  jobId?: string;
+  highestTierAchieved: JobTier;
+  credentialLevels: CredentialLevel[];
+  /** The conditions of its goals that hold now, out of all of them. */
+  milestonesMet: number;
+  milestonesTotal: number;
+  /** Which of them hold, in the order the goal states them: `index` is the position in the
+   *  goal's top-level `all`, or 0 where its condition is a single one. Says nothing of the
+   *  value behind it. */
+  milestones: { goalId: string; index: number; met: boolean }[];
+  /** What the difficulty in play declares the rival started with. */
+  advantages: { target: string; operation: Modifier["operation"]; value: number }[];
 }
 
 export interface PublicLocationState {
@@ -142,6 +165,13 @@ export interface SimulationView {
   /** §9.1 — what the plan costs, what can be added to it, and what the week's end charges
    *  and pays. */
   planning: SimulationPlanning;
+
+  /** §7.18 — each rival's public progress, under `rivalRules: "full"`. */
+  rivals?: VisibleRival[];
+
+  /** §7.18 — how the player's game ended, and who won it where a rival did. Under
+   *  `rivalRules: "full"` only, and absent while the game is active. */
+  resolution?: { resolution: SimulationResolution["resolution"]; winnerId?: string };
 
   world: {
     locations: PublicLocationState[];
@@ -231,6 +261,38 @@ function visibleGoals(state: SimulationKindState, content: SimulationCampaign): 
   }));
 }
 
+function ownResolution({ resolution, winnerId }: SimulationResolution): NonNullable<SimulationView["resolution"]> {
+  return { resolution, ...(winnerId !== undefined ? { winnerId } : {}) };
+}
+
+function visibleRivals(state: SimulationKindState, content: SimulationCampaign): VisibleRival[] {
+  const advantages = (content.difficulties.find((d) => d.id === content.difficultyId)?.rivalStartingAdvantages ?? [])
+    .map(({ target, operation, value }) => ({ target, operation, value }));
+  return state.world.agents.map((agent) => {
+    const seated = agent.life ? seat(state, agent, agent.life) : { ...state, player: agent.actor, goals: agent.goals, activeEffects: [] };
+    const milestones = agent.goals.flatMap((held) => {
+      const condition = content.goals.find((g) => g.id === held.definitionId)?.conditions;
+      if (!condition) return [];
+      return ("all" in condition ? condition.all : [condition])
+        .map((c, index) => ({ goalId: held.definitionId, index, met: evaluateSimulationCondition(c, seated) }));
+    });
+    const resolution = agent.life?.resolution?.resolution;
+    const employment = agent.actor.career.currentEmployment;
+    return {
+      id: agent.id,
+      displayNameKey: agent.displayNameKey,
+      status: resolution === "goals_met" ? "won" : resolution === "failed" ? "out" : "playing",
+      ...(employment ? { jobId: employment.jobId } : {}),
+      highestTierAchieved: agent.actor.career.highestTierAchieved,
+      credentialLevels: agent.actor.education.credentials.map((c) => c.level),
+      milestonesMet: milestones.filter((m) => m.met).length,
+      milestonesTotal: milestones.length,
+      milestones,
+      advantages,
+    };
+  });
+}
+
 function publicLocations(locations: readonly LocationState[]): PublicLocationState[] {
   return locations.map((l) => ({ definitionId: l.definitionId, discovered: l.discovered, accessible: l.accessible }));
 }
@@ -282,6 +344,7 @@ export function project(
   ctx: ProjectionContext,
 ): SimulationView {
   void audience;
+  const content = simulationContent(ctx.campaign.content);
 
   return {
     calendar: calendarView(state.calendar),
@@ -315,10 +378,14 @@ export function project(
     plan: {
       week: state.plan?.week ?? state.calendar.currentWeek,
       actions: state.plan?.actions ?? [],
-      availableActionTypes: unaddressedPendingResponses(state).length > 0 ? RESPOND_TO_EVENT_ONLY : PLAN_ACTION_TYPES,
+      availableActionTypes: unaddressedPendingResponses(state).length > 0 ? RESPOND_TO_EVENT_ONLY
+        : savingsOpen(content) ? PLAN_ACTION_TYPES : PLAN_ACTION_TYPES.filter((t) => t !== "withdraw_savings"),
     },
 
     planning: planningFor(state, "player", ctx),
+
+    ...(content.rivalRules === "full" ? { rivals: visibleRivals(state, content) } : {}),
+    ...(content.rivalRules === "full" && state.resolution ? { resolution: ownResolution(state.resolution) } : {}),
 
     world: {
       locations: publicLocations(state.world.locations),

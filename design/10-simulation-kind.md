@@ -110,6 +110,14 @@
 
 ### 7.17 A Limit on Borrowing (S215)
 
+### 7.18 Rivals That Live the Week (S216)
+
+### 7.19 Savings That Come Back Out (S217)
+
+### 7.20 Raises With a Wait and a Ceiling (S218)
+
+### 7.21 Work Scored by the Job (S219)
+
 ## 8. Conditions and Requirements
 
 ### 8.1 Requirements

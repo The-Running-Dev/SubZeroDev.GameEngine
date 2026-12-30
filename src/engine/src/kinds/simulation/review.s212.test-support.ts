@@ -68,6 +68,7 @@ export function play(edits: Edit[] = [], seed = "seed") {
     get kind() { return state.kindState as SimulationKindState; },
     get job() { return game.kind.player.career.currentEmployment?.jobId; },
     get week() { return weekChanges; },
+    load(saved: GameState) { state = saved; },
     act(actionId: string, params?: ActionParams) {
       const result = engine.submitAction(state, actionId, params);
       if (result.ok && result.value) state = result.value;

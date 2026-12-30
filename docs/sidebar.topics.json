@@ -68,7 +68,11 @@
         "engine/simulation-kind/content-definition-types/remaining-campaign-physics-524",
         "engine/simulation-kind/content-definition-types/week-rules-employment-needs-possessions-and-rent-s212",
         "engine/simulation-kind/content-definition-types/week-rules-checks-rewards-planning-and-money-s212",
-        "engine/simulation-kind/content-definition-types/a-limit-on-borrowing-s215"
+        "engine/simulation-kind/content-definition-types/a-limit-on-borrowing-s215",
+        "engine/simulation-kind/content-definition-types/rivals-that-live-the-week-s216",
+        "engine/simulation-kind/content-definition-types/savings-that-come-back-out-s217",
+        "engine/simulation-kind/content-definition-types/raises-with-a-wait-and-a-ceiling-s218",
+        "engine/simulation-kind/content-definition-types/work-scored-by-the-job-s219"
       ]
     },
     "engine/simulation-kind/conditions-and-requirements",

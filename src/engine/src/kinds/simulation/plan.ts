@@ -27,7 +27,7 @@ export const ACTION_TYPES = [
   "attend_class", "study", "enroll_course", "withdraw_course",
   "shop", "eat", "rest", "exercise", "socialize", "travel",
   "maintain_item", "repair_item", "sell_item",
-  "pay_bills", "borrow_money", "repay_debt", "deposit_savings", "invest",
+  "pay_bills", "borrow_money", "repay_debt", "deposit_savings", "withdraw_savings", "invest",
   "move_housing",
   "start_project", "work_on_project",
   "start_business", "operate_business",

@@ -72,7 +72,7 @@ export type SimulationNeedDeltas = Partial<Record<NeedKey, number>>;
 export type SimulationFixedTimeAction =
   | "search_for_work" | "apply_for_job" | "negotiate_job_terms" | "work_overtime"
   | "study" | "move_housing" | "borrow_money" | "repay_debt"
-  | "deposit_savings" | "invest" | "shop" | "repair_item" | "sell_item"
+  | "deposit_savings" | "withdraw_savings" | "invest" | "shop" | "repair_item" | "sell_item"
   | "socialize" | "exercise" | "start_project" | "start_business"
   | "eat" | "rest" | "enroll_course" | "attend_class" | "withdraw_course"
   | "pay_bills" | "accept_opportunity" | "decline_opportunity"
@@ -119,7 +119,7 @@ export interface SimulationCampaign {
   startingEffects?: readonly StatusEffect[];
 
   /** `scene()`'s (§9) status-summary template — interpolates `{week}`, `{year}`, `{cash}`,
-   *  `{health}`, `{energy}`, `{happiness}`, `{stress}`, `{satiety}` (`scene.ts`). */
+   *  `{health}`, `{energy}`, `{happiness}`, `{stress}`, `{satiety}`, `{location}` (`scene.ts`). */
   sceneTemplateKey: LocKey;
   actionLabelKeys: SimulationActionLabelKeys;
 
@@ -215,12 +215,27 @@ export interface SimulationCampaign {
   rewards?: "all";
   /** §7.16. `"strict"` has `plan.add` refuse what the post-plan state would refuse. */
   planValidation?: "strict";
+  /** §7.18 — `"full"`: a rival lives the whole week through the player's own rules, finite
+   *  positions, seats and homes are shared, and contested promotion paths are rolled. Absent
+   *  leaves a rival the application-only seam. */
+  rivalRules?: "full";
+  /** §7.18 — the `difficulties` entry in play. Its `rivalStartingAdvantages` are the only
+   *  advantage a rival gets. */
+  difficultyId?: string;
+  /** §7.18 — `"enforced"`: travel to a location whose `unlockedBy` does not hold is refused. */
+  locationUnlocks?: "enforced";
   /** §7.16. `"weekly"` applies the home's need modifiers each week. */
   housingEffects?: "weekly";
   /** §7.16. Weekly interest on `debtCents`, in basis points. */
   debtInterestBasisPointsPerWeek?: number;
   /** §7.17. What the player may owe before a lender refuses. Absent leaves borrowing unlimited. */
   borrowing?: BorrowingRules;
+  /** §7.20. How often a raise may be asked for and how far it can go. Absent leaves
+   *  `negotiate_job_terms` unlimited, on charisma alone. */
+  raises?: RaiseRules;
+  /** §7.21. `"factors"` scores a week's work by the job's `performance.factors` and holds it to
+   *  `minimumAcceptable`. Absent leaves both unread. */
+  performanceRules?: "factors";
   /** §7.16. `"apply"` makes the player's declared trait effects standing effects. */
   traitEffects?: "apply";
   /** §7.16. Actions that are otherwise possible anywhere and must instead be listed by the
@@ -242,6 +257,17 @@ export interface BorrowingRules {
   percentOfPay: number;
   /** What someone with no recent pay may owe. Absent is 0. */
   baseCents?: number;
+}
+
+/** §7.20. */
+export interface RaiseRules {
+  /** Weeks between requests, won or lost, whatever job they were made in. */
+  waitWeeks: number;
+  /** The most a job's pay can stand above its `baseWeeklyPayCents`, in basis points of it. */
+  ceilingBasisPoints: number;
+  /** What each point of charisma and of performance adds to the chance, in hundredths. */
+  charismaPercent: number;
+  performancePercent: number;
 }
 
 /** Exactly one of `atOrBelow` and `atOrAbove` is set. */

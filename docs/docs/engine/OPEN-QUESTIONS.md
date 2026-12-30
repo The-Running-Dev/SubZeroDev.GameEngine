@@ -1131,6 +1131,13 @@ what is left is this transport question on its own.
   `StateChange`, which ServiceContract also describes. **Revisit** at the next contract change the
   two share, or when an acceptance case needs it.
 
+### Found by S218
+
+- **A wage in the hundreds of trillions of cents makes a save that will not load.** Nothing bounds
+  the sum of cash and pay, so twenty weeks at 10^15 cents pass the largest safe integer, which
+  `deserialize` refuses. It needs no raise and predates them. **Revisit when** balances get a common
+  bound, or a campaign pays on that scale.
+
 ## 3. Judgement Calls to Revisit (Settled for the MVP)
 
 Decided deliberately, each with a documented "revisit when." Listed here only as a pointer

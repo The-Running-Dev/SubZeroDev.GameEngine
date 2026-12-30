@@ -476,6 +476,7 @@ describe("advance — acceptance is declaration (S136, §4, 04 §3)", () => {
     borrow_money: ["amountCents", 5000],
     repay_debt: ["amountCents", 5000],
     deposit_savings: ["amountCents", 5000],
+    withdraw_savings: ["amountCents", 5000],
     invest: ["amountCents", 5000],
     respond_to_event: ["choiceId", "choice-a"],
     operate_business: ["close", true],
@@ -694,7 +695,7 @@ describe("advance — plan.add refuses ids the game never issued (S138, §4)", (
 
   const untargeted: readonly ActionType[] = [
     "work", "work_overtime", "search_for_work", "negotiate_job_terms", "eat", "rest", "exercise",
-    "pay_bills", "borrow_money", "repay_debt", "deposit_savings", "invest", "custom",
+    "pay_bills", "borrow_money", "repay_debt", "deposit_savings", "withdraw_savings", "invest", "custom",
   ];
   for (const actionType of untargeted) {
     it(`refuses any targetId on ${actionType}, which targets nothing, with unexpected_params (S138.5)`, () => {

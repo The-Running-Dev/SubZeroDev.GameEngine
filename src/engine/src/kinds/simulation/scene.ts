@@ -45,6 +45,8 @@ export function scene(state: SimulationKindState, ctx: ProjectionContext): Scene
 
   const cents = state.player.finances.cashCents;
   const needs = resolveEffectiveNeeds(state);
+  const here = content.locations.find((l) => l.id === state.player.currentLocationId);
+  const place = here && resolveLocKey(ctx.registry.strings, here.nameKey);
   const { text, bindings } = interpolate(template, {
     week: state.calendar.currentWeek,
     year: state.calendar.currentYear,
@@ -54,6 +56,7 @@ export function scene(state: SimulationKindState, ctx: ProjectionContext): Scene
     happiness: needs.happiness,
     stress: needs.stress,
     satiety: needs.satiety,
+    ...(place !== undefined ? { location: place } : {}),
   });
 
   const body: SceneBody = { textKey: content.sceneTemplateKey, text };

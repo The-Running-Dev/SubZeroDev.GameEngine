@@ -173,6 +173,9 @@ export interface Employment {
 
   weeklyPayCents: Cents;
   weeksAtCurrentPay: number;
+
+  /** §7.21. The codes `warnings` stands for. Kept only under `performanceRules`. */
+  warningCauses?: ReasonCode[];
 }
 
 export interface EmploymentRecord {
@@ -183,6 +186,12 @@ export interface EmploymentRecord {
   endedWeek: number;
   endReason: ReasonCode;
   finalPerformance: number;
+}
+
+/** §7.21. Where the actor stood in a job it is no longer in. */
+export interface JobStanding extends Partial<Pick<Employment, "attendanceRatio" | "warnings" | "warningCauses">> {
+  jobId: string;
+  performance: number;
 }
 
 export interface JobApplication {
@@ -201,6 +210,12 @@ export interface CareerState {
   pendingApplications: JobApplication[];
 
   highestTierAchieved: JobTier;
+
+  /** §7.20. The last week a raise was asked for, in any job. Kept only under `raises`. */
+  raiseRequestedWeek?: number;
+
+  /** §7.21. One entry per job left, for being hired back. Kept only under `performanceRules`. */
+  formerStandings?: JobStanding[];
 }
 
 // ---------------------------------------------------------------------------

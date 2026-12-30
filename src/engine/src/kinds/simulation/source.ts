@@ -174,9 +174,14 @@ export interface SimulationCampaignSource {
   checks?: SimulationCampaign["checks"];
   rewards?: SimulationCampaign["rewards"];
   planValidation?: SimulationCampaign["planValidation"];
+  rivalRules?: SimulationCampaign["rivalRules"];
+  difficultyId?: string;
+  locationUnlocks?: SimulationCampaign["locationUnlocks"];
   housingEffects?: SimulationCampaign["housingEffects"];
   debtInterestBasisPointsPerWeek?: SimulationCampaign["debtInterestBasisPointsPerWeek"];
   borrowing?: SimulationCampaign["borrowing"];
+  raises?: SimulationCampaign["raises"];
+  performanceRules?: SimulationCampaign["performanceRules"];
   traitEffects?: SimulationCampaign["traitEffects"];
   locationGatedActions?: SimulationCampaign["locationGatedActions"];
   corrections?: SimulationCampaign["corrections"];
@@ -370,9 +375,14 @@ export function buildSimulationCampaign(source: SimulationCampaignSource): {
     ...(source.checks !== undefined ? { checks: source.checks } : {}),
     ...(source.rewards !== undefined ? { rewards: source.rewards } : {}),
     ...(source.planValidation !== undefined ? { planValidation: source.planValidation } : {}),
+    ...(source.rivalRules !== undefined ? { rivalRules: source.rivalRules } : {}),
+    ...(source.difficultyId !== undefined ? { difficultyId: source.difficultyId } : {}),
+    ...(source.locationUnlocks !== undefined ? { locationUnlocks: source.locationUnlocks } : {}),
     ...(source.housingEffects !== undefined ? { housingEffects: source.housingEffects } : {}),
     ...(source.debtInterestBasisPointsPerWeek !== undefined ? { debtInterestBasisPointsPerWeek: source.debtInterestBasisPointsPerWeek } : {}),
     ...(source.borrowing !== undefined ? { borrowing: source.borrowing } : {}),
+    ...(source.raises !== undefined ? { raises: source.raises } : {}),
+    ...(source.performanceRules !== undefined ? { performanceRules: source.performanceRules } : {}),
     ...(source.traitEffects !== undefined ? { traitEffects: source.traitEffects } : {}),
     ...(source.locationGatedActions !== undefined ? { locationGatedActions: source.locationGatedActions } : {}),
     ...(source.corrections !== undefined ? { corrections: source.corrections } : {}),

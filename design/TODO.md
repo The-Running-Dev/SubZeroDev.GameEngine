@@ -196,4 +196,14 @@
 
 ## S215 — Lend Only What Recent Pay Supports
 
+## S216 — A Rival Races the Player
+
+## S217 — Savings Come Back Out
+
+## S218 — A Raise Has a Wait and a Ceiling
+
+## S219 — Work Is Scored by the Job
+
+## S220 — One Game, Whichever Way It Is Played
+
 ## Landed

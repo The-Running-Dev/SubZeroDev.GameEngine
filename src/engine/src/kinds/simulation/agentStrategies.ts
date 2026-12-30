@@ -21,6 +21,7 @@
 
 import type { AgentState } from "./state.js";
 import type { AgentStrategy } from "./content.js";
+import { climberStrategy, steadyStrategy } from "./planner.js";
 import type { GameAction } from "./plan.js";
 import type { PublicWorldState } from "./view.js";
 
@@ -46,4 +47,6 @@ export const aggressiveStrategy: AgentStrategy = {
 
 export const AGENT_STRATEGIES: Readonly<Record<string, AgentStrategy>> = {
   [aggressiveStrategy.id]: aggressiveStrategy,
+  [steadyStrategy.id]: steadyStrategy,
+  [climberStrategy.id]: climberStrategy,
 };

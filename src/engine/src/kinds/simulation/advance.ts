@@ -35,6 +35,7 @@ import { addAction, removeAction, clearPlan, isActionType } from "./plan.js";
 import { RESOLVER_TABLE, businessInstanceId, inventoryInstanceId, projectInstanceId } from "./resolvers.js";
 import { resolveAction } from "./resolve.js";
 import { planResult } from "./planning.js";
+import { endRivalWeek, playRivalTurns, type RivalWeeks } from "./rivals.js";
 import { resolveWeekEnd } from "./weekEnd.js";
 import { outcome as computeOutcome } from "./outcome.js";
 import { simulationContent, type SimulationCampaign } from "./campaign.js";
@@ -143,6 +144,7 @@ const PLAN_ADD_EXTRA_KEYS: Readonly<Partial<Record<ActionType, string>>> = {
   borrow_money: "amountCents",
   repay_debt: "amountCents",
   deposit_savings: "amountCents",
+  withdraw_savings: "amountCents",
   invest: "amountCents",
   respond_to_event: "choiceId",
   operate_business: "close",
@@ -313,7 +315,10 @@ export function advance(
       // actor-addressed by `agent.id`, not `"player"`. Unlike the player, a rival action that
       // fails `canExecute` is simply skipped, not a whole-week rejection: nothing about a
       // scripted rival's own decision should block the player's `end_week`.
-      for (const agent of working.world.agents) {
+      const fullRivals = content.rivalRules === "full";
+      let rivalWeeks: RivalWeeks = new Map();
+      if (fullRivals) ({ state: working, weeks: rivalWeeks } = playRivalTurns(working, content, ctx));
+      for (const agent of fullRivals ? [] : working.world.agents) {
         const strategy = AGENT_STRATEGIES[agent.strategyId];
         if (!strategy) continue;
         const rivalActions = strategy.selectActions(projectPublicWorldState(working), agent);
@@ -334,12 +339,17 @@ export function advance(
         ctx.emit.emit(SIMULATION_EVENTS.actionResolved.name, SIMULATION_EVENTS.actionResolved.severity, { data });
       }
 
-      const ended = resolveWeekEnd(working, changes, content, ctx.emit, {
+      // The week's end. Under `rivalRules: "full"` each actor's runs on its own seat
+      // (`rivals.ts`); otherwise there is one, over the whole state.
+      const draws = {
         rng: ctx.derive({ kind: "system", system: "end_of_week", seq: ctx.seq }),
         weekStartEmployment,
         acceptedOffers,
-        checkRng: (key) => ctx.derive({ kind: "system", system: `simulation.check.${key}`, seq: ctx.seq }),
-      });
+        checkRng: (key: string) => ctx.derive({ kind: "system", system: `simulation.check.${key}`, seq: ctx.seq }),
+      };
+      const ended = fullRivals
+        ? endRivalWeek(working, changes, content, ctx, draws, rivalWeeks)
+        : { ...resolveWeekEnd(working, changes, content, ctx.emit, draws), rivalChanges: [] };
       // An `EventOutcome`'s authored `messages` (§7.6) join the resolvers' own on the one
       // player-facing channel (04 §12) — the end-of-week pass is the only place they can
       // enter, and dropping them meant authored event text reached nobody.
@@ -354,7 +364,7 @@ export function advance(
       return {
         state: finalState,
         status: result.resolution === null ? "active" : "ended",
-        changes: [...changes, ...ended.changes],
+        changes: [...changes, ...ended.changes, ...ended.rivalChanges],
         messages,
       };
     }

@@ -121,6 +121,7 @@ import type {
 } from "./content.js";
 import { simulationContent, type SimulationCampaign, type SimulationFixedTimeAction, type SimulationNeedDeltas } from "./campaign.js";
 import { evaluateSimulationCondition } from "./conditions.js";
+import { raiseChance, raiseStanding } from "./performance.js";
 import { borrowingStanding, passed, rollCheck } from "./rules.js";
 import { INVESTMENT_ACCOUNT_LABEL_KEY } from "./reasons.js";
 import type {
@@ -203,6 +204,7 @@ const DEFAULT_ACTION_TIME_COSTS: Readonly<Record<SimulationFixedTimeAction, numb
   borrow_money: 1,
   repay_debt: 1,
   deposit_savings: 1,
+  withdraw_savings: 1,
   invest: 1,
   shop: 1,
   repair_item: 2,
@@ -387,6 +389,10 @@ function requirementUnmetError(): ActionValidation {
   return invalid("requirement_unmet", "core.reason.requirement_unmet");
 }
 
+function positionFilledError(): ActionValidation {
+  return invalid("position_filled", "simulation.reason.position_filled");
+}
+
 /** Applies to every resolver below that has no money cost of its own (§10's own callout
  *  in `reasons.ts`: no path here can produce `insufficient_funds` yet). */
 const NO_MONEY_COST: Cents = 0;
@@ -481,6 +487,17 @@ function actorAddressPrefix(actorId: string): string {
   return actorId === "player" ? "player" : `world.agents.${actorId}.actor`;
 }
 
+/** §7.18 — how many of the other actors the predicate holds for. Under `rivalRules: "full"`
+ *  only; `state.world.agents` is everyone but the actor seated at `state.player`. */
+function heldByOthers(state: SimulationKindState, campaign: SimulationCampaign, holds: (actor: ActorState) => boolean): number {
+  return campaign.rivalRules === "full" ? state.world.agents.filter((a) => holds(a.actor)).length : 0;
+}
+
+export function positionFilled(state: SimulationKindState, campaign: SimulationCampaign, jobId: string): boolean {
+  const positions = campaign.jobs.find((j) => j.id === jobId)?.positionsAvailable;
+  return positions !== undefined && heldByOthers(state, campaign, (a) => a.career.currentEmployment?.jobId === jobId) >= positions;
+}
+
 export const applyForJobResolver: ActionResolver = {
   canExecute: (state, action, ctx): ActionValidation => {
     const campaign = simulationCampaign(ctx);
@@ -492,6 +509,7 @@ export const applyForJobResolver: ActionResolver = {
     if (!location || !location.actionTypes.includes("apply_for_job")) return wrongLocationError();
     const opening = state.world.jobMarket.openings.find((o) => o.jobId === job.id);
     if (!opening) return requirementUnmetError();
+    if (positionFilled(state, campaign, job.id)) return positionFilledError();
     if (actor.career.pendingApplications.some((a) => a.jobId === job.id)) return requirementUnmetError();
     if (campaign.employmentRules?.allowJobChange === true && actor.career.currentEmployment?.jobId === job.id) return requirementUnmetError();
     for (const requirement of job.requirements) {
@@ -637,6 +655,8 @@ export const workOvertimeResolver: ActionResolver = {
   },
 };
 
+const RAISE_REQUESTED = "player.career.raiseRequestedWeek";
+
 /** The one resolver in this kind that draws randomness (§13; a substream test proves it
  *  doesn't shift any other resolver's draws). The chance of a successful negotiation is the
  *  player's `charisma` attribute read as a percent — a placeholder formula, the same status
@@ -650,22 +670,35 @@ export const negotiateJobTermsResolver: ActionResolver = {
     if (employmentError) return employmentError;
     const campaign = simulationCampaign(ctx);
     if (!locationAllows(state, campaign, "negotiate_job_terms")) return wrongLocationError();
+    const raise = raiseStanding(state.player.career, state.calendar.currentWeek, campaign);
+    if (raise && raise.nextRequestWeek > state.calendar.currentWeek) return invalid("raise_too_soon", "simulation.reason.raise_too_soon");
+    if (raise && raise.weeklyPayCents >= raise.ceilingWeeklyPayCents) return invalid("raise_ceiling_reached", "simulation.reason.raise_ceiling_reached");
+    if (raise?.raiseCents === 0) return invalid("raise_too_small", "simulation.reason.raise_too_small");
     const cost = fixedTimeCost(ctx, "negotiate_job_terms");
     if (availableTimeUnits(state) < cost) return insufficientTimeError();
     return { valid: true, errors: [], warnings: [], calculatedTimeCost: cost, calculatedMoneyCostCents: NO_MONEY_COST };
   },
   calculate: (state, action, ctx): ActionOutcome => {
-    const roll = ctx.derive({ kind: "system", system: `simulation.negotiate.${action.id}`, seq: 0 }).nextPercent();
-    const chance = state.player.attributes.charisma;
-    const succeeded = roll < chance;
+    const campaign = simulationCampaign(ctx);
+    const { raises } = campaign;
+    const week = state.calendar.currentWeek;
+    // §7.20 — one request a week at most, so the week names the roll and replanning cannot change it.
+    const succeeded = raises
+      ? ctx.derive({ kind: "system", system: "simulation.raise", seq: week }).nextPercent() <= raiseChance(state, raises)
+      : ctx.derive({ kind: "system", system: `simulation.negotiate.${action.id}`, seq: 0 }).nextPercent() < state.player.attributes.charisma;
 
     const changes: StateChange[] = [
       { path: "calendar.spentTimeUnits", op: "increment", value: fixedTimeCost(ctx, "negotiate_job_terms"), reason: "action_negotiate_job_terms", visible: true },
+      ...(raises ? [{
+        path: RAISE_REQUESTED, op: "set" as const, value: week,
+        ...(state.player.career.raiseRequestedWeek !== undefined ? { previous: state.player.career.raiseRequestedWeek } : {}),
+        reason: "raise_requested", visible: true,
+      }] : []),
     ];
     if (succeeded) {
       const employment = state.player.career.currentEmployment!;
-      const bps = simulationCampaign(ctx).negotiateRaiseBasisPoints ?? NEGOTIATE_RAISE_BPS;
-      const raise = Math.round(employment.weeklyPayCents * bps / 10_000);
+      const bps = campaign.negotiateRaiseBasisPoints ?? NEGOTIATE_RAISE_BPS;
+      const raise = raiseStanding(state.player.career, week, campaign)?.raiseCents ?? Math.round(employment.weeklyPayCents * bps / 10_000);
       changes.push({
         path: "player.career.currentEmployment.weeklyPayCents", op: "increment", value: raise,
         previous: employment.weeklyPayCents, reason: "action_negotiate_job_terms", visible: true,
@@ -677,12 +710,14 @@ export const negotiateJobTermsResolver: ActionResolver = {
       success: succeeded,
       degree: succeeded ? "success" : "failure",
       reason: succeeded ? "check_succeeded" : "check_failed",
-      changes, generatedEvents: [], generatedOpportunities: [], messages: [],
+      changes, generatedEvents: [], generatedOpportunities: [],
+      messages: raises && !succeeded ? [{ key: "simulation.reason.raise_refused", visible: true }] : [],
     };
   },
   apply: (state, outcome): SimulationKindState => {
     const spentDelta = outcome.changes.find((c) => c.path === "calendar.spentTimeUnits")?.value;
     const raise = outcome.changes.find((c) => c.path === "player.career.currentEmployment.weeklyPayCents")?.value;
+    const asked = outcome.changes.find((c) => c.path === RAISE_REQUESTED)?.value;
     const employment = state.player.career.currentEmployment;
     const raised = employment && typeof raise === "number"
       ? { ...employment, weeklyPayCents: employment.weeklyPayCents + raise }
@@ -690,7 +725,7 @@ export const negotiateJobTermsResolver: ActionResolver = {
     return {
       ...state,
       calendar: { ...state.calendar, spentTimeUnits: state.calendar.spentTimeUnits + (typeof spentDelta === "number" ? spentDelta : 0) },
-      player: { ...state.player, career: { ...state.player.career, ...(raised ? { currentEmployment: raised } : {}) } },
+      player: { ...state.player, career: { ...state.player.career, ...(raised ? { currentEmployment: raised } : {}), ...(typeof asked === "number" ? { raiseRequestedWeek: asked } : {}) } },
     };
   },
 };
@@ -720,6 +755,8 @@ export const enrollCourseResolver: ActionResolver = pricedByCampaign("enroll_cou
     if (!course) return invalid("unknown_action", "core.reason.unknown_action");
     if (!locationAllows(state, campaign, "enroll_course")) return wrongLocationError();
     if (activeEnrollment(state, course.id)) return requirementUnmetError();
+    if (course.seatsAvailable !== undefined && heldByOthers(state, campaign, (a) =>
+      a.education.enrollments.some((e) => e.courseId === course.id && e.status === "active")) >= course.seatsAvailable) return positionFilledError();
     for (const requirement of course.requirements) {
       if (!evaluateSimulationCondition(requirement.condition, state)) {
         return invalid(requirement.failureCode, requirement.messageKey);
@@ -932,6 +969,7 @@ export const moveHousingResolver: ActionResolver = {
     if (!def) return invalid("unknown_action", "core.reason.unknown_action");
     if (!locationAllows(state, campaign, "move_housing")) return wrongLocationError();
     if (def.id === state.player.housing.definitionId) return requirementUnmetError();
+    if (def.unitsAvailable !== undefined && heldByOthers(state, campaign, (a) => a.housing.definitionId === def.id) >= def.unitsAvailable) return positionFilledError();
     if (state.player.housing.overdueRentCents > 0) return requirementUnmetError();
     for (const requirement of def.requirements) {
       if (!evaluateSimulationCondition(requirement.condition, state)) {
@@ -1164,6 +1202,46 @@ export const depositSavingsResolver: ActionResolver = {
     return {
       ...next,
       player: { ...next.player, finances: { ...next.player.finances, cashCents: next.player.finances.cashCents - amount, savingsCents: next.player.finances.savingsCents + amount } },
+    };
+  },
+};
+
+/** §7.19 — the way back out. Nothing but this and `deposit_savings` moves savings. */
+export const withdrawSavingsResolver: ActionResolver = {
+  canExecute: (state, action, ctx): ActionValidation => {
+    const campaign = simulationCampaign(ctx);
+    if (!locationAllows(state, campaign, "withdraw_savings")) return wrongLocationError();
+    const amount = amountCentsParam(action);
+    if (amount === undefined) return requirementUnmetError();
+    if (wouldOverflow(state.player.finances.cashCents + amount)) return requirementUnmetError();
+    if (state.player.finances.savingsCents < amount) return invalid("insufficient_savings", "simulation.reason.insufficient_savings");
+    const cost = fixedTimeCost(ctx, "withdraw_savings");
+    if (availableTimeUnits(state) < cost) return insufficientTimeError();
+    return { valid: true, errors: [], warnings: [], calculatedTimeCost: cost, calculatedMoneyCostCents: NO_MONEY_COST };
+  },
+  calculate: (state, action, ctx): ActionOutcome => {
+    const amount = amountCentsParam(action)!;
+    const changes: StateChange[] = [
+      { path: "calendar.spentTimeUnits", op: "increment", value: fixedTimeCost(ctx, "withdraw_savings"), reason: "action_withdraw_savings", visible: true },
+      { path: "player.finances.cashCents", op: "increment", value: amount, previous: state.player.finances.cashCents, reason: "action_withdraw_savings", visible: true },
+      { path: "player.finances.savingsCents", op: "decrement", value: amount, previous: state.player.finances.savingsCents, reason: "action_withdraw_savings", visible: true },
+    ];
+    return {
+      actionId: action.id, success: true, degree: "success", reason: "check_succeeded",
+      changes, generatedEvents: [], generatedOpportunities: [], messages: [],
+    };
+  },
+  apply: (state, outcome): SimulationKindState => {
+    const spentDelta = outcome.changes.find((c) => c.path === "calendar.spentTimeUnits")?.value;
+    const amount = outcome.changes.find((c) => c.path === "player.finances.cashCents")?.value;
+    const next = {
+      ...state,
+      calendar: { ...state.calendar, spentTimeUnits: state.calendar.spentTimeUnits + (typeof spentDelta === "number" ? spentDelta : 0) },
+    };
+    if (typeof amount !== "number") return next;
+    return {
+      ...next,
+      player: { ...next.player, finances: { ...next.player.finances, cashCents: next.player.finances.cashCents + amount, savingsCents: next.player.finances.savingsCents - amount } },
     };
   },
 };
@@ -1539,6 +1617,8 @@ export const travelResolver: ActionResolver = {
     if (!locationAllows(state, campaign, "travel")) return wrongLocationError();
     const current = campaign.locations.find((l) => l.id === state.player.currentLocationId);
     if (!current?.connections.includes(target.id)) return wrongLocationError();
+    if (campaign.locationUnlocks === "enforced" && target.unlockedBy !== undefined
+      && !evaluateSimulationCondition(target.unlockedBy, state)) return requirementUnmetError();
     if (availableTimeUnits(state) < target.travelTimeUnits) return insufficientTimeError();
     return { valid: true, errors: [], warnings: [], calculatedTimeCost: target.travelTimeUnits, calculatedMoneyCostCents: NO_MONEY_COST };
   },
@@ -1777,6 +1857,8 @@ export const acceptOpportunityResolver: ActionResolver = pricedByCampaign("accep
     const opportunity = findOpportunity(state, action.targetId);
     if (!opportunity) return invalid("unknown_action", "core.reason.unknown_action");
     const def = simulationCampaign(ctx).opportunities.find((d) => d.id === opportunity.definitionId);
+    if ((opportunity.kind === "job_offer" || opportunity.kind === "promotion")
+      && positionFilled(state, simulationCampaign(ctx), opportunity.targetId)) return positionFilledError();
     const unmet = firstUnmetRequirement(def?.requirements, state);
     if (unmet) return invalid(unmet.failureCode, unmet.messageKey);
     return { valid: true, errors: [], warnings: [], calculatedTimeCost: 0, calculatedMoneyCostCents: NO_MONEY_COST };
@@ -2213,6 +2295,7 @@ export const RESOLVER_TABLE: ResolverTable = {
   borrow_money: borrowMoneyResolver,
   repay_debt: repayDebtResolver,
   deposit_savings: depositSavingsResolver,
+  withdraw_savings: withdrawSavingsResolver,
   invest: investResolver,
   move_housing: moveHousingResolver,
   start_project: startProjectResolver,
