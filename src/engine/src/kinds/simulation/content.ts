@@ -652,6 +652,8 @@ export interface BusinessDefinition {
  *  would show it. `options` is §9.1's list for this actor at this point in its week. */
 export interface RivalTurn {
   options: readonly PlanningOption[];
+  /** Homes with no unit left for this actor, which the options say only from home. */
+  takenHomes: readonly string[];
   /** Actions already taken this week, in order. */
   taken: readonly GameAction[];
   actor: ActorState;
