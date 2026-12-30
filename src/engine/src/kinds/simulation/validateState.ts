@@ -370,50 +370,6 @@ const npc = object<NPCState>({
   flags: record(boolean),
 });
 
-const rivalLife = object<RivalLife>({
-  committedTimeUnits: count,
-  spentTimeUnits: count,
-  activeEffects: array(unchecked) as Check<StatusEffect[]>,
-  activeOpportunities: array(unchecked) as Check<Opportunity[]>,
-  scheduledEvents: array(unchecked) as Check<ScheduledEvent[]>,
-  pendingEventResponses: array(unchecked) as Check<PendingEventResponse[]>,
-  openings: array(jobOpening) as Check<JobOpening[]>,
-  eventCooldowns: record(week),
-  firedUniqueEvents: array(string) as Check<string[]>,
-  chainStates: array(chainState) as Check<EventChainState[]>,
-  strangenessBase: number,
-  resolution: unchecked as Check<SimulationResolution | null>,
-});
-
-const agent = object<AgentState>({
-  id: string,
-  strategyId: string,
-  displayNameKey: string,
-  actor,
-  goals: array(goal) as Check<GoalState[]>,
-  planningDepth: count,
-  strategy: record(unchecked),
-  rngSeq: count,
-  life: optional(rivalLife),
-});
-
-const world = object<WorldState>({
-  npcs: array(npc) as Check<NPCState[]>,
-  locations: array(location) as Check<LocationState[]>,
-  jobMarket,
-  eventCooldowns: record(week),
-  firedUniqueEvents: array(string) as Check<string[]>,
-  chainStates: array(chainState) as Check<EventChainState[]>,
-  strangenessBase: number,
-  headlinePool,
-  agents: array(agent) as Check<AgentState[]>,
-  flags: record(boolean),
-});
-
-// ---------------------------------------------------------------------------
-// §2.5 Economy
-// ---------------------------------------------------------------------------
-
 const economy = object<EconomyState>({
   inflation: basisPoints,
   unemploymentRate: basisPoints,
@@ -490,6 +446,50 @@ const resolution = object<SimulationResolution>({
   goalsFailed: array(string),
   resolvedAtWeek: week,
 });
+
+const rivalLife = object<RivalLife>({
+  committedTimeUnits: count,
+  spentTimeUnits: count,
+  activeEffects: array(statusEffect) as Check<StatusEffect[]>,
+  activeOpportunities: array(opportunity) as Check<Opportunity[]>,
+  scheduledEvents: array(scheduledEvent) as Check<ScheduledEvent[]>,
+  pendingEventResponses: array(pendingResponse) as Check<PendingEventResponse[]>,
+  openings: array(jobOpening) as Check<JobOpening[]>,
+  eventCooldowns: record(week),
+  firedUniqueEvents: array(string) as Check<string[]>,
+  chainStates: array(chainState) as Check<EventChainState[]>,
+  strangenessBase: number,
+  resolution: nullable(resolution),
+});
+
+const agent = object<AgentState>({
+  id: string,
+  strategyId: string,
+  displayNameKey: string,
+  actor,
+  goals: array(goal) as Check<GoalState[]>,
+  planningDepth: count,
+  strategy: record(unchecked),
+  rngSeq: count,
+  life: optional(rivalLife),
+});
+
+const world = object<WorldState>({
+  npcs: array(npc) as Check<NPCState[]>,
+  locations: array(location) as Check<LocationState[]>,
+  jobMarket,
+  eventCooldowns: record(week),
+  firedUniqueEvents: array(string) as Check<string[]>,
+  chainStates: array(chainState) as Check<EventChainState[]>,
+  strangenessBase: number,
+  headlinePool,
+  agents: array(agent) as Check<AgentState[]>,
+  flags: record(boolean),
+});
+
+// ---------------------------------------------------------------------------
+// §2.5 Economy
+// ---------------------------------------------------------------------------
 
 const gameAction = object<GameAction>({
   id: string,

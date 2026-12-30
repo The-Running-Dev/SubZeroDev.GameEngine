@@ -339,7 +339,7 @@ function buildFullRival(campaign: SimulationCampaign, scenario: ScenarioDefiniti
     life: {
       committedTimeUnits: 0,
       spentTimeUnits: 0,
-      activeEffects: traitStatusEffects(campaign, actor.traits),
+      activeEffects: [...(campaign.startingEffects ?? []), ...traitStatusEffects(campaign, actor.traits)],
       activeOpportunities: [],
       scheduledEvents: [],
       pendingEventResponses: [],

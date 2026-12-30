@@ -8493,17 +8493,26 @@ Under `"full"`:
 
 - **Own week.** `AgentState.life?: RivalLife` holds the rival's time used, effects, offers,
   events, openings, cooldowns, chains, strangeness and resolution. A rival starts from the
-  scenario's cash, inventory, traits and goals, plus the difficulty's `rivalStartingAdvantages`.
+  scenario's cash, inventory, traits and goals and the campaign's `startingEffects`, plus the
+  difficulty's `rivalStartingAdvantages`. A saved `life` is checked field by field, as the
+  player's own state is.
 - **Same rules.** A rival's actions pass the player's `canExecute` and resolve through the
   player's resolvers and week systems. It reads only what its own client would be offered
   (`RivalTurn`) and draws from streams named for it, so it moves none of the player's draws.
 - **Turn.** At `end_week` each rival is asked for one action at a time, at most
   `RivalConfig.planningDepth` (a positive integer, absent is 14). `AgentStrategy.selectActions`
   takes the turn as an optional third argument.
+- **Answers first.** While a response is pending the rival does nothing else, as the player cannot.
+  Where its strategy offers no legal answer it is given the cheapest in money, then time, then the
+  last listed. Answers count towards `planningDepth` and are never cut off by it. A rival with no
+  legal answer takes no further action that week; the response stays pending, the week ends, and
+  it is asked again the next.
 - **Scarcity.** A job, course seat or home a rival holds is refused to the player with
   `position_filled`. Where one week's hires or contested promotions exceed a job's positions,
   the larger success margin keeps the post, ties go to a roll seeded per job, and each loser's
-  week is run again without it. The player resolves first for seats and homes.
+  week is run again without it, drawing from the start of the same streams. Posts are judged again
+  until none is overfull, since a loser may fall back to one already judged. The player resolves
+  first for seats and homes.
 - **Saying so.** A promotion kept back only because the post is taken is reported as
   `player.career.promotion.<jobId>.outcome = position_filled`, once per occupation: the player flag
   `post_taken:<jobId>` holds it until the post is free. `SimulationView.planning.taken` lists each
@@ -8517,7 +8526,7 @@ Under `"full"`:
   `highestTierAchieved`, `credentialLevels`, `milestonesMet`, `milestonesTotal`, `milestones`
   (`{ goalId, index, met }` per condition in the goal's top-level `all`) and `advantages` (the
   difficulty's `rivalStartingAdvantages` as `{ target, operation, value }`), and nothing else of
-  the rival. Once the game ends it also carries `resolution` (`{ resolution, winnerId? }`), the
+  the rival. A milestone is judged on the rival as its own week judged it. Once the game ends it also carries `resolution` (`{ resolution, winnerId? }`), the
   player's own outcome.
 
 `difficultyId?: string` selects the difficulty that applies (`dangling_reference` when it does

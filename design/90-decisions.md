@@ -1699,6 +1699,12 @@ Chosen: `BigInt` for the one calculation, with the limit held at `Number.MAX_SAF
 Rejected: **Refusing a campaign whose limit could pass the range**, since it depends on wages not yet paid. **A bound on `percentOfPay`**, a policy the engine has no reason to set. **Bounds in the campaign schema**, which states types only; no other field's range is there, and the engine checks them all.
 Reversibility: cheap.
 
+### 2026-12-30 — S216: a rival with no answer it can give sits the week out
+Context: Outside review of PR 838 (2026-12-30). The player cannot plan or end a week while a response is pending; the rival could do either, and nothing says what happens to a rival that can give none.
+Chosen: While one is pending the rival does nothing else. Answers are never cut off by `planningDepth`. With no legal answer it takes no further action that week, the response stays pending and the week ends.
+Rejected: **Holding the week**, which lets a rival stop the player's game. **Dropping or waiving the response**, which forgives the rival what the player owes. **Letting it act and answer later**, which lets it earn or withdraw the cost first, as the player cannot.
+Reversibility: cheap.
+
 ### 2026-12-28 — S216: a rival is seated as the player
 Context: The first release of the game requires a rival that plays by the player's rules (contract §7.18).
 Chosen: A copy of the state puts the rival at `state.player` with its own week, and the player's resolvers and week systems run on it unchanged. Behaviour is opt-in under `rivalRules`. No `kindVersion` moves.
