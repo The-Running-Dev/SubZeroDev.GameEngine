@@ -49,9 +49,9 @@ is a positive safe integer. `locationUnlocks?: "enforced"` makes `travel` enforc
 The `steady` and `climber` strategies name no campaign id. They read targets from goal
 conditions and what a thing does from its definition. Both also move to a home whose
 `happinessModifier` is at least 10 higher, once they hold the goals' credential, are not studying,
-happiness is under the goals' floor plus 40, the job's weekly pay is 1.2 times the home's weekly
-charge and money is left after the move: $1,000 for `steady`, $400 for `climber`. They sign from
-home before the shift when both fit in the week, and set out for home only when the move still fits
+happiness is under the goals' floor plus 40, what the job pays them, raises included, is at least
+1.2 times the home's weekly charge and money is left after the move: $1,000 for `steady`, $400 for
+`climber`. A post of the same tier draws them only when it pays more than that. They sign from home before the shift when both fit in the week, and set out for home only when the move still fits
 after the journey. `RivalTurn.content` carries `housing` for that, and `RivalTurn.takenHomes` the
 homes with no unit left.
 Where the campaign has `raises`, both ask for one once they hold the credential and are not

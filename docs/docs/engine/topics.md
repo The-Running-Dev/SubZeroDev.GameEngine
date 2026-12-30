@@ -70,7 +70,7 @@ Index page: [Simulation Kind — Contract](10-simulation-kind.md).
 | 7.15 | [Week Rules: Employment, Needs, Possessions and Rent (S212)](simulation-kind/content-definition-types/15-week-rules-employment-needs-possessions-and-rent-s212.md) | 5.3 | design/20-contract.md:8307-8395 |
 | 7.16 | [Week Rules: Checks, Rewards, Planning and Money (S212)](simulation-kind/content-definition-types/16-week-rules-checks-rewards-planning-and-money-s212.md) | 4.1 | design/20-contract.md:8396-8452 |
 | 7.17 | [A Limit on Borrowing (S215)](simulation-kind/content-definition-types/17-a-limit-on-borrowing-s215.md) | 2.1 | design/20-contract.md:8453-8486 |
-| 7.18 | [Rivals That Live the Week (S216)](simulation-kind/content-definition-types/18-rivals-that-live-the-week-s216.md) | 4.2 | design/20-contract.md:8487-8543 |
+| 7.18 | [Rivals That Live the Week (S216)](simulation-kind/content-definition-types/18-rivals-that-live-the-week-s216.md) | 4.3 | design/20-contract.md:8487-8543 |
 | 7.19 | [Savings That Come Back Out (S217)](simulation-kind/content-definition-types/19-savings-that-come-back-out-s217.md) | 1.4 | design/20-contract.md:8544-8561 |
 | 7.20 | [Raises With a Wait and a Ceiling (S218)](simulation-kind/content-definition-types/20-raises-with-a-wait-and-a-ceiling-s218.md) | 2.3 | design/20-contract.md:8562-8599 |
 | 7.21 | [Work Scored by the Job (S219)](simulation-kind/content-definition-types/21-work-scored-by-the-job-s219.md) | 4.3 | design/20-contract.md:8600-8657 |

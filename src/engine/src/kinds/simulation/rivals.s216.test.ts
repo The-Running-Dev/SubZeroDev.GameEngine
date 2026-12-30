@@ -342,13 +342,13 @@ describe("S216 — a rival sets out for a home only when it can sign", () => {
   const MOVE = { actionType: "move_housing", targetId: "housing-flat", timeCost: 4 } as const;
   const AWAY = { ...MOVE, available: false, reasonCode: "wrong_location" };
   const HERE = { ...MOVE, available: true };
-  const next = (location: string, remaining: number, takenHomes: string[], move: object, taken: string[] = ["work"]) => {
+  const next = (location: string, remaining: number, takenHomes: string[], move: object, taken: string[] = ["work"], pay = 1_000_000, charge?: number) => {
     const game = play(rival, fullRules).weeks(1);
     const actor = structuredClone(rivalActor(game.state));
     const home = stableLifeSource.housing[0]!;
     const job = buildSimulationCampaign(structuredClone(stableLifeSource)).content.jobs[0]!;
     actor.currentLocationId = location;
-    actor.career.currentEmployment = { ...actor.career.currentEmployment!, jobId: job.id };
+    actor.career.currentEmployment = { ...actor.career.currentEmployment!, jobId: job.id, weeklyPayCents: pay };
     actor.finances.cashCents = 1_000_000;
     actor.needs.happiness = 10;
     actor.needs.satiety = 0;
@@ -361,13 +361,13 @@ describe("S216 — a rival sets out for a home only when it can sign", () => {
       remainingTimeUnits: remaining,
       goals: [{ conditions: { field: "player.needs.happiness", operator: "greater_or_equal", value: 60 } }],
       content: {
-        jobs: [{ ...job, compensation: { baseWeeklyPayCents: 1_000_000 }, schedule: { weeklyTimeCost: 6 } }],
+        jobs: [{ ...job, compensation: { baseWeeklyPayCents: charge === undefined ? 1_000_000 : 50_000 }, schedule: { weeklyTimeCost: 6 } }],
         courses: [], items: [], events: [],
         locations: [
           { id: "work", actionTypes: ["work", "rest"], connections: ["home"], travelTimeUnits: 1 },
           { id: "home", actionTypes: ["move_housing"], connections: ["work"], travelTimeUnits: 1 },
         ],
-        housing: [{ ...home, id: actor.housing.definitionId }, { ...home, id: "housing-flat", happinessModifier: home.happinessModifier + 10 }],
+        housing: [{ ...home, id: actor.housing.definitionId }, { ...home, id: "housing-flat", happinessModifier: home.happinessModifier + 10, ...(charge === undefined ? {} : { weeklyCostCents: charge, utilitiesCents: 0, transportCents: 0 }) }],
       },
       pendingEventResponses: [],
     };
@@ -389,6 +389,45 @@ describe("S216 — a rival sets out for a home only when it can sign", () => {
 
   it("signs before the shift when both fit", () => {
     expect(next("home", 10, [], HERE, [])).toEqual(["move_housing", "housing-flat"]);
+  });
+
+  it("can afford with a raise a home that the job's own wage does not carry", () => {
+    // The job pays $500 to a new hire, and the home asks for 1.2 times its $450, which is $540.
+    expect(next("home", 10, [], HERE, ["work"], 50_000, 45_000)).toBeUndefined();
+    expect(next("home", 10, [], HERE, ["work"], 53_999, 45_000)).toBeUndefined();
+    expect(next("home", 10, [], HERE, ["work"], 54_000, 45_000)).toEqual(["move_housing", "housing-flat"]);
+  });
+});
+
+describe("S216 — a rival compares posts by what it is paid", () => {
+  const applies = (pay: number) => {
+    const game = play(rival, fullRules).weeks(1);
+    const actor = structuredClone(rivalActor(game.state));
+    const base = buildSimulationCampaign(structuredClone(stableLifeSource)).content.jobs[0]!;
+    const job = (id: string, wage: number) => ({ ...base, id, requirements: [], compensation: { baseWeeklyPayCents: wage } });
+    actor.career.pendingApplications = [];
+    actor.career.currentEmployment = { ...actor.career.currentEmployment!, jobId: "held", weeklyPayCents: pay };
+    const turn = {
+      actor,
+      takenHomes: [],
+      taken: [{ id: "work", type: "work", actorId: "rival", parameters: {} }],
+      options: [{ actionType: "apply_for_job", targetId: "other", available: true }],
+      currentWeek: 2,
+      remainingTimeUnits: 20,
+      goals: [],
+      content: {
+        jobs: [job("held", 50_000), job("other", 52_000)], courses: [], items: [], events: [], housing: [],
+        locations: [{ id: actor.currentLocationId, actionTypes: ["apply_for_job", "rest"], connections: [], travelTimeUnits: 1 }],
+      },
+      pendingEventResponses: [],
+    };
+    const [action] = AGENT_STRATEGIES["climber"]!.selectActions(undefined as never, undefined as never, turn as never);
+    return action?.targetId;
+  };
+
+  it("leaves for better pay, but not for less than its raise already brings", () => {
+    expect(applies(50_000)).toBe("other");
+    expect(applies(52_500)).toBeUndefined();
   });
 });
 

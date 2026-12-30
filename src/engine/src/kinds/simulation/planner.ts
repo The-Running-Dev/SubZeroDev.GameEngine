@@ -137,6 +137,8 @@ function chooser(temper: Temperament, turn: RivalTurn): () => GameAction | undef
   const owned = (definitionId: string): number =>
     actor.inventory.filter((i) => i.definitionId === definitionId).reduce((sum, i) => sum + i.quantity, 0);
   const weekly = (j: JobDefinition) => j.compensation.baseWeeklyPayCents;
+  /** What the held post pays now, raises included. */
+  const paid = actor.career.currentEmployment?.weeklyPayCents ?? 0;
   const skillSum = (path: string): number => content.jobs.filter((j) => j.careerPathId === path)
     .reduce((sum, j) => sum + (j.hiringCheck?.skill ? actor.skills[j.hiringCheck.skill] ?? 0 : 0), 0);
 
@@ -200,7 +202,7 @@ function chooser(temper: Temperament, turn: RivalTurn): () => GameAction | undef
         return candidate.careerPathId === job.careerPathId && candidate.schedule.weeklyTimeCost < job.schedule.weeklyTimeCost;
       }
       if (rank(candidate) > rank(job)) return skilledFor(candidate) && !(temper.settles && rank(candidate) > JOB_TIER_RANK[targets.tier]);
-      return candidate.careerPathId === job.careerPathId && rank(candidate) === rank(job) && weekly(candidate) > weekly(job);
+      return candidate.careerPathId === job.careerPathId && rank(candidate) === rank(job) && weekly(candidate) > paid;
     }).filter((candidate) => shortOfTime || !partTimeHours(candidate))
       .sort((a, b) =>
         rank(b) - rank(a)
@@ -303,7 +305,7 @@ function chooser(temper: Temperament, turn: RivalTurn): () => GameAction | undef
     const upfront = (h: typeof content.housing[number]) => h.upfrontCostCents + (h.depositCents ?? 0);
     const home = content.housing
       .filter((h) => !turn.takenHomes.includes(h.id) && h.happinessModifier >= lift(actor.housing.definitionId) + 10
-        && (h.weeklyCostCents + (h.utilitiesCents ?? 0) + (h.transportCents ?? 0)) * wage <= weekly(job)
+        && (h.weeklyCostCents + (h.utilitiesCents ?? 0) + (h.transportCents ?? 0)) * wage <= paid
         && cash >= upfront(h)
         && towardGoal - upfront(h) >= cashCents)
       .sort((a, b) => b.happinessModifier - a.happinessModifier || a.weeklyCostCents - b.weeklyCostCents
